@@ -202,6 +202,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             }
             executeDirectSourceAction(() => engine.loadFromUrl(trimmed));
           }}
+          onSelectPreset={(id) => executeDirectSourceAction(() => engine.loadPreset(id))}
           onClearSource={() => executeDirectSourceAction(() => engine.clearSource())}
           onPasteClipboardClick={() => void handlePasteButtonClick()}
           onClearPickedBg={() => engine.clearAllBgSeeds()}

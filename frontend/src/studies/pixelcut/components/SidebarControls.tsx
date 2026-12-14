@@ -94,8 +94,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               className="upload-zone"
               onClick={() => fileInputRef.current?.click()}
             >
-              📁 Subir imagen
+              Subir imagen
               <input
+                id="pixelcutFileInput"
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
@@ -107,22 +108,30 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 }}
               />
             </div>
-            <button type="button" className="pill-btn" onClick={handlePaste} title="Pegar (Ctrl+V)">
-              📋 Pegar
+            <button type="button" className="pill-btn" onClick={handlePaste} title="Pegar (Cmd/Ctrl+V)">
+              Pegar
             </button>
             <button type="button" className="pill-btn" onClick={() => setShowUrlInput((v) => !v)} title="Cargar desde URL">
-              🔗 URL
+              URL
             </button>
           </div>
 
           {showUrlInput && (
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
+                id="pixelcutUrlInput"
                 type="url"
                 className="text-input"
                 placeholder="https://..."
                 value={urlVal}
                 onChange={(e) => setUrlVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && urlVal.trim()) {
+                    e.preventDefault();
+                    onLoadUrl(urlVal);
+                    setShowUrlInput(false);
+                  }
+                }}
               />
               <button
                 type="button"

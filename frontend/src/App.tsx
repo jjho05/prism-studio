@@ -157,13 +157,13 @@ export const App: React.FC = () => {
       return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
     }
     if (route === 'pixelcut') {
-      getOrCreatePixelCut();
-      setActiveHasImage(true);
-      return undefined;
+      const eng = getOrCreatePixelCut();
+      setActiveHasImage(eng.getSnapshot().hasImage);
+      return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
     }
-    getOrCreatePaintStroke();
-    setActiveHasImage(true);
-    return undefined;
+    const eng = getOrCreatePaintStroke();
+    setActiveHasImage(eng.getSnapshot().hasImage);
+    return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
   }, [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {

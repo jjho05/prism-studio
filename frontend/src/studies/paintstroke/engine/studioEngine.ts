@@ -29,15 +29,15 @@ import { exportPaintStrokeVideo } from './videoExport';
 
 export class PaintStrokeStudioEngine {
   private config: StudioConfig;
-  private rawSource: HTMLCanvasElement | HTMLImageElement;
+  private rawSource: HTMLCanvasElement | HTMLImageElement | null = null;
   private customBgSeeds: CustomBgSeed[] = [];
-  private processed: ProcessedImageResult;
-  private activeSourceCanvas: HTMLCanvasElement;
-  private activeCanvasWorldW: number;
-  private activeCanvasWorldH: number;
-  private plan: PaintTimelinePlan;
-  private paintRenderer: IncrementalPaintRenderer;
-  private imageName = 'Tigre Blanco (Preset)';
+  private processed: ProcessedImageResult | null = null;
+  private activeSourceCanvas: HTMLCanvasElement | null = null;
+  private activeCanvasWorldW = 3.2;
+  private activeCanvasWorldH = 3.2;
+  private plan: PaintTimelinePlan | null = null;
+  private paintRenderer: IncrementalPaintRenderer | null = null;
+  private imageName = '';
 
   private processedVersion = 0;
   private previewPaintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
@@ -45,14 +45,14 @@ export class PaintStrokeStudioEngine {
 
   private activeViewTab: StageTab = 'simulation';
   private previewTool: PreviewTool = 'eyedropper';
-  private hasGenerated = true;
+  private hasGenerated = false;
   private needsRegenerate = false;
   private compareOriginal = false;
 
   private scene3d: PaintStrokeScene3D | null = null;
   private displayCanvas: HTMLCanvasElement | null = null;
 
-  private playing = true;
+  private playing = false;
   private currentTime = 0;
   private lastRafMs = 0;
   private rafId: number | null = null;
@@ -76,29 +76,12 @@ export class PaintStrokeStudioEngine {
 
   constructor(initialConfig: StudioConfig) {
     this.config = { ...initialConfig };
-    const defaultPreset = BUILTIN_PRESETS[0];
-    this.rawSource = defaultPreset.renderToCanvas();
-    this.imageName = `${defaultPreset.label} (Preset)`;
-    this.processed = this.computeProcessed();
-    this.activeSourceCanvas = this.processed.preparedCanvas;
-    this.activeCanvasWorldW = this.processed.canvasWorldW;
-    this.activeCanvasWorldH = this.processed.canvasWorldH;
-
-    this.plan = buildPainterlyTimeline({
-      sourceCanvas: this.activeSourceCanvas,
-      paintStyle: this.config.paintStyle,
-      detailLevel: this.config.detailLevel,
-      paintSpeed: this.config.paintSpeed,
-      stagePauseSec: this.config.stagePauseSec,
-    });
-    this.paintRenderer = new IncrementalPaintRenderer(
-      this.activeSourceCanvas.width,
-      this.activeSourceCanvas.height,
-      this.config.paintStyle,
-    );
   }
 
   private computeProcessed(): ProcessedImageResult {
+    if (!this.rawSource) {
+      throw new Error('No hay imagen cargada');
+    }
     this.processedVersion++;
     return buildAdaptedCanvasImage({
       source: this.rawSource,
@@ -118,7 +101,9 @@ export class PaintStrokeStudioEngine {
   }
 
   private rebuildPlanKeepRatio(): void {
-    const ratio = this.plan.totalDurationSec > 0 ? this.currentTime / this.plan.totalDurationSec : 0;
+    if (!this.activeSourceCanvas) return;
+    const prevTotal = this.plan?.totalDurationSec ?? 0;
+    const ratio = prevTotal > 0 ? this.currentTime / prevTotal : 0;
     this.plan = buildPainterlyTimeline({
       sourceCanvas: this.activeSourceCanvas,
       paintStyle: this.config.paintStyle,
@@ -126,11 +111,19 @@ export class PaintStrokeStudioEngine {
       paintSpeed: this.config.paintSpeed,
       stagePauseSec: this.config.stagePauseSec,
     });
-    this.paintRenderer.reset(
-      this.activeSourceCanvas.width,
-      this.activeSourceCanvas.height,
-      this.config.paintStyle,
-    );
+    if (!this.paintRenderer) {
+      this.paintRenderer = new IncrementalPaintRenderer(
+        this.activeSourceCanvas.width,
+        this.activeSourceCanvas.height,
+        this.config.paintStyle,
+      );
+    } else {
+      this.paintRenderer.reset(
+        this.activeSourceCanvas.width,
+        this.activeSourceCanvas.height,
+        this.config.paintStyle,
+      );
+    }
     this.currentTime = ratio * this.plan.totalDurationSec;
     this.syncSoundTrackersToTime(this.currentTime);
   }
@@ -144,7 +137,9 @@ export class PaintStrokeStudioEngine {
     window.addEventListener('pagehide', this.onPageHideBound);
     window.addEventListener('beforeunload', this.onPageHideBound);
     this.scene3d.setSize(canvas.width, canvas.height, this.config.aspect);
-    this.scene3d.setRevealPhotoSource(this.activeSourceCanvas);
+    if (this.activeSourceCanvas) {
+      this.scene3d.setRevealPhotoSource(this.activeSourceCanvas);
+    }
     this.renderCurrentFrame();
     this.startLoop();
   }
@@ -175,10 +170,11 @@ export class PaintStrokeStudioEngine {
     this.emit();
   }
 
-  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } {
+  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } | null {
+    if (!this.rawSource) return null;
     return {
       canvas: cloneSourceToCanvas(this.rawSource),
-      name: this.imageName,
+      name: this.imageName || 'paintstroke-imagen.png',
     };
   }
 
@@ -229,13 +225,13 @@ export class PaintStrokeStudioEngine {
       window.clearTimeout(this.previewPaintTimer);
       this.previewPaintTimer = null;
     }
-    if (this.activeViewTab !== 'preview' || this.disposed) return;
+    if (this.activeViewTab !== 'preview' || this.disposed || !this.processed) return;
     const targetKey = this.getPreviewPaintKey();
     if (this.previewPaintCache?.key === targetKey) return;
 
     this.previewPaintTimer = window.setTimeout(() => {
       this.previewPaintTimer = null;
-      if (this.disposed || this.activeViewTab !== 'preview') return;
+      if (this.disposed || this.activeViewTab !== 'preview' || !this.processed) return;
       const liveKey = this.getPreviewPaintKey();
       if (this.previewPaintCache?.key === liveKey) return;
 
@@ -260,6 +256,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public setViewTab(tab: StageTab): void {
+    if (!this.rawSource) return;
     if (tab === 'simulation' && !this.hasGenerated) {
       this.generateSimulation();
       return;
@@ -314,7 +311,7 @@ export class PaintStrokeStudioEngine {
       this.rebuildPlanKeepRatio();
     }
 
-    if (imageSettingChanged) {
+    if (imageSettingChanged && this.rawSource) {
       this.processed = this.computeProcessed();
       if (this.hasGenerated) {
         this.needsRegenerate = true;
@@ -339,6 +336,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public autoCenterSubject(): void {
+    if (!this.rawSource) return;
     const fitted = computeAutoCenterTransform({
       source: this.rawSource,
       bgMode: this.config.bgMode,
@@ -352,6 +350,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public autoPickBlockColor(): void {
+    if (!this.rawSource) return;
     const balanced = detectBalancedBlockColor(this.rawSource);
     this.updateConfig({ bgFillColor: balanced });
   }
@@ -363,7 +362,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public handlePreviewCanvasClick(clientX: number, clientY: number): void {
-    if (this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
+    if (!this.processed || this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -495,6 +494,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public generateSimulation(): void {
+    if (!this.processed) return;
     this.activeSourceCanvas = this.processed.preparedCanvas;
     this.activeCanvasWorldW = this.processed.canvasWorldW;
     this.activeCanvasWorldH = this.processed.canvasWorldH;
@@ -506,11 +506,19 @@ export class PaintStrokeStudioEngine {
       paintSpeed: this.config.paintSpeed,
       stagePauseSec: this.config.stagePauseSec,
     });
-    this.paintRenderer.reset(
-      this.activeSourceCanvas.width,
-      this.activeSourceCanvas.height,
-      this.config.paintStyle,
-    );
+    if (!this.paintRenderer) {
+      this.paintRenderer = new IncrementalPaintRenderer(
+        this.activeSourceCanvas.width,
+        this.activeSourceCanvas.height,
+        this.config.paintStyle,
+      );
+    } else {
+      this.paintRenderer.reset(
+        this.activeSourceCanvas.width,
+        this.activeSourceCanvas.height,
+        this.config.paintStyle,
+      );
+    }
     if (this.scene3d) {
       this.scene3d.setRevealPhotoSource(this.activeSourceCanvas);
     }
@@ -521,8 +529,9 @@ export class PaintStrokeStudioEngine {
   }
 
   public play(): void {
+    if (!this.rawSource) return;
     unlockLiveAudio();
-    if (!this.hasGenerated) {
+    if (!this.hasGenerated || !this.plan) {
       this.generateSimulation();
       return;
     }
@@ -561,7 +570,7 @@ export class PaintStrokeStudioEngine {
 
   public finishRevealNow(): void {
     unlockLiveAudio();
-    if (!this.hasGenerated) return;
+    if (!this.hasGenerated || !this.plan) return;
     this.activeViewTab = 'simulation';
     const lastStroke = this.plan.strokes[this.plan.strokes.length - 1];
     const lastPause = this.plan.pauses[this.plan.pauses.length - 1];
@@ -580,6 +589,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public seek(timeSec: number): void {
+    if (!this.plan) return;
     this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, timeSec));
     this.syncSoundTrackersToTime(this.currentTime);
     this.renderCurrentFrame();
@@ -612,14 +622,19 @@ export class PaintStrokeStudioEngine {
   }
 
   private syncSoundTrackersToTime(t: number): void {
+    if (!this.plan) {
+      this.lastStrokeSoundIndex = 0;
+      this.finalSoundPlayed = false;
+      return;
+    }
     const ev = evaluatePaintTimelineAt(this.plan, t, this.activeCanvasWorldW, this.activeCanvasWorldH);
     this.lastStrokeSoundIndex = ev.completedCount;
     this.finalSoundPlayed = ev.phase === 'reveal';
   }
 
   public async exportVideo(format: VideoFormat): Promise<void> {
-    if (this.exporting) return;
-    if (!this.hasGenerated || this.needsRegenerate) {
+    if (this.exporting || !this.processed) return;
+    if (!this.hasGenerated || this.needsRegenerate || !this.plan || !this.activeSourceCanvas) {
       this.activeSourceCanvas = this.processed.preparedCanvas;
       this.activeCanvasWorldW = this.processed.canvasWorldW;
       this.activeCanvasWorldH = this.processed.canvasWorldH;
@@ -633,6 +648,7 @@ export class PaintStrokeStudioEngine {
       this.hasGenerated = true;
       this.needsRegenerate = false;
     }
+    if (!this.plan || !this.activeSourceCanvas) return;
 
     const wasPlaying = this.playing;
     this.playing = false;
@@ -674,26 +690,30 @@ export class PaintStrokeStudioEngine {
   }
 
   public getSnapshot(): StudioSnapshot {
-    const ev = evaluatePaintTimelineAt(this.plan, this.currentTime, this.activeCanvasWorldW, this.activeCanvasWorldH);
+    const hasImg = Boolean(this.rawSource && this.processed);
+    const ev = this.plan
+      ? evaluatePaintTimelineAt(this.plan, this.currentTime, this.activeCanvasWorldW, this.activeCanvasWorldH)
+      : null;
     return {
+      hasImage: hasImg,
       activeViewTab: this.activeViewTab,
       previewTool: this.previewTool,
       hasGenerated: this.hasGenerated,
       needsRegenerate: this.needsRegenerate,
       compareOriginal: this.compareOriginal,
       customBgSeedCount: this.customBgSeeds.length,
-      sourceThumbUrl: this.processed.thumbDataUrl,
-      canvasWorldW: this.processed.canvasWorldW,
-      canvasWorldH: this.processed.canvasWorldH,
-      sourceAspectLabel: `${this.processed.sourceWidth}×${this.processed.sourceHeight}`,
+      sourceThumbUrl: this.processed?.thumbDataUrl ?? '',
+      canvasWorldW: this.processed?.canvasWorldW ?? 3.2,
+      canvasWorldH: this.processed?.canvasWorldH ?? 3.2,
+      sourceAspectLabel: this.processed ? `${this.processed.sourceWidth}×${this.processed.sourceHeight}` : 'Sin imagen',
       playing: this.playing,
       currentTime: this.currentTime,
-      duration: this.plan.totalDurationSec,
-      currentStrokes: ev.completedCount + (ev.activeStroke ? 1 : 0),
-      totalStrokes: this.plan.strokes.length,
-      currentStageName: ev.currentStageName,
-      detailPct: ev.detailPct,
-      phase: ev.phase,
+      duration: this.plan?.totalDurationSec ?? 0,
+      currentStrokes: ev ? ev.completedCount + (ev.activeStroke ? 1 : 0) : 0,
+      totalStrokes: this.plan?.strokes.length ?? 0,
+      currentStageName: ev?.currentStageName ?? '',
+      detailPct: ev?.detailPct ?? 0,
+      phase: ev?.phase ?? 'intro',
       imageName: this.imageName,
       exporting: this.exporting,
       exportProgress: this.exportProgress,
@@ -722,7 +742,7 @@ export class PaintStrokeStudioEngine {
       const dt = Math.min(0.08, Math.max(0, (now - this.lastRafMs) / 1000));
       this.lastRafMs = now;
 
-      if (this.playing && !this.exporting && this.activeViewTab === 'simulation' && this.hasGenerated) {
+      if (this.playing && !this.exporting && this.activeViewTab === 'simulation' && this.hasGenerated && this.plan) {
         this.currentTime += dt;
         if (this.currentTime >= this.plan.totalDurationSec) {
           if (this.config.loopPlayback) {
@@ -776,6 +796,12 @@ export class PaintStrokeStudioEngine {
     if (this.displayCanvas.width <= 0 || this.displayCanvas.height <= 0) return;
 
     try {
+      if (!this.rawSource || !this.processed) {
+        const ctx = this.displayCanvas.getContext('2d');
+        ctx?.clearRect(0, 0, this.displayCanvas.width, this.displayCanvas.height);
+        return;
+      }
+
       if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
         const previewKey = this.getPreviewPaintKey();
         const cachedCanvas =
@@ -797,7 +823,7 @@ export class PaintStrokeStudioEngine {
         return;
       }
 
-      if (!this.scene3d || this.scene3d.isContextLost()) return;
+      if (!this.scene3d || this.scene3d.isContextLost() || !this.plan || !this.paintRenderer) return;
       const ev = evaluatePaintTimelineAt(
         this.plan,
         this.currentTime,

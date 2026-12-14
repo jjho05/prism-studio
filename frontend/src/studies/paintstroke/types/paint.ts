@@ -100,6 +100,7 @@ export interface StudioConfig {
 }
 
 export interface StudioSnapshot {
+  hasImage: boolean;
   activeViewTab: StageTab;
   previewTool: PreviewTool;
   hasGenerated: boolean;

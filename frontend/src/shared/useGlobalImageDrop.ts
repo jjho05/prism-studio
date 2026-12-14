@@ -20,9 +20,26 @@ export function useGlobalImageDrop(params: {
     if (!enabled) return;
 
     const onPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (items) {
-        for (const item of Array.from(items)) {
+      const dt = e.clipboardData;
+      if (!dt) return;
+
+      // 1. Direct file copy (e.g. Finder Cmd+C on an image file)
+      if (dt.files && dt.files.length > 0) {
+        for (const file of Array.from(dt.files)) {
+          if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(file.name)) {
+            e.preventDefault();
+            setDropError(null);
+            Promise.resolve(onFile(file)).catch(() => {
+              setDropError('No se pudo leer la imagen del portapapeles.');
+            });
+            return;
+          }
+        }
+      }
+
+      // 2. Clipboard image bitmap / screenshot / browser "Copy Image"
+      if (dt.items) {
+        for (const item of Array.from(dt.items)) {
           if (item.type.startsWith('image/')) {
             const file = item.getAsFile();
             if (file) {
@@ -36,15 +53,38 @@ export function useGlobalImageDrop(params: {
           }
         }
       }
+
+      // 3. URL or <img src="..."> from clipboard (do not hijack normal typing inside inputs)
       if (onUrl) {
-        const txt = e.clipboardData?.getData('text')?.trim();
         const activeEl = document.activeElement as HTMLElement | null;
-        const isUrlField = ignoreUrlInputId && activeEl?.id === ignoreUrlInputId;
-        if (txt && /^(https?:\/\/|data:image\/)/i.test(txt) && !isUrlField) {
+        const isTextInput =
+          activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            activeEl.isContentEditable ||
+            (ignoreUrlInputId && activeEl.id === ignoreUrlInputId));
+        if (isTextInput) return;
+
+        const html = dt.getData('text/html');
+        if (html) {
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const imgSrc = doc.querySelector('img[src]')?.getAttribute('src')?.trim();
+          if (imgSrc && /^(https?:\/\/|data:image\/)/i.test(imgSrc)) {
+            e.preventDefault();
+            setDropError(null);
+            Promise.resolve(onUrl(imgSrc)).catch(() => {
+              setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
+            });
+            return;
+          }
+        }
+
+        const txt = dt.getData('text/plain')?.trim() || dt.getData('text')?.trim();
+        if (txt && /^(https?:\/\/|data:image\/)/i.test(txt)) {
           e.preventDefault();
           setDropError(null);
           Promise.resolve(onUrl(txt)).catch(() => {
-            setDropError('El enlace bloquea CORS; descarga la foto o pégala con Ctrl+V.');
+            setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
           });
         }
       }

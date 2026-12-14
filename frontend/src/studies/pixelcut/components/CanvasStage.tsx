@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BUILTIN_PRESETS } from '../engine/presets';
 import type { PixelCutStudioEngine } from '../engine/studioEngine';
 import type { CanvasAspect, StageTab, StudioSnapshot } from '../types/pixelcut';
 
@@ -150,7 +151,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
                 key={tab.id}
                 type="button"
                 role="tab"
-                disabled={snapshot.exporting}
+                disabled={snapshot.exporting || !snapshot.hasImage}
                 className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
                 onClick={() => engine.setViewTab(tab.id)}
               >
@@ -186,15 +187,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
         </div>
 
         <div className="stage-stats-row">
-          <span className="stat-pill" title={snapshot.imageName}>
-            <strong>{snapshot.imageName}</strong> ({snapshot.sourceAspectLabel})
-          </span>
-          <span className="stat-pill">
-            <strong>{snapshot.currentCols}×{snapshot.currentRows}</strong> ({snapshot.currentPixels} px) ·{' '}
-            <strong>
-              {snapshot.currentCuts}/{snapshot.totalCuts}
-            </strong>
-          </span>
+          {snapshot.hasImage ? (
+            <>
+              <span className="stat-pill" title={snapshot.imageName}>
+                <strong>{snapshot.imageName}</strong> ({snapshot.sourceAspectLabel})
+              </span>
+              <span className="stat-pill">
+                <strong>{snapshot.currentCols}×{snapshot.currentRows}</strong> ({snapshot.currentPixels} px) ·{' '}
+                <strong>
+                  {snapshot.currentCuts}/{snapshot.totalCuts}
+                </strong>
+              </span>
+            </>
+          ) : (
+            <span className="stat-pill">Sin imagen cargada · Arrastra, pega o elige un ejemplo</span>
+          )}
         </div>
       </header>
 
@@ -265,7 +272,35 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
           <canvas ref={canvasRef} width={540} height={960} />
         </div>
 
-        {snapshot.activeViewTab === 'simulation' && snapshot.sourceThumbUrl && (
+        {!snapshot.hasImage && (
+          <div className="stage-overlay workspace-empty-state">
+            <h2 className="overlay-title">Espacio de trabajo PixelCut 3D</h2>
+            <p className="overlay-desc">
+              Arrastra una imagen aquí, pégala con Cmd/Ctrl+V, selecciónala o prueba un ejemplo al instante.
+            </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="macos-btn is-accent"
+                onClick={() => document.getElementById('pixelcutFileInput')?.click()}
+              >
+                Seleccionar imagen…
+              </button>
+              <button
+                type="button"
+                className="macos-btn"
+                onClick={() => {
+                  const first = BUILTIN_PRESETS[0];
+                  if (first) engine.loadPreset(first.id);
+                }}
+              >
+                Probar ejemplo
+              </button>
+            </div>
+          </div>
+        )}
+
+        {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
           <div
             className="workspace-origin-pip"
             title="Clic para editar encuadre o fondo en Vista previa"

@@ -25,24 +25,24 @@ import { exportPixelCutVideo } from './videoExport';
 export class PixelCutStudioEngine {
   private config: StudioConfig;
   private plan: TimelinePlan;
-  private rawSource: HTMLCanvasElement | HTMLImageElement;
+  private rawSource: HTMLCanvasElement | HTMLImageElement | null = null;
   private customBgSeeds: CustomBgSeed[] = [];
-  private processed: ProcessedImageResult;
-  private sampledImage: SampledImage;
-  private activeSlabWidth: number;
-  private activeSlabDepth: number;
-  private imageName = 'Gato Gris (Preset)';
+  private processed: ProcessedImageResult | null = null;
+  private sampledImage: SampledImage | null = null;
+  private activeSlabWidth = 3.2;
+  private activeSlabDepth = 3.2;
+  private imageName = '';
 
   private activeViewTab: StageTab = 'simulation';
   private previewTool: PreviewTool = 'eyedropper';
-  private hasGenerated = true;
+  private hasGenerated = false;
   private needsRegenerate = false;
   private compareOriginal = false;
 
   private scene3d: PixelCutScene3D | null = null;
   private displayCanvas: HTMLCanvasElement | null = null;
 
-  private playing = true;
+  private playing = false;
   private currentTime = 0;
   private lastRafMs = 0;
   private rafId: number | null = null;
@@ -69,16 +69,12 @@ export class PixelCutStudioEngine {
       this.config.cutSpeed,
       this.config.roundPauseSec,
     );
-    const defaultPreset = BUILTIN_PRESETS[0];
-    this.rawSource = defaultPreset.renderToCanvas();
-    this.imageName = `${defaultPreset.label} (Preset)`;
-    this.processed = this.computeProcessed();
-    this.sampledImage = prepareAdaptedSampledImage(this.processed.preparedCanvas);
-    this.activeSlabWidth = this.processed.slabWidth;
-    this.activeSlabDepth = this.processed.slabDepth;
   }
 
   private computeProcessed(): ProcessedImageResult {
+    if (!this.rawSource) {
+      throw new Error('No hay imagen cargada');
+    }
     return buildAdaptedBlockImage({
       source: this.rawSource,
       slabAspect: this.config.slabAspect,
@@ -105,7 +101,9 @@ export class PixelCutStudioEngine {
     window.addEventListener('pagehide', this.onPageHideBound);
     window.addEventListener('beforeunload', this.onPageHideBound);
     this.scene3d.setSize(canvas.width, canvas.height, this.config.aspect);
-    this.scene3d.setSourceTexture(this.sampledImage.sourceCanvas);
+    if (this.sampledImage) {
+      this.scene3d.setSourceTexture(this.sampledImage.sourceCanvas);
+    }
     this.renderCurrentFrame();
     this.startLoop();
   }
@@ -132,10 +130,11 @@ export class PixelCutStudioEngine {
     this.emit();
   }
 
-  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } {
+  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } | null {
+    if (!this.rawSource) return null;
     return {
       canvas: cloneSourceToCanvas(this.rawSource),
-      name: this.imageName,
+      name: this.imageName || 'pixelcut-imagen.png',
     };
   }
 
@@ -182,6 +181,7 @@ export class PixelCutStudioEngine {
   }
 
   public setViewTab(tab: StageTab): void {
+    if (!this.rawSource) return;
     if (tab === 'simulation' && !this.hasGenerated) {
       this.generateSimulation();
       return;
@@ -238,7 +238,7 @@ export class PixelCutStudioEngine {
       this.syncSoundTrackersToTime(this.currentTime);
     }
 
-    if (imageSettingChanged) {
+    if (imageSettingChanged && this.rawSource) {
       this.processed = this.computeProcessed();
       if (this.hasGenerated) {
         this.needsRegenerate = true;
@@ -254,6 +254,7 @@ export class PixelCutStudioEngine {
   }
 
   public autoCenterSubject(): void {
+    if (!this.rawSource) return;
     const fitted = computeAutoCenterTransform({
       source: this.rawSource,
       bgMode: this.config.bgMode,
@@ -267,6 +268,7 @@ export class PixelCutStudioEngine {
   }
 
   public autoPickBlockColor(): void {
+    if (!this.rawSource) return;
     const balanced = detectBalancedBlockColor(this.rawSource);
     this.updateConfig({ bgFillColor: balanced });
   }
@@ -278,7 +280,7 @@ export class PixelCutStudioEngine {
   }
 
   public handlePreviewCanvasClick(clientX: number, clientY: number): void {
-    if (this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
+    if (!this.processed || this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -417,6 +419,7 @@ export class PixelCutStudioEngine {
   }
 
   public generateSimulation(): void {
+    if (!this.processed) return;
     this.sampledImage = prepareAdaptedSampledImage(this.processed.preparedCanvas);
     this.activeSlabWidth = this.processed.slabWidth;
     this.activeSlabDepth = this.processed.slabDepth;
@@ -430,6 +433,7 @@ export class PixelCutStudioEngine {
   }
 
   public play(): void {
+    if (!this.rawSource) return;
     unlockLiveAudio();
     if (!this.hasGenerated) {
       this.generateSimulation();
@@ -527,8 +531,8 @@ export class PixelCutStudioEngine {
   }
 
   public async exportVideo(format: VideoFormat): Promise<void> {
-    if (this.exporting) return;
-    if (!this.hasGenerated || this.needsRegenerate) {
+    if (this.exporting || !this.processed) return;
+    if (!this.hasGenerated || this.needsRegenerate || !this.sampledImage) {
       this.sampledImage = prepareAdaptedSampledImage(this.processed.preparedCanvas);
       this.activeSlabWidth = this.processed.slabWidth;
       this.activeSlabDepth = this.processed.slabDepth;
@@ -579,27 +583,29 @@ export class PixelCutStudioEngine {
   public getSnapshot(): StudioSnapshot {
     const ev = evaluateTimelineAt(this.plan, this.currentTime, this.activeSlabWidth, this.activeSlabDepth);
     const totalCuts = this.plan.cuts.length > 0 ? this.plan.cuts[this.plan.cuts.length - 1].cutNumber : 0;
-    const sw = this.processed.sourceWidth;
-    const sh = this.processed.sourceHeight;
+    const hasImg = Boolean(this.rawSource && this.processed);
+    const sw = this.processed?.sourceWidth ?? 0;
+    const sh = this.processed?.sourceHeight ?? 0;
     return {
+      hasImage: hasImg,
       activeViewTab: this.activeViewTab,
       previewTool: this.previewTool,
       hasGenerated: this.hasGenerated,
       needsRegenerate: this.needsRegenerate,
       compareOriginal: this.compareOriginal,
       customBgSeedCount: this.customBgSeeds.length,
-      sourceThumbUrl: this.processed.thumbDataUrl,
-      slabWidth: this.processed.slabWidth,
-      slabDepth: this.processed.slabDepth,
-      sourceAspectLabel: `${sw}×${sh}`,
+      sourceThumbUrl: this.processed?.thumbDataUrl ?? '',
+      slabWidth: this.processed?.slabWidth ?? 3.2,
+      slabDepth: this.processed?.slabDepth ?? 3.2,
+      sourceAspectLabel: hasImg ? `${sw}×${sh}` : 'Sin imagen',
       playing: this.playing,
       currentTime: this.currentTime,
       duration: this.plan.totalDurationSec,
-      currentCuts: ev.currentCuts,
+      currentCuts: hasImg ? ev.currentCuts : 0,
       totalCuts,
-      currentPixels: ev.totalPixels,
-      currentCols: ev.cols,
-      currentRows: ev.rows,
+      currentPixels: hasImg ? ev.totalPixels : 0,
+      currentCols: hasImg ? ev.cols : 0,
+      currentRows: hasImg ? ev.rows : 0,
       phase: ev.phase,
       imageName: this.imageName,
       exporting: this.exporting,
@@ -670,6 +676,12 @@ export class PixelCutStudioEngine {
     if (this.displayCanvas.width <= 0 || this.displayCanvas.height <= 0) return;
 
     try {
+      if (!this.rawSource || !this.processed) {
+        const ctx = this.displayCanvas.getContext('2d');
+        ctx?.clearRect(0, 0, this.displayCanvas.width, this.displayCanvas.height);
+        return;
+      }
+
       if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
         renderOriginalOrPreviewFrame({
           targetCanvas: this.displayCanvas,
@@ -681,7 +693,7 @@ export class PixelCutStudioEngine {
         return;
       }
 
-      if (!this.scene3d || this.scene3d.isContextLost()) return;
+      if (!this.scene3d || this.scene3d.isContextLost() || !this.sampledImage) return;
       const ev = evaluateTimelineAt(this.plan, this.currentTime, this.activeSlabWidth, this.activeSlabDepth);
       this.scene3d.renderFrame({
         config: this.config,

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isNoFillRenderMode } from '../engine/fourierMath';
+import { FOURIER_PRESETS } from '../engine/presets';
 import type {
   BgMode,
   RenderMode,
@@ -17,6 +18,7 @@ interface SidebarControlsProps {
   onUpdateConfig: (partial: Partial<StudioConfig>) => void;
   onLoadFile: (file: File) => void;
   onLoadUrl: (url: string) => void;
+  onSelectPreset: (id: string) => void;
   onClearSource: () => void;
   onPasteClipboardClick: () => void;
   onClearPickedBg: () => void;
@@ -133,6 +135,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onUpdateConfig,
   onLoadFile,
   onLoadUrl,
+  onSelectPreset,
   onClearSource,
   onPasteClipboardClick,
   onClearPickedBg,
@@ -579,6 +582,27 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
 
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: '5px',
+              marginBottom: '8px',
+            }}
+          >
+            {FOURIER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="macos-btn macos-btn-xs"
+                disabled={isBusy}
+                onClick={() => onSelectPreset(preset.id)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
           <div className="macos-prop-row">
             <label htmlFor="selBgMode" className="macos-prop-label">Recorte</label>
             <div className="macos-select-wrap">
@@ -829,7 +853,28 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </button>
             {openStyleAdv && (
               <div className="macos-disclosure-content">
-                <div className="macos-prop-row">
+                <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: '5px',
+              marginBottom: '8px',
+            }}
+          >
+            {FOURIER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="macos-btn macos-btn-xs"
+                disabled={isBusy}
+                onClick={() => onSelectPreset(preset.id)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="macos-prop-row">
                   <label htmlFor="selRevealMode" className="macos-prop-label">Iteración</label>
                   <div className="macos-select-wrap">
                     <select

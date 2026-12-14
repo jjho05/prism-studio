@@ -25,6 +25,7 @@ import {
   loadImageFromFile,
   loadImageFromRemoteUrl,
 } from './imageLoader';
+import { FOURIER_PRESETS } from './presets';
 import {
   applyBilateralSmoothingFast,
   createUniversalColorLayer,
@@ -1082,6 +1083,16 @@ export class FourierStudioEngine {
     if (this.isGenerating || this.isRecording) return;
     this.loadSeq++;
     const src = buildParametricPiCanvas();
+    this.applyLoadedSource(src);
+    void this.generateSimulation(true);
+  }
+
+  loadPreset(presetId: string): void {
+    if (this.isGenerating || this.isRecording) return;
+    const preset = FOURIER_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    this.loadSeq++;
+    const src = preset.buildSource();
     this.applyLoadedSource(src);
     void this.generateSimulation(true);
   }

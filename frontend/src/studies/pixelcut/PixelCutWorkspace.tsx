@@ -70,6 +70,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
     enabled: true,
     onFile: onDropFile,
     onUrl: onDropUrl,
+    ignoreUrlInputId: 'pixelcutUrlInput',
   });
 
   return (

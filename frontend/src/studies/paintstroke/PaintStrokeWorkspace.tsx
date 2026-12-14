@@ -69,6 +69,7 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
     enabled: true,
     onFile: onDropFile,
     onUrl: onDropUrl,
+    ignoreUrlInputId: 'paintstrokeUrlInput',
   });
 
   return (

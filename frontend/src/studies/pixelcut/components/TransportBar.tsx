@@ -27,6 +27,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onVideoFormatChange,
 }) => {
   const isBusy = snapshot.exporting;
+  const noImage = !snapshot.hasImage;
   const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
 
   return (
@@ -46,7 +47,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn"
-            disabled={isBusy}
+            disabled={isBusy || noImage}
             onClick={() => engine.togglePlay()}
           >
             {snapshot.playing ? '❚❚ Pausar' : '▶ Reproducir'}
@@ -54,7 +55,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn"
-            disabled={isBusy}
+            disabled={isBusy || noImage}
             title="Reiniciar desde 0 cortes"
             onClick={() => engine.restart()}
           >
@@ -109,7 +110,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn"
-            disabled={isBusy}
+            disabled={isBusy || noImage}
             title="Exportar imagen PNG actual"
             onClick={() => engine.exportPng()}
           >
@@ -119,7 +120,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className="select-input"
             style={{ width: 'auto' }}
             value={videoFormat}
-            disabled={isBusy}
+            disabled={isBusy || noImage}
             onChange={(e) => onVideoFormatChange(e.target.value as VideoFormat)}
           >
             <option value="mp4">MP4 1080p</option>
@@ -129,7 +130,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn btn-tiktok"
-            disabled={isBusy}
+            disabled={isBusy || noImage}
             onClick={() => engine.exportVideo(videoFormat)}
           >
             {snapshot.exporting
