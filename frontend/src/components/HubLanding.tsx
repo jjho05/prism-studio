@@ -9,6 +9,7 @@ import { STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
 import { cloneSourceToCanvas } from '../shared/dropHelper';
 import type { ResolvedTheme } from '../shared/theme';
 import { useGlobalImageDrop } from '../shared/useGlobalImageDrop';
+import { PrismAmbientCanvas } from './PrismAmbientCanvas';
 import { StudyCardPreview } from './StudyCardPreview';
 
 interface HubLandingProps {
@@ -33,6 +34,83 @@ const STUDY_INDEX: Record<StudyId, string> = {
   paintstroke: '03',
 };
 
+const MARQUEE_ITEMS: ReadonlyArray<string> = [
+  'FOURIER FFT 2D',
+  'PIXELCUT 2ⁿ CORTES',
+  'PAINTSTROKE ÓLEO 3D',
+  'EXPORTACIÓN MP4 H.264',
+  'QUICKTIME MOV & WEBM',
+  'AUDIO ASMR SINTETIZADO',
+  'RECORTE POR CUENTAGOTAS',
+  'PROCESAMIENTO 100% LOCAL',
+];
+
+const PIPELINE_STEPS: ReadonlyArray<{ step: string; title: string; desc: string; tag: string }> = [
+  {
+    step: '01',
+    title: 'Ingesta universal',
+    desc: 'Carga cualquier archivo local, arrastra directo desde el navegador, importa por enlace o pega una captura con Cmd/Ctrl+V.',
+    tag: 'PNG · JPG · WEBP · SVG',
+  },
+  {
+    step: '02',
+    title: 'Encuadre y recorte',
+    desc: 'Adapta la proporción del lienzo o bloque, centra al sujeto automáticamente y elimina fondos con el cuentagotas en Vista previa.',
+    tag: 'MODO ORIGINAL / PREVIEW',
+  },
+  {
+    step: '03',
+    title: 'Síntesis en vivo',
+    desc: 'Descomposición armónica en Fourier, cortes exponenciales con cuchillo 3D en PixelCut o pinceladas por capas en PaintStroke.',
+    tag: 'WEBGL + CANVAS 2D',
+  },
+  {
+    step: '04',
+    title: 'Salida multiformato',
+    desc: 'Ajusta audio ASMR, velocidad o bucle y exporta sin compresión de servidor en 1080p MP4, MOV, WebM o captura PNG.',
+    tag: '1080P · AUDIO SYNC',
+  },
+];
+
+const ASPECT_SPECS: ReadonlyArray<{ ratio: string; name: string; dims: string; w: number; h: number }> = [
+  { ratio: '9:16', name: 'Vertical · Reels / Shorts', dims: '1080 × 1920', w: 27, h: 48 },
+  { ratio: '1:1', name: 'Cuadrado · Feed Social', dims: '1080 × 1080', w: 38, h: 38 },
+  { ratio: '16:9', name: 'Panorámico · YouTube', dims: '1920 × 1080', w: 48, h: 27 },
+];
+
+const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: string; keys: string }> = [
+  {
+    num: '01',
+    title: 'Pegar imagen desde el portapapeles',
+    detail: 'Funciona desde el Inicio o dentro de cualquier estudio activo',
+    keys: 'CMD / CTRL + V',
+  },
+  {
+    num: '02',
+    title: 'Arrastrar y soltar archivos o URLs',
+    detail: 'Compatible con archivos del Finder o imágenes arrastradas de otra pestaña',
+    keys: 'DRAG & DROP',
+  },
+  {
+    num: '03',
+    title: 'Borrado de fondo por color',
+    detail: 'Haz clic en la Vista previa para eliminar el fondo con tolerancia ajustable',
+    keys: 'CUENTAGOTAS',
+  },
+  {
+    num: '04',
+    title: 'Visualizador a pantalla completa',
+    detail: 'Reproduce la animación en modo cine tanto en escritorio como en móvil',
+    keys: 'PANTALLA ⛶ · ESC',
+  },
+  {
+    num: '05',
+    title: 'Cruzar imagen entre estudios',
+    detail: 'Envía la imagen actual hacia otro motor sin perder tu sesión en curso',
+    keys: 'ENVIAR IMAGEN ↗',
+  },
+];
+
 export const HubLanding: React.FC<HubLandingProps> = ({
   resolvedTheme,
   stagedImage,
@@ -42,6 +120,8 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   onClearStagedImage,
   onOpenStudy,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const studiesRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [urlVal, setUrlVal] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
@@ -124,8 +204,20 @@ export const HubLanding: React.FC<HubLandingProps> = ({
     ignoreUrlInputId: 'hubImageUrlInput',
   });
 
+  const scrollToStudies = () => {
+    studiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const scrollToTop = () => {
+    if (containerRef.current && containerRef.current.scrollHeight > containerRef.current.clientHeight + 20) {
+      containerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   return (
-    <div className="hub-landing">
+    <div ref={containerRef} className="hub-landing">
       {isDraggingOver && (
         <div className="global-drop-overlay" aria-hidden="true">
           <div className="global-drop-box">
@@ -142,22 +234,43 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       )}
 
       <div className="hub-frame">
-        {/* Architectural Split Hero */}
+        {/* Flagship Hero with Subtle Spectral Wave Backdrop */}
         <section className="hub-hero-grid" aria-label="Resumen de la suite">
-          <div className="hub-hero-left">
-            <div className="hub-status-pill">
-              <span className="hub-status-dot" aria-hidden="true" />
-              <span>{STUDIO_BRAND.name.toUpperCase()} // SUITE LOCAL</span>
-            </div>
+          <PrismAmbientCanvas isLight={resolvedTheme === 'light'} />
 
-            <h1 className="hub-title">
-              Tres motores, una imagen,{' '}
-              <em>criterio propio.</em>
-            </h1>
-            <p className="hub-subtitle">
-              Cada laboratorio conserva su cámara, escena y estado independiente. Empieza en blanco
-              dentro de cualquiera o prepara una imagen base aquí para abrirla sin perder tiempo.
-            </p>
+          <div className="hub-hero-left">
+            <div className="hub-hero-top">
+              <div className="hub-status-pill">
+                <span className="hub-status-dot" aria-hidden="true" />
+                <span>{STUDIO_BRAND.name.toUpperCase()} // SUITE LOCAL</span>
+              </div>
+
+              <h1 className="hub-title">
+                Tres motores, una imagen,{' '}
+                <em>criterio propio.</em>
+              </h1>
+              <p className="hub-subtitle">
+                Suite creativa para transformar una misma imagen en epiciclos de Fourier, bloques
+                cortados en 3D o pintura sobre caballete. Sesiones independientes y renderizado 100%
+                en tu navegador.
+              </p>
+
+              <div className="hub-hero-actions">
+                <button type="button" className="hub-hero-btn-primary" onClick={scrollToStudies}>
+                  <span>Explorar estudios</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12l7 7 7-7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="hub-hero-btn-ghost"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <span>Cargar imagen base</span>
+                </button>
+              </div>
+            </div>
 
             <dl className="hub-meta-strip">
               <div className="hub-meta-cell">
@@ -165,8 +278,8 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 <dd>Motores independientes</dd>
               </div>
               <div className="hub-meta-cell">
-                <dt>9:16 · 1:1 · 16:9</dt>
-                <dd>Aspectos adaptativos</dd>
+                <dt>16,384 px</dt>
+                <dd>Resolución exponencial 2ⁿ</dd>
               </div>
               <div className="hub-meta-cell">
                 <dt>100% Local</dt>
@@ -205,7 +318,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   }}
                 >
                   <strong>Arrastra o pega una imagen</strong>
-                  <span>PNG, JPG, WebP o SVG · listas para enviar a los 3 labs</span>
+                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 3 labs</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button
@@ -290,17 +403,33 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 </button>
               </div>
             )}
+
+            <p className="hub-intake-note">
+              Si no cargas imagen aquí, cada estudio inicia en blanco con carga, pegado y ejemplos
+              listos en un clic.
+            </p>
           </div>
         </section>
 
-        {/* Hairline Section Header */}
-        <div className="hub-section-bar">
+        {/* Continuous Swiss Marquee Strip */}
+        <div className="hub-marquee" aria-hidden="true">
+          <div className="hub-marquee-track">
+            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, i) => (
+              <span key={`${item}-${i}`} className="hub-marquee-item">
+                <span className="hub-marquee-dot" />
+                {item}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Section 01: Estudios Disponibles */}
+        <div id="hub-studies" className="hub-section-bar">
           <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES</span>
           <span className="hub-hud-muted">SELECCIONA UN LABORATORIO</span>
         </div>
 
-        {/* 1px Hairline-Joined Studio Grid (ArtCraft + Portfolio rhythm) */}
-        <section className="hub-cards-grid" aria-label="Estudios disponibles">
+        <section ref={studiesRef} className="hub-cards-grid" aria-label="Estudios disponibles">
           {STUDY_CATALOG.map((study) => {
             const hasSession = sessionActiveMap[study.id];
             const caps = STUDY_CAPABILITIES[study.id];
@@ -389,6 +518,98 @@ export const HubLanding: React.FC<HubLandingProps> = ({
             );
           })}
         </section>
+
+        {/* Section 02: Flujo y Pipeline */}
+        <div className="hub-section-bar">
+          <span className="hub-hud-label">02 — PIPELINE DE PRODUCCIÓN LOCAL</span>
+          <span className="hub-hud-muted">CUATRO ETAPAS UNIFICADAS</span>
+        </div>
+
+        <section className="hub-pipeline-grid" aria-label="Etapas del flujo de trabajo">
+          {PIPELINE_STEPS.map((item) => (
+            <div key={item.step} className="hub-pipeline-cell">
+              <div className="hub-pipeline-head">
+                <span className="hub-pipeline-num">{item.step}</span>
+                <span className="hub-hud-muted">{item.tag}</span>
+              </div>
+              <h3 className="hub-pipeline-title">{item.title}</h3>
+              <p className="hub-pipeline-desc">{item.desc}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Section 03: Formatos y Atajos */}
+        <div className="hub-section-bar">
+          <span className="hub-hud-label">03 — FORMATOS, ASPECTOS Y ATAJOS</span>
+          <span className="hub-hud-muted">SALIDA LISTA PARA PUBLICAR</span>
+        </div>
+
+        <section className="hub-specs-split" aria-label="Formatos de salida y atajos">
+          <div className="hub-aspects-panel">
+            <div className="hub-panel-lead">
+              <h3>Tres encuadres adaptativos</h3>
+              <p>
+                Cambia la relación de aspecto en tiempo real dentro de cada laboratorio; en móvil el
+                reproductor se ajusta al formato como YouTube y soporta pantalla completa.
+              </p>
+            </div>
+            <div className="hub-aspect-cards">
+              {ASPECT_SPECS.map((sp) => (
+                <div key={sp.ratio} className="hub-aspect-box">
+                  <div className="hub-aspect-wire-wrap" aria-hidden="true">
+                    <div
+                      className="hub-aspect-wire"
+                      style={{ width: `${sp.w}px`, height: `${sp.h}px` }}
+                    />
+                  </div>
+                  <div className="hub-aspect-meta">
+                    <strong>{sp.ratio}</strong>
+                    <span>{sp.name}</span>
+                    <code>{sp.dims}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="hub-shortcuts-panel">
+            <ul className="hub-index-list">
+              {WORKFLOW_SHORTCUTS.map((sc) => (
+                <li key={sc.num} className="hub-index-row">
+                  <span className="hub-index-num">{sc.num}</span>
+                  <div className="hub-index-copy">
+                    <strong>{sc.title}</strong>
+                    <span>{sc.detail}</span>
+                  </div>
+                  <kbd className="hub-index-key">{sc.keys}</kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Flagship Footer */}
+        <footer className="hub-bottom-footer">
+          <div className="hub-footer-left">
+            <span className="hub-footer-brand">{STUDIO_BRAND.name}</span>
+            <span className="hub-hud-muted">PROCESAMIENTO Y EXPORTACIÓN EN NAVEGADOR</span>
+          </div>
+          <div className="hub-footer-links">
+            {STUDY_CATALOG.map((study) => (
+              <button
+                key={study.id}
+                type="button"
+                className="hub-footer-link"
+                onClick={() => onOpenStudy(study.id, false)}
+              >
+                {study.shortName} ↗
+              </button>
+            ))}
+            <button type="button" className="hub-footer-link" onClick={scrollToTop}>
+              Arriba ↑
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );
