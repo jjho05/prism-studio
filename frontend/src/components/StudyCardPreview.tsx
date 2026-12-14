@@ -6,6 +6,214 @@ interface StudyCardPreviewProps {
   isLight: boolean;
 }
 
+/** Draw outlined TikTok/Reels style text matching the 3D scene overlay */
+function drawOutlinedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  font: string,
+  fill = '#ffffff',
+  stroke = 'rgba(0,0,0,0.88)',
+  lineWidth = 5,
+): void {
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = stroke;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** Render the iconic PixelCut "Gato Gris" source image offscreen for authentic sampling */
+function buildPixelCutSourceSample(): ImageData | null {
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  // Clay block base tint (matches PixelCut slate-blue block)
+  ctx.fillStyle = '#8598ac';
+  ctx.fillRect(0, 0, s, s);
+
+  const cx = s * 0.5;
+  const cy = s * 0.55;
+
+  // Left & Right Ears
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.moveTo(cx - 18, cy - 4);
+  ctx.lineTo(cx - 21, cy - 23);
+  ctx.lineTo(cx - 4, cy - 13);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 18, cy - 4);
+  ctx.lineTo(cx + 21, cy - 23);
+  ctx.lineTo(cx + 4, cy - 13);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner pink ears
+  ctx.fillStyle = '#f2b5c6';
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy - 6);
+  ctx.lineTo(cx - 17, cy - 18);
+  ctx.lineTo(cx - 7, cy - 12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 15, cy - 6);
+  ctx.lineTo(cx + 17, cy - 18);
+  ctx.lineTo(cx + 7, cy - 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cat head
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 20, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stripes
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(cx - 2, cy - 15, 4, 5);
+  ctx.fillRect(cx - 9, cy - 13, 3, 4);
+  ctx.fillRect(cx + 6, cy - 13, 3, 4);
+
+  // Green eyes
+  ctx.fillStyle = '#a3e635';
+  ctx.beginPath();
+  ctx.ellipse(cx - 8, cy - 2, 4.2, 3.6, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + 8, cy - 2, 4.2, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pupils
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(cx - 9, cy - 4, 2, 4);
+  ctx.fillRect(cx + 7, cy - 4, 2, 4);
+
+  // Snout + pink nose
+  ctx.fillStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 7, 9, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fb7185';
+  ctx.beginPath();
+  ctx.moveTo(cx - 2.5, cy + 4);
+  ctx.lineTo(cx + 2.5, cy + 4);
+  ctx.lineTo(cx, cy + 7);
+  ctx.closePath();
+  ctx.fill();
+
+  return ctx.getImageData(0, 0, s, s);
+}
+
+interface DemoBrushStroke {
+  nx: number;
+  ny: number;
+  len: number;
+  thick: number;
+  angle: number;
+  color: string;
+}
+
+/** Precompute an ordered list of rich painterly strokes forming an alpine sunset/mountain scene */
+function buildPaintStrokesList(): DemoBrushStroke[] {
+  const strokes: DemoBrushStroke[] = [];
+  let seed = 42;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Sample target color for our mini oil painting (sunset sky, turquoise ridge, golden reflection)
+  const sampleArt = (nx: number, ny: number): string => {
+    // Horizon mountain silhouette
+    const ridge1 = 0.48 + 0.08 * Math.sin(nx * 5.2 + 0.4) - 0.14 * Math.exp(-Math.pow((nx - 0.62) / 0.22, 2));
+    const ridge2 = 0.58 + 0.05 * Math.cos(nx * 6.5) - 0.09 * Math.exp(-Math.pow((nx - 0.32) / 0.2, 2));
+    // Glowing sun
+    const sunDist = Math.hypot(nx - 0.34, ny - 0.28);
+
+    if (ny < ridge1) {
+      if (sunDist < 0.09) return '#fef08a';
+      if (sunDist < 0.17) return '#fdba74';
+      if (ny < 0.22) return rand() > 0.5 ? '#1e3a5f' : '#26466d';
+      if (ny < 0.36) return rand() > 0.4 ? '#c2410c' : '#ea580c';
+      return rand() > 0.5 ? '#f59e0b' : '#fb923c';
+    }
+    if (ny < ridge2) {
+      return nx > 0.56 && ny < ridge1 + 0.07 ? '#cbd5e1' : rand() > 0.4 ? '#334155' : '#1e293b';
+    }
+    if (ny < 0.72) {
+      return rand() > 0.45 ? '#0f172a' : '#1e293b';
+    }
+    // Foreground water reflections
+    if (Math.abs(nx - 0.34) < 0.12 && ny > 0.72) {
+      return rand() > 0.35 ? '#fbbf24' : '#ea580c';
+    }
+    return rand() > 0.4 ? '#0f766e' : '#115e59';
+  };
+
+  // Pass 1: Broad underpainting base strokes (covers 100% of canvas background cleanly)
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 6; col++) {
+      const nx = (col + 0.5) / 6;
+      const ny = (row + 0.5) / 5;
+      strokes.push({
+        nx: nx + (rand() - 0.5) * 0.04,
+        ny: ny + (rand() - 0.5) * 0.04,
+        len: 0.24,
+        thick: 24,
+        angle: (rand() - 0.5) * 0.22,
+        color: sampleArt(nx, ny),
+      });
+    }
+  }
+
+  // Pass 2: Medium impasto color blocks
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 11; col++) {
+      const nx = (col + 0.5) / 11 + (rand() - 0.5) * 0.03;
+      const ny = (row + 0.5) / 9 + (rand() - 0.5) * 0.03;
+      strokes.push({
+        nx,
+        ny,
+        len: 0.14,
+        thick: 13,
+        angle: (rand() - 0.5) * 0.45,
+        color: sampleArt(nx, ny),
+      });
+    }
+  }
+
+  // Pass 3: Fine detail highlights (sun glow, snow cap, water shimmer)
+  for (let i = 0; i < 65; i++) {
+    const nx = 0.06 + rand() * 0.88;
+    const ny = 0.08 + rand() * 0.84;
+    strokes.push({
+      nx,
+      ny,
+      len: 0.08,
+      thick: 6.5,
+      angle: (rand() - 0.5) * 0.5,
+      color: sampleArt(nx, ny),
+    });
+  }
+
+  return strokes;
+}
+
 export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isLight }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -15,37 +223,40 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const pixelCutSample = studyId === 'pixelcut' ? buildPixelCutSourceSample() : null;
+    const paintStrokes = studyId === 'paintstroke' ? buildPaintStrokesList() : [];
+
+    // Reusable offscreen paint canvas so painting accumulates fast at 60fps
+    const paintBuffer = document.createElement('canvas');
+    paintBuffer.width = 240;
+    paintBuffer.height = 240;
+    const paintBufCtx = paintBuffer.getContext('2d');
+    let lastRenderedStrokes = -1;
+
     let rafId = 0;
     const startMs = performance.now();
 
     const drawFourierDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#edf2f9' : '#090d16';
+      ctx.fillStyle = isLight ? '#f0f2f7' : '#06080e';
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle grid
-      ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(148, 163, 184, 0.07)';
-      ctx.lineWidth = 1;
-      for (let gx = 20; gx < w; gx += 28) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, h);
-        ctx.stroke();
-      }
-      for (let gy = 20; gy < h; gy += 28) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(w, gy);
-        ctx.stroke();
+      // Subtle architectural dot grid matching Fourier canvas workspace
+      ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255, 255, 255, 0.075)';
+      for (let gx = 24; gx < w; gx += 32) {
+        for (let gy = 20; gy < h; gy += 32) {
+          ctx.fillRect(gx, gy, 1.5, 1.5);
+        }
       }
 
       const cx = w * 0.5;
-      const cy = h * 0.52;
-      const prog = (tSec * 0.22) % 1;
+      const cy = h * 0.5;
+      const scale = Math.min(w, h) / 190;
+      const prog = (tSec * 0.2) % 1;
       const freqs = [
-        { k: 1, r: 44, ph: 0 },
-        { k: -2, r: 19, ph: 0.4 },
-        { k: 4, r: 10, ph: -0.6 },
-        { k: -6, r: 5.5, ph: 1.1 },
+        { k: 1, r: 46 * scale, ph: 0 },
+        { k: -2, r: 20 * scale, ph: 0.45 },
+        { k: 4, r: 10.5 * scale, ph: -0.6 },
+        { k: -6, r: 6 * scale, ph: 1.1 },
       ];
 
       const evalPt = (theta: number) => {
@@ -59,11 +270,12 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
         return { x: px, y: py };
       };
 
-      // Traced contour up to prog
-      const steps = 160;
+      const steps = 200;
       const maxStep = Math.max(2, Math.floor(prog * steps));
       ctx.strokeStyle = isLight ? '#0c75db' : '#4db2ff';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 3.2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.beginPath();
       for (let i = 0; i <= maxStep; i++) {
         const pt = evalPt((i / steps) * Math.PI * 2);
@@ -72,7 +284,6 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       }
       ctx.stroke();
 
-      // Epicycles & radial arms at current theta
       const curTheta = prog * Math.PI * 2;
       let ax = cx;
       let ay = cy;
@@ -81,14 +292,14 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
         const nx = ax + f.r * Math.cos(f.k * curTheta + f.ph);
         const ny = ay + f.r * Math.sin(f.k * curTheta + f.ph);
 
-        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.2)' : 'rgba(248, 250, 252, 0.24)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(248, 250, 252, 0.22)';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(ax, ay, f.r, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.5)' : 'rgba(248, 250, 252, 0.65)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(248, 250, 252, 0.7)';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(nx, ny);
@@ -100,123 +311,342 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
 
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
-      ctx.arc(ax, ay, 4, 0, Math.PI * 2);
+      ctx.arc(ax, ay, 5, 0, Math.PI * 2);
       ctx.fill();
     };
 
     const drawPixelCutDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#e8eef0' : '#10151c';
+      // 1. Sunlit garden meadow backdrop (matches garden_table scene)
+      const grassGrad = ctx.createLinearGradient(0, 0, 0, h);
+      grassGrad.addColorStop(0, '#366921');
+      grassGrad.addColorStop(1, '#274f17');
+      ctx.fillStyle = grassGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Perspective wooden slab base
-      const size = Math.min(w, h) * 0.64;
-      const bx = (w - size) * 0.5;
-      const by = (h - size) * 0.48;
+      // Tiny lawn daisies
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      for (let i = 0; i < 42; i++) {
+        const dx = ((i * 97 + 19) % w);
+        const dy = ((i * 53 + 11) % h);
+        ctx.beginPath();
+        ctx.arc(dx, dy, (i % 3 === 0 ? 2.2 : 1.4), 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      ctx.fillStyle = isLight ? '#d8b78e' : '#855836';
-      ctx.fillRect(bx - 18, by + size * 0.55, size + 36, size * 0.58);
+      // Background potted plants on upper table corners
+      const drawPot = (px: number, py: number) => {
+        ctx.fillStyle = '#a8512c';
+        ctx.beginPath();
+        ctx.moveTo(px - 16, py);
+        ctx.lineTo(px + 16, py);
+        ctx.lineTo(px + 12, py + 24);
+        ctx.lineTo(px - 12, py + 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2d6a22';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 4, 20, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      drawPot(w * 0.24, h * 0.22);
+      drawPot(w * 0.77, h * 0.22);
 
-      // Progressive pixel doubling levels: 2 -> 4 -> 8 -> 16
-      const cycle = (tSec * 0.45) % 4;
-      const level = Math.floor(cycle);
-      const gridN = [2, 4, 8, 16][level];
-      const cell = size / gridN;
+      // 2. Perspective birch/oak wooden tabletop
+      const tTopY = h * 0.26;
+      const tBotY = h * 0.86;
+      const tTopW = w * 0.74;
+      const tBotW = w * 0.9;
+      ctx.fillStyle = '#19350f';
+      ctx.fillRect(w * 0.14, tBotY, 16, h - tBotY);
+      ctx.fillRect(w * 0.86 - 16, tBotY, 16, h - tBotY);
 
-      for (let gy = 0; gy < gridN; gy++) {
-        for (let gx = 0; gx < gridN; gx++) {
-          const nx = (gx + 0.5) / gridN - 0.5;
-          const ny = (gy + 0.5) / gridN - 0.5;
-          const dist = Math.hypot(nx, ny);
-          let col = '#64748b';
-          if (dist < 0.34) {
-            col = '#fb923c';
-            if (Math.abs(nx + 0.12) < 0.06 && Math.abs(ny + 0.07) < 0.06) col = '#0f172a';
-            else if (Math.abs(nx - 0.12) < 0.06 && Math.abs(ny + 0.07) < 0.06) col = '#0f172a';
-            else if (ny > 0.05 && Math.abs(nx) < 0.14) col = '#fef3c7';
-          } else {
-            col = '#38bdf8';
+      const woodGrad = ctx.createLinearGradient(0, tTopY, 0, tBotY);
+      woodGrad.addColorStop(0, '#cfa97c');
+      woodGrad.addColorStop(1, '#dfc099');
+      ctx.fillStyle = woodGrad;
+      ctx.beginPath();
+      ctx.moveTo((w - tTopW) * 0.5, tTopY);
+      ctx.lineTo((w + tTopW) * 0.5, tTopY);
+      ctx.lineTo((w + tBotW) * 0.5, tBotY);
+      ctx.lineTo((w - tBotW) * 0.5, tBotY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Wood grain planks
+      ctx.strokeStyle = 'rgba(120, 74, 34, 0.16)';
+      ctx.lineWidth = 1.2;
+      for (let i = 1; i <= 5; i++) {
+        const y = tTopY + ((tBotY - tTopY) * i) / 6;
+        const inset = ((y - tTopY) / (tBotY - tTopY)) * (tBotW - tTopW) * 0.5 + tTopW * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5 - inset, y);
+        ctx.lineTo(w * 0.5 + inset, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#a77e52';
+      ctx.fillRect((w - tBotW) * 0.5, tBotY, tBotW, 12);
+
+      // 3. 3D clay slab geometry in perspective
+      const sTopY = h * 0.29;
+      const sBotY = h * 0.74;
+      const sTopW = 216;
+      const sBotW = 264;
+      const slabH = 30;
+      const botLeftX = (w - sBotW) * 0.5;
+
+      // Cast shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(botLeftX - 10, sBotY + slabH + 6);
+      ctx.lineTo(botLeftX + sBotW + 10, sBotY + slabH + 6);
+      ctx.lineTo(botLeftX + sBotW + 18, sBotY + slabH - 14);
+      ctx.lineTo(botLeftX - 2, sBotY + slabH - 14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Doubling levels: 2x2 (4 px) -> 4x4 (16 px) -> 8x8 (64 px) -> 16x16 (256 px) -> 32x32 (1024 px)
+      const stages = [
+        { cols: 2, rows: 2, cuts: 2 },
+        { cols: 4, rows: 4, cuts: 6 },
+        { cols: 8, rows: 8, cuts: 14 },
+        { cols: 16, rows: 16, cuts: 30 },
+        { cols: 32, rows: 32, cuts: 62 },
+      ];
+      const cycle = (tSec * 0.75) % stages.length;
+      const idx = Math.floor(cycle);
+      const frac = cycle - idx;
+      const st = stages[idx];
+
+      // Interpolate quad point for (u, v) in [0..1]
+      const quadPt = (u: number, v: number) => {
+        const rowY = sTopY + v * (sBotY - sTopY);
+        const rowW = sTopW + v * (sBotW - sTopW);
+        return {
+          x: w * 0.5 - rowW * 0.5 + u * rowW,
+          y: rowY,
+        };
+      };
+
+      const data = pixelCutSample?.data;
+      const sW = pixelCutSample?.width ?? 64;
+
+      // Draw quantized cells inside perspective top surface
+      for (let r = 0; r < st.rows; r++) {
+        const v0 = r / st.rows;
+        const v1 = (r + 1) / st.rows;
+        for (let c = 0; c < st.cols; c++) {
+          const u0 = c / st.cols;
+          const u1 = (c + 1) / st.cols;
+          const sx = Math.min(sW - 1, Math.floor(((c + 0.5) / st.cols) * sW));
+          const sy = Math.min(sW - 1, Math.floor(((r + 0.5) / st.rows) * sW));
+          const off = (sy * sW + sx) * 4;
+          const fillCol = data
+            ? `rgb(${data[off]}, ${data[off + 1]}, ${data[off + 2]})`
+            : '#8598ac';
+
+          const p00 = quadPt(u0, v0);
+          const p10 = quadPt(u1, v0);
+          const p11 = quadPt(u1, v1);
+          const p01 = quadPt(u0, v1);
+
+          ctx.fillStyle = fillCol;
+          ctx.beginPath();
+          ctx.moveTo(p00.x, p00.y);
+          ctx.lineTo(p10.x, p10.y);
+          ctx.lineTo(p11.x, p11.y);
+          ctx.lineTo(p01.x, p01.y);
+          ctx.closePath();
+          ctx.fill();
+
+          if (st.cols <= 16) {
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+            ctx.lineWidth = st.cols <= 4 ? 1.8 : st.cols <= 8 ? 1.2 : 0.7;
+            ctx.stroke();
           }
-          ctx.fillStyle = col;
-          ctx.fillRect(bx + gx * cell, by + gy * cell, Math.ceil(cell), Math.ceil(cell));
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-          ctx.lineWidth = Math.max(0.5, 1.4 - level * 0.25);
-          ctx.strokeRect(bx + gx * cell, by + gy * cell, cell, cell);
         }
       }
 
-      // Animated knife blade slicing across
-      const frac = cycle - level;
-      const sliceX = bx + ((frac * 1.15) % 1) * size;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(sliceX, by - 14);
-      ctx.lineTo(sliceX - 10, by + size + 12);
-      ctx.stroke();
+      // Draw extruded 3D front face with vertical cut lines aligned to front edge
+      const frontRow = st.rows - 1;
+      for (let c = 0; c < st.cols; c++) {
+        const u0 = c / st.cols;
+        const u1 = (c + 1) / st.cols;
+        const sx = Math.min(sW - 1, Math.floor(((c + 0.5) / st.cols) * sW));
+        const sy = Math.min(sW - 1, Math.floor(((frontRow + 0.5) / st.rows) * sW));
+        const off = (sy * sW + sx) * 4;
+        const rC = data ? Math.max(0, data[off] - 32) : 95;
+        const gC = data ? Math.max(0, data[off + 1] - 32) : 110;
+        const bC = data ? Math.max(0, data[off + 2] - 32) : 128;
 
-      ctx.fillStyle = isLight ? 'rgba(15,23,42,0.75)' : 'rgba(248,250,252,0.85)';
-      ctx.font = '700 11px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${gridN * gridN} PIXELS`, w * 0.5, h - 14);
-    };
+        const p0 = quadPt(u0, 1);
+        const p1 = quadPt(u1, 1);
+        ctx.fillStyle = `rgb(${rC}, ${gC}, ${bC})`;
+        ctx.fillRect(p0.x, p0.y, Math.ceil(p1.x - p0.x), slabH);
+        if (st.cols <= 16) {
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(p0.x, p0.y, p1.x - p0.x, slabH);
+        }
+      }
 
-    const drawPaintStrokeDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#ece7df' : '#1b201e';
-      ctx.fillRect(0, 0, w, h);
-
-      // Easel wooden frame silhouette
-      ctx.fillStyle = '#9c6b3d';
-      ctx.fillRect(w * 0.47, 8, w * 0.06, h - 16);
-      const cw = w * 0.62;
-      const ch = h * 0.72;
-      const cx = (w - cw) * 0.5;
-      const cy = h * 0.12;
-
-      ctx.fillStyle = '#f6f3ec';
-      ctx.fillRect(cx, cy, cw, ch);
-      ctx.fillStyle = '#b78352';
-      ctx.fillRect(cx - 12, cy + ch, cw + 24, 9);
-
-      // Progressive brushstrokes revealed 0 -> 100%
-      const strokes = [
-        { x0: 0.1, y0: 0.25, x1: 0.9, y1: 0.22, w: 28, c: '#38bdf8' },
-        { x0: 0.15, y0: 0.52, x1: 0.88, y1: 0.48, w: 26, c: '#f59e0b' },
-        { x0: 0.12, y0: 0.78, x1: 0.9, y1: 0.8, w: 26, c: '#0f766e' },
-        { x0: 0.32, y0: 0.34, x1: 0.56, y1: 0.3, w: 18, c: '#fef08a' },
-        { x0: 0.22, y0: 0.68, x1: 0.52, y1: 0.62, w: 12, c: '#1e293b' },
-        { x0: 0.48, y0: 0.61, x1: 0.8, y1: 0.68, w: 12, c: '#334155' },
-        { x0: 0.38, y0: 0.3, x1: 0.46, y1: 0.33, w: 7, c: '#ffffff' },
-        { x0: 0.25, y0: 0.82, x1: 0.72, y1: 0.83, w: 6, c: '#fbbf24' },
-      ];
-      const prog = ((tSec * 0.32) % 1.15) / 1.0;
-      const visCount = Math.min(strokes.length, Math.ceil(prog * strokes.length));
+      // Animated 3D Kitchen Knife slicing smoothly down at an active cut
+      const cutU = 0.25 + ((idx * 0.31 + frac * 0.6) % 0.6);
+      const dip = Math.sin(Math.min(1, frac * 1.4) * Math.PI);
+      const bladeTop = quadPt(cutU, 0.05);
+      const bladeBot = quadPt(cutU, 0.92);
+      const liftY = (1 - dip) * 26;
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(cx, cy, cw, ch);
-      ctx.clip();
+      ctx.moveTo(bladeTop.x, bladeTop.y - 36 - liftY);
+      ctx.lineTo(bladeBot.x + 12, bladeBot.y - 16 - liftY);
+      ctx.lineTo(bladeBot.x + 12, bladeBot.y + 8 - liftY);
+      ctx.lineTo(bladeTop.x, bladeTop.y - 6 - liftY);
+      ctx.closePath();
+      const steelGrad = ctx.createLinearGradient(bladeTop.x - 10, 0, bladeBot.x + 20, 0);
+      steelGrad.addColorStop(0, '#e2e8f0');
+      steelGrad.addColorStop(0.5, '#ffffff');
+      steelGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = steelGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Walnut knife handle
+      ctx.strokeStyle = '#5c3317';
+      ctx.lineWidth = 10;
       ctx.lineCap = 'round';
-      for (let i = 0; i < visCount; i++) {
-        const s = strokes[i];
-        ctx.strokeStyle = s.c;
-        ctx.lineWidth = s.w;
-        ctx.beginPath();
-        ctx.moveTo(cx + s.x0 * cw, cy + s.y0 * ch);
-        ctx.quadraticCurveTo(
-          cx + (s.x0 + s.x1) * 0.5 * cw,
-          cy + ((s.y0 + s.y1) * 0.5 - 0.05) * ch,
-          cx + s.x1 * cw,
-          cy + s.y1 * ch,
-        );
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      ctx.moveTo(bladeBot.x + 12, bladeBot.y - 6 - liftY);
+      ctx.lineTo(bladeBot.x + 48, bladeBot.y + 18 - liftY);
+      ctx.stroke();
       ctx.restore();
 
-      const pct = Math.min(100, Math.round(prog * 100));
-      ctx.fillStyle = isLight ? 'rgba(15,23,42,0.75)' : 'rgba(248,250,252,0.85)';
-      ctx.font = '700 11px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${pct}% PAINTED`, w * 0.5, h - 10);
+      // Authentic HUD text matching PixelCut 3D overlay
+      drawOutlinedText(ctx, 'CAN YOU GUESS WHAT THIS IS?', w * 0.5, 28, '700 18px Geist, Inter, sans-serif');
+      drawOutlinedText(
+        ctx,
+        `${st.cuts} CUTS · ${st.cols * st.rows} PIXELS`,
+        w * 0.5,
+        h - 24,
+        '700 15px Geist Mono, monospace',
+      );
+    };
+
+    const drawPaintStrokeDemo = (tSec: number, w: number, h: number) => {
+      // 1. Dark olive/charcoal studio backdrop (matches PaintStroke 3D easel scene)
+      const studioGrad = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.5, w * 0.72);
+      studioGrad.addColorStop(0, '#2d3129');
+      studioGrad.addColorStop(1, '#1a1d17');
+      ctx.fillStyle = studioGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Wooden Oak Easel (center mast, angled legs, lower shelf)
+      const cw = 216;
+      const ch = 216;
+      const cx = (w - cw) * 0.5;
+      const cy = (h - ch) * 0.48;
+
+      // Center easel spine
+      ctx.fillStyle = '#9b6b3e';
+      ctx.fillRect(w * 0.5 - 12, 0, 24, h);
+      // Lower A-frame angled legs
+      ctx.strokeStyle = '#855830';
+      ctx.lineWidth = 16;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 - 50, cy + ch);
+      ctx.lineTo(w * 0.5 - 98, h + 6);
+      ctx.moveTo(w * 0.5 + 50, cy + ch);
+      ctx.lineTo(w * 0.5 + 98, h + 6);
+      ctx.stroke();
+      // Top canvas clamp block
+      ctx.fillStyle = '#b48252';
+      ctx.fillRect(w * 0.5 - 24, cy - 16, 48, 16);
+
+      // Stretched white canvas + shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(cx + 6, cy + 6, cw, ch);
+      ctx.fillStyle = '#f5f2eb';
+      ctx.fillRect(cx, cy, cw, ch);
+
+      // Animate progress 0% -> 100% smoothly with brief hold at 100%
+      const total = paintStrokes.length || 1;
+      const phaseT = (tSec * 0.24) % 1.2;
+      const rawProg = Math.min(1, phaseT);
+      const activeCount = Math.max(1, Math.min(total, Math.round(rawProg * total)));
+
+      if (paintBufCtx) {
+        if (activeCount < lastRenderedStrokes || lastRenderedStrokes < 0) {
+          paintBufCtx.fillStyle = '#f5f2eb';
+          paintBufCtx.fillRect(0, 0, paintBuffer.width, paintBuffer.height);
+          lastRenderedStrokes = 0;
+        }
+        const bw = paintBuffer.width;
+        const bh = paintBuffer.height;
+        for (let i = lastRenderedStrokes; i < activeCount; i++) {
+          const s = paintStrokes[i];
+          const px = s.nx * bw;
+          const py = s.ny * bh;
+          const halfL = s.len * bw * 0.5;
+          const cosA = Math.cos(s.angle);
+          const sinA = Math.sin(s.angle);
+          paintBufCtx.save();
+          paintBufCtx.strokeStyle = s.color;
+          paintBufCtx.lineWidth = s.thick;
+          paintBufCtx.lineCap = 'round';
+          paintBufCtx.beginPath();
+          paintBufCtx.moveTo(px - cosA * halfL, py - sinA * halfL);
+          paintBufCtx.lineTo(px + cosA * halfL, py + sinA * halfL);
+          paintBufCtx.stroke();
+          paintBufCtx.restore();
+        }
+        lastRenderedStrokes = activeCount;
+        ctx.drawImage(paintBuffer, cx, cy, cw, ch);
+      }
+
+      // Easel bottom horizontal tray ledge (in front of bottom edge of canvas)
+      ctx.fillStyle = '#bd8b5a';
+      ctx.fillRect(cx - 26, cy + ch - 4, cw + 52, 16);
+      ctx.fillStyle = '#8b5e34';
+      ctx.fillRect(cx - 26, cy + ch + 12, cw + 52, 5);
+
+      // 3. Active 3D Artist Paintbrush sweeping on canvas when painting < 100%
+      const curStroke = paintStrokes[Math.min(total - 1, activeCount - 1)];
+      if (curStroke && rawProg < 0.98) {
+        const tx = cx + curStroke.nx * cw;
+        const ty = cy + curStroke.ny * ch;
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(-0.55);
+        // Brush bristles tipped in active color
+        ctx.fillStyle = curStroke.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-7, 16);
+        ctx.lineTo(7, 16);
+        ctx.closePath();
+        ctx.fill();
+        // Silver ferrule
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-7.5, 16, 15, 16);
+        // Wooden handle
+        ctx.fillStyle = '#6b3e1f';
+        ctx.fillRect(-5.5, 32, 11, 86);
+        ctx.restore();
+      }
+
+      // Authentic HUD text matching PaintStroke 3D overlay
+      const pct = Math.min(100, Math.round(rawProg * 100));
+      drawOutlinedText(ctx, 'CAN YOU GUESS THE PAINTING?', w * 0.5, 24, '700 16px Geist, Inter, sans-serif');
+      drawOutlinedText(
+        ctx,
+        pct >= 100 ? '100% · OBRA TERMINADA' : `${activeCount * 12} STROKES · ${pct}%`,
+        w * 0.5,
+        h - 22,
+        '700 14px Geist Mono, monospace',
+        pct >= 100 ? '#facc15' : '#ffffff',
+      );
     };
 
     const render = (now: number) => {
@@ -236,8 +666,8 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
   return (
     <canvas
       ref={canvasRef}
-      width={340}
-      height={190}
+      width={680}
+      height={380}
       className="hub-card-preview-canvas"
       aria-hidden="true"
     />
