@@ -22,9 +22,15 @@ interface HubLandingProps {
 }
 
 const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
-  fourier: ['FFT 2D + Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
-  pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D + ASMR', '9:16 · 1:1 · 16:9'],
-  paintstroke: ['4 estilos pictóricos', 'Pincel 3D + Caballete', '0 → 100% fluido'],
+  fourier: ['FFT 2D · Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
+  pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
+  paintstroke: ['4 estilos pictóricos', 'Pincel 3D · Caballete', 'Progreso 0 → 100%'],
+};
+
+const STUDY_INDEX: Record<StudyId, string> = {
+  fourier: '01',
+  pixelcut: '02',
+  paintstroke: '03',
 };
 
 export const HubLanding: React.FC<HubLandingProps> = ({
@@ -67,58 +73,64 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   );
 
   const handleUrl = useCallback(
-    async (rawUrl: string) => {
-      const clean = rawUrl.trim();
+    async (raw: string) => {
+      const clean = raw.trim();
       if (!clean) return;
       const isDataUrl = /^data:image\//i.test(clean);
-      const label = isDataUrl ? 'imagen_pegada.png' : clean.split('/').pop()?.split('?')[0] || 'Imagen URL';
+      const label = isDataUrl
+        ? 'imagen_portapapeles.png'
+        : clean.split('/').pop()?.split('?')[0] || 'imagen_url.png';
       try {
         await loadSrcAsCanvas(clean, label, !isDataUrl);
       } catch {
         if (!isDataUrl && /^https?:\/\//i.test(clean)) {
           const resp = await fetch(clean, { mode: 'cors' });
-          if (!resp.ok) throw new Error('HTTP error');
+          if (!resp.ok) throw new Error('Error al descargar URL.');
           const blob = await resp.blob();
-          const file = new File([blob], label, { type: blob.type || 'image/png' });
-          await handleFile(file);
+          await handleFile(new File([blob], label, { type: blob.type || 'image/png' }));
           return;
         }
-        throw new Error('CORS blocked');
+        throw new Error('URL bloqueada por CORS.');
       }
     },
     [handleFile, loadSrcAsCanvas],
   );
 
-  const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
-    enabled: true,
-    onFile: handleFile,
-    onUrl: handleUrl,
-    ignoreUrlInputId: 'hubImageUrlInput',
-  });
-
-  const handlePasteButton = async () => {
+  const handlePasteButton = useCallback(async () => {
+    if (!navigator.clipboard?.read) {
+      setDropError('Tu navegador restringe el botón Pegar: usa Cmd/Ctrl+V directo sobre la página.');
+      return;
+    }
     try {
       const items = await navigator.clipboard.read();
       for (const item of items) {
         const imgType = item.types.find((t) => t.startsWith('image/'));
         if (imgType) {
           const blob = await item.getType(imgType);
-          await handleFile(new File([blob], 'portapapeles.png', { type: imgType }));
+          await handleFile(new File([blob], 'pegado.png', { type: imgType }));
           return;
         }
       }
+      setDropError('No hay ninguna imagen en el portapapeles.');
     } catch {
-      // Clipboard API restricted; user can press Ctrl/Cmd+V
+      setDropError('Usa Cmd/Ctrl+V directo para pegar tu imagen.');
     }
-  };
+  }, [handleFile]);
+
+  const { isDraggingOver, dropError, clearDropError, setDropError } = useGlobalImageDrop({
+    enabled: true,
+    onFile: handleFile,
+    onUrl: handleUrl,
+    ignoreUrlInputId: 'hubImageUrlInput',
+  });
 
   return (
     <div className="hub-landing">
       {isDraggingOver && (
         <div className="global-drop-overlay" aria-hidden="true">
           <div className="global-drop-box">
-            <strong>Suelta tu imagen aquí</strong>
-            <span>Elige después si quieres abrirla en Fourier, PixelCut 3D o PaintStroke 3D</span>
+            <strong>Suelta tu imagen en {STUDIO_BRAND.name}</strong>
+            <span>Prepárala aquí para abrirla directo en cualquier estudio</span>
           </div>
         </div>
       )}
@@ -129,25 +141,41 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         </div>
       )}
 
-      <div className="hub-inner">
-        <section className="hub-hero-shell">
-          <div className="hub-hero-glow" aria-hidden="true" />
-          <div className="hub-header-bar">
-            <div className="hub-header-copy">
-              <div className="hub-eyebrow-row">
-                <span className="hub-eyebrow-prism" aria-hidden="true" />
-                <span className="hub-eyebrow">{STUDIO_BRAND.name}</span>
-                <span className="hub-eyebrow-sep" aria-hidden="true">/</span>
-                <span className="hub-eyebrow-muted">Suite creativa local</span>
-              </div>
-              <h1 className="hub-title">Una imagen, tres motores visuales.</h1>
-              <p className="hub-subtitle">
-                Cada estudio mantiene su propia sesión, cámara y parámetros. Elige uno para empezar
-                desde cero o carga una imagen aquí para abrirla directo.
-              </p>
+      <div className="hub-frame">
+        {/* Architectural Split Hero */}
+        <section className="hub-hero-grid" aria-label="Resumen de la suite">
+          <div className="hub-hero-left">
+            <div className="hub-status-pill">
+              <span className="hub-status-dot" aria-hidden="true" />
+              <span>{STUDIO_BRAND.name.toUpperCase()} // SUITE LOCAL</span>
             </div>
 
-            <div className="hub-drop-panel">
+            <h1 className="hub-title">
+              Tres motores, una imagen,{' '}
+              <em>criterio propio.</em>
+            </h1>
+            <p className="hub-subtitle">
+              Cada laboratorio conserva su cámara, escena y estado independiente. Empieza en blanco
+              dentro de cualquiera o prepara una imagen base aquí para abrirla sin perder tiempo.
+            </p>
+
+            <dl className="hub-meta-strip">
+              <div className="hub-meta-cell">
+                <dt>03</dt>
+                <dd>Motores independientes</dd>
+              </div>
+              <div className="hub-meta-cell">
+                <dt>9:16 · 1:1 · 16:9</dt>
+                <dd>Aspectos adaptativos</dd>
+              </div>
+              <div className="hub-meta-cell">
+                <dt>100% Local</dt>
+                <dd>MP4 · MOV · WebM · PNG</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="hub-hero-right">
             <input
               ref={fileInputRef}
               type="file"
@@ -160,6 +188,11 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               }}
             />
 
+            <div className="hub-intake-head">
+              <span className="hub-hud-label">ENTRADA RÁPIDA</span>
+              <span className="hub-hud-muted">CMD+V / DROP</span>
+            </div>
+
             {!stagedImage ? (
               <div className="hub-drop-card">
                 <div
@@ -171,8 +204,8 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
                   }}
                 >
-                  <strong>Suelta o pega una imagen aquí</strong>
-                  <span>Arrastra un archivo, presiona Cmd/Ctrl+V o usa los accesos rápidos</span>
+                  <strong>Arrastra o pega una imagen</strong>
+                  <span>PNG, JPG, WebP o SVG · listas para enviar a los 3 labs</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button
@@ -215,6 +248,13 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       placeholder="https://ejemplo.com/imagen.png"
                       value={urlVal}
                       onChange={(e) => setUrlVal(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && urlVal.trim()) {
+                          e.preventDefault();
+                          void handleUrl(urlVal);
+                          setShowUrlBar(false);
+                        }
+                      }}
                     />
                     <button
                       type="button"
@@ -233,10 +273,10 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               <div className="hub-staged-card">
                 <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-thumb" />
                 <div className="hub-staged-info">
-                  <span className="hub-staged-tag">Imagen preparada</span>
+                  <span className="hub-staged-tag">LISTA PARA ENVIAR</span>
                   <strong title={stagedImage.name}>{stagedImage.name}</strong>
                   <span className="hub-staged-dims">
-                    {stagedImage.canvas.width}×{stagedImage.canvas.height} · Elige estudio abajo
+                    {stagedImage.canvas.width}×{stagedImage.canvas.height} px
                   </span>
                 </div>
                 <button
@@ -250,10 +290,16 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 </button>
               </div>
             )}
-            </div>
           </div>
         </section>
 
+        {/* Hairline Section Header */}
+        <div className="hub-section-bar">
+          <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES</span>
+          <span className="hub-hud-muted">SELECCIONA UN LABORATORIO</span>
+        </div>
+
+        {/* 1px Hairline-Joined Studio Grid (ArtCraft + Portfolio rhythm) */}
         <section className="hub-cards-grid" aria-label="Estudios disponibles">
           {STUDY_CATALOG.map((study) => {
             const hasSession = sessionActiveMap[study.id];
@@ -264,10 +310,19 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 className="hub-card"
                 style={{ '--study-accent': study.accent } as React.CSSProperties}
               >
+                <div className="hub-card-topmeta">
+                  <span className="hub-hud-label">
+                    {STUDY_INDEX[study.id]} // {study.shortName.toUpperCase()}
+                  </span>
+                  {hasSession ? (
+                    <span className="hub-card-session-pill">EN SESIÓN</span>
+                  ) : (
+                    <span className="hub-hud-muted">{study.badge}</span>
+                  )}
+                </div>
+
                 <div className="hub-card-preview-wrap">
                   <StudyCardPreview studyId={study.id} isLight={resolvedTheme === 'light'} />
-                  <span className="hub-card-badge">{study.badge}</span>
-                  {hasSession && <span className="hub-card-session-pill">En sesión</span>}
                 </div>
 
                 <div className="hub-card-body">
@@ -276,7 +331,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       className="hub-card-app-icon"
                       style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
                     >
-                      <StudyLogoIcon id={study.id} size={17} />
+                      <StudyLogoIcon id={study.id} size={16} />
                     </span>
                     <div className="hub-card-titles">
                       <h2>{study.name}</h2>
@@ -304,7 +359,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                         onClick={() => onOpenStudy(study.id, true)}
                       >
                         <span>Abrir con imagen</span>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M5 12h14M13 5l7 7-7 7" />
                         </svg>
                       </button>
@@ -324,7 +379,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       onClick={() => onOpenStudy(study.id, false)}
                     >
                       <span>{hasSession ? `Volver a ${study.shortName}` : `Abrir ${study.shortName}`}</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M5 12h14M13 5l7 7-7 7" />
                       </svg>
                     </button>

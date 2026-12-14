@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FullscreenIcon } from '../../../shared/brandIcons';
+import { useStageFullscreen } from '../../../shared/useStageFullscreen';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type { PaintStrokeStudioEngine } from '../engine/studioEngine';
 import type { CanvasAspect, StageTab, StudioSnapshot } from '../types/paint';
@@ -22,13 +24,16 @@ function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapshot }) => {
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageRootRef);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef({
     active: false,
+    capturing: false,
     mode: 'pan' as 'pan' | 'moveImage',
     startX: 0,
     startY: 0,
@@ -74,15 +79,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
     aspect === '16:9' ? { w: 16, h: 9 } : aspect === '1:1' ? { w: 1, h: 1 } : { w: 9, h: 16 };
 
   const isPreview = snapshot.activeViewTab === 'preview' && !snapshot.exporting;
+  const allowTouchPan = (isPreview && snapshot.previewTool === 'move') || zoom > 1.02;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
-    if (t.closest('button') || t.closest('.mask-tools-pill') || t.closest('.workspace-zoom-hud') || t.closest('.workspace-origin-pip')) {
+    if (
+      t.closest('button') ||
+      t.closest('.mask-tools-pill') ||
+      t.closest('.workspace-zoom-hud') ||
+      t.closest('.workspace-origin-pip') ||
+      t.closest('.stage-fullscreen-bar')
+    ) {
       return;
     }
     const moveImageMode = isPreview && snapshot.previewTool === 'move';
+    const shouldCapture = e.pointerType === 'mouse' || moveImageMode || zoom > 1.02;
     dragRef.current = {
       active: true,
+      capturing: shouldCapture,
       mode: moveImageMode ? 'moveImage' : 'pan',
       startX: e.clientX,
       startY: e.clientY,
@@ -92,7 +106,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
       oy: pan.y,
       moved: false,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (shouldCapture) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -114,27 +130,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
 
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
-    if (!d.moved && Math.hypot(dx, dy) > 4) d.moved = true;
-    if (d.moved) setPan({ x: d.ox + dx, y: d.oy + dy });
+    if (!d.moved && Math.hypot(dx, dy) > 6) d.moved = true;
+    if (d.capturing && d.moved) setPan({ x: d.ox + dx, y: d.oy + dy });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d.active) return;
     const wasMoved = d.moved;
+    const wasCapturing = d.capturing;
     d.active = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
+    d.capturing = false;
+    if (wasCapturing) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
     }
-    if (!wasMoved && e.button === 0 && isPreview && snapshot.previewTool === 'eyedropper') {
+    if (!wasMoved && (e.button === 0 || e.pointerType !== 'mouse') && isPreview && snapshot.previewTool === 'eyedropper') {
       engine.handlePreviewCanvasClick(e.clientX, e.clientY);
     }
   };
 
   return (
-    <div className="stage-main">
+    <div ref={stageRootRef} className={`stage-main ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
       <header className="stage-topbar">
         <div className="stage-topbar-left">
           <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
@@ -205,6 +225,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
 
       <div
         ref={viewportRef}
+        data-aspect={aspect}
+        data-touch-pan={allowTouchPan ? 'true' : 'false'}
         className={`stage-viewport ${
           isPreview
             ? snapshot.previewTool === 'eyedropper'
@@ -309,16 +331,44 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
         )}
 
         <div className="workspace-zoom-hud">
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.5, z / 1.15))}>
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.5, z / 1.15))} title="Alejar">
             −
           </button>
           <button type="button" className="zoom-btn" onClick={resetView} title="Restablecer vista">
             {Math.round(zoom * 100)}%
           </button>
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(4, z * 1.15))}>
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(4, z * 1.15))} title="Acercar">
             +
           </button>
+          <button
+            type="button"
+            className={`zoom-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
+            onClick={toggleFullscreen}
+            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          >
+            <FullscreenIcon active={isFullscreen} size={13} />
+          </button>
         </div>
+
+        {isFullscreen && (
+          <div className="stage-fullscreen-bar" role="toolbar" aria-label="Controles en pantalla completa">
+            {snapshot.hasImage && (
+              <>
+                <button type="button" className="stage-fullscreen-btn" onClick={() => engine.togglePlay()}>
+                  {snapshot.playing ? '❚❚ Pausar' : '▶ Reproducir'}
+                </button>
+                <button type="button" className="stage-fullscreen-btn" onClick={() => engine.restart()}>
+                  ↺ Reiniciar
+                </button>
+              </>
+            )}
+            <button type="button" className="stage-fullscreen-btn" onClick={toggleFullscreen}>
+              <FullscreenIcon active size={12} />
+              <span>Salir</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

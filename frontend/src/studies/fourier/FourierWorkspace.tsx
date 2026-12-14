@@ -224,6 +224,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             onToggleCompareOriginal={() => engine.toggleCompareOriginal()}
             onStartParametricPi={() => executeDirectSourceAction(() => engine.loadParametricTest())}
             onReturnManualMode={() => engine.returnToManualImageMode()}
+            onTogglePlay={() => engine.togglePlayPause()}
+            onRestart={() => engine.restartAnimation()}
           />
 
           <TransportBar

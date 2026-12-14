@@ -2160,6 +2160,10 @@
   background-image: radial-gradient(circle, var(--ws-dot, rgba(255, 255, 255, 0.075)) 1px, transparent 1px);
   cursor: grab;
   user-select: none;
+  touch-action: pan-y;
+}
+
+.study-fourier .workspace-canvas-area[data-touch-pan='true']{
   touch-action: none;
 }
 
@@ -2299,6 +2303,17 @@
   color: var(--accent);
   border-left: 1px solid var(--border-subtle);
   border-radius: 0 6px 6px 0;
+}
+
+.study-fourier .zoom-hud-btn.zoom-fs-btn{
+  border-left: 1px solid var(--border-subtle);
+  border-radius: 0 6px 6px 0;
+  margin-left: 2px;
+  width: 28px;
+}
+
+.study-fourier .zoom-hud-btn.zoom-fs-btn.is-active{
+  color: var(--accent);
 }
 
 .study-fourier .zoom-hud-btn:hover, .study-fourier .zoom-hud-readout:hover, .study-fourier .zoom-hud-reset:hover{
@@ -2451,90 +2466,110 @@
    Authoritative Responsive Mobile & Tablet Rules
    ========================================================= */
 @media (max-width: 960px) {
-  .study-fourier html, .study-fourier body, .study-fourier #root{
-    height: auto;
-    min-height: 100dvh;
-    overflow-x: clip;
-    overflow-y: auto;
-  }
-
   .study-fourier .studio-shell{
     display: flex;
     flex-direction: column;
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
+    height: auto !important;
+    min-height: 0;
+    overflow: visible !important;
   }
 
   .study-fourier .stage-column{
     order: 1;
-    height: auto;
+    height: auto !important;
     min-height: 0;
-    overflow: visible;
+    overflow: visible !important;
   }
 
   .study-fourier .stage-main{
     flex: none;
-    overflow: visible;
+    overflow: visible !important;
   }
 
   .study-fourier .macos-stage-bar{
     height: auto;
     min-height: 0;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 7px;
-    padding: 8px 10px;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
   }
 
   .study-fourier .macos-stage-bar .stage-topbar-left{
     width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 6px;
     justify-content: flex-start;
   }
 
+  .study-fourier .macos-stage-bar .stage-topbar-left::-webkit-scrollbar{
+    display: none;
+  }
+
   .study-fourier .stage-stats-row{
-    width: 100%;
-    justify-content: flex-start;
+    display: none;
   }
 
-  .study-fourier .macos-stage-telemetry{
-    max-width: 100%;
-    white-space: normal;
-    font-size: 11px;
-    line-height: 1.35;
-  }
-
-  /* Conservar container-type: size en altura definida para que 9:16, 1:1 y 16:9 escalen exacto en móvil */
+  /* Visualizador adaptado estilo YouTube en móvil */
   .study-fourier .stage-viewport.workspace-canvas-area{
     flex: none;
-    height: clamp(320px, 56dvh, 520px);
+    width: 100%;
+    height: clamp(320px, 55dvh, 470px);
     container-type: size;
-    padding: 8px;
+    padding: 6px 0;
+    background-image: none;
   }
 
-  .study-fourier .workspace-artboard{
-    height: min(calc(100cqh - 16px), calc((100cqw - 16px) * var(--frame-h) / var(--frame-w)));
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='16:9']{
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: 58dvh;
+    padding: 0;
+    container-type: normal;
+  }
+
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='16:9'] .workspace-artboard{
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='1:1']{
+    height: min(100vw, 400px);
+    padding: 0;
+  }
+
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='1:1'] .workspace-artboard{
+    height: 100%;
+  }
+
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='9:16'] .workspace-artboard{
+    height: calc(100cqh - 12px);
   }
 
   .study-fourier .macos-sidebar{
     order: 2;
-    height: auto;
+    width: 100%;
+    height: auto !important;
     border-right: 0;
     border-top: 1px solid var(--border-subtle);
-    overflow: visible;
+    overflow: visible !important;
   }
 
   .study-fourier .macos-inspector-scroll{
-    overflow: visible;
-    padding: 8px 14px 28px;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 10px 14px 36px;
   }
 
   .study-fourier .transport-bar{
     padding: 8px 10px;
     gap: 6px 8px;
     flex-wrap: wrap;
+    border-bottom: 1px solid var(--border-subtle);
   }
 }
 
@@ -2559,9 +2594,9 @@
     font-size: 11px;
   }
 
-  .study-fourier .stage-viewport.workspace-canvas-area{
-    height: clamp(280px, 50dvh, 420px);
-    padding: 6px;
+  .study-fourier .stage-viewport.workspace-canvas-area[data-aspect='9:16']{
+    height: clamp(300px, 52dvh, 430px);
+    padding: 4px 0;
   }
 
   .study-fourier .workspace-empty-state{

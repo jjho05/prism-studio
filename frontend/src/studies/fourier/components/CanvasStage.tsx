@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FullscreenIcon } from '../../../shared/brandIcons';
+import { useStageFullscreen } from '../../../shared/useStageFullscreen';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
 import { isLightCanvasBg } from '../engine/renderer2d';
 
@@ -15,6 +17,8 @@ interface CanvasStageProps {
   onToggleCompareOriginal: () => void;
   onStartParametricPi: () => void;
   onReturnManualMode: () => void;
+  onTogglePlay: () => void;
+  onRestart: () => void;
 }
 
 const MIN_ZOOM = 0.4;
@@ -39,9 +43,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onToggleCompareOriginal,
   onStartParametricPi,
   onReturnManualMode,
+  onTogglePlay,
+  onRestart,
 }) => {
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageRootRef);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -50,6 +58,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const dragStateRef = useRef<{
     active: boolean;
+    capturing: boolean;
     pointerId: number;
     startX: number;
     startY: number;
@@ -58,6 +67,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     moved: boolean;
   }>({
     active: false,
+    capturing: false,
     pointerId: -1,
     startX: 0,
     startY: 0,
@@ -134,20 +144,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         ? { w: 1, h: 1 }
         : { w: 9, h: 16 };
 
+  const allowTouchPan = zoom > 1.02;
+  const playingNow = isWaveMode ? snapshot.isWavePlaying : snapshot.isPlaying;
+  const canTogglePlay = isWaveMode ? !isBusy : snapshot.hasGenerated && !isBusy;
+
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (
       target.closest('button') ||
       target.closest('.mask-tools-pill') ||
       target.closest('.workspace-zoom-hud') ||
-      target.closest('.workspace-origin-pip')
+      target.closest('.workspace-origin-pip') ||
+      target.closest('.stage-fullscreen-bar')
     ) {
       return;
     }
-    if (e.button !== 0 && e.button !== 1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
 
+    const shouldCapture = e.pointerType === 'mouse' || zoom > 1.02;
     dragStateRef.current = {
       active: true,
+      capturing: shouldCapture,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
@@ -155,7 +172,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       originPanY: pan.y,
       moved: false,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (shouldCapture) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -164,11 +183,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     const dx = e.clientX - st.startX;
     const dy = e.clientY - st.startY;
-    if (!st.moved && Math.hypot(dx, dy) > 4) {
+    if (!st.moved && Math.hypot(dx, dy) > 6) {
       st.moved = true;
-      setIsPanning(true);
+      if (st.capturing) setIsPanning(true);
     }
-    if (st.moved) {
+    if (st.capturing && st.moved) {
       setPan({
         x: st.originPanX + dx,
         y: st.originPanY + dy,
@@ -181,17 +200,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (!st.active || st.pointerId !== e.pointerId) return;
 
     const wasMoved = st.moved;
+    const wasCapturing = st.capturing;
     st.active = false;
+    st.capturing = false;
     st.pointerId = -1;
     setIsPanning(false);
 
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
+    if (wasCapturing) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
     }
 
-    if (!wasMoved && e.button === 0 && showMaskTools) {
+    if (!wasMoved && (e.button === 0 || e.pointerType !== 'mouse') && showMaskTools) {
       onCanvasClick(e.clientX, e.clientY);
     }
   };
@@ -205,7 +228,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   } as React.CSSProperties;
 
   return (
-    <div className="stage-main">
+    <div ref={stageRootRef} className={`stage-main ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
       {/* Barra superior: [Original | Recorte | Simulación] + [Simulación π | Ondas de señal] + regreso a imagen manual */}
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
@@ -336,6 +359,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* Área de trabajo abierta adaptable a tema Claro / Oscuro con Zoom y Pan */}
       <div
         ref={hostRef}
+        data-aspect={snapshot.canvasAspect}
+        data-touch-pan={allowTouchPan ? 'true' : 'false'}
         className={`stage-viewport workspace-canvas-area ${isLightWorkspace ? 'is-light-ws' : 'is-dark-ws'} ${
           isPanning ? 'is-panning' : ''
         } ${showMaskTools && !isPanning ? 'is-eyedropper-ready' : ''}`}
@@ -510,7 +535,35 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               Centrar
             </button>
           )}
+          <button
+            type="button"
+            className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
+            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            onClick={toggleFullscreen}
+          >
+            <FullscreenIcon active={isFullscreen} size={13} />
+          </button>
         </div>
+
+        {isFullscreen && (
+          <div className="stage-fullscreen-bar" role="toolbar" aria-label="Controles en pantalla completa">
+            {canTogglePlay && (
+              <>
+                <button type="button" className="stage-fullscreen-btn" onClick={onTogglePlay}>
+                  {playingNow ? '❚❚ Pausar' : '▶ Reproducir'}
+                </button>
+                <button type="button" className="stage-fullscreen-btn" onClick={onRestart}>
+                  ↺ Reiniciar
+                </button>
+              </>
+            )}
+            <button type="button" className="stage-fullscreen-btn" onClick={toggleFullscreen}>
+              <FullscreenIcon active size={12} />
+              <span>Salir</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
