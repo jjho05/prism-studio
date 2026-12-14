@@ -5,7 +5,7 @@ import {
   type SharedSourcePayload,
   type StudyId,
 } from '../config/brand';
-import { STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
+import { CloseIcon, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
 import { cloneSourceToCanvas } from '../shared/dropHelper';
 import type { ResolvedTheme } from '../shared/theme';
 import { useGlobalImageDrop } from '../shared/useGlobalImageDrop';
@@ -101,7 +101,7 @@ const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: st
     num: '04',
     title: 'Visualizador a pantalla completa',
     detail: 'Reproduce la animación en modo cine tanto en escritorio como en móvil',
-    keys: 'PANTALLA ⛶ · ESC',
+    keys: 'PANTALLA COMPLETA',
   },
   {
     num: '05',
@@ -229,7 +229,9 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       {dropError && (
         <div className="drop-error-toast" role="alert" onClick={clearDropError}>
           <span>{dropError}</span>
-          <strong>✕</strong>
+          <span className="drop-error-toast-close" aria-hidden="true">
+            <CloseIcon size={13} />
+          </span>
         </div>
       )}
 
@@ -399,7 +401,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   title="Quitar imagen preparada"
                   aria-label="Quitar imagen preparada"
                 >
-                  ✕
+                  <CloseIcon size={12} />
                 </button>
               </div>
             )}

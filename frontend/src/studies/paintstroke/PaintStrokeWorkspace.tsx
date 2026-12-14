@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { CloseIcon } from '../../shared/brandIcons';
+import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
+import { readClipboardImageOrUrl } from '../../shared/dropHelper';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
+import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
 import { TransportBar } from './components/TransportBar';
 import { unlockLiveAudio } from './engine/audioSynth';
+import { BUILTIN_PRESETS } from './engine/presets';
 import type { PaintStrokeStudioEngine } from './engine/studioEngine';
 import type { StudioConfig, StudioSnapshot, VideoFormat } from './types/paint';
 
@@ -62,8 +67,42 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
     };
   }, [engine]);
 
-  const onDropFile = useCallback((f: File) => engine.loadImageFile(f), [engine]);
-  const onDropUrl = useCallback((u: string) => engine.loadImageUrl(u), [engine]);
+  const {
+    pendingAction,
+    confirmBusy,
+    requestAction,
+    handleCancel,
+    handleDiscardAndContinue,
+    handleSavePngAndContinue,
+    handleExportVideoInstead,
+  } = useGuardedSourceAction({
+    hasGenerated: snapshot.hasGenerated,
+    hasExportedCurrent: snapshot.hasExportedCurrent,
+    isBusy: snapshot.exporting,
+    onBusyNotice: (msg) => engine.reportNotice(msg, true),
+    onExportPng: () => engine.exportPng(),
+    onExportVideo: () => engine.exportVideo(videoFormat),
+  });
+
+  const onDropFile = useCallback(
+    (f: File) =>
+      requestAction({
+        kind: 'replace',
+        label: f.name || 'la nueva imagen',
+        execute: () => engine.loadImageFile(f),
+      }),
+    [engine, requestAction],
+  );
+
+  const onDropUrl = useCallback(
+    (u: string) =>
+      requestAction({
+        kind: 'replace',
+        label: 'el enlace nuevo',
+        execute: () => engine.loadImageUrl(u),
+      }),
+    [engine, requestAction],
+  );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
     enabled: true,
@@ -72,8 +111,32 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
     ignoreUrlInputId: 'paintstrokeUrlInput',
   });
 
+  const handlePasteButtonClick = useCallback(async () => {
+    if (snapshot.exporting) {
+      engine.reportNotice('Espera a que termine la exportación actual.', true);
+      return;
+    }
+    await readClipboardImageOrUrl({
+      onBlob: (blob, mimeType) => {
+        const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
+        requestAction({
+          kind: 'replace',
+          label: 'imagen del portapapeles',
+          execute: () => engine.loadImageFile(file),
+        });
+      },
+      onUrl: (clipUrl) =>
+        requestAction({
+          kind: 'replace',
+          label: 'enlace del portapapeles',
+          execute: () => engine.loadImageUrl(clipUrl),
+        }),
+      onError: (msg) => engine.reportNotice(msg, true),
+    });
+  }, [engine, requestAction, snapshot.exporting]);
+
   return (
-    <div className="study-3d">
+    <div className="study-workspace study-3d study-paintstroke">
       <div className="studio-shell">
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
@@ -86,17 +149,52 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
         {dropError && (
           <div className="drop-error-toast" role="alert" onClick={clearDropError}>
             <span>{dropError}</span>
-            <strong>✕</strong>
+            <span className="drop-error-toast-close" aria-hidden="true">
+              <CloseIcon size={13} />
+            </span>
           </div>
         )}
 
         <SidebarControls
           config={config}
           snapshot={snapshot}
+          isDragOverGlobal={isDraggingOver}
           onUpdateConfig={(patch) => engine.updateConfig(patch)}
-          onSelectPreset={(id) => engine.loadPreset(id)}
-          onUploadFile={(f) => engine.loadImageFile(f)}
-          onLoadUrl={(u) => engine.loadImageUrl(u)}
+          onSelectPreset={(id) => {
+            const p = BUILTIN_PRESETS.find((item) => item.id === id);
+            requestAction({
+              kind: 'replace',
+              label: `ejemplo "${p?.label || id}"`,
+              execute: () => engine.loadPreset(id),
+            });
+          }}
+          onUploadFile={(f) =>
+            requestAction({
+              kind: 'replace',
+              label: f.name || 'la nueva imagen',
+              execute: () => engine.loadImageFile(f),
+            })
+          }
+          onLoadUrl={(u) => {
+            const trimmed = u.trim();
+            if (!trimmed) {
+              engine.reportNotice('Pega un enlace de imagen válido antes de cargar.', true);
+              return;
+            }
+            requestAction({
+              kind: 'replace',
+              label: 'el enlace ingresado',
+              execute: () => engine.loadImageUrl(trimmed),
+            });
+          }}
+          onPasteClipboard={() => void handlePasteButtonClick()}
+          onClearSource={() =>
+            requestAction({
+              kind: 'clear',
+              label: '',
+              execute: () => engine.clearSource(),
+            })
+          }
           onAutoCenter={() => engine.autoCenterSubject()}
           onAutoPickBlockColor={() => engine.autoPickBlockColor()}
           onGenerateSimulation={() => engine.generateSimulation()}
@@ -104,7 +202,19 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
         />
 
         <div className="stage-column">
-          <CanvasStage engine={engine} aspect={config.aspect} snapshot={snapshot} />
+          <CanvasStage
+            engine={engine}
+            aspect={config.aspect}
+            snapshot={snapshot}
+            onStartPreset={(id) => {
+              const p = BUILTIN_PRESETS.find((item) => item.id === id);
+              requestAction({
+                kind: 'replace',
+                label: `ejemplo "${p?.label || id}"`,
+                execute: () => engine.loadPreset(id),
+              });
+            }}
+          />
           <TransportBar
             engine={engine}
             snapshot={snapshot}
@@ -114,6 +224,18 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({ engi
             onVideoFormatChange={setVideoFormat}
           />
         </div>
+
+        <ConfirmReplaceModal
+          pending={pendingAction}
+          currentImageName={snapshot.imageName}
+          videoFormat={videoFormat}
+          subjectNoun="pintura 3D"
+          isBusy={confirmBusy || snapshot.exporting}
+          onCancel={handleCancel}
+          onDiscardAndContinue={() => void handleDiscardAndContinue()}
+          onSavePngAndContinue={() => void handleSavePngAndContinue()}
+          onExportVideoInstead={handleExportVideoInstead}
+        />
       </div>
     </div>
   );

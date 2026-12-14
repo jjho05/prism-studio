@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
+import { rangeFillStyle, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../../../shared/brandIcons';
+import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import { isNoFillRenderMode } from '../engine/fourierMath';
 import { FOURIER_PRESETS } from '../engine/presets';
 import type {
@@ -15,6 +17,7 @@ import type {
 interface SidebarControlsProps {
   config: StudioConfig;
   snapshot: StudioStatusSnapshot;
+  isDragOverGlobal?: boolean;
   onUpdateConfig: (partial: Partial<StudioConfig>) => void;
   onLoadFile: (file: File) => void;
   onLoadUrl: (url: string) => void;
@@ -55,11 +58,6 @@ const STROKE_SWATCHES: ReadonlyArray<{ key: string; label: string; color?: strin
   { key: '#facc15', label: 'Amarillo (#facc15)', color: '#facc15' },
   { key: 'image', label: 'Color de la imagen' },
 ];
-
-function rangeFillStyle(val: number, min: number, max: number): React.CSSProperties {
-  const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
-  return { '--range-pct': `${pct.toFixed(1)}%` } as React.CSSProperties;
-}
 
 interface CanvasBgPickerProps {
   config: StudioConfig;
@@ -132,6 +130,7 @@ const CanvasBgPicker: React.FC<CanvasBgPickerProps> = ({ config, isBusy, onUpdat
 export const SidebarControls: React.FC<SidebarControlsProps> = ({
   config,
   snapshot,
+  isDragOverGlobal = false,
   onUpdateConfig,
   onLoadFile,
   onLoadUrl,
@@ -142,27 +141,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onGenerate,
   onTestSound,
 }) => {
-  const [urlInput, setUrlInput] = useState('');
-  const [showUrlBar, setShowUrlBar] = useState(false);
-  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [openBgAdv, setOpenBgAdv] = useState(false);
   const [openStyleAdv, setOpenStyleAdv] = useState(false);
   const [openFourierAdv, setOpenFourierAdv] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!sourceMenuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) {
-        setSourceMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [sourceMenuOpen]);
 
   const noFill = isNoFillRenderMode(config.renderMode);
   const isBusy = snapshot.isGenerating || snapshot.isRecording;
@@ -209,7 +191,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       <header className="macos-toolbar">
         <div className="macos-brand-bar">
           <div className="macos-title-group">
-            <span className="macos-app-glyph" aria-hidden="true" />
+            <span
+              className="macos-app-badge"
+              style={{ background: STUDY_ACCENT_GRADIENT.fourier }}
+              aria-hidden="true"
+            >
+              <StudyLogoIcon id="fourier" size={15} />
+            </span>
             <h1 className="macos-app-title">Fourier Studio</h1>
             <span
               id="engineModePill"
@@ -408,201 +396,25 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* =======================================================
             SECCIÓN 1: IMAGEN DE ORIGEN Y MÁSCARA
            ======================================================= */}
-        <section className="macos-section">
-          <div className="macos-section-head">
-            <h2 className="macos-section-title">Imagen</h2>
-            <div className="macos-head-right" ref={sourceMenuRef}>
-              <span id="statusBadge" className="macos-meta-label">
-                {snapshot.hasImage ? snapshot.imageDims : 'Sin archivo'}
-              </span>
-              <button
-                type="button"
-                className={`macos-icon-btn ${sourceMenuOpen ? 'is-active' : ''}`}
-                aria-label="Más opciones de entrada"
-                title="Más opciones"
-                disabled={isBusy}
-                onClick={() => setSourceMenuOpen((v) => !v)}
-              >
-                ⋯
-              </button>
-
-              <div className={`macos-context-menu ${sourceMenuOpen ? 'is-open' : ''}`} role="menu">
-                <button
-                  id="btnPasteClipboard"
-                  type="button"
-                  role="menuitem"
-                  className="macos-menu-item"
-                  disabled={isBusy}
-                  onClick={() => {
-                    setSourceMenuOpen(false);
-                    onPasteClipboardClick();
-                  }}
-                >
-                  <span>Pegar desde portapapeles</span>
-                  <span className="macos-kbd">⌘V</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="macos-menu-item"
-                  disabled={isBusy}
-                  onClick={() => {
-                    setSourceMenuOpen(false);
-                    setShowUrlBar((v) => !v);
-                  }}
-                >
-                  <span>{showUrlBar ? 'Ocultar enlace URL' : 'Importar desde enlace URL…'}</span>
-                </button>
-                {snapshot.hasImage && (
-                  <>
-                    <div className="macos-menu-sep" />
-                    <button
-                      id="btnClearImage"
-                      type="button"
-                      role="menuitem"
-                      className="macos-menu-item is-danger"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setSourceMenuOpen(false);
-                        onClearSource();
-                      }}
-                    >
-                      <span>Quitar imagen</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <input
-            ref={fileInputRef}
-            id="imageUpload"
-            type="file"
-            accept="image/*,.svg"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onLoadFile(file);
-              e.target.value = '';
-            }}
-          />
-
-          {!snapshot.hasImage ? (
-            <div
-              id="dropzone"
-              className={`macos-dropzone ${isDragOver ? 'is-dragover' : ''}`}
-              onClick={(e) => {
-                const target = e.target as HTMLElement;
-                if (target.closest('button') || isBusy) return;
-                fileInputRef.current?.click();
-              }}
-            >
-              <svg className="macos-dropzone-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <rect x="3" y="4" width="18" height="16" rx="3" />
-                <circle cx="8.5" cy="9.5" r="1.5" />
-                <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19" />
-              </svg>
-              <p className="macos-dropzone-title">Arrastra una imagen o haz clic</p>
-              <p className="macos-dropzone-hint">PNG, JPG, WebP, SVG o pega con Ctrl+V</p>
-              <div className="macos-dropzone-btns">
-                <button
-                  type="button"
-                  className="macos-btn"
-                  disabled={isBusy}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Seleccionar archivo…
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              id="dropzone"
-              className={`macos-file-card ${isDragOver ? 'is-dragover' : ''}`}
-            >
-              <div className="macos-file-info">
-                <span className="macos-file-badge" aria-hidden="true">IMG</span>
-                <div className="macos-file-text">
-                  <span className="macos-file-name" title={snapshot.imageName}>
-                    {snapshot.imageName || 'Imagen activa'}
-                  </span>
-                  <span id="previewSummaryMeta" className="macos-file-sub">
-                    {snapshot.previewSummaryMeta}
-                  </span>
-                </div>
-              </div>
-              <div className="macos-file-actions">
-                <button
-                  type="button"
-                  className="macos-btn macos-btn-xs"
-                  disabled={isBusy}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Cambiar…
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className={`macos-url-drawer ${showUrlBar || snapshot.urlFeedbackError ? 'is-visible' : ''}`}>
-            <div className="macos-url-bar">
-              <input
-                id="txtImageUrl"
-                type="url"
-                className="macos-input"
-                placeholder="https://ejemplo.com/imagen.png"
-                value={urlInput}
-                disabled={isBusy}
-                onChange={(e) => setUrlInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && urlInput.trim()) {
-                    e.preventDefault();
-                    onLoadUrl(urlInput);
-                  }
-                }}
-              />
-              <button
-                id="btnLoadUrl"
-                type="button"
-                className="macos-btn"
-                disabled={isBusy || !urlInput.trim()}
-                onClick={() => onLoadUrl(urlInput)}
-              >
-                Importar
-              </button>
-            </div>
-            {snapshot.urlFeedback && (
-              <p
-                id="urlFeedback"
-                className={`macos-feedback ${snapshot.urlFeedbackError ? 'is-error' : ''}`}
-              >
-                {snapshot.urlFeedback}
-              </p>
-            )}
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-              gap: '5px',
-              marginBottom: '8px',
-            }}
-          >
-            {FOURIER_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="macos-btn macos-btn-xs"
-                disabled={isBusy}
-                onClick={() => onSelectPreset(preset.id)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
+        <StudioSourceSection
+          hasImage={snapshot.hasImage}
+          imageName={snapshot.imageName}
+          imageDims={snapshot.imageDims}
+          summaryMeta={snapshot.previewSummaryMeta}
+          thumbUrl={snapshot.sourceThumbUrl}
+          isBusy={isBusy}
+          isDragOver={isDragOver || isDragOverGlobal}
+          fileInputId="imageUpload"
+          urlInputId="txtImageUrl"
+          urlFeedback={snapshot.urlFeedback}
+          urlFeedbackError={snapshot.urlFeedbackError}
+          presets={FOURIER_PRESETS.map((p) => ({ id: p.id, label: p.label }))}
+          onLoadFile={onLoadFile}
+          onLoadUrl={onLoadUrl}
+          onPasteClipboard={onPasteClipboardClick}
+          onSelectPreset={onSelectPreset}
+          onClearSource={onClearSource}
+        >
           <div className="macos-prop-row">
             <label htmlFor="selBgMode" className="macos-prop-label">Recorte</label>
             <div className="macos-select-wrap">
@@ -669,7 +481,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </div>
             )}
           </div>
-        </section>
+        </StudioSourceSection>
 
         {/* =======================================================
             SECCIÓN 2: ESTILO Y TRAZO
@@ -853,28 +665,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </button>
             {openStyleAdv && (
               <div className="macos-disclosure-content">
-                <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-              gap: '5px',
-              marginBottom: '8px',
-            }}
-          >
-            {FOURIER_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="macos-btn macos-btn-xs"
-                disabled={isBusy}
-                onClick={() => onSelectPreset(preset.id)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="macos-prop-row">
+                <div className="macos-prop-row">
                   <label htmlFor="selRevealMode" className="macos-prop-label">Iteración</label>
                   <div className="macos-select-wrap">
                     <select
@@ -999,7 +790,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               : snapshot.hasGenerated && snapshot.needsRegenerate
                 ? 'Actualizar simulación'
                 : snapshot.hasGenerated
-                  ? '✓ Simulación al día · Recalcular'
+                  ? 'Simulación al día · Recalcular'
                   : 'Generar simulación'}
           </button>
 

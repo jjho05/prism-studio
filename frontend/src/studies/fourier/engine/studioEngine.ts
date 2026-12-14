@@ -93,6 +93,7 @@ export class FourierStudioEngine {
   private extractSeq = 0;
   private generateSeq = 0;
   private loadSeq = 0;
+  private sourceSeq = 0;
 
   private timelineStages: FourierStage[] = [];
   private finalArms: ArmSnapshot[] = [];
@@ -173,6 +174,7 @@ export class FourierStudioEngine {
 
   getSnapshot(): StudioStatusSnapshot {
     return {
+      sourceSeq: this.sourceSeq,
       hasImage: Boolean(this.source),
       isParametricSource: Boolean(this.source && this.source.originType === 'parametric'),
       imageName: this.source ? this.source.name : 'Sin imagen',
@@ -638,7 +640,7 @@ export class FourierStudioEngine {
   private async ensureExtractionAndMaskPreview(forceExtract = false): Promise<ExtractionResult | null> {
     if (!this.source) return null;
     const { bgMode, bgTol, renderMode, smoothLevel, edgeDetail } = this.config;
-    const imgSig = `${this.source.name}|${this.source.width}x${this.source.height}|${bgMode}|${bgTol}|${renderMode}|${smoothLevel}|${edgeDetail}|${this.customBgSeeds.length}`;
+    const imgSig = `${this.sourceSeq}|${this.source.name}|${this.source.width}x${this.source.height}|${bgMode}|${bgTol}|${renderMode}|${smoothLevel}|${edgeDetail}|${this.customBgSeeds.length}`;
 
     if (!forceExtract && this.cachedExtraction && this.lastImgSignature === imgSig) {
       return this.cachedExtraction;
@@ -943,6 +945,7 @@ export class FourierStudioEngine {
 
   clearSource(): void {
     this.loadSeq++;
+    this.sourceSeq++;
     this.generateSeq++;
     this.extractSeq++;
     this.source = null;
@@ -973,7 +976,7 @@ export class FourierStudioEngine {
     this.urlFeedback = '';
     this.urlFeedbackError = false;
     this.liveAudio.silence();
-    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas]) {
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
       const cctx = c.getContext('2d');
       if (cctx) {
         cctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -986,6 +989,7 @@ export class FourierStudioEngine {
   }
 
   private applyLoadedSource(src: LoadedImageSource): void {
+    this.sourceSeq++;
     this.generateSeq++;
     this.extractSeq++;
     this.isGenerating = false;
@@ -993,6 +997,7 @@ export class FourierStudioEngine {
     this.sourceThumbUrl = this.buildSourceThumbDataUrl(src);
     this.customBgSeeds = [];
     this.cachedExtraction = null;
+    this.lastImgSignature = '';
     this.lastLayout = null;
     this.lastMaskViewLayout = null;
     this.compareOriginal = false;
@@ -1010,9 +1015,19 @@ export class FourierStudioEngine {
     this.isPlaying = false;
     this.loopHoldRemainingSec = 0;
     this.parsevalEnergyPct = 0;
+    this.statsInfo = `${src.width}×${src.height} · Calculando vista previa...`;
+    this.previewSummaryMeta = `${src.width}×${src.height} · Analizando contornos...`;
     this.urlFeedback = '';
     this.urlFeedbackError = false;
     this.liveAudio.silence();
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+      const cctx = c.getContext('2d');
+      if (cctx) {
+        cctx.setTransform(1, 0, 0, 1, 0, 0);
+        cctx.clearRect(0, 0, c.width, c.height);
+      }
+    }
+    this.renderCurrentFrameImmediate();
     this.emitProgress();
     this.emitSnapshot();
     void this.ensureExtractionAndMaskPreview(true);

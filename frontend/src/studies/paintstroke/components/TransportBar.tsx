@@ -1,4 +1,14 @@
 import React from 'react';
+import {
+  formatTimeSec,
+  LoopIcon,
+  PauseIcon,
+  PlayIcon,
+  rangeFillStyle,
+  RestartIcon,
+  SkipEndIcon,
+  SoundIcon,
+} from '../../../shared/brandIcons';
 import type { PaintStrokeStudioEngine } from '../engine/studioEngine';
 import type { StudioSnapshot, VideoFormat } from '../types/paint';
 
@@ -11,13 +21,6 @@ interface TransportBarProps {
   onVideoFormatChange: (fmt: VideoFormat) => void;
 }
 
-function fmtTime(sec: number): string {
-  const s = Math.max(0, sec);
-  const m = Math.floor(s / 60);
-  const r = (s % 60).toFixed(1).padStart(4, '0');
-  return `${m}:${r}`;
-}
-
 export const TransportBar: React.FC<TransportBarProps> = ({
   engine,
   snapshot,
@@ -28,6 +31,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 }) => {
   const isBusy = snapshot.exporting;
   const noImage = !snapshot.hasImage;
+  const maxDur = Math.max(0.1, snapshot.duration);
   const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
 
   return (
@@ -44,60 +48,74 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
       <footer className="transport-bar" aria-label="Controles de reproducción y exportación">
         <div className="transport-group">
-          <button type="button" className="btn" disabled={isBusy || noImage} onClick={() => engine.togglePlay()}>
-            {snapshot.playing ? '❚❚ Pausar' : '▶ Reproducir'}
+          <button
+            type="button"
+            className="btn btn-icon-label"
+            disabled={isBusy || noImage}
+            onClick={() => engine.togglePlay()}
+          >
+            {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
+            <span>{snapshot.playing ? 'Pausar' : 'Reproducir'}</span>
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-icon-label"
             disabled={isBusy || noImage}
             title="Reiniciar desde lienzo en blanco"
+            aria-label="Reiniciar desde lienzo en blanco"
             onClick={() => engine.restart()}
           >
-            ↺
+            <RestartIcon size={13} />
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-icon-label"
             disabled={isBusy || !snapshot.hasGenerated}
             title="Ir al cuadro terminado"
+            aria-label="Ir al cuadro terminado"
             onClick={() => engine.finishRevealNow()}
           >
-            ⏭
+            <SkipEndIcon size={13} />
           </button>
           <button
             type="button"
-            className={`btn ${loopPlayback ? 'is-on' : ''}`}
+            aria-pressed={loopPlayback}
+            className={`btn btn-icon-label btn-loop ${loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleLoop()}
             title="Repetir en bucle"
           >
-            ⟳ Bucle
+            <LoopIcon size={13} />
+            <span>Bucle</span>
           </button>
           <button
             type="button"
-            className={`btn ${soundEnabled ? 'is-on' : ''}`}
+            aria-pressed={soundEnabled}
+            className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleSound()}
             title="Activar/silenciar audio ASMR"
           >
-            {soundEnabled ? '🔊 Audio' : '🔇 Mudo'}
+            <SoundIcon enabled={soundEnabled} size={13} />
+            <span>{soundEnabled ? 'Audio' : 'Mudo'}</span>
           </button>
         </div>
 
         <div className="scrub-wrap">
           <input
             type="range"
-            className="range-input"
+            className="macos-range"
+            style={rangeFillStyle(snapshot.currentTime, 0, maxDur)}
             min={0}
-            max={Math.max(0.1, snapshot.duration)}
+            max={maxDur}
             step={0.02}
             disabled={isBusy || !snapshot.hasGenerated}
             value={snapshot.currentTime}
+            aria-label="Progreso de pintura"
             onChange={(e) => engine.seek(parseFloat(e.target.value))}
           />
           <span className="progress-mono">
-            {pct}% · {fmtTime(snapshot.currentTime)}/{fmtTime(snapshot.duration)}
+            {pct}% · {formatTimeSec(snapshot.currentTime)}/{formatTimeSec(snapshot.duration)}
           </span>
         </div>
 
@@ -126,11 +144,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             type="button"
             className="btn btn-tiktok"
             disabled={isBusy || noImage}
-            onClick={() => engine.exportVideo(videoFormat)}
+            onClick={() => void engine.exportVideo(videoFormat)}
           >
-            {snapshot.exporting
-              ? `${snapshot.exportProgress}%`
-              : `Generar ${videoFormat.toUpperCase()}`}
+            <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
+            <span>
+              {snapshot.exporting ? `${snapshot.exportProgress}%` : `Generar ${videoFormat.toUpperCase()}`}
+            </span>
           </button>
         </div>
       </footer>

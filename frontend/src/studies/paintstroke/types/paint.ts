@@ -100,10 +100,12 @@ export interface StudioConfig {
 }
 
 export interface StudioSnapshot {
+  sourceSeq: number;
   hasImage: boolean;
   activeViewTab: StageTab;
   previewTool: PreviewTool;
   hasGenerated: boolean;
+  hasExportedCurrent: boolean;
   needsRegenerate: boolean;
   compareOriginal: boolean;
   customBgSeedCount: number;
@@ -120,6 +122,8 @@ export interface StudioSnapshot {
   detailPct: number;
   phase: TimelinePhase;
   imageName: string;
+  urlFeedback: string;
+  urlFeedbackError: boolean;
   exporting: boolean;
   exportProgress: number;
   exportMessage: string;

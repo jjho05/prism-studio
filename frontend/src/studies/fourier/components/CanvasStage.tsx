@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FullscreenIcon } from '../../../shared/brandIcons';
+import {
+  FullscreenIcon,
+  PauseIcon,
+  PlayIcon,
+  RestartIcon,
+} from '../../../shared/brandIcons';
 import { useStageFullscreen } from '../../../shared/useStageFullscreen';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
 import { isLightCanvasBg } from '../engine/renderer2d';
@@ -85,6 +90,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     setZoom(1);
     setPan({ x: 0, y: 0 });
   }, []);
+
+  useEffect(() => {
+    resetViewport();
+  }, [snapshot.sourceSeq, resetViewport]);
 
   const stepZoom = useCallback((factor: number) => {
     setZoom((prev) => {
@@ -298,7 +307,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               }`}
               onClick={onToggleCompareOriginal}
             >
-              {snapshot.compareOriginal ? 'Comparando ✓' : 'Comparar'}
+              {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
             </button>
           )}
 
@@ -551,10 +560,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {canTogglePlay && (
               <>
                 <button type="button" className="stage-fullscreen-btn" onClick={onTogglePlay}>
-                  {playingNow ? '❚❚ Pausar' : '▶ Reproducir'}
+                  {playingNow ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
+                  <span>{playingNow ? 'Pausar' : 'Reproducir'}</span>
                 </button>
                 <button type="button" className="stage-fullscreen-btn" onClick={onRestart}>
-                  ↺ Reiniciar
+                  <RestartIcon size={12} />
+                  <span>Reiniciar</span>
                 </button>
               </>
             )}

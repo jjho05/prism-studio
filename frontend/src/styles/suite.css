@@ -1356,12 +1356,196 @@ body,
   background: rgba(220, 38, 38, 0.96);
   color: #fff;
   padding: 8px 14px;
+  border-radius: 8px;
   font-size: 12px;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.drop-error-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+}
+
+/* Shared Confirm Replace / Clear Modal across all labs */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 8, 15, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.confirm-modal {
+  width: min(440px, 100%);
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirm-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.confirm-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.confirm-modal-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--warning);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.confirm-modal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.confirm-close-x {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.confirm-close-x:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+.confirm-modal-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.confirm-modal-desc strong {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.confirm-modal-actions .macos-cta-btn {
+  width: 100%;
+  height: 35px;
+  border-radius: 8px;
+  border: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #ffffff;
+  background: linear-gradient(180deg, #58b8ff 0%, #268ef5 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.confirm-modal-actions .macos-cta-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.confirm-modal-actions .confirm-video-btn {
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  border: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff2d55, #e11d48);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-modal-actions .confirm-video-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.confirm-modal-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.confirm-modal-secondary-row .macos-btn {
+  appearance: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 7.5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.confirm-modal-secondary-row .macos-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-card-hover);
+}
+
+.confirm-modal-secondary-row .macos-btn.is-danger-ghost {
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.confirm-modal-secondary-row .macos-btn.is-danger-ghost:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: var(--danger);
 }
 
 /* =========================================================

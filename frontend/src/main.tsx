@@ -10,6 +10,7 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/600.css';
 import '@fontsource/jetbrains-mono/700.css';
 import './styles/suite.css';
+import './styles/studio-common.css';
 import './studies/fourier/fourier.css';
 import './styles/studio3d.css';
 import { App } from './App';

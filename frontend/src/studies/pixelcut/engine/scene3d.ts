@@ -392,6 +392,16 @@ export class PixelCutScene3D {
     this.cachedColors = null;
   }
 
+  public clearSourceTexture(): void {
+    if (this.revealMat.map) {
+      this.revealMat.map.dispose();
+      this.revealMat.map = null;
+      this.revealMat.needsUpdate = true;
+    }
+    this.cachedGridKey = '';
+    this.cachedColors = null;
+  }
+
   private applyEnvironment(
     env: SceneEnvironment,
     sceneBgColor: string,

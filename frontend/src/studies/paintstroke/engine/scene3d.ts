@@ -331,6 +331,22 @@ export class PaintStrokeScene3D {
     this.revealMat.needsUpdate = true;
   }
 
+  public clearSourceTextures(): void {
+    if (this.revealMat.map) {
+      this.revealMat.map.dispose();
+      this.revealMat.map = null;
+      this.revealMat.needsUpdate = true;
+    }
+    if (this.canvasTex) {
+      this.canvasTex.dispose();
+      this.canvasTex = null;
+      this.canvasTexW = 0;
+      this.canvasTexH = 0;
+      this.canvasFrontMat.map = null;
+      this.canvasFrontMat.needsUpdate = true;
+    }
+  }
+
   private updatePaintTexture(paintCanvas: HTMLCanvasElement): void {
     if (
       !this.canvasTex ||

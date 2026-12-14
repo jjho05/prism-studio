@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import type { VideoFormat } from '../types/fourier';
+import { CloseIcon } from './brandIcons';
 
 export interface PendingSourceAction {
   kind: 'replace' | 'clear';
@@ -10,7 +10,8 @@ export interface PendingSourceAction {
 interface ConfirmReplaceModalProps {
   pending: PendingSourceAction | null;
   currentImageName: string;
-  videoFormat: VideoFormat;
+  videoFormat: 'mp4' | 'mov' | 'webm';
+  subjectNoun?: string;
   isBusy: boolean;
   onCancel: () => void;
   onDiscardAndContinue: () => void;
@@ -18,11 +19,12 @@ interface ConfirmReplaceModalProps {
   onExportVideoInstead: () => void;
 }
 
-/** Modal de confirmación para evitar perder una simulación generada sin guardar al reemplazar o quitar la imagen. */
+/** Shared confirmation dialog protecting unsaved generated results before replacing or removing an image. */
 export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   pending,
   currentImageName,
   videoFormat,
+  subjectNoun = 'simulación',
   isBusy,
   onCancel,
   onDiscardAndContinue,
@@ -80,11 +82,10 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   if (!pending) return null;
 
   const isClear = pending.kind === 'clear';
-  const title = isClear ? '¿Quitar la simulación actual?' : '¿Reemplazar la simulación actual?';
+  const title = isClear ? `¿Quitar la ${subjectNoun} actual?` : `¿Reemplazar la ${subjectNoun} actual?`;
 
   return (
     <div
-      id="confirmReplaceBackdrop"
       className="confirm-backdrop"
       role="presentation"
       onClick={(e) => {
@@ -93,7 +94,6 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
     >
       <div
         ref={dialogRef}
-        id="confirmReplaceDialog"
         className="confirm-modal"
         role="dialog"
         aria-modal="true"
@@ -103,51 +103,52 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         <div className="confirm-modal-header">
           <div className="confirm-modal-title-wrap">
             <span className="confirm-modal-badge" aria-hidden="true">
-              !
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <line x1="12" y1="8" x2="12" y2="12.5" />
+                <circle cx="12" cy="16" r="1" fill="currentColor" stroke="none" />
+              </svg>
             </span>
             <h2 id="confirmReplaceTitle" className="confirm-modal-title">
               {title}
             </h2>
           </div>
           <button
-            id="btnConfirmCloseX"
             type="button"
             className="confirm-close-x"
             aria-label="Cerrar aviso"
             disabled={isBusy}
             onClick={onCancel}
           >
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
 
         <p id="confirmReplaceDesc" className="confirm-modal-desc">
-          Ya generaste la simulación de <strong>{currentImageName}</strong> y aún no has guardado ni PNG ni video.{' '}
+          Ya generaste la {subjectNoun} de <strong>{currentImageName || 'la imagen actual'}</strong> y aún no has guardado PNG ni video.{' '}
           {isClear ? (
-            <>Si limpias el lienzo se perderá el resultado actual.</>
+            <>Si quitas la foto volverás al lienzo vacío y se perderá este resultado.</>
           ) : (
             <>
-              Si cargas <strong>{pending.label}</strong>, la simulación actual se reemplazará.
+              Si cargas <strong>{pending.label}</strong>, la {subjectNoun} anterior se reemplazará.
             </>
           )}
         </p>
 
         <div className="confirm-modal-actions">
           <button
-            id="btnConfirmSavePng"
             type="button"
-            className="btn btn-primary"
+            className="macos-cta-btn is-primary"
             autoFocus
             disabled={isBusy}
             onClick={onSavePngAndContinue}
           >
-            {isClear ? 'Guardar PNG y quitar' : 'Guardar PNG y continuar'}
+            {isClear ? 'Guardar PNG y quitar foto' : 'Guardar PNG y continuar'}
           </button>
 
           <button
-            id="btnConfirmExportVideo"
             type="button"
-            className="btn btn-tiktok"
+            className="btn btn-tiktok confirm-video-btn"
             disabled={isBusy}
             onClick={onExportVideoInstead}
           >
@@ -156,18 +157,16 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
 
           <div className="confirm-modal-secondary-row">
             <button
-              id="btnConfirmDiscard"
               type="button"
-              className="btn btn-danger-ghost"
+              className="macos-btn is-danger-ghost"
               disabled={isBusy}
               onClick={onDiscardAndContinue}
             >
               {isClear ? 'Quitar sin guardar' : 'Reemplazar sin guardar'}
             </button>
             <button
-              id="btnConfirmCancel"
               type="button"
-              className="btn"
+              className="macos-btn"
               disabled={isBusy}
               onClick={onCancel}
             >

@@ -1,4 +1,13 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
+import {
+  AutoPaletteIcon,
+  CrosshairIcon,
+  rangeFillStyle,
+  RestartIcon,
+  STUDY_ACCENT_GRADIENT,
+  StudyLogoIcon,
+} from '../../../shared/brandIcons';
+import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type {
   BgMode,
@@ -15,10 +24,13 @@ import type {
 interface SidebarControlsProps {
   config: StudioConfig;
   snapshot: StudioSnapshot;
+  isDragOverGlobal?: boolean;
   onUpdateConfig: (patch: Partial<StudioConfig>) => void;
   onSelectPreset: (id: string) => void;
   onUploadFile: (file: File) => void;
   onLoadUrl: (url: string) => void;
+  onPasteClipboard: () => void;
+  onClearSource: () => void;
   onAutoCenter: () => void;
   onAutoPickBlockColor: () => void;
   onGenerateSimulation: () => void;
@@ -38,134 +50,79 @@ const TITLE_PRESETS: ReadonlyArray<{ label: string; text: string }> = [
 export const SidebarControls: React.FC<SidebarControlsProps> = ({
   config,
   snapshot,
+  isDragOverGlobal = false,
   onUpdateConfig,
   onSelectPreset,
   onUploadFile,
   onLoadUrl,
+  onPasteClipboard,
+  onClearSource,
   onAutoCenter,
   onAutoPickBlockColor,
   onGenerateSimulation,
   onTestRevealSound,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [showUrlInput, setShowUrlInput] = useState(false);
-  const [urlVal, setUrlVal] = useState('');
+  const [openFramingAdv, setOpenFramingAdv] = useState(false);
+  const [openSceneAdv, setOpenSceneAdv] = useState(false);
+  const [openAudioAdv, setOpenAudioAdv] = useState(false);
 
-  const handlePaste = async () => {
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imgType = item.types.find((t) => t.startsWith('image/'));
-        if (imgType) {
-          const blob = await item.getType(imgType);
-          const file = new File([blob], 'pegado.png', { type: imgType });
-          onUploadFile(file);
-          return;
-        }
-      }
-    } catch {
-      // Fallback handled by global paste listener
-    }
-  };
+  const isBusy = snapshot.exporting;
+  const activePreset = BUILTIN_PRESETS.find((p) => snapshot.imageName.startsWith(p.label));
+  const summaryMeta = snapshot.hasImage
+    ? `${snapshot.sourceAspectLabel} · Bloque ${snapshot.slabWidth.toFixed(1)}×${snapshot.slabDepth.toFixed(1)}`
+    : 'Esperando imagen';
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <div className="brand">
-          <div className="brand-badge">P</div>
-          <div>
-            <div className="brand-title">PixelCut Studio</div>
-            <div className="brand-sub">3D ASMR Pixel Doubling</div>
-          </div>
-        </div>
-        <span className="brand-version">2ⁿ</span>
-      </div>
-
-      <div className="sidebar-scroll">
-        {/* 1. Imagen, Formato del Bloque y Fondo */}
-        <div className="card">
-          <div className="card-title">
-            <span>1. Imagen y Bloque 3D</span>
-            <span>{snapshot.slabWidth.toFixed(1)}×{snapshot.slabDepth.toFixed(1)}</span>
-          </div>
-
-          <div className="source-actions">
-            <div
-              className="upload-zone"
-              onClick={() => fileInputRef.current?.click()}
+    <aside className="sidebar macos-sidebar" aria-label="Inspector de PixelCut 3D">
+      <header className="macos-toolbar">
+        <div className="macos-brand-bar">
+          <div className="macos-title-group">
+            <span
+              className="macos-app-badge"
+              style={{ background: STUDY_ACCENT_GRADIENT.pixelcut }}
+              aria-hidden="true"
             >
-              Subir imagen
-              <input
-                id="pixelcutFileInput"
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onUploadFile(file);
-                  e.target.value = '';
-                }}
-              />
-            </div>
-            <button type="button" className="pill-btn" onClick={handlePaste} title="Pegar (Cmd/Ctrl+V)">
-              Pegar
-            </button>
-            <button type="button" className="pill-btn" onClick={() => setShowUrlInput((v) => !v)} title="Cargar desde URL">
-              URL
-            </button>
+              <StudyLogoIcon id="pixelcut" size={15} />
+            </span>
+            <h1 className="macos-app-title">PixelCut 3D</h1>
+            <span className="macos-engine-chip is-online">
+              <span className="macos-engine-dot" />
+              WebGL
+            </span>
           </div>
+          <span className="macos-meta-label">Cortes 2ⁿ</span>
+        </div>
+      </header>
 
-          {showUrlInput && (
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <input
-                id="pixelcutUrlInput"
-                type="url"
-                className="text-input"
-                placeholder="https://..."
-                value={urlVal}
-                onChange={(e) => setUrlVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && urlVal.trim()) {
-                    e.preventDefault();
-                    onLoadUrl(urlVal);
-                    setShowUrlInput(false);
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="pill-btn active"
-                onClick={() => {
-                  onLoadUrl(urlVal);
-                  setShowUrlInput(false);
-                }}
-              >
-                Cargar
-              </button>
-            </div>
-          )}
-
-          <div className="preset-grid">
-            {BUILTIN_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`pill-btn ${snapshot.imageName.startsWith(p.label) ? 'active' : ''}`}
-                onClick={() => onSelectPreset(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Forma del bloque</span>
-              </div>
+      <div className="macos-inspector-scroll">
+        {/* SECCIÓN 1: IMAGEN, ENCUADRE Y FONDO */}
+        <StudioSourceSection
+          hasImage={snapshot.hasImage}
+          imageName={snapshot.imageName}
+          imageDims={snapshot.sourceAspectLabel}
+          summaryMeta={summaryMeta}
+          thumbUrl={snapshot.sourceThumbUrl}
+          isBusy={isBusy}
+          isDragOver={isDragOverGlobal}
+          fileInputId="pixelcutFileInput"
+          urlInputId="pixelcutUrlInput"
+          urlFeedback={snapshot.urlFeedback}
+          urlFeedbackError={snapshot.urlFeedbackError}
+          presets={BUILTIN_PRESETS.map((p) => ({ id: p.id, label: p.label }))}
+          activePresetId={activePreset?.id}
+          onLoadFile={onUploadFile}
+          onLoadUrl={onLoadUrl}
+          onPasteClipboard={onPasteClipboard}
+          onSelectPreset={onSelectPreset}
+          onClearSource={onClearSource}
+        >
+          <div className="macos-prop-row">
+            <label htmlFor="selSlabAspect" className="macos-prop-label">Bloque 3D</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selSlabAspect"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.slabAspect}
                 onChange={(e) => onUpdateConfig({ slabAspect: e.target.value as SlabAspectMode })}
               >
@@ -177,12 +134,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <option value="16:9">Panorámico (16:9)</option>
               </select>
             </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Encuadre</span>
-              </div>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selPixelFit" className="macos-prop-label">Encuadre</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selPixelFit"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.fitMode}
                 onChange={(e) => onUpdateConfig({ fitMode: e.target.value as ImageFitMode })}
               >
@@ -193,107 +153,51 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           </div>
 
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Margen interior</span>
-                <span className="field-val">{config.imagePaddingPct}%</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={0}
-                max={25}
-                step={1}
-                value={config.imagePaddingPct}
-                onChange={(e) => onUpdateConfig({ imagePaddingPct: parseInt(e.target.value, 10) })}
-              />
-            </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Zoom imagen</span>
-                <span className="field-val">{config.imageZoom.toFixed(2)}×</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={0.5}
-                max={2.2}
-                step={0.05}
-                value={config.imageZoom}
-                onChange={(e) => onUpdateConfig({ imageZoom: parseFloat(e.target.value) })}
-              />
-            </div>
-          </div>
-
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Mover X</span>
-                <span className="field-val">{config.imageOffsetX}%</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={-50}
-                max={50}
-                step={1}
-                value={config.imageOffsetX}
-                onChange={(e) => onUpdateConfig({ imageOffsetX: parseInt(e.target.value, 10) })}
-              />
-            </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Mover Y</span>
-                <span className="field-val">{config.imageOffsetY}%</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={-50}
-                max={50}
-                step={1}
-                value={config.imageOffsetY}
-                onChange={(e) => onUpdateConfig({ imageOffsetY: parseInt(e.target.value, 10) })}
-              />
-            </div>
-          </div>
-
-          <div className="chip-row">
-            <button type="button" className="mini-chip" onClick={onAutoCenter}>
-              ✨ Centrar sujeto
-            </button>
-            <button
-              type="button"
-              className="mini-chip"
-              onClick={() => onUpdateConfig({ imageZoom: 1, imageOffsetX: 0, imageOffsetY: 0, imagePaddingPct: 0 })}
-            >
-              ↺ Reset encuadre
-            </button>
-          </div>
-
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Quitar fondo</span>
-              </div>
+          <div className="macos-prop-row">
+            <label htmlFor="selPixelBgMode" className="macos-prop-label">Recorte fondo</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selPixelBgMode"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.bgMode}
                 onChange={(e) => onUpdateConfig({ bgMode: e.target.value as BgMode })}
               >
+                <option value="keep">Mantener original</option>
                 <option value="auto">Auto (bordes/alpha)</option>
                 <option value="remove">Quitar exterior</option>
                 <option value="remove_holes">Quitar + huecos</option>
-                <option value="keep">Mantener original</option>
               </select>
             </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Fondo bloque</span>
+          </div>
+
+          {config.bgMode !== 'keep' && (
+            <div className="macos-slider-group">
+              <div className="macos-slider-head">
+                <span>Tolerancia de recorte</span>
+                <span className="macos-val-text">{config.bgTol}</span>
               </div>
+              <input
+                type="range"
+                className="macos-range"
+                style={rangeFillStyle(config.bgTol, 8, 100)}
+                min={8}
+                max={100}
+                step={2}
+                disabled={isBusy}
+                value={config.bgTol}
+                onChange={(e) => onUpdateConfig({ bgTol: parseInt(e.target.value, 10) })}
+              />
+            </div>
+          )}
+
+          <div className="macos-prop-row">
+            <label htmlFor="selBlockBgStyle" className="macos-prop-label">Relleno bloque</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selBlockBgStyle"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.blockBgStyle}
                 onChange={(e) => onUpdateConfig({ blockBgStyle: e.target.value as BlockBgStyle })}
               >
@@ -304,133 +208,185 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           </div>
 
-          {config.bgMode !== 'keep' && (
-            <div className="field">
-              <div className="field-row">
-                <span>Tolerancia de borrado</span>
-                <span className="field-val">{config.bgTol}</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={8}
-                max={100}
-                step={2}
-                value={config.bgTol}
-                onChange={(e) => onUpdateConfig({ bgTol: parseInt(e.target.value, 10) })}
-              />
-            </div>
-          )}
-
           {config.blockBgStyle !== 'blur' && (
-            <div className="field">
-              <div className="field-row">
+            <div className="macos-color-block">
+              <div className="macos-slider-head">
                 <span>Color del bloque</span>
-                <button type="button" className="mini-chip" onClick={onAutoPickBlockColor}>
-                  🎨 Color auto
+                <button
+                  type="button"
+                  className="macos-btn macos-btn-xs"
+                  disabled={isBusy || !snapshot.hasImage}
+                  onClick={onAutoPickBlockColor}
+                >
+                  <AutoPaletteIcon size={11} />
+                  <span>Color auto</span>
                 </button>
               </div>
-              <div className="swatch-bar">
+              <div className="macos-swatch-bar">
                 {BG_SWATCHES.map((hex) => (
                   <button
                     key={hex}
                     type="button"
-                    className={`swatch-dot ${config.bgFillColor.toLowerCase() === hex ? 'is-selected' : ''}`}
+                    aria-label={hex}
+                    title={hex}
+                    disabled={isBusy}
+                    className={`macos-swatch ${config.bgFillColor.toLowerCase() === hex ? 'is-selected' : ''}`}
                     style={{ backgroundColor: hex }}
                     onClick={() => onUpdateConfig({ bgFillColor: hex })}
-                    title={hex}
                   />
                 ))}
-                <input
-                  type="color"
-                  className="swatch-color-input"
-                  value={config.bgFillColor}
-                  onChange={(e) => onUpdateConfig({ bgFillColor: e.target.value })}
-                  title="Color principal"
-                />
-                {config.blockBgStyle === 'gradient' && (
+                <label className="macos-custom-color" title="Color personalizado">
                   <input
                     type="color"
-                    className="swatch-color-input"
-                    value={config.bgFillColor2}
-                    onChange={(e) => onUpdateConfig({ bgFillColor2: e.target.value })}
-                    title="Segundo color del degradado"
+                    disabled={isBusy}
+                    value={config.bgFillColor}
+                    onChange={(e) => onUpdateConfig({ bgFillColor: e.target.value })}
                   />
+                </label>
+                {config.blockBgStyle === 'gradient' && (
+                  <label className="macos-custom-color" title="Segundo color del degradado">
+                    <input
+                      type="color"
+                      disabled={isBusy}
+                      value={config.bgFillColor2}
+                      onChange={(e) => onUpdateConfig({ bgFillColor2: e.target.value })}
+                    />
+                  </label>
                 )}
               </div>
             </div>
           )}
 
-          <button
-            type="button"
-            className={`cta-generate-btn ${
-              !snapshot.hasGenerated
-                ? ''
-                : snapshot.needsRegenerate
-                  ? 'is-dirty'
-                  : 'is-synced'
-            }`}
-            disabled={snapshot.exporting}
-            onClick={onGenerateSimulation}
-          >
-            {!snapshot.hasGenerated
-              ? '▶ Generar Simulación 3D'
-              : snapshot.needsRegenerate
-                ? '↻ Actualizar Simulación 3D'
-                : '✓ Simulación al día · Recalcular'}
-          </button>
-        </div>
+          <div className="macos-disclosure">
+            <button
+              type="button"
+              className="macos-disclosure-btn"
+              aria-expanded={openFramingAdv}
+              onClick={() => setOpenFramingAdv((v) => !v)}
+            >
+              <span className="macos-disclosure-title">
+                <span className={`macos-disclosure-arrow ${openFramingAdv ? 'is-open' : ''}`}>›</span>
+                Encuadre y posición
+              </span>
+              <span className="macos-disclosure-meta">{config.imageZoom.toFixed(2)}×</span>
+            </button>
+            {openFramingAdv && (
+              <div className="macos-disclosure-content">
+                <div className="macos-chip-row">
+                  <button
+                    type="button"
+                    className="macos-btn macos-btn-xs"
+                    disabled={isBusy || !snapshot.hasImage}
+                    onClick={onAutoCenter}
+                  >
+                    <CrosshairIcon size={11} />
+                    <span>Centrar sujeto</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="macos-btn macos-btn-xs"
+                    disabled={isBusy}
+                    onClick={() =>
+                      onUpdateConfig({ imageZoom: 1, imageOffsetX: 0, imageOffsetY: 0, imagePaddingPct: 0 })
+                    }
+                  >
+                    <RestartIcon size={11} />
+                    <span>Reset encuadre</span>
+                  </button>
+                </div>
 
-        {/* 2. Escena 3D, Colores y Textos */}
-        <div className="card">
-          <div className="card-title">2. Escena 3D, Colores y Textos</div>
-          <div className="chip-row">
-            {TITLE_PRESETS.map((tp) => (
-              <button
-                key={tp.label}
-                type="button"
-                className={`mini-chip ${config.topText === tp.text ? 'is-active' : ''}`}
-                onClick={() => onUpdateConfig({ topText: tp.text })}
-              >
-                {tp.label}
-              </button>
-            ))}
-          </div>
-          <div className="field">
-            <textarea
-              className="textarea-input"
-              value={config.topText}
-              onChange={(e) => onUpdateConfig({ topText: e.target.value })}
-              placeholder="CAN YOU GUESS\nWHAT THIS IS?"
-            />
-          </div>
-          <div className="field">
-            <div className="field-row">
-              <span>Marca de agua (@handle)</span>
-            </div>
-            <input
-              type="text"
-              className="text-input"
-              value={config.watermark}
-              onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
-              placeholder="@tu_cuenta"
-            />
-          </div>
-          <label className="toggle-row">
-            <span>Mostrar contador (CUTS / PIXELS)</span>
-            <input
-              type="checkbox"
-              checked={config.showCounters}
-              onChange={(e) => onUpdateConfig({ showCounters: e.target.checked })}
-            />
-          </label>
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Entorno</span>
+                <div className="macos-two-col">
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Margen</span>
+                      <span className="macos-val-text">{config.imagePaddingPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="macos-range"
+                      style={rangeFillStyle(config.imagePaddingPct, 0, 25)}
+                      min={0}
+                      max={25}
+                      step={1}
+                      disabled={isBusy}
+                      value={config.imagePaddingPct}
+                      onChange={(e) => onUpdateConfig({ imagePaddingPct: parseInt(e.target.value, 10) })}
+                    />
+                  </div>
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Zoom</span>
+                      <span className="macos-val-text">{config.imageZoom.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="macos-range"
+                      style={rangeFillStyle(config.imageZoom, 0.5, 2.2)}
+                      min={0.5}
+                      max={2.2}
+                      step={0.05}
+                      disabled={isBusy}
+                      value={config.imageZoom}
+                      onChange={(e) => onUpdateConfig({ imageZoom: parseFloat(e.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                <div className="macos-two-col">
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Mover X</span>
+                      <span className="macos-val-text">{config.imageOffsetX}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="macos-range"
+                      style={rangeFillStyle(config.imageOffsetX, -50, 50)}
+                      min={-50}
+                      max={50}
+                      step={1}
+                      disabled={isBusy}
+                      value={config.imageOffsetX}
+                      onChange={(e) => onUpdateConfig({ imageOffsetX: parseInt(e.target.value, 10) })}
+                    />
+                  </div>
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Mover Y</span>
+                      <span className="macos-val-text">{config.imageOffsetY}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="macos-range"
+                      style={rangeFillStyle(config.imageOffsetY, -50, 50)}
+                      min={-50}
+                      max={50}
+                      step={1}
+                      disabled={isBusy}
+                      value={config.imageOffsetY}
+                      onChange={(e) => onUpdateConfig({ imageOffsetY: parseInt(e.target.value, 10) })}
+                    />
+                  </div>
+                </div>
               </div>
+            )}
+          </div>
+        </StudioSourceSection>
+
+        {/* SECCIÓN 2: ESCENA 3D, MATERIALES Y TEXTOS */}
+        <section className="macos-section">
+          <div className="macos-section-head">
+            <h2 className="macos-section-title">Escena y textos</h2>
+            <span className="macos-meta-label">Estudio 3D</span>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selPixelEnv" className="macos-prop-label">Entorno</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selPixelEnv"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.environment}
                 onChange={(e) => {
                   const nextEnv = e.target.value as SceneEnvironment;
@@ -447,12 +403,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <option value="pastel_minimal">Pastel</option>
               </select>
             </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Material</span>
-              </div>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selPixelMaterial" className="macos-prop-label">Material</label>
+            <div className="macos-select-wrap">
               <select
-                className="select-input"
+                id="selPixelMaterial"
+                className="macos-select"
+                disabled={isBusy}
                 value={config.material}
                 onChange={(e) => onUpdateConfig({ material: e.target.value as BlockMaterial })}
               >
@@ -464,166 +423,291 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           </div>
 
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Color fondo 3D</span>
-              </div>
-              <div className="color-row-inline">
-                <button
-                  type="button"
-                  className={`mini-chip ${config.sceneBgColor === 'auto' ? 'is-active' : ''}`}
-                  onClick={() => onUpdateConfig({ sceneBgColor: 'auto' })}
-                >
-                  Auto
-                </button>
+          <div className="macos-toggle-group">
+            <label className="macos-toggle-row">
+              <span>Mostrar contador (CUTS / PIXELS)</span>
+              <span className="macos-switch">
                 <input
-                  type="color"
-                  className="swatch-color-input"
-                  value={config.sceneBgColor === 'auto' ? '#151822' : config.sceneBgColor}
-                  onChange={(e) => onUpdateConfig({ sceneBgColor: e.target.value })}
+                  type="checkbox"
+                  disabled={isBusy}
+                  checked={config.showCounters}
+                  onChange={(e) => onUpdateConfig({ showCounters: e.target.checked })}
                 />
-              </div>
-            </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Color mesa</span>
-              </div>
-              <div className="color-row-inline">
-                <button
-                  type="button"
-                  className={`mini-chip ${config.tableColor === 'auto' ? 'is-active' : ''}`}
-                  onClick={() => onUpdateConfig({ tableColor: 'auto' })}
-                >
-                  Auto
-                </button>
+                <span className="macos-switch-track" />
+              </span>
+            </label>
+            <label className="macos-toggle-row">
+              <span>Mostrar pasto y macetas</span>
+              <span className="macos-switch">
                 <input
-                  type="color"
-                  className="swatch-color-input"
-                  value={config.tableColor === 'auto' ? '#c8a986' : config.tableColor}
-                  onChange={(e) => onUpdateConfig({ tableColor: e.target.value })}
+                  type="checkbox"
+                  disabled={isBusy}
+                  checked={config.showGardenProps}
+                  onChange={(e) => onUpdateConfig({ showGardenProps: e.target.checked })}
                 />
-              </div>
-            </div>
+                <span className="macos-switch-track" />
+              </span>
+            </label>
           </div>
 
-          <label className="toggle-row">
-            <span>Mostrar pasto y macetas</span>
-            <input
-              type="checkbox"
-              checked={config.showGardenProps}
-              onChange={(e) => onUpdateConfig({ showGardenProps: e.target.checked })}
-            />
-          </label>
-        </div>
+          <div className="macos-chip-row">
+            {TITLE_PRESETS.map((tp) => (
+              <button
+                key={tp.label}
+                type="button"
+                className={`macos-btn macos-btn-xs ${config.topText === tp.text ? 'is-active' : ''}`}
+                disabled={isBusy}
+                onClick={() => onUpdateConfig({ topText: tp.text })}
+              >
+                {tp.label}
+              </button>
+            ))}
+          </div>
 
-        {/* 3. Cortes 1,2,4,8,16... y Audio ASMR */}
-        <div className="card">
-          <div className="card-title">
-            <span>3. Rondas (1,2,4,8,16...) y Audio</span>
+          <textarea
+            className="macos-textarea"
+            disabled={isBusy}
+            value={config.topText}
+            onChange={(e) => onUpdateConfig({ topText: e.target.value })}
+            placeholder="CAN YOU GUESS\nWHAT THIS IS?"
+          />
+
+          <input
+            type="text"
+            className="macos-input"
+            disabled={isBusy}
+            value={config.watermark}
+            onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
+            placeholder="Marca de agua (@cuenta)"
+          />
+
+          <div className="macos-disclosure">
             <button
               type="button"
-              className="macos-btn-xs"
-              disabled={!config.soundEnabled}
-              onClick={onTestRevealSound}
-              title="Escuchar efecto final de revelación"
+              className="macos-disclosure-btn"
+              aria-expanded={openSceneAdv}
+              onClick={() => setOpenSceneAdv((v) => !v)}
             >
-              Probar final
+              <span className="macos-disclosure-title">
+                <span className={`macos-disclosure-arrow ${openSceneAdv ? 'is-open' : ''}`}>›</span>
+                Colores del entorno y mesa
+              </span>
+              <span className="macos-disclosure-meta">
+                {config.sceneBgColor === 'auto' ? 'Auto' : config.sceneBgColor}
+              </span>
             </button>
+            {openSceneAdv && (
+              <div className="macos-disclosure-content">
+                <div className="macos-two-col">
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Fondo 3D</span>
+                    </div>
+                    <div className="macos-inline-color-ctrl">
+                      <button
+                        type="button"
+                        className={`macos-btn macos-btn-xs ${config.sceneBgColor === 'auto' ? 'is-active' : ''}`}
+                        onClick={() => onUpdateConfig({ sceneBgColor: 'auto' })}
+                      >
+                        Auto
+                      </button>
+                      <label className="macos-custom-color" title="Color fondo 3D">
+                        <input
+                          type="color"
+                          value={config.sceneBgColor === 'auto' ? '#151822' : config.sceneBgColor}
+                          onChange={(e) => onUpdateConfig({ sceneBgColor: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Color mesa</span>
+                    </div>
+                    <div className="macos-inline-color-ctrl">
+                      <button
+                        type="button"
+                        className={`macos-btn macos-btn-xs ${config.tableColor === 'auto' ? 'is-active' : ''}`}
+                        onClick={() => onUpdateConfig({ tableColor: 'auto' })}
+                      >
+                        Auto
+                      </button>
+                      <label className="macos-custom-color" title="Color de mesa">
+                        <input
+                          type="color"
+                          value={config.tableColor === 'auto' ? '#c8a986' : config.tableColor}
+                          onChange={(e) => onUpdateConfig({ tableColor: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-          <div className="field">
-            <div className="field-row">
-              <span>Resolución final (potencias de 2)</span>
+        </section>
+
+        {/* SECCIÓN 3: CORTES EXPONENCIALES 2^n Y AUDIO ASMR */}
+        <section className="macos-section macos-section-last">
+          <div className="macos-section-head">
+            <h2 className="macos-section-title">Subdivisión 2ⁿ y ritmo</h2>
+            <span className="macos-meta-label">{config.maxPixelsTarget.toLocaleString()} px</span>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selMaxPixels" className="macos-prop-label">Resolución</label>
+            <div className="macos-select-wrap">
+              <select
+                id="selMaxPixels"
+                className="macos-select"
+                disabled={isBusy}
+                value={config.maxPixelsTarget}
+                onChange={(e) => onUpdateConfig({ maxPixelsTarget: parseInt(e.target.value, 10) })}
+              >
+                <option value={64}>64 px (8×8 · 14 cortes)</option>
+                <option value={128}>128 px (16×8 · 22 cortes)</option>
+                <option value={256}>256 px (16×16 · 30 cortes)</option>
+                <option value={512}>512 px (32×16 · 46 cortes)</option>
+                <option value={1024}>1024 px (32×32 · 62 cortes)</option>
+                <option value={2048}>2048 px (64×32 · 94 cortes)</option>
+                <option value={4096}>4096 px (64×64 · 126 cortes)</option>
+                <option value={8192}>8192 px (128×64 · 190 cortes)</option>
+                <option value={16384}>16384 px (128×128 · 254 cortes)</option>
+              </select>
             </div>
-            <select
-              className="select-input"
-              value={config.maxPixelsTarget}
-              onChange={(e) => onUpdateConfig({ maxPixelsTarget: parseInt(e.target.value, 10) })}
-            >
-              <option value={64}>64 px (8×8 · 14 cortes)</option>
-              <option value={128}>128 px (16×8 · 22 cortes)</option>
-              <option value={256}>256 px (16×16 · 30 cortes)</option>
-              <option value={512}>512 px (32×16 · 46 cortes)</option>
-              <option value={1024}>1024 px (32×32 · 62 cortes)</option>
-              <option value={2048}>2048 px (64×32 · 94 cortes)</option>
-              <option value={4096}>4096 px (64×64 · 126 cortes)</option>
-              <option value={8192}>8192 px (128×64 · 190 cortes)</option>
-              <option value={16384}>16384 px (128×128 · 254 cortes)</option>
-            </select>
           </div>
-          <div className="field">
-            <div className="field-row">
+
+          <div className="macos-slider-group">
+            <div className="macos-slider-head">
               <span>Velocidad de corte</span>
-              <span className="field-val">{config.cutSpeed.toFixed(1)}×</span>
+              <span className="macos-val-text">{config.cutSpeed.toFixed(1)}×</span>
             </div>
             <input
               type="range"
-              className="range-input"
+              className="macos-range"
+              style={rangeFillStyle(config.cutSpeed, 0.3, 2.5)}
               min={0.3}
               max={2.5}
               step={0.1}
+              disabled={isBusy}
               value={config.cutSpeed}
               onChange={(e) => onUpdateConfig({ cutSpeed: parseFloat(e.target.value) })}
             />
           </div>
-          <div className="field">
-            <div className="field-row">
-              <span>Pausa en cada ronda (×2)</span>
-              <span className="field-val">{config.roundPauseSec.toFixed(2)}s</span>
-            </div>
-            <input
-              type="range"
-              className="range-input"
-              min={0.0}
-              max={2.5}
-              step={0.05}
-              value={config.roundPauseSec}
-              onChange={(e) => onUpdateConfig({ roundPauseSec: parseFloat(e.target.value) })}
-            />
-          </div>
-          <label className="toggle-row">
-            <span>Superponer foto HD al final</span>
-            <input
-              type="checkbox"
-              checked={config.revealFinalPhoto}
-              onChange={(e) => onUpdateConfig({ revealFinalPhoto: e.target.checked })}
-            />
-          </label>
-          <div className="two-col">
-            <div className="field">
-              <div className="field-row">
-                <span>Timbre ASMR</span>
+
+          <button
+            type="button"
+            className={`macos-cta-btn ${
+              !snapshot.hasGenerated
+                ? 'is-primary'
+                : snapshot.needsRegenerate
+                  ? 'is-dirty'
+                  : 'is-synced'
+            }`}
+            disabled={!snapshot.hasImage || isBusy}
+            onClick={onGenerateSimulation}
+          >
+            {!snapshot.hasGenerated
+              ? 'Generar simulación 3D'
+              : snapshot.needsRegenerate
+                ? 'Actualizar simulación 3D'
+                : 'Simulación al día · Recalcular'}
+          </button>
+
+          <div className="macos-disclosure">
+            <button
+              type="button"
+              className="macos-disclosure-btn"
+              aria-expanded={openAudioAdv}
+              onClick={() => setOpenAudioAdv((v) => !v)}
+            >
+              <span className="macos-disclosure-title">
+                <span className={`macos-disclosure-arrow ${openAudioAdv ? 'is-open' : ''}`}>›</span>
+                Pausas, revelación y timbre ASMR
+              </span>
+              <span className="macos-disclosure-meta">{config.roundPauseSec.toFixed(2)}s</span>
+            </button>
+            {openAudioAdv && (
+              <div className="macos-disclosure-content">
+                <div className="macos-slider-group">
+                  <div className="macos-slider-head">
+                    <span>Pausa en cada ronda (×2)</span>
+                    <span className="macos-val-text">{config.roundPauseSec.toFixed(2)}s</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="macos-range"
+                    style={rangeFillStyle(config.roundPauseSec, 0, 2.5)}
+                    min={0}
+                    max={2.5}
+                    step={0.05}
+                    disabled={isBusy}
+                    value={config.roundPauseSec}
+                    onChange={(e) => onUpdateConfig({ roundPauseSec: parseFloat(e.target.value) })}
+                  />
+                </div>
+
+                <label className="macos-toggle-row">
+                  <span>Superponer foto HD al final</span>
+                  <span className="macos-switch">
+                    <input
+                      type="checkbox"
+                      disabled={isBusy}
+                      checked={config.revealFinalPhoto}
+                      onChange={(e) => onUpdateConfig({ revealFinalPhoto: e.target.checked })}
+                    />
+                    <span className="macos-switch-track" />
+                  </span>
+                </label>
+
+                <div className="macos-audio-card">
+                  <div className="macos-audio-head">
+                    <span className="macos-prop-label">Timbre ASMR</span>
+                    <button
+                      type="button"
+                      className="macos-btn macos-btn-xs"
+                      disabled={!config.soundEnabled}
+                      onClick={onTestRevealSound}
+                      title="Escuchar efecto final de revelación"
+                    >
+                      Probar
+                    </button>
+                  </div>
+                  <div className="macos-select-wrap">
+                    <select
+                      className="macos-select"
+                      value={config.soundPreset}
+                      disabled={isBusy || !config.soundEnabled}
+                      onChange={(e) => onUpdateConfig({ soundPreset: e.target.value as SoundPreset })}
+                    >
+                      <option value="soap_crisp">Jabón Crujiente</option>
+                      <option value="clay_soft">Arcilla Suave</option>
+                      <option value="wood_chop">Madera Seca</option>
+                      <option value="crystal_asmr">Cristal / Hielo</option>
+                    </select>
+                  </div>
+                  <div className="macos-slider-group">
+                    <div className="macos-slider-head">
+                      <span>Volumen</span>
+                      <span className="macos-val-text">{config.soundVol}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="macos-range"
+                      style={rangeFillStyle(config.soundVol, 0, 100)}
+                      min={0}
+                      max={100}
+                      step={5}
+                      disabled={isBusy || !config.soundEnabled}
+                      value={config.soundVol}
+                      onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
+                    />
+                  </div>
+                </div>
               </div>
-              <select
-                className="select-input"
-                value={config.soundPreset}
-                disabled={!config.soundEnabled}
-                onChange={(e) => onUpdateConfig({ soundPreset: e.target.value as SoundPreset })}
-              >
-                <option value="soap_crisp">Jabón Crujiente</option>
-                <option value="clay_soft">Arcilla Suave</option>
-                <option value="wood_chop">Madera Seca</option>
-                <option value="crystal_asmr">Cristal / Hielo</option>
-              </select>
-            </div>
-            <div className="field">
-              <div className="field-row">
-                <span>Volumen</span>
-                <span className="field-val">{config.soundVol}%</span>
-              </div>
-              <input
-                type="range"
-                className="range-input"
-                min={0}
-                max={100}
-                step={5}
-                disabled={!config.soundEnabled}
-                value={config.soundVol}
-                onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
-              />
-            </div>
+            )}
           </div>
-        </div>
+        </section>
       </div>
     </aside>
   );

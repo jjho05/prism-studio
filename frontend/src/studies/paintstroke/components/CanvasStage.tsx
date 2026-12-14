@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FullscreenIcon } from '../../../shared/brandIcons';
+import {
+  EyedropperIcon,
+  FullscreenIcon,
+  MoveHandIcon,
+  PauseIcon,
+  PlayIcon,
+  RestartIcon,
+} from '../../../shared/brandIcons';
 import { useStageFullscreen } from '../../../shared/useStageFullscreen';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type { PaintStrokeStudioEngine } from '../engine/studioEngine';
@@ -9,6 +16,7 @@ interface CanvasStageProps {
   engine: PaintStrokeStudioEngine;
   aspect: CanvasAspect;
   snapshot: StudioSnapshot;
+  onStartPreset?: (id: string) => void;
 }
 
 const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
@@ -23,7 +31,12 @@ function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
   return { w: 1920, h: 1080 };
 }
 
-export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapshot }) => {
+export const CanvasStage: React.FC<CanvasStageProps> = ({
+  engine,
+  aspect,
+  snapshot,
+  onStartPreset,
+}) => {
   const stageRootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -31,6 +44,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [showOriginPip, setShowOriginPip] = useState(true);
   const dragRef = useRef({
     active: false,
     capturing: false,
@@ -62,6 +76,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
     setZoom(1);
     setPan({ x: 0, y: 0 });
   }, []);
+
+  useEffect(() => {
+    resetView();
+  }, [snapshot.sourceSeq, resetView]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -155,7 +173,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
 
   return (
     <div ref={stageRootRef} className={`stage-main ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
-      <header className="stage-topbar">
+      <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
           <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
             {(
@@ -193,33 +211,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
             ))}
           </div>
 
-          {snapshot.activeViewTab === 'preview' && (
+          {snapshot.hasImage && snapshot.activeViewTab === 'preview' && (
             <button
               type="button"
-              className={`macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
+              className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
               onClick={() => engine.toggleCompareOriginal()}
             >
-              {snapshot.compareOriginal ? 'Comparando ✓' : 'Comparar'}
+              {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
             </button>
           )}
         </div>
 
         <div className="stage-stats-row">
-          {snapshot.hasImage ? (
-            <>
-              <span className="stat-pill" title={snapshot.imageName}>
-                <strong>{snapshot.imageName}</strong> ({snapshot.sourceAspectLabel})
-              </span>
-              <span className="stat-pill">
-                <strong>{snapshot.currentStageName}</strong> · Trazos{' '}
-                <strong>
-                  {snapshot.currentStrokes}/{snapshot.totalStrokes}
-                </strong>
-              </span>
-            </>
-          ) : (
-            <span className="stat-pill">Sin imagen</span>
-          )}
+          <span className="macos-stage-telemetry">
+            {snapshot.hasImage
+              ? `${snapshot.currentStageName || 'Listo'} · Trazos ${snapshot.currentStrokes}/${snapshot.totalStrokes}`
+              : 'Esperando imagen'}
+          </span>
         </div>
       </header>
 
@@ -228,7 +236,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
         data-aspect={aspect}
         data-touch-pan={allowTouchPan ? 'true' : 'false'}
         className={`stage-viewport ${
-          isPreview
+          isPreview && snapshot.hasImage
             ? snapshot.previewTool === 'eyedropper'
               ? 'is-eyedropper-ready'
               : 'is-move-ready'
@@ -239,8 +247,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
         onPointerUp={handlePointerUp}
         onDoubleClick={resetView}
       >
-        {isPreview && (
-          <div className="mask-tools-pill">
+        {snapshot.hasImage && isPreview && (
+          <div className="mask-tools-pill macos-hud-pill">
             <div className="macos-seg">
               <button
                 type="button"
@@ -248,7 +256,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
                 onClick={() => engine.setPreviewTool('eyedropper')}
                 title="Clic en el fondo para borrar colores"
               >
-                💧 Borrar color
+                <EyedropperIcon size={12} />
+                <span>Borrar color</span>
               </button>
               <button
                 type="button"
@@ -256,25 +265,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
                 onClick={() => engine.setPreviewTool('move')}
                 title="Arrastra la imagen para acomodarla dentro del lienzo"
               >
-                ✋ Mover imagen
+                <MoveHandIcon size={12} />
+                <span>Mover imagen</span>
               </button>
             </div>
             {snapshot.customBgSeedCount > 0 && (
               <>
-                <button type="button" className="macos-btn-xs" onClick={() => engine.undoBgSeed()}>
+                <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.undoBgSeed()}>
                   Deshacer ({snapshot.customBgSeedCount})
                 </button>
-                <button type="button" className="macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
+                <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
                   Limpiar
                 </button>
               </>
             )}
             <button
               type="button"
-              className="macos-btn-xs is-active"
+              className="macos-btn macos-btn-xs is-accent"
               onClick={() => engine.generateSimulation()}
             >
-              ▶ Pintar 3D
+              <PlayIcon size={11} />
+              <span>Pintar 3D</span>
             </button>
           </div>
         )}
@@ -311,7 +322,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
                 className="macos-btn"
                 onClick={() => {
                   const first = BUILTIN_PRESETS[0];
-                  if (first) engine.loadPreset(first.id);
+                  if (!first) return;
+                  if (onStartPreset) onStartPreset(first.id);
+                  else engine.loadPreset(first.id);
                 }}
               >
                 Probar ejemplo
@@ -321,28 +334,71 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
         )}
 
         {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
-          <div
-            className="workspace-origin-pip"
-            title="Clic para editar encuadre o fondo en Vista previa"
-            onClick={() => engine.setViewTab('preview')}
-          >
-            <img src={snapshot.sourceThumbUrl} alt="Referencia" />
+          <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
+            <div className="origin-pip-head">
+              <span className="origin-pip-label">Original</span>
+              <button
+                type="button"
+                className="origin-pip-toggle"
+                title={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
+                aria-label={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
+                onClick={() => setShowOriginPip((v) => !v)}
+              >
+                {showOriginPip ? '−' : '+'}
+              </button>
+            </div>
+            {showOriginPip && (
+              <div
+                className="origin-pip-frame"
+                title="Clic para editar encuadre o fondo en Vista previa"
+                onClick={() => engine.setViewTab('preview')}
+              >
+                <img src={snapshot.sourceThumbUrl} alt="Referencia" draggable={false} />
+              </div>
+            )}
           </div>
         )}
 
-        <div className="workspace-zoom-hud">
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.5, z / 1.15))} title="Alejar">
+        <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+          <button
+            type="button"
+            className="zoom-hud-btn"
+            onClick={() => setZoom((z) => Math.max(0.5, z / 1.15))}
+            title="Alejar"
+            aria-label="Alejar"
+          >
             −
-          </button>
-          <button type="button" className="zoom-btn" onClick={resetView} title="Restablecer vista">
-            {Math.round(zoom * 100)}%
-          </button>
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(4, z * 1.15))} title="Acercar">
-            +
           </button>
           <button
             type="button"
-            className={`zoom-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
+            className="zoom-hud-readout"
+            onClick={resetView}
+            title="Restablecer vista (100%)"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="zoom-hud-btn"
+            onClick={() => setZoom((z) => Math.min(4, z * 1.15))}
+            title="Acercar"
+            aria-label="Acercar"
+          >
+            +
+          </button>
+          {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
+            <button
+              type="button"
+              className="zoom-hud-reset"
+              title="Centrar en pantalla"
+              onClick={resetView}
+            >
+              Centrar
+            </button>
+          )}
+          <button
+            type="button"
+            className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
             aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
@@ -356,10 +412,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
             {snapshot.hasImage && (
               <>
                 <button type="button" className="stage-fullscreen-btn" onClick={() => engine.togglePlay()}>
-                  {snapshot.playing ? '❚❚ Pausar' : '▶ Reproducir'}
+                  {snapshot.playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
+                  <span>{snapshot.playing ? 'Pausar' : 'Reproducir'}</span>
                 </button>
                 <button type="button" className="stage-fullscreen-btn" onClick={() => engine.restart()}>
-                  ↺ Reiniciar
+                  <RestartIcon size={12} />
+                  <span>Reiniciar</span>
                 </button>
               </>
             )}

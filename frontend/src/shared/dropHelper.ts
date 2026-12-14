@@ -66,3 +66,36 @@ export function cloneSourceToCanvas(source: HTMLCanvasElement | HTMLImageElement
   }
   return c;
 }
+
+export async function readClipboardImageOrUrl(params: {
+  onBlob: (blob: Blob, mimeType: string) => void;
+  onUrl?: (url: string) => void;
+  onError: (msg: string) => void;
+}): Promise<void> {
+  const { onBlob, onUrl, onError } = params;
+  if (!navigator.clipboard?.read) {
+    onError('Acceso al portapapeles restringido. Presiona Cmd/Ctrl + V directo sobre la ventana.');
+    return;
+  }
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const imgType = item.types.find((t) => t.startsWith('image/'));
+      if (imgType) {
+        const blob = await item.getType(imgType);
+        onBlob(blob, imgType);
+        return;
+      }
+    }
+    if (onUrl && navigator.clipboard.readText) {
+      const clipText = (await navigator.clipboard.readText()).trim();
+      if (/^(https?:\/\/|data:image\/)/i.test(clipText)) {
+        onUrl(clipText);
+        return;
+      }
+    }
+    onError('No se encontró ninguna imagen ni enlace válido en el portapapeles.');
+  } catch {
+    onError('El navegador bloqueó el botón Pegar. Presiona Cmd/Ctrl + V directo sobre la ventana.');
+  }
+}

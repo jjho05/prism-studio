@@ -33,11 +33,16 @@ export class PixelCutStudioEngine {
   private activeSlabDepth = 3.2;
   private imageName = '';
 
-  private activeViewTab: StageTab = 'simulation';
+  private activeViewTab: StageTab = 'preview';
   private previewTool: PreviewTool = 'eyedropper';
+  private sourceSeq = 0;
+  private loadSeq = 0;
   private hasGenerated = false;
+  private hasExportedCurrent = false;
   private needsRegenerate = false;
   private compareOriginal = false;
+  private urlFeedback = '';
+  private urlFeedbackError = false;
 
   private scene3d: PixelCutScene3D | null = null;
   private displayCanvas: HTMLCanvasElement | null = null;
@@ -138,11 +143,45 @@ export class PixelCutStudioEngine {
     };
   }
 
+  public reportNotice(msg: string, isError = false): void {
+    this.urlFeedback = msg;
+    this.urlFeedbackError = isError;
+    this.emit();
+  }
+
+  public clearSource(): void {
+    this.loadSeq++;
+    this.sourceSeq++;
+    this.rawSource = null;
+    this.processed = null;
+    this.sampledImage = null;
+    this.customBgSeeds = [];
+    this.imageName = '';
+    this.hasGenerated = false;
+    this.hasExportedCurrent = false;
+    this.needsRegenerate = false;
+    this.compareOriginal = false;
+    this.playing = false;
+    this.currentTime = 0;
+    this.lastCutSoundIndex = 0;
+    this.revealSoundPlayed = false;
+    this.activeViewTab = 'preview';
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
+    this.scene3d?.clearSourceTexture();
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
   public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
+    this.loadSeq++;
+    this.sourceSeq++;
     const copy = cloneSourceToCanvas(canvas);
     this.rawSource = copy;
     this.imageName = name;
     this.customBgSeeds = [];
+    this.sampledImage = null;
+    this.scene3d?.clearSourceTexture();
     const balancedBg = detectBalancedBlockColor(copy);
     const nextTopText =
       this.config.topText === 'CAN YOU GUESS\nTHE ANIMAL?'
@@ -161,9 +200,16 @@ export class PixelCutStudioEngine {
     };
     this.processed = this.computeProcessed();
     this.hasGenerated = false;
+    this.hasExportedCurrent = false;
     this.needsRegenerate = false;
+    this.compareOriginal = false;
     this.playing = false;
+    this.currentTime = 0;
+    this.lastCutSoundIndex = 0;
+    this.revealSoundPlayed = false;
     this.activeViewTab = 'preview';
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
     this.renderCurrentFrame();
     this.emit();
   }
@@ -332,9 +378,17 @@ export class PixelCutStudioEngine {
   public loadPreset(presetId: string): void {
     const preset = BUILTIN_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    this.loadSeq++;
+    this.sourceSeq++;
     this.rawSource = preset.renderToCanvas();
     this.imageName = `${preset.label} (Preset)`;
     this.customBgSeeds = [];
+    this.sampledImage = null;
+    this.compareOriginal = false;
+    this.hasExportedCurrent = false;
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
+    this.scene3d?.clearSourceTexture();
     this.config = {
       ...this.config,
       topText: preset.topText,
@@ -350,35 +404,67 @@ export class PixelCutStudioEngine {
   }
 
   public async loadImageFile(file: File): Promise<void> {
+    if (this.exporting) return;
+    const myLoad = ++this.loadSeq;
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
     const url = URL.createObjectURL(file);
     try {
-      await this.loadImageElementFromSrc(url, file.name);
+      await this.loadImageElementFromSrc(url, file.name, false, myLoad);
+    } catch (err) {
+      if (myLoad === this.loadSeq) {
+        this.reportNotice(err instanceof Error ? err.message : 'No se pudo cargar esa imagen.', true);
+      }
+      throw err;
     } finally {
       URL.revokeObjectURL(url);
     }
   }
 
   public async loadImageUrl(url: string): Promise<void> {
+    if (this.exporting) return;
     const clean = url.trim();
-    if (!clean) return;
+    if (!clean) {
+      this.reportNotice('Pega un enlace de imagen válido antes de cargar.', true);
+      return;
+    }
+    const myLoad = ++this.loadSeq;
     const isDataUrl = /^data:image\//i.test(clean);
     const label = isDataUrl ? 'imagen_arrastrada.png' : clean.split('/').pop()?.split('?')[0] || 'Imagen URL';
     try {
-      await this.loadImageElementFromSrc(clean, label, !isDataUrl);
+      this.reportNotice('Cargando imagen desde enlace…', false);
+      await this.loadImageElementFromSrc(clean, label, !isDataUrl, myLoad);
     } catch {
       if (!isDataUrl && /^https?:\/\//i.test(clean)) {
-        const resp = await fetch(clean, { mode: 'cors' });
-        if (!resp.ok) throw new Error(`No se pudo descargar la imagen (${resp.status}).`);
-        const blob = await resp.blob();
-        const file = new File([blob], label, { type: blob.type || 'image/png' });
-        await this.loadImageFile(file);
-        return;
+        try {
+          const resp = await fetch(clean, { mode: 'cors' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const objUrl = URL.createObjectURL(blob);
+          try {
+            await this.loadImageElementFromSrc(objUrl, label, false, myLoad);
+          } finally {
+            URL.revokeObjectURL(objUrl);
+          }
+          return;
+        } catch {
+          // Fall through to unified CORS error notice below
+        }
       }
-      throw new Error('No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Ctrl+V).');
+      const msg = 'No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Ctrl+V).';
+      if (myLoad === this.loadSeq) {
+        this.reportNotice(msg, true);
+      }
+      throw new Error(msg);
     }
   }
 
-  private async loadImageElementFromSrc(src: string, name: string, crossOrigin = false): Promise<void> {
+  private async loadImageElementFromSrc(
+    src: string,
+    name: string,
+    crossOrigin = false,
+    expectedLoadSeq?: number,
+  ): Promise<void> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       if (crossOrigin) el.crossOrigin = 'anonymous';
@@ -386,10 +472,16 @@ export class PixelCutStudioEngine {
       el.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
       el.src = src;
     });
+    if (expectedLoadSeq !== undefined && expectedLoadSeq !== this.loadSeq) {
+      return;
+    }
 
+    this.sourceSeq++;
     this.rawSource = img;
     this.imageName = name;
     this.customBgSeeds = [];
+    this.sampledImage = null;
+    this.scene3d?.clearSourceTexture();
 
     // Smart defaults for newly uploaded image:
     // Use 'auto' block aspect + 'contain' with 0% border so the full image fills the block cleanly without margins or cropping.
@@ -411,9 +503,16 @@ export class PixelCutStudioEngine {
     };
     this.processed = this.computeProcessed();
     this.hasGenerated = false;
+    this.hasExportedCurrent = false;
     this.needsRegenerate = false;
+    this.compareOriginal = false;
     this.playing = false;
+    this.currentTime = 0;
+    this.lastCutSoundIndex = 0;
+    this.revealSoundPlayed = false;
     this.activeViewTab = 'preview';
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
     this.renderCurrentFrame();
     this.emit();
   }
@@ -427,7 +526,9 @@ export class PixelCutStudioEngine {
       this.scene3d.setSourceTexture(this.sampledImage.sourceCanvas);
     }
     this.hasGenerated = true;
+    this.hasExportedCurrent = false;
     this.needsRegenerate = false;
+    this.compareOriginal = false;
     this.activeViewTab = 'simulation';
     this.restart();
   }
@@ -513,8 +614,11 @@ export class PixelCutStudioEngine {
     this.updateConfig({ loopPlayback: !this.config.loopPlayback });
   }
 
-  public exportPng(): void {
-    if (!this.displayCanvas) return;
+  public exportPng(): boolean {
+    if (!this.displayCanvas || !this.rawSource) {
+      this.reportNotice('Carga una imagen antes de exportar PNG.', true);
+      return false;
+    }
     const url = this.displayCanvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
@@ -522,6 +626,11 @@ export class PixelCutStudioEngine {
     document.body.appendChild(a);
     a.click();
     a.remove();
+    this.hasExportedCurrent = true;
+    this.urlFeedback = 'Imagen PNG guardada en Descargas.';
+    this.urlFeedbackError = false;
+    this.emit();
+    return true;
   }
 
   private syncSoundTrackersToTime(t: number): void {
@@ -572,6 +681,14 @@ export class PixelCutStudioEngine {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
+      this.hasExportedCurrent = true;
+      this.urlFeedback = `Video .${format} guardado en Descargas.`;
+      this.urlFeedbackError = false;
+    } catch (err) {
+      this.reportNotice(
+        `Error al exportar video: ${err instanceof Error ? err.message : 'Formato no soportado'}`,
+        true,
+      );
     } finally {
       this.exporting = false;
       this.playing = wasPlaying;
@@ -587,10 +704,12 @@ export class PixelCutStudioEngine {
     const sw = this.processed?.sourceWidth ?? 0;
     const sh = this.processed?.sourceHeight ?? 0;
     return {
+      sourceSeq: this.sourceSeq,
       hasImage: hasImg,
       activeViewTab: this.activeViewTab,
       previewTool: this.previewTool,
       hasGenerated: this.hasGenerated,
+      hasExportedCurrent: this.hasExportedCurrent,
       needsRegenerate: this.needsRegenerate,
       compareOriginal: this.compareOriginal,
       customBgSeedCount: this.customBgSeeds.length,
@@ -608,6 +727,8 @@ export class PixelCutStudioEngine {
       currentRows: hasImg ? ev.rows : 0,
       phase: ev.phase,
       imageName: this.imageName,
+      urlFeedback: this.urlFeedback,
+      urlFeedbackError: this.urlFeedbackError,
       exporting: this.exporting,
       exportProgress: this.exportProgress,
       exportMessage: this.exportMessage,

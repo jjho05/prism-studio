@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { CloseIcon } from '../../shared/brandIcons';
+import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
+import { readClipboardImageOrUrl } from '../../shared/dropHelper';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
+import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
 import { TransportBar } from './components/TransportBar';
+import { FOURIER_PRESETS } from './engine/presets';
 import type { FourierStudioEngine } from './engine/studioEngine';
 import type {
   CanvasAspect,
@@ -85,25 +90,41 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
     }
   }, [engine, resolvedTheme]);
 
-  const executeDirectSourceAction = useCallback(
-    (execute: () => Promise<void> | void) => {
-      const liveSnap = engine.getSnapshot();
-      if (liveSnap.isRecording || liveSnap.isGenerating) {
-        engine.reportNotice('Espera a que termine la operación actual antes de cambiar de imagen.', true);
-        return;
-      }
-      void execute();
-    },
-    [engine],
-  );
+  const {
+    pendingAction,
+    confirmBusy,
+    requestAction,
+    handleCancel,
+    handleDiscardAndContinue,
+    handleSavePngAndContinue,
+    handleExportVideoInstead,
+  } = useGuardedSourceAction({
+    hasGenerated: snapshot.hasGenerated,
+    hasExportedCurrent: snapshot.hasExportedCurrent,
+    isBusy: snapshot.isGenerating || snapshot.isRecording,
+    onBusyNotice: (msg) => engine.reportNotice(msg, true),
+    onExportPng: () => engine.exportPng(),
+    onExportVideo: () => engine.startOrAbortVideoExport(videoFormat),
+  });
 
   const onDropFile = useCallback(
-    (f: File) => executeDirectSourceAction(() => engine.loadFromFile(f)),
-    [engine, executeDirectSourceAction],
+    (f: File) =>
+      requestAction({
+        kind: 'replace',
+        label: f.name || 'la nueva imagen',
+        execute: () => engine.loadFromFile(f),
+      }),
+    [engine, requestAction],
   );
+
   const onDropUrl = useCallback(
-    (u: string) => executeDirectSourceAction(() => engine.loadFromUrl(u)),
-    [engine, executeDirectSourceAction],
+    (u: string) =>
+      requestAction({
+        kind: 'replace',
+        label: 'el enlace nuevo',
+        execute: () => engine.loadFromUrl(u),
+      }),
+    [engine, requestAction],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -138,41 +159,25 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
       engine.reportNotice('Espera a que termine la operación actual.', true);
       return;
     }
-    if (!navigator.clipboard || !navigator.clipboard.read) {
-      engine.reportNotice(
-        'Acceso al portapapeles restringido por el navegador. Presiona Cmd/Ctrl + V sobre la ventana.',
-        true,
-      );
-      return;
-    }
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imgType = item.types.find((t) => t.startsWith('image/'));
-        if (imgType) {
-          const blob = await item.getType(imgType);
-          executeDirectSourceAction(() => engine.loadFromClipboardBlob(blob));
-          return;
-        }
-      }
-      if (navigator.clipboard.readText) {
-        const clipText = (await navigator.clipboard.readText()).trim();
-        if (/^(https?:\/\/|data:image\/)/i.test(clipText)) {
-          executeDirectSourceAction(() => engine.loadFromUrl(clipText));
-          return;
-        }
-      }
-      engine.reportNotice('No se encontró ninguna imagen ni enlace válido en el portapapeles.', true);
-    } catch {
-      engine.reportNotice(
-        'El navegador no permitió leer el portapapeles con el botón. Presiona Cmd/Ctrl + V directo.',
-        true,
-      );
-    }
-  }, [engine, executeDirectSourceAction, snapshot.isGenerating, snapshot.isRecording]);
+    await readClipboardImageOrUrl({
+      onBlob: (blob) =>
+        requestAction({
+          kind: 'replace',
+          label: 'imagen del portapapeles',
+          execute: () => engine.loadFromClipboardBlob(blob),
+        }),
+      onUrl: (clipText) =>
+        requestAction({
+          kind: 'replace',
+          label: 'enlace del portapapeles',
+          execute: () => engine.loadFromUrl(clipText),
+        }),
+      onError: (msg) => engine.reportNotice(msg, true),
+    });
+  }, [engine, requestAction, snapshot.isGenerating, snapshot.isRecording]);
 
   return (
-    <div className="study-fourier">
+    <div className="study-workspace study-fourier">
       <div className="studio-shell">
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
@@ -185,25 +190,51 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
         {dropError && (
           <div className="drop-error-toast" role="alert" onClick={clearDropError}>
             <span>{dropError}</span>
-            <strong>✕</strong>
+            <span className="drop-error-toast-close" aria-hidden="true">
+              <CloseIcon size={13} />
+            </span>
           </div>
         )}
 
         <SidebarControls
           config={config}
           snapshot={snapshot}
+          isDragOverGlobal={isDraggingOver}
           onUpdateConfig={handleUpdateConfig}
-          onLoadFile={(f) => executeDirectSourceAction(() => engine.loadFromFile(f))}
+          onLoadFile={(f) =>
+            requestAction({
+              kind: 'replace',
+              label: f.name || 'la nueva imagen',
+              execute: () => engine.loadFromFile(f),
+            })
+          }
           onLoadUrl={(u) => {
             const trimmed = u.trim();
             if (!trimmed) {
               engine.reportNotice('Pega un enlace de imagen válido antes de cargar.', true);
               return;
             }
-            executeDirectSourceAction(() => engine.loadFromUrl(trimmed));
+            requestAction({
+              kind: 'replace',
+              label: 'el enlace ingresado',
+              execute: () => engine.loadFromUrl(trimmed),
+            });
           }}
-          onSelectPreset={(id) => executeDirectSourceAction(() => engine.loadPreset(id))}
-          onClearSource={() => executeDirectSourceAction(() => engine.clearSource())}
+          onSelectPreset={(id) => {
+            const preset = FOURIER_PRESETS.find((p) => p.id === id);
+            requestAction({
+              kind: 'replace',
+              label: `ejemplo "${preset?.label || id}"`,
+              execute: () => engine.loadPreset(id),
+            });
+          }}
+          onClearSource={() =>
+            requestAction({
+              kind: 'clear',
+              label: '',
+              execute: () => engine.clearSource(),
+            })
+          }
           onPasteClipboardClick={() => void handlePasteButtonClick()}
           onClearPickedBg={() => engine.clearAllBgSeeds()}
           onGenerate={() => void engine.generateSimulation(true)}
@@ -222,7 +253,13 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             onClearBgSeeds={() => engine.clearAllBgSeeds()}
             onCompareOriginalChange={(active) => engine.setCompareOriginal(active)}
             onToggleCompareOriginal={() => engine.toggleCompareOriginal()}
-            onStartParametricPi={() => executeDirectSourceAction(() => engine.loadParametricTest())}
+            onStartParametricPi={() =>
+              requestAction({
+                kind: 'replace',
+                label: 'Curva π',
+                execute: () => engine.loadParametricTest(),
+              })
+            }
             onReturnManualMode={() => engine.returnToManualImageMode()}
             onTogglePlay={() => engine.togglePlayPause()}
             onRestart={() => engine.restartAnimation()}
@@ -239,6 +276,18 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
           />
         </main>
+
+        <ConfirmReplaceModal
+          pending={pendingAction}
+          currentImageName={snapshot.imageName}
+          videoFormat={videoFormat}
+          subjectNoun="simulación"
+          isBusy={confirmBusy || snapshot.isGenerating || snapshot.isRecording}
+          onCancel={handleCancel}
+          onDiscardAndContinue={() => void handleDiscardAndContinue()}
+          onSavePngAndContinue={() => void handleSavePngAndContinue()}
+          onExportVideoInstead={handleExportVideoInstead}
+        />
       </div>
     </div>
   );

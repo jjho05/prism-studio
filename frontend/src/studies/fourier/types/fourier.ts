@@ -258,6 +258,7 @@ export interface BatchComputeResponse {
 }
 
 export interface StudioStatusSnapshot {
+  sourceSeq: number;
   hasImage: boolean;
   isParametricSource: boolean;
   imageName: string;
