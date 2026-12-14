@@ -1260,7 +1260,15 @@ export class FourierStudioEngine {
       );
       this.highlightAcCount = this.timelineStages.length > 1 ? this.timelineStages[0].acCount : -1;
 
-      const totalFreqs = this.finalArms.reduce((acc, a) => acc + a.epicycles.length, 0);
+      const totalAcFreqs = this.finalArms.reduce(
+        (acc, a) => acc + a.epicycles.filter((e) => e.k !== 0).length,
+        0,
+      );
+      const finalStage = this.timelineStages[this.timelineStages.length - 1];
+      const finalFid =
+        finalStage && typeof finalStage.similarityPct === 'number'
+          ? finalStage.similarityPct
+          : this.parsevalEnergyPct;
       const modeTxt =
         this.config.traceMode === 'single'
           ? '1 trazo TSP'
@@ -1273,7 +1281,7 @@ export class FourierStudioEngine {
           ? `${ext.filledShapes.length} formas + ${ext.polylines.length} detalles`
           : `${ext.polylines.length} trazos`;
       const engineTxt = built.computeSource === 'c_native' ? `C ${built.computeMs.toFixed(1)}ms` : `JS ${built.computeMs.toFixed(0)}ms`;
-      this.statsInfo = `${vecTxt} · ${modeTxt}${stageTxt} · ${totalFreqs.toLocaleString()} arm. · ${engineTxt}`;
+      this.statsInfo = `${vecTxt} · ${modeTxt}${stageTxt} · ${totalAcFreqs.toLocaleString()} epiciclos (${finalFid.toFixed(1)}%) · ${engineTxt}`;
 
       this.resetAnimation(true);
     } catch (err) {

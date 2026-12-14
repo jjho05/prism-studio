@@ -44,10 +44,10 @@ export function computeStageTopPad(
 ): number {
   if (showFormula) {
     const isTallPortrait = logicalH / Math.max(1, logicalW) >= 1.25;
-    return logicalH * (isTallPortrait ? 0.17 : 0.2);
+    return logicalH * (isTallPortrait ? 0.215 : 0.275);
   }
   if (revealMode === 'progressive') {
-    return logicalH * 0.088;
+    return logicalH * 0.105;
   }
   return logicalH * 0.05;
 }
@@ -1397,9 +1397,22 @@ export async function computeFourierStagesAndSpectrumHybrid(
     baseDrawSec: number;
   }
 
+  const DETAIL_TOL = 0.085;
+  const computeFidelityFromEnergy = (capturedE: number, fullE: number): number => {
+    if (fullE <= 1e-12) return 100;
+    const relErr = Math.sqrt(Math.max(0, fullE - capturedE) / fullE);
+    const pct = (1 / (1 + relErr / DETAIL_TOL)) * 100;
+    return Math.max(1, Math.min(100, Math.round(pct * 10) / 10));
+  };
+
+  const finalFidelityPct =
+    harmonicsRatio >= 0.995 || totalEnergyAll <= 1e-12
+      ? 100
+      : computeFidelityFromEnergy(keptEnergyAll, totalEnergyAll);
+
   /**
-   * Selecciona hasta 4 etapas intermedias (desde 20% hasta 80% de parecido real, omitiendo 10%)
-   * combinando con Final 100% para completar 5 etapas progresivas.
+   * Selecciona hasta 4 etapas intermedias calibradas contra la energía TOTAL real del contorno
+   * para que % fidelidad refleje fielmente el número de epiciclos activos y el slider de armónicos.
    */
   const computeSimilarityStageRungs = (): SimilarityRung[] => {
     const BASE_DRAW_SECS = [3.6, 4.1, 4.7, 5.4];
@@ -1419,23 +1432,23 @@ export async function computeFourierStagesAndSpectrumHybrid(
       eByK[i] += eByK[i - 1];
     }
 
-    const eTot = Math.max(1e-12, eByK[maxAcPerArm - 1]);
-    const DETAIL_TOL = 0.085;
+    const fullTotalEnergy = Math.max(1e-12, totalEnergyAll, eByK[maxAcPerArm - 1]);
     const simCurve = new Float64Array(maxAcPerArm);
     for (let i = 0; i < maxAcPerArm; i++) {
-      const relErr = Math.sqrt(Math.max(0, eTot - eByK[i]) / eTot);
+      const relErr = Math.sqrt(Math.max(0, fullTotalEnergy - eByK[i]) / fullTotalEnergy);
       simCurve[i] = Math.max(0.05, Math.min(1.0, 1 / (1 + relErr / DETAIL_TOL)));
     }
 
     const sim1 = simCurve[0];
+    const maxStageSim = Math.max(sim1 + 0.04, Math.min(0.88, (finalFidelityPct / 100) * 0.9));
     const targetFracs =
-      sim1 <= 0.22
+      sim1 <= 0.22 && maxStageSim >= 0.8
         ? [0.2, 0.4, 0.6, 0.8]
         : [
             sim1,
-            sim1 + (0.88 - sim1) * 0.33,
-            sim1 + (0.88 - sim1) * 0.67,
-            0.88,
+            sim1 + (maxStageSim - sim1) * 0.33,
+            sim1 + (maxStageSim - sim1) * 0.67,
+            maxStageSim,
           ];
 
     const chosen: SimilarityRung[] = [];
@@ -1456,7 +1469,7 @@ export async function computeFourierStagesAndSpectrumHybrid(
       }
       const ac = Math.max(prevAc + 1, Math.min(maxAllowedAc, lo + 1));
       prevAc = ac;
-      const actualPct = Math.max(1, Math.min(99, Math.round(simCurve[ac - 1] * 100)));
+      const actualPct = Math.max(1, Math.min(Math.round(finalFidelityPct) - 1, Math.round(simCurve[ac - 1] * 100)));
       chosen.push({
         ac,
         targetPct: actualPct,
@@ -1511,8 +1524,8 @@ export async function computeFourierStagesAndSpectrumHybrid(
     acCount: maxAcPerArm,
     totalAcSum: totalFinalAc,
     energyPct: capturedPct,
-    similarityPct: 100,
-    label: `Final 100% · ${totalFinalAc.toLocaleString()} arm.`,
+    similarityPct: finalFidelityPct,
+    label: `Final ${Math.round(finalFidelityPct)}% · ${totalFinalAc.toLocaleString()} arm.`,
     isFinal: true,
     baseDrawSec: revealMode === 'progressive' ? 8.6 : 15.5,
     pauseSec: 1.0,

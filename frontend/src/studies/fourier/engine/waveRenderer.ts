@@ -502,9 +502,9 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
   let topOffset = 28;
   if (showFormula) {
     const meta = getWaveFormulaMeta(signalType);
-    const s = Math.min(logicalW / 1920, logicalH / 1080);
-    const cardW = Math.min(logicalW * 0.88, 760 * Math.max(0.85, s));
-    const cardH = 88 * Math.max(0.85, s);
+    const s = Math.max(0.95, Math.min(logicalW / 1920, logicalH / 1080) * 1.15);
+    const cardW = Math.min(logicalW * 0.92, 820 * s);
+    const cardH = 116 * s;
     const bx = (logicalW - cardW) / 2;
     const by = 18;
 
@@ -512,7 +512,7 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
     targetCtx.strokeStyle = pal.hudBorder;
     targetCtx.lineWidth = 1;
     targetCtx.beginPath();
-    if (typeof targetCtx.roundRect === 'function') targetCtx.roundRect(bx, by, cardW, cardH, 14);
+    if (typeof targetCtx.roundRect === 'function') targetCtx.roundRect(bx, by, cardW, cardH, 16);
     else targetCtx.rect(bx, by, cardW, cardH);
     targetCtx.fill();
     targetCtx.stroke();
@@ -520,17 +520,17 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
     targetCtx.textAlign = 'center';
     targetCtx.textBaseline = 'middle';
     targetCtx.fillStyle = pal.muted;
-    targetCtx.font = `500 ${Math.round(14 * Math.max(0.85, s))}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
+    targetCtx.font = `600 ${Math.round(18 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
     const subInfo = autoIterate
       ? `${meta.title}  ·  Iterando N = ${activeIterCount} / ${totalAvailable} ondas`
       : `${meta.title}  ·  N = ${totalAvailable} ondas activas`;
-    targetCtx.fillText(subInfo, logicalW / 2, by + cardH * 0.31, cardW - 28);
+    targetCtx.fillText(subInfo, logicalW / 2, by + cardH * 0.30, cardW - 32);
 
     targetCtx.fillStyle = pal.fg;
-    targetCtx.font = `italic ${Math.round(24 * Math.max(0.85, s))}px Georgia, "Times New Roman", serif`;
-    targetCtx.fillText(meta.eqText, logicalW / 2, by + cardH * 0.70, cardW - 36);
+    targetCtx.font = `italic ${Math.round(31 * s)}px Georgia, "Times New Roman", serif`;
+    targetCtx.fillText(meta.eqText, logicalW / 2, by + cardH * 0.69, cardW - 40);
 
-    topOffset = by + cardH + 16;
+    topOffset = by + cardH + 18;
   }
 
   const padX = logicalW * 0.035;

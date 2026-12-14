@@ -485,16 +485,16 @@ function drawCleanFourierEquation(
   telemetry: FigureFormulaTelemetry,
   pal: BannerPalette,
 ): number {
-  const serifItalic = `italic ${Math.round(40 * s)}px Georgia, "Times New Roman", serif`;
-  const serifRegular = `400 ${Math.round(40 * s)}px Georgia, "Times New Roman", serif`;
-  const sigmaFont = `400 ${Math.round(46 * s)}px Georgia, "Times New Roman", serif`;
-  const subFont = `italic ${Math.round(23 * s)}px Georgia, "Times New Roman", serif`;
-  const supFont = `italic ${Math.round(23 * s)}px Georgia, "Times New Roman", serif`;
-  const limFont = `500 ${Math.round(15.5 * s)}px "JetBrains Mono", ui-monospace, Menlo, monospace`;
+  const serifItalic = `italic ${Math.round(48 * s)}px Georgia, "Times New Roman", serif`;
+  const serifRegular = `400 ${Math.round(48 * s)}px Georgia, "Times New Roman", serif`;
+  const sigmaFont = `400 ${Math.round(56 * s)}px Georgia, "Times New Roman", serif`;
+  const subFont = `italic ${Math.round(26 * s)}px Georgia, "Times New Roman", serif`;
+  const supFont = `italic ${Math.round(26 * s)}px Georgia, "Times New Roman", serif`;
+  const limFont = `600 ${Math.round(18.5 * s)}px "JetBrains Mono", ui-monospace, Menlo, monospace`;
 
-  const M = telemetry.maxAbsK > 0 ? telemetry.maxAbsK.toLocaleString() : 'N';
-  const topLim = `+${M}`;
-  const botLim = `k = −${M}`;
+  const M = telemetry.totalAc > 0 ? telemetry.totalAc.toLocaleString() : 'N';
+  const topLim = M;
+  const botLim = 'n = 1';
 
   ctx.font = serifItalic;
   const wZ = ctx.measureText('z').width;
@@ -510,18 +510,18 @@ function drawCleanFourierEquation(
   ctx.font = limFont;
   const wTopLim = ctx.measureText(topLim).width;
   const wBotLim = ctx.measureText(botLim).width;
-  const wSigmaCol = Math.max(wSigmaGlyph, wTopLim, wBotLim) + 14 * s;
+  const wSigmaCol = Math.max(wSigmaGlyph, wTopLim, wBotLim) + 18 * s;
 
   ctx.font = serifItalic;
   const wC = ctx.measureText(' c').width;
   ctx.font = subFont;
-  const wSubK = ctx.measureText('k').width;
+  const wSubN = ctx.measureText('n').width;
   ctx.font = serifItalic;
   const wE = ctx.measureText(' e').width;
   ctx.font = supFont;
-  const wSup = ctx.measureText('i k t').width;
+  const wSup = ctx.measureText('i kₙ t').width;
 
-  const totalW = wZ + wOpen + wT + wEq + wSigmaCol + wC + wSubK + wE + wSup + 4 * s;
+  const totalW = wZ + wOpen + wT + wEq + wSigmaCol + wC + wSubN + wE + wSup + 6 * s;
   const fit = Math.min(1, maxWidth / Math.max(1, totalW));
 
   ctx.save();
@@ -554,15 +554,15 @@ function drawCleanFourierEquation(
 
   const sigmaCx = x + wSigmaCol / 2;
   ctx.textAlign = 'center';
-  ctx.fillStyle = pal.muted;
+  ctx.fillStyle = pal.accent;
   ctx.font = limFont;
-  ctx.fillText(topLim, sigmaCx, -30 * s);
+  ctx.fillText(topLim, sigmaCx, -35 * s);
   ctx.fillStyle = pal.fg;
   ctx.font = sigmaFont;
   ctx.fillText('∑', sigmaCx, 1 * s);
   ctx.fillStyle = pal.muted;
   ctx.font = limFont;
-  ctx.fillText(botLim, sigmaCx, 31 * s);
+  ctx.fillText(botLim, sigmaCx, 36 * s);
   x += wSigmaCol;
 
   ctx.textAlign = 'left';
@@ -573,8 +573,8 @@ function drawCleanFourierEquation(
 
   ctx.fillStyle = pal.muted;
   ctx.font = subFont;
-  ctx.fillText('k', x + 1 * s, 9 * s);
-  x += wSubK;
+  ctx.fillText('n', x + 1 * s, 10 * s);
+  x += wSubN;
 
   ctx.fillStyle = pal.fg;
   ctx.font = serifItalic;
@@ -583,7 +583,7 @@ function drawCleanFourierEquation(
 
   ctx.fillStyle = pal.accent;
   ctx.font = supFont;
-  ctx.fillText('i k t', x + 2 * s, -14 * s);
+  ctx.fillText('i kₙ t', x + 2 * s, -16 * s);
 
   ctx.restore();
   return totalW * fit;
@@ -605,17 +605,21 @@ export function drawFormulaBannerTo(
   const isLightBg = isLightCanvasBg(canvasBg);
   const pal = getBannerPalette(isLightBg);
   const isTallPortrait = height / Math.max(1, width) >= 1.25;
-  const s = isTallPortrait ? width / 1080 : Math.min(width / 1080, height / 1080) * 0.76;
+  const s = isTallPortrait
+    ? (width / 1080) * 1.14
+    : Math.min(width / 1080, height / 1080) * 1.02;
 
   targetCtx.save();
   const cx = width / 2;
   const activeArms = stageInfo ? stageInfo.stage.arms : fallbackArms;
   const telemetry = buildFigureFormulaTelemetry(activeArms, 3);
   const localProg = Math.max(0, Math.min(1, stageInfo ? stageInfo.localProg : 1));
-  const stageEnergy =
-    stageInfo && typeof stageInfo.stage.energyPct === 'number'
-      ? stageInfo.stage.energyPct
-      : energyPct;
+  const stageFidelity =
+    stageInfo && typeof stageInfo.stage.similarityPct === 'number'
+      ? stageInfo.stage.similarityPct
+      : stageInfo && typeof stageInfo.stage.energyPct === 'number'
+        ? stageInfo.stage.energyPct
+        : energyPct;
 
   const stepText =
     isProgressive && stageInfo
@@ -624,25 +628,25 @@ export function drawFormulaBannerTo(
         ? `${telemetry.armCount} trazos simultáneos`
         : 'Serie de Fourier';
   const countText = `${telemetry.totalAc.toLocaleString()} epiciclos`;
-  const precisionText = stageEnergy > 0 ? `${stageEnergy.toFixed(1)}% fidelidad` : '';
+  const precisionText = stageFidelity > 0 ? `${stageFidelity.toFixed(stageFidelity >= 99.9 ? 0 : 1)}% fidelidad` : '';
   const metaLine = [stepText, countText, precisionText].filter(Boolean).join('  ·  ');
 
   if (showFormula) {
-    const metaFont = `500 ${Math.round(18.5 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
+    const metaFont = `600 ${Math.round(22 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
     targetCtx.font = metaFont;
     const metaW = targetCtx.measureText(metaLine).width;
 
-    const maxCardW = isTallPortrait ? width * 0.88 : width * 0.68;
-    const cardW = Math.min(maxCardW, Math.max(metaW + 84 * s, 540 * s));
-    const cardH = 166 * s;
+    const maxCardW = isTallPortrait ? width * 0.92 : width * 0.8;
+    const cardW = Math.min(maxCardW, Math.max(metaW + 96 * s, 640 * s));
+    const cardH = 194 * s;
     const bx = cx - cardW / 2;
-    const by = (isTallPortrait ? 28 : 18) * s;
-    const radius = 18 * s;
+    const by = (isTallPortrait ? 26 : 18) * s;
+    const radius = 20 * s;
 
     // Cápsula translúcida minimalista (sin divisiones internas ni bordes brillantes)
     targetCtx.fillStyle = pal.pillBg;
     targetCtx.strokeStyle = pal.pillBorder;
-    targetCtx.lineWidth = Math.max(1, 1 * s);
+    targetCtx.lineWidth = Math.max(1, 1.2 * s);
     targetCtx.beginPath();
     if (typeof targetCtx.roundRect === 'function') targetCtx.roundRect(bx, by, cardW, cardH, radius);
     else targetCtx.rect(bx, by, cardW, cardH);
@@ -650,11 +654,11 @@ export function drawFormulaBannerTo(
     targetCtx.stroke();
 
     // Nivel 1: Puntos de etapa + telemetría limpia en una sola línea serena
-    const headerY = by + 30 * s;
+    const headerY = by + 34 * s;
     const dotsCount = isProgressive && stageInfo ? stageInfo.stageCount : 0;
-    const dotR = 4 * s;
-    const dotGap = 13 * s;
-    const dotsTotalW = dotsCount > 0 ? (dotsCount - 1) * dotGap + dotR * 2 + 14 * s : 0;
+    const dotR = 4.6 * s;
+    const dotGap = 15 * s;
+    const dotsTotalW = dotsCount > 0 ? (dotsCount - 1) * dotGap + dotR * 2 + 16 * s : 0;
     const totalHeaderW = dotsTotalW + metaW;
     const headerScale = Math.min(1, (cardW - 44 * s) / Math.max(1, totalHeaderW));
 
@@ -667,7 +671,7 @@ export function drawFormulaBannerTo(
       for (let d = 0; d < dotsCount; d++) {
         const dx = hx + dotR + d * dotGap;
         targetCtx.beginPath();
-        targetCtx.arc(dx, 0, d === stageInfo.stageIndex ? dotR * 1.18 : dotR, 0, Math.PI * 2);
+        targetCtx.arc(dx, 0, d === stageInfo.stageIndex ? dotR * 1.2 : dotR, 0, Math.PI * 2);
         targetCtx.fillStyle =
           d === stageInfo.stageIndex
             ? pal.accent
@@ -687,14 +691,14 @@ export function drawFormulaBannerTo(
     targetCtx.restore();
 
     // Nivel 2: Ecuación limpia y protagonista
-    drawCleanFourierEquation(targetCtx, cx, by + 102 * s, s, cardW - 52 * s, telemetry, pal);
+    drawCleanFourierEquation(targetCtx, cx, by + 118 * s, s, cardW - 52 * s, telemetry, pal);
 
     // Nivel 3: Barra minimalista de progreso del ciclo t ∈ [0, 2π]
     const barMarginX = 28 * s;
     const barW = cardW - barMarginX * 2;
-    const barH = Math.max(2, 3 * s);
+    const barH = Math.max(2.5, 3.5 * s);
     const barX = bx + barMarginX;
-    const barY = by + cardH - 14 * s;
+    const barY = by + cardH - 16 * s;
 
     targetCtx.fillStyle = pal.trackBg;
     targetCtx.beginPath();
@@ -713,12 +717,12 @@ export function drawFormulaBannerTo(
       targetCtx.fill();
     }
   } else if (isProgressive && stageInfo) {
-    const pillFont = `500 ${Math.round(20 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
+    const pillFont = `600 ${Math.round(23.5 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
     targetCtx.font = pillFont;
-    const tw = Math.min(width * 0.86, targetCtx.measureText(metaLine).width + 44 * s);
-    const bh = 46 * s;
+    const tw = Math.min(width * 0.9, targetCtx.measureText(metaLine).width + 54 * s);
+    const bh = 54 * s;
     const bx = cx - tw / 2;
-    const cyPill = (isTallPortrait ? 44 : 34) * s;
+    const cyPill = (isTallPortrait ? 50 : 38) * s;
     const by = cyPill - bh / 2;
 
     targetCtx.fillStyle = pal.pillBg;
@@ -1066,16 +1070,16 @@ function drawFourierTextOverlaysTo(
   const titleLines = (topText || '').split('\n').filter((l) => l.trim().length > 0);
   if (titleLines.length > 0) {
     ctx.save();
-    const fontSize = Math.round(58 * s);
+    const fontSize = Math.round(66 * s);
     ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4, Math.round(12 * s));
+    ctx.lineWidth = Math.max(4, Math.round(13 * s));
     ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.9)';
     ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
     const isPortrait = h / Math.max(1, w) >= 1.25;
-    const startY = showFormula ? (isPortrait ? h * 0.16 : h * 0.21) : h * 0.11;
+    const startY = showFormula ? (isPortrait ? h * 0.205 : h * 0.275) : h * 0.115;
     const lh = fontSize * 1.12;
     titleLines.forEach((line, i) => {
       const y = startY + i * lh;
