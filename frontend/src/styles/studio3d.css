@@ -797,12 +797,12 @@
 
 .study-3d .macos-btn:hover{
   background: var(--bg-card);
-  border-color: var(--accent-blue);
+  border-color: var(--accent);
 }
 
 .study-3d .macos-btn.is-accent{
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
+  background: var(--accent-strong, #268ef5);
+  border-color: transparent;
   color: #ffffff;
 }
 

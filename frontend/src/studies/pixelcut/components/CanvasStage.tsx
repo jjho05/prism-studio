@@ -200,7 +200,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapsh
               </span>
             </>
           ) : (
-            <span className="stat-pill">Sin imagen cargada · Arrastra, pega o elige un ejemplo</span>
+            <span className="stat-pill">Sin imagen</span>
           )}
         </div>
       </header>
