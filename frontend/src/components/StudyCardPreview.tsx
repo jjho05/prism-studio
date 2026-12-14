@@ -234,7 +234,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     let lastRenderedStrokes = -1;
 
     let rafId = 0;
-    const startMs = performance.now();
+    let startMs: number | null = null;
 
     const drawFourierDemo = (tSec: number, w: number, h: number) => {
       ctx.fillStyle = isLight ? '#f0f2f7' : '#06080e';
@@ -251,7 +251,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       const cx = w * 0.5;
       const cy = h * 0.5;
       const scale = Math.min(w, h) / 190;
-      const prog = (tSec * 0.2) % 1;
+      const prog = ((tSec + 1.6) * 0.2) % 1;
       const freqs = [
         { k: 1, r: 46 * scale, ph: 0 },
         { k: -2, r: 20 * scale, ph: 0.45 },
@@ -412,8 +412,8 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
         { cols: 16, rows: 16, cuts: 30 },
         { cols: 32, rows: 32, cuts: 62 },
       ];
-      const cycle = (tSec * 0.75) % stages.length;
-      const idx = Math.floor(cycle);
+      const cycle = ((tSec + 2.8) * 0.72) % stages.length;
+      const idx = Math.max(0, Math.min(stages.length - 1, Math.floor(cycle)));
       const frac = cycle - idx;
       const st = stages[idx];
 
@@ -570,10 +570,10 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.fillStyle = '#f5f2eb';
       ctx.fillRect(cx, cy, cw, ch);
 
-      // Animate progress 0% -> 100% smoothly with brief hold at 100%
+      // Animate progress smoothly with brief hold at 100%, starting mid-painting so the Hub looks alive immediately
       const total = paintStrokes.length || 1;
-      const phaseT = (tSec * 0.24) % 1.2;
-      const rawProg = Math.min(1, phaseT);
+      const phaseT = ((tSec + 2.2) * 0.22) % 1.25;
+      const rawProg = Math.max(0, Math.min(1, phaseT));
       const activeCount = Math.max(1, Math.min(total, Math.round(rawProg * total)));
 
       if (paintBufCtx) {
@@ -650,7 +650,8 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const render = (now: number) => {
-      const tSec = (now - startMs) / 1000;
+      if (startMs === null) startMs = now;
+      const tSec = Math.max(0, (now - startMs) / 1000);
       const w = canvas.width;
       const h = canvas.height;
       if (studyId === 'fourier') drawFourierDemo(tSec, w, h);
