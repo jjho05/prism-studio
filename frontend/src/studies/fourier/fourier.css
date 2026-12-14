@@ -2455,11 +2455,19 @@
   border: 1px solid var(--border-subtle);
 }
 
-.study-fourier .transport-bar .btn-tiktok{
+.study-fourier .transport-bar .btn.btn-tiktok{
   height: 29px;
   border-radius: 7px;
   font-size: 12px;
   font-weight: 600;
+  background: linear-gradient(135deg, #ff2d55, #e11d48);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.study-fourier .transport-bar .btn.btn-tiktok:hover:not(:disabled){
+  filter: brightness(1.08);
+  background: linear-gradient(135deg, #ff2d55, #e11d48);
 }
 
 /* =========================================================
