@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { STUDY_CATALOG, STUDIO_BRAND, type RouteView, type StudyId } from '../config/brand';
+import { StudyLogoIcon } from '../shared/brandIcons';
 import type { ThemePreference } from '../shared/theme';
 
 interface SuiteNavbarProps {
@@ -51,17 +52,8 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           onClick={() => onSelectRoute('hub')}
           title="Ir al menú principal de estudios"
         >
-          <span className="suite-logo-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M12 2.8L21.2 18.6H2.8L12 2.8Z"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinejoin="round"
-              />
-              <path d="M12 2.8V18.6" stroke="currentColor" strokeWidth="1.5" opacity="0.65" />
-              <circle cx="12" cy="13.5" r="2.1" fill="currentColor" />
-            </svg>
+          <span className="suite-logo-mark">
+            <StudyLogoIcon id="hub" size={16} />
           </span>
           <span className="suite-brand-name">{STUDIO_BRAND.name}</span>
         </button>
@@ -88,12 +80,12 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               onClick={() => onSelectRoute(study.id)}
               title={`${study.name} — ${study.tagline}`}
             >
-              <span className="suite-study-dot" />
+              <span className="suite-study-icon" style={{ color: isCurrent ? study.accent : undefined }}>
+                <StudyLogoIcon id={study.id} size={14} />
+              </span>
               <span>{study.shortName}</span>
               {hasSession && !isCurrent && (
-                <span className="suite-session-badge" title="Sesión abierta">
-                  ●
-                </span>
+                <span className="suite-session-dot" title="Sesión activa" aria-hidden="true" />
               )}
             </button>
           );
@@ -109,12 +101,14 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               onClick={() => setSendOpen((v) => !v)}
               title="Enviar la imagen actual a otro estudio sin perder tu sesión"
             >
-              <span>Enviar imagen a</span>
-              <span aria-hidden="true">↗</span>
+              <span>Enviar imagen</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M7 17L17 7M17 7H8M17 7V16" />
+              </svg>
             </button>
             {sendOpen && (
               <div className="suite-send-menu" role="menu">
-                <div className="suite-send-menu-head">Usar esta imagen en:</div>
+                <div className="suite-send-menu-head">Usar imagen en</div>
                 {otherStudies.map((target) => (
                   <button
                     key={target.id}
@@ -126,10 +120,9 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                       onSendCurrentImageTo(target.id);
                     }}
                   >
-                    <span
-                      className="suite-study-dot"
-                      style={{ background: target.accent, boxShadow: `0 0 8px ${target.accent}` }}
-                    />
+                    <span className="suite-send-item-icon" style={{ color: target.accent }}>
+                      <StudyLogoIcon id={target.id} size={15} />
+                    </span>
                     <div className="suite-send-item-txt">
                       <strong>{target.name}</strong>
                       <span>{target.badge}</span>

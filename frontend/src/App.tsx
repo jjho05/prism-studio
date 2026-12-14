@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HubLanding } from './components/HubLanding';
 import { SuiteNavbar } from './components/SuiteNavbar';
 import type { RouteView, SharedSourcePayload, StudyId } from './config/brand';
+import { syncBrowserBrandForRoute } from './shared/brandIcons';
 import {
   loadInitialThemePref,
   persistThemePref,
@@ -25,8 +26,23 @@ import {
   PixelCutWorkspace,
 } from './studies/pixelcut/PixelCutWorkspace';
 
+const ROUTE_STORAGE_KEY = 'prismStudioRoute';
+const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke']);
+
+function getInitialRoute(): RouteView {
+  try {
+    const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
+    if (VALID_ROUTES.has(hash)) return hash;
+    const saved = localStorage.getItem(ROUTE_STORAGE_KEY) as RouteView | null;
+    if (saved && VALID_ROUTES.has(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'hub';
+}
+
 export const App: React.FC = () => {
-  const [route, setRoute] = useState<RouteView>('hub');
+  const [route, setRouteState] = useState<RouteView>(getInitialRoute);
   const [themePref, setThemePref] = useState<ThemePreference>(loadInitialThemePref);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(themePref));
 
@@ -44,6 +60,32 @@ export const App: React.FC = () => {
     paintstroke: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
+
+  const setRoute = useCallback((next: RouteView) => {
+    setRouteState(next);
+    try {
+      localStorage.setItem(ROUTE_STORAGE_KEY, next);
+      const nextHash = next === 'hub' ? '' : `#${next}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const h = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
+      if (VALID_ROUTES.has(h)) {
+        setRouteState(h);
+      } else if (!window.location.hash) {
+        setRouteState('hub');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const getOrCreateFourier = useCallback((): FourierStudioEngine => {
     if (!fourierRef.current) {
@@ -84,6 +126,11 @@ export const App: React.FC = () => {
     return undefined;
   }, [themePref]);
 
+  // Update browser favicon & tab title per active app
+  useEffect(() => {
+    syncBrowserBrandForRoute(route);
+  }, [route]);
+
   // Cleanup all instantiated engines on app unmount
   useEffect(() => {
     return () => {
@@ -93,7 +140,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sync active sessions indicator + navbar "Enviar imagen a" state after route transitions
+  // Sync active sessions indicator + navbar "Enviar imagen" state after route transitions
   useEffect(() => {
     setSessionActiveMap({
       fourier: Boolean(fourierRef.current),
@@ -152,7 +199,7 @@ export const App: React.FC = () => {
       }
       setRoute(studyId);
     },
-    [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut],
+    [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
   );
 
   const handleOpenFromHub = useCallback(
@@ -191,30 +238,32 @@ export const App: React.FC = () => {
       />
 
       <main className="suite-main">
-        {route === 'hub' && (
-          <HubLanding
-            resolvedTheme={resolvedTheme}
-            stagedImage={stagedImage}
-            stagedThumbUrl={stagedThumbUrl}
-            sessionActiveMap={sessionActiveMap}
-            onStageImage={handleStageHubImage}
-            onClearStagedImage={() => {
-              setStagedImage(null);
-              setStagedThumbUrl('');
-            }}
-            onOpenStudy={handleOpenFromHub}
-          />
-        )}
+        <div key={route} className="suite-view-stage">
+          {route === 'hub' && (
+            <HubLanding
+              resolvedTheme={resolvedTheme}
+              stagedImage={stagedImage}
+              stagedThumbUrl={stagedThumbUrl}
+              sessionActiveMap={sessionActiveMap}
+              onStageImage={handleStageHubImage}
+              onClearStagedImage={() => {
+                setStagedImage(null);
+                setStagedThumbUrl('');
+              }}
+              onOpenStudy={handleOpenFromHub}
+            />
+          )}
 
-        {route === 'fourier' && (
-          <FourierWorkspace engine={getOrCreateFourier()} resolvedTheme={resolvedTheme} />
-        )}
+          {route === 'fourier' && (
+            <FourierWorkspace engine={getOrCreateFourier()} resolvedTheme={resolvedTheme} />
+          )}
 
-        {route === 'pixelcut' && <PixelCutWorkspace engine={getOrCreatePixelCut()} />}
+          {route === 'pixelcut' && <PixelCutWorkspace engine={getOrCreatePixelCut()} />}
 
-        {route === 'paintstroke' && (
-          <PaintStrokeWorkspace engine={getOrCreatePaintStroke()} />
-        )}
+          {route === 'paintstroke' && (
+            <PaintStrokeWorkspace engine={getOrCreatePaintStroke()} />
+          )}
+        </div>
       </main>
     </div>
   );
