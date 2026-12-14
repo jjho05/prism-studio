@@ -816,10 +816,10 @@
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 780px) {
   .study-3d .studio-shell{
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr 45%;
+    grid-template-rows: minmax(290px, 54%) minmax(0, 46%);
   }
   .study-3d .sidebar{
     order: 2;
@@ -828,5 +828,55 @@
   }
   .study-3d .stage-column{
     order: 1;
+    min-height: 0;
+  }
+  .study-3d .stage-topbar{
+    padding: 6px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .study-3d .stage-topbar-left{
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .study-3d .stage-stats-row{
+    display: none;
+  }
+  .study-3d .mask-tools-pill{
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 5px 8px;
+    top: 8px;
+  }
+  .study-3d .workspace-origin-pip{
+    width: 52px;
+    height: 52px;
+    bottom: 8px;
+    left: 8px;
+  }
+  .study-3d .workspace-zoom-hud{
+    bottom: 8px;
+    right: 8px;
+  }
+  .study-3d .transport-bar{
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .study-3d .scrub-wrap{
+    order: -1;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .study-3d .transport-group{
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .study-3d .btn{
+    padding: 6px 9px;
+    font-size: 11.5px;
   }
 }

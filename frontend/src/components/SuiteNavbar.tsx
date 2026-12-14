@@ -48,22 +48,14 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
       <div className="suite-nav-left">
         <button
           type="button"
-          className="suite-brand-btn"
+          className={`suite-brand-btn ${activeRoute === 'hub' ? 'is-active' : ''}`}
           onClick={() => onSelectRoute('hub')}
-          title="Ir al menú principal de estudios"
+          title={activeRoute === 'hub' ? 'Menú principal de estudios' : 'Volver al menú principal'}
         >
           <span className="suite-logo-mark">
-            <StudyLogoIcon id="hub" size={16} />
+            <StudyLogoIcon id="hub" size={18} />
           </span>
           <span className="suite-brand-name">{STUDIO_BRAND.name}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`suite-home-pill ${activeRoute === 'hub' ? 'is-active' : ''}`}
-          onClick={() => onSelectRoute('hub')}
-        >
-          Inicio
         </button>
       </div>
 

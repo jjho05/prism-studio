@@ -21,10 +21,10 @@ interface HubLandingProps {
   onOpenStudy: (studyId: StudyId, withStagedImage: boolean) => void;
 }
 
-const STUDY_SPECS: Record<StudyId, { engine: string; output: string }> = {
-  fourier: { engine: 'FFT 2D · Epiciclos', output: 'MP4 · MOV · WebM · PNG' },
-  pixelcut: { engine: 'Three.js · 2ⁿ cortes', output: 'Hasta 16,384 px · ASMR' },
-  paintstroke: { engine: 'Three.js · Pincel 3D', output: '4 técnicas · 0 → 100%' },
+const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
+  fourier: ['FFT 2D + Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
+  pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D + ASMR', '9:16 · 1:1 · 16:9'],
+  paintstroke: ['4 estilos pictóricos', 'Pincel 3D + Caballete', '0 → 100% fluido'],
 };
 
 export const HubLanding: React.FC<HubLandingProps> = ({
@@ -130,21 +130,24 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       )}
 
       <div className="hub-inner">
-        <section className="hub-header-bar">
-          <div className="hub-header-copy">
-            <div className="hub-eyebrow-row">
-              <span className="hub-eyebrow">{STUDIO_BRAND.name}</span>
-              <span className="hub-eyebrow-sep" aria-hidden="true">/</span>
-              <span className="hub-eyebrow-muted">Suite de renderizado local</span>
+        <section className="hub-hero-shell">
+          <div className="hub-hero-glow" aria-hidden="true" />
+          <div className="hub-header-bar">
+            <div className="hub-header-copy">
+              <div className="hub-eyebrow-row">
+                <span className="hub-eyebrow-prism" aria-hidden="true" />
+                <span className="hub-eyebrow">{STUDIO_BRAND.name}</span>
+                <span className="hub-eyebrow-sep" aria-hidden="true">/</span>
+                <span className="hub-eyebrow-muted">Suite creativa local</span>
+              </div>
+              <h1 className="hub-title">Una imagen, tres motores visuales.</h1>
+              <p className="hub-subtitle">
+                Cada estudio mantiene su propia sesión, cámara y parámetros. Elige uno para empezar
+                desde cero o carga una imagen aquí para abrirla directo.
+              </p>
             </div>
-            <h1 className="hub-title">Tres motores independientes, un mismo espacio</h1>
-            <p className="hub-subtitle">
-              Cada estudio conserva su propia sesión, parámetros y motor gráfico. Selecciona uno
-              para trabajar desde cero o prepara una imagen aquí para abrirla directo.
-            </p>
-          </div>
 
-          <div className="hub-drop-panel">
+            <div className="hub-drop-panel">
             <input
               ref={fileInputRef}
               type="file"
@@ -168,8 +171,8 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
                   }}
                 >
-                  <strong>Preparar imagen</strong>
-                  <span>Arrastra una foto, pégala con Ctrl+V o selecciónala</span>
+                  <strong>Suelta o pega una imagen aquí</strong>
+                  <span>Arrastra un archivo, presiona Cmd/Ctrl+V o usa los accesos rápidos</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button
@@ -247,13 +250,14 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 </button>
               </div>
             )}
+            </div>
           </div>
         </section>
 
         <section className="hub-cards-grid" aria-label="Estudios disponibles">
           {STUDY_CATALOG.map((study) => {
             const hasSession = sessionActiveMap[study.id];
-            const specs = STUDY_SPECS[study.id];
+            const caps = STUDY_CAPABILITIES[study.id];
             return (
               <article
                 key={study.id}
@@ -282,15 +286,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
                   <p className="hub-card-desc">{study.description}</p>
 
-                  <div className="hub-spec-grid">
-                    <div className="hub-spec-item">
-                      <span>Motor</span>
-                      <strong>{specs.engine}</strong>
-                    </div>
-                    <div className="hub-spec-item">
-                      <span>Capacidad</span>
-                      <strong>{specs.output}</strong>
-                    </div>
+                  <div className="hub-cap-list" aria-label="Capacidades">
+                    {caps.map((cap) => (
+                      <span key={cap} className="hub-cap-chip">
+                        {cap}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
@@ -302,7 +303,10 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                         className="hub-card-cta"
                         onClick={() => onOpenStudy(study.id, true)}
                       >
-                        Abrir con imagen
+                        <span>Abrir con imagen</span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M5 12h14M13 5l7 7-7 7" />
+                        </svg>
                       </button>
                       <button
                         type="button"
@@ -319,7 +323,10 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       className="hub-card-cta"
                       onClick={() => onOpenStudy(study.id, false)}
                     >
-                      {hasSession ? `Volver a ${study.shortName}` : `Abrir ${study.shortName}`}
+                      <span>{hasSession ? `Volver a ${study.shortName}` : `Abrir ${study.shortName}`}</span>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12h14M13 5l7 7-7 7" />
+                      </svg>
                     </button>
                   )}
                 </div>
@@ -327,16 +334,6 @@ export const HubLanding: React.FC<HubLandingProps> = ({
             );
           })}
         </section>
-
-        <footer className="hub-footer-strip">
-          <span>Relaciones 9:16 · 1:1 · 16:9</span>
-          <span className="hub-footer-sep" aria-hidden="true">·</span>
-          <span>Exportación MP4 H.264 · MOV · WebM · PNG</span>
-          <span className="hub-footer-sep" aria-hidden="true">·</span>
-          <span>Recorte interactivo con cuentagotas</span>
-          <span className="hub-footer-sep" aria-hidden="true">·</span>
-          <span>Procesamiento 100% local</span>
-        </footer>
       </div>
     </div>
   );
