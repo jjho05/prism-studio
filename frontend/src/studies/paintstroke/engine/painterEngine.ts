@@ -439,7 +439,7 @@ export function buildPainterlyTimeline(params: {
   const speed = Math.max(0.4, Math.min(2.8, paintSpeed));
   const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
-  const finalHoldSec = 2.0;
+  const finalHoldSec = 2.3;
 
   const isFast = detailLevel === 'fast';
   const isUltra = detailLevel === 'ultra';
@@ -779,8 +779,9 @@ export function buildPainterlyTimeline(params: {
     }
 
     if (spec.emitPause) {
-      const pauseDur = pauseBase * spec.pauseMul;
-      if (pauseDur > 0.02 && (chosen.length > 0 || spec.stageIndex === 5)) {
+      const isFinalEndPause = pIdx === passes.length - 1;
+      const pauseDur = isFinalEndPause ? Math.max(0.55, pauseBase * 0.45) : pauseBase * spec.pauseMul;
+      if (pauseDur > 0.02 && (chosen.length > 0 || spec.stageIndex === 5 || isFinalEndPause)) {
         pauses.push({
           stageIndex: spec.stageIndex,
           stageName: spec.stageName,

@@ -155,9 +155,11 @@ export function evaluatePaintTimelineAt(
       strokeDrawProgress = 1;
     }
 
+    const paintEnd = plan.strokes[plan.strokes.length - 1].endTime;
+    const hasMidStagePauses = plan.pauses.some((pw) => pw.endTime < paintEnd - 1e-4);
+
     let approxPct: number;
-    if (plan.pauses.length === 0) {
-      const paintEnd = plan.strokes[plan.strokes.length - 1].endTime;
+    if (!hasMidStagePauses) {
       const span = Math.max(0.01, paintEnd - plan.introHoldSec);
       approxPct = Math.min(99, Math.max(0, Math.floor(((timeSec - plan.introHoldSec) / span) * 100)));
     } else {
