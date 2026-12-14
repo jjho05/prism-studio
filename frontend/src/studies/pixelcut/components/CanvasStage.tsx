@@ -1,0 +1,292 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { PixelCutStudioEngine } from '../engine/studioEngine';
+import type { CanvasAspect, StageTab, StudioSnapshot } from '../types/pixelcut';
+
+interface CanvasStageProps {
+  engine: PixelCutStudioEngine;
+  aspect: CanvasAspect;
+  snapshot: StudioSnapshot;
+}
+
+const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
+  { id: '9:16', label: '9:16', title: 'Vertical (1080×1920)' },
+  { id: '1:1', label: '1:1', title: 'Cuadrado (1080×1080)' },
+  { id: '16:9', label: '16:9', title: 'Horizontal (1920×1080)' },
+];
+
+function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
+  if (aspect === '9:16') return { w: 1080, h: 1920 };
+  if (aspect === '1:1') return { w: 1080, h: 1080 };
+  return { w: 1920, h: 1080 };
+}
+
+export const CanvasStage: React.FC<CanvasStageProps> = ({ engine, aspect, snapshot }) => {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef({
+    active: false,
+    mode: 'pan' as 'pan' | 'moveImage',
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    ox: 0,
+    oy: 0,
+    moved: false,
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    engine.attachDisplayCanvas(canvas);
+    return () => {
+      engine.detachDisplayCanvas();
+    };
+  }, [engine]);
+
+  useEffect(() => {
+    const { w, h } = getInternalResolution(aspect);
+    engine.resizeDisplayCanvas(w, h);
+  }, [aspect, engine]);
+
+  const resetView = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0018));
+      setZoom((z) => Math.max(0.5, Math.min(4, Number((z * factor).toFixed(3)))));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const frameAspect =
+    aspect === '16:9' ? { w: 16, h: 9 } : aspect === '1:1' ? { w: 1, h: 1 } : { w: 9, h: 16 };
+
+  const isPreview = snapshot.activeViewTab === 'preview' && !snapshot.exporting;
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('button') || t.closest('.mask-tools-pill') || t.closest('.workspace-zoom-hud') || t.closest('.workspace-origin-pip')) {
+      return;
+    }
+    const moveImageMode = isPreview && snapshot.previewTool === 'move';
+    dragRef.current = {
+      active: true,
+      mode: moveImageMode ? 'moveImage' : 'pan',
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      ox: pan.x,
+      oy: pan.y,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d.active) return;
+
+    if (d.mode === 'moveImage' && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const dx = e.clientX - d.lastX;
+      const dy = e.clientY - d.lastY;
+      d.lastX = e.clientX;
+      d.lastY = e.clientY;
+      if (rect.width > 0 && rect.height > 0 && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
+        d.moved = true;
+        engine.nudgeImageOffset(dx / rect.width, dy / rect.height);
+      }
+      return;
+    }
+
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.hypot(dx, dy) > 4) d.moved = true;
+    if (d.moved) setPan({ x: d.ox + dx, y: d.oy + dy });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    const wasMoved = d.moved;
+    d.active = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (!wasMoved && e.button === 0 && isPreview && snapshot.previewTool === 'eyedropper') {
+      engine.handlePreviewCanvasClick(e.clientX, e.clientY);
+    }
+  };
+
+  const showMaskTools = isPreview;
+
+  return (
+    <div className="stage-main">
+      <header className="stage-topbar">
+        <div className="stage-topbar-left">
+          <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
+            {(
+              [
+                { id: 'original', label: 'Original' },
+                { id: 'preview', label: 'Vista previa' },
+                { id: 'simulation', label: 'Simulación 3D' },
+              ] as Array<{ id: StageTab; label: string }>
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                disabled={snapshot.exporting}
+                className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
+                onClick={() => engine.setViewTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="macos-seg" role="group" aria-label="Formato del lienzo">
+            {ASPECT_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={snapshot.exporting}
+                title={opt.title}
+                className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
+                onClick={() => engine.updateConfig({ aspect: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {snapshot.activeViewTab === 'preview' && (
+            <button
+              type="button"
+              className={`macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
+              onClick={() => engine.toggleCompareOriginal()}
+            >
+              {snapshot.compareOriginal ? 'Comparando ✓' : 'Comparar'}
+            </button>
+          )}
+        </div>
+
+        <div className="stage-stats-row">
+          <span className="stat-pill" title={snapshot.imageName}>
+            <strong>{snapshot.imageName}</strong> ({snapshot.sourceAspectLabel})
+          </span>
+          <span className="stat-pill">
+            <strong>{snapshot.currentCols}×{snapshot.currentRows}</strong> ({snapshot.currentPixels} px) ·{' '}
+            <strong>
+              {snapshot.currentCuts}/{snapshot.totalCuts}
+            </strong>
+          </span>
+        </div>
+      </header>
+
+      <div
+        ref={viewportRef}
+        className={`stage-viewport ${
+          isPreview
+            ? snapshot.previewTool === 'eyedropper'
+              ? 'is-eyedropper-ready'
+              : 'is-move-ready'
+            : ''
+        }`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onDoubleClick={resetView}
+      >
+        {showMaskTools && (
+          <div className="mask-tools-pill">
+            <div className="macos-seg">
+              <button
+                type="button"
+                className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
+                onClick={() => engine.setPreviewTool('eyedropper')}
+                title="Clic en el fondo para borrar colores"
+              >
+                💧 Borrar color
+              </button>
+              <button
+                type="button"
+                className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
+                onClick={() => engine.setPreviewTool('move')}
+                title="Arrastra la imagen para acomodarla dentro del bloque"
+              >
+                ✋ Mover imagen
+              </button>
+            </div>
+            {snapshot.customBgSeedCount > 0 && (
+              <>
+                <button type="button" className="macos-btn-xs" onClick={() => engine.undoBgSeed()}>
+                  Deshacer ({snapshot.customBgSeedCount})
+                </button>
+                <button type="button" className="macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
+                  Limpiar
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="macos-btn-xs is-active"
+              onClick={() => engine.generateSimulation()}
+            >
+              ▶ Generar 3D
+            </button>
+          </div>
+        )}
+
+        <div
+          className="canvas-frame"
+          style={
+            {
+              '--frame-w': frameAspect.w,
+              '--frame-h': frameAspect.h,
+              transform: `translate3d(${pan.x.toFixed(1)}px, ${pan.y.toFixed(1)}px, 0) scale(${zoom.toFixed(3)})`,
+            } as React.CSSProperties
+          }
+        >
+          <canvas ref={canvasRef} width={540} height={960} />
+        </div>
+
+        {snapshot.activeViewTab === 'simulation' && snapshot.sourceThumbUrl && (
+          <div
+            className="workspace-origin-pip"
+            title="Clic para editar encuadre o fondo en Vista previa"
+            onClick={() => engine.setViewTab('preview')}
+          >
+            <img src={snapshot.sourceThumbUrl} alt="Imagen adaptada" />
+          </div>
+        )}
+
+        <div className="workspace-zoom-hud">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.5, z / 1.15))}>
+            −
+          </button>
+          <button type="button" className="zoom-btn" onClick={resetView} title="Restablecer vista">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(4, z * 1.15))}>
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

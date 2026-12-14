@@ -1,0 +1,68 @@
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i;
+
+export function isSupportedImageFile(file: File | null | undefined): file is File {
+  if (!file) return false;
+  if (file.type && file.type.startsWith('image/')) return true;
+  return IMAGE_EXT_RE.test(file.name);
+}
+
+export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url?: string } {
+  if (!dt) return {};
+
+  if (dt.files && dt.files.length > 0) {
+    for (let i = 0; i < dt.files.length; i++) {
+      if (isSupportedImageFile(dt.files[i])) {
+        return { file: dt.files[i] };
+      }
+    }
+  }
+
+  if (dt.items && dt.items.length > 0) {
+    for (let i = 0; i < dt.items.length; i++) {
+      const item = dt.items[i];
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (isSupportedImageFile(f)) return { file: f };
+      }
+    }
+  }
+
+  const html = dt.getData('text/html');
+  if (html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const imgEl = doc.querySelector('img[src]') as HTMLImageElement | null;
+    const src = imgEl?.getAttribute('src')?.trim();
+    if (src) return { url: src };
+  }
+
+  const uriList = dt.getData('text/uri-list');
+  if (uriList) {
+    const line = uriList
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith('#'));
+    if (line) return { url: line };
+  }
+
+  const plain = dt.getData('text/plain')?.trim();
+  if (plain && (/^https?:\/\//i.test(plain) || /^data:image\//i.test(plain))) {
+    return { url: plain };
+  }
+
+  return {};
+}
+
+export function cloneSourceToCanvas(source: HTMLCanvasElement | HTMLImageElement): HTMLCanvasElement {
+  const w =
+    source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const h =
+    source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+  }
+  return c;
+}

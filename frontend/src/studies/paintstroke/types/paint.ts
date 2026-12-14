@@ -1,0 +1,132 @@
+export type CanvasAspect = '9:16' | '1:1' | '16:9';
+export type SlabAspectMode = 'auto' | '1:1' | '3:4' | '4:5' | '4:3' | '16:9';
+export type VideoFormat = 'mp4' | 'mov' | 'webm';
+export type StageTab = 'original' | 'preview' | 'simulation';
+export type BgMode = 'keep' | 'auto' | 'remove' | 'remove_holes';
+export type ImageFitMode = 'contain' | 'cover' | 'stretch';
+export type BlockBgStyle = 'solid' | 'gradient' | 'blur';
+export type PreviewTool = 'eyedropper' | 'move';
+export type PaintStyle = 'oil_impasto' | 'watercolor' | 'acrylic_bold' | 'charcoal_sketch';
+export type DetailLevel = 'fast' | 'high' | 'ultra';
+export type SoundPreset = 'canvas_brush' | 'watercolor_soft' | 'impasto_palette' | 'charcoal_dry';
+export type SceneEnvironment = 'art_studio' | 'warm_atelier' | 'clean_gallery' | 'dark_studio';
+export type TimelinePhase = 'intro' | 'painting' | 'pause' | 'reveal';
+
+export interface CustomBgSeed {
+  nx: number;
+  ny: number;
+  rgb: [number, number, number];
+}
+
+export interface BrushStroke {
+  index: number; // 1-based
+  stageIndex: number; // 1..5
+  stageName: string;
+  isStageStart: boolean;
+  isStageEnd: boolean;
+  // Normalized canvas coordinates (0..1, Y=0 top, Y=1 bottom)
+  x0: number;
+  y0: number;
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  widthNorm: number;
+  alpha: number;
+  rgb: [number, number, number];
+  colorHex: string;
+  startTime: number;
+  endTime: number;
+}
+
+export interface StagePauseWindow {
+  stageIndex: number;
+  stageName: string;
+  startTime: number;
+  endTime: number;
+  strokesCompleted: number;
+  detailPct: number;
+}
+
+export interface PaintTimelinePlan {
+  strokes: BrushStroke[];
+  pauses: StagePauseWindow[];
+  introHoldSec: number;
+  finalHoldSec: number;
+  totalDurationSec: number;
+}
+
+export interface BrushPose3D {
+  x: number;
+  y: number;
+  z: number;
+  tiltX: number;
+  tiltZ: number;
+  spinY: number;
+  bristleColor: [number, number, number];
+  visible: boolean;
+  touchingCanvas: boolean;
+}
+
+export interface StudioConfig {
+  topText: string;
+  showCounters: boolean;
+  watermark: string;
+  aspect: CanvasAspect;
+  slabAspect: SlabAspectMode;
+  paintStyle: PaintStyle;
+  detailLevel: DetailLevel;
+  environment: SceneEnvironment;
+  sceneBgColor: string; // 'auto' or #hex
+  easelColor: string;   // 'auto' or #hex
+  paintSpeed: number;
+  stagePauseSec: number;
+  revealFinalPhoto: boolean;
+  soundEnabled: boolean;
+  soundPreset: SoundPreset;
+  soundVol: number;
+  loopPlayback: boolean;
+  // Image adaptation & background removal
+  bgMode: BgMode;
+  bgTol: number;
+  blockBgStyle: BlockBgStyle;
+  bgFillColor: string;
+  bgFillColor2: string;
+  fitMode: ImageFitMode;
+  imagePaddingPct: number;
+  imageZoom: number;
+  imageOffsetX: number;
+  imageOffsetY: number;
+}
+
+export interface StudioSnapshot {
+  activeViewTab: StageTab;
+  previewTool: PreviewTool;
+  hasGenerated: boolean;
+  needsRegenerate: boolean;
+  compareOriginal: boolean;
+  customBgSeedCount: number;
+  sourceThumbUrl: string;
+  canvasWorldW: number;
+  canvasWorldH: number;
+  sourceAspectLabel: string;
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  currentStrokes: number;
+  totalStrokes: number;
+  currentStageName: string;
+  detailPct: number;
+  phase: TimelinePhase;
+  imageName: string;
+  exporting: boolean;
+  exportProgress: number;
+  exportMessage: string;
+}
+
+export interface PresetItem {
+  id: string;
+  label: string;
+  topText: string;
+  renderToCanvas: () => HTMLCanvasElement;
+}

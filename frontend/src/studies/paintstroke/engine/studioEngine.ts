@@ -1,0 +1,839 @@
+import type {
+  CustomBgSeed,
+  PaintTimelinePlan,
+  PreviewTool,
+  StageTab,
+  StudioConfig,
+  StudioSnapshot,
+  VideoFormat,
+} from '../types/paint';
+import {
+  closeLiveAudio,
+  triggerLiveBrushSound,
+  triggerLiveFinalChime,
+  unlockLiveAudio,
+} from './audioSynth';
+import { cloneSourceToCanvas } from '../../../shared/dropHelper';
+import {
+  buildAdaptedCanvasImage,
+  computeAutoCenterTransform,
+  detectBalancedBlockColor,
+  type ProcessedImageResult,
+} from './imageProcessor';
+import { buildPainterlyTimeline, IncrementalPaintRenderer } from './painterEngine';
+import { BUILTIN_PRESETS } from './presets';
+import { getPreviewBlockRect, renderOriginalOrPreviewFrame } from './previewRenderer2d';
+import { compositePaintSceneWithOverlay, PaintStrokeScene3D } from './scene3d';
+import { evaluatePaintTimelineAt } from './timelinePlanner';
+import { exportPaintStrokeVideo } from './videoExport';
+
+export class PaintStrokeStudioEngine {
+  private config: StudioConfig;
+  private rawSource: HTMLCanvasElement | HTMLImageElement;
+  private customBgSeeds: CustomBgSeed[] = [];
+  private processed: ProcessedImageResult;
+  private activeSourceCanvas: HTMLCanvasElement;
+  private activeCanvasWorldW: number;
+  private activeCanvasWorldH: number;
+  private plan: PaintTimelinePlan;
+  private paintRenderer: IncrementalPaintRenderer;
+  private imageName = 'Tigre Blanco (Preset)';
+
+  private processedVersion = 0;
+  private previewPaintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+  private previewPaintTimer: number | null = null;
+
+  private activeViewTab: StageTab = 'simulation';
+  private previewTool: PreviewTool = 'eyedropper';
+  private hasGenerated = true;
+  private needsRegenerate = false;
+  private compareOriginal = false;
+
+  private scene3d: PaintStrokeScene3D | null = null;
+  private displayCanvas: HTMLCanvasElement | null = null;
+
+  private playing = true;
+  private currentTime = 0;
+  private lastRafMs = 0;
+  private rafId: number | null = null;
+
+  private lastStrokeSoundIndex = 0;
+  private lastStrokeSoundMs = 0;
+  private finalSoundPlayed = false;
+
+  private exporting = false;
+  private exportProgress = 0;
+  private exportMessage = '';
+  private disposed = false;
+
+  private onPageHideBound = () => {
+    this.playing = false;
+    this.detachDisplayCanvas();
+    closeLiveAudio();
+  };
+
+  private listeners = new Set<(snap: StudioSnapshot) => void>();
+
+  constructor(initialConfig: StudioConfig) {
+    this.config = { ...initialConfig };
+    const defaultPreset = BUILTIN_PRESETS[0];
+    this.rawSource = defaultPreset.renderToCanvas();
+    this.imageName = `${defaultPreset.label} (Preset)`;
+    this.processed = this.computeProcessed();
+    this.activeSourceCanvas = this.processed.preparedCanvas;
+    this.activeCanvasWorldW = this.processed.canvasWorldW;
+    this.activeCanvasWorldH = this.processed.canvasWorldH;
+
+    this.plan = buildPainterlyTimeline({
+      sourceCanvas: this.activeSourceCanvas,
+      paintStyle: this.config.paintStyle,
+      detailLevel: this.config.detailLevel,
+      paintSpeed: this.config.paintSpeed,
+      stagePauseSec: this.config.stagePauseSec,
+    });
+    this.paintRenderer = new IncrementalPaintRenderer(
+      this.activeSourceCanvas.width,
+      this.activeSourceCanvas.height,
+      this.config.paintStyle,
+    );
+  }
+
+  private computeProcessed(): ProcessedImageResult {
+    this.processedVersion++;
+    return buildAdaptedCanvasImage({
+      source: this.rawSource,
+      slabAspect: this.config.slabAspect,
+      bgMode: this.config.bgMode,
+      bgTol: this.config.bgTol,
+      blockBgStyle: this.config.blockBgStyle,
+      bgFillColor: this.config.bgFillColor,
+      bgFillColor2: this.config.bgFillColor2,
+      fitMode: this.config.fitMode,
+      imagePaddingPct: this.config.imagePaddingPct,
+      imageZoom: this.config.imageZoom,
+      imageOffsetX: this.config.imageOffsetX,
+      imageOffsetY: this.config.imageOffsetY,
+      customBgSeeds: this.customBgSeeds,
+    });
+  }
+
+  private rebuildPlanKeepRatio(): void {
+    const ratio = this.plan.totalDurationSec > 0 ? this.currentTime / this.plan.totalDurationSec : 0;
+    this.plan = buildPainterlyTimeline({
+      sourceCanvas: this.activeSourceCanvas,
+      paintStyle: this.config.paintStyle,
+      detailLevel: this.config.detailLevel,
+      paintSpeed: this.config.paintSpeed,
+      stagePauseSec: this.config.stagePauseSec,
+    });
+    this.paintRenderer.reset(
+      this.activeSourceCanvas.width,
+      this.activeSourceCanvas.height,
+      this.config.paintStyle,
+    );
+    this.currentTime = ratio * this.plan.totalDurationSec;
+    this.syncSoundTrackersToTime(this.currentTime);
+  }
+
+  public attachDisplayCanvas(canvas: HTMLCanvasElement): void {
+    this.disposed = false;
+    this.displayCanvas = canvas;
+    if (!this.scene3d) {
+      this.scene3d = new PaintStrokeScene3D(canvas.width, canvas.height);
+    }
+    window.addEventListener('pagehide', this.onPageHideBound);
+    window.addEventListener('beforeunload', this.onPageHideBound);
+    this.scene3d.setSize(canvas.width, canvas.height, this.config.aspect);
+    this.scene3d.setRevealPhotoSource(this.activeSourceCanvas);
+    this.renderCurrentFrame();
+    this.startLoop();
+  }
+
+  public detachDisplayCanvas(): void {
+    this.disposed = true;
+    this.playing = false;
+    if (this.previewPaintTimer !== null) {
+      window.clearTimeout(this.previewPaintTimer);
+      this.previewPaintTimer = null;
+    }
+    window.removeEventListener('pagehide', this.onPageHideBound);
+    window.removeEventListener('beforeunload', this.onPageHideBound);
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.displayCanvas = null;
+    if (this.scene3d) {
+      this.scene3d.dispose();
+      this.scene3d = null;
+    }
+  }
+
+  public suspend(): void {
+    this.detachDisplayCanvas();
+    closeLiveAudio();
+    this.emit();
+  }
+
+  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } {
+    return {
+      canvas: cloneSourceToCanvas(this.rawSource),
+      name: this.imageName,
+    };
+  }
+
+  public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
+    const copy = cloneSourceToCanvas(canvas);
+    this.rawSource = copy;
+    this.imageName = name;
+    this.customBgSeeds = [];
+    const balancedBg = detectBalancedBlockColor(copy);
+    this.config = {
+      ...this.config,
+      slabAspect: 'auto',
+      fitMode: 'contain',
+      imagePaddingPct: 0,
+      imageZoom: 1,
+      imageOffsetX: 0,
+      imageOffsetY: 0,
+      bgFillColor: balancedBg,
+    };
+    this.processed = this.computeProcessed();
+    this.hasGenerated = false;
+    this.needsRegenerate = false;
+    this.playing = false;
+    this.activeViewTab = 'preview';
+    this.schedulePreviewPaint(true);
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public resizeDisplayCanvas(width: number, height: number): void {
+    if (!this.displayCanvas || !this.scene3d) return;
+    this.displayCanvas.width = width;
+    this.displayCanvas.height = height;
+    this.scene3d.setSize(width, height, this.config.aspect);
+    this.renderCurrentFrame();
+  }
+
+  public getConfig(): StudioConfig {
+    return { ...this.config };
+  }
+
+  private getPreviewPaintKey(): string {
+    return `${this.processedVersion}|${this.config.paintStyle}|${this.config.detailLevel}`;
+  }
+
+  private schedulePreviewPaint(immediate = false): void {
+    if (this.previewPaintTimer !== null) {
+      window.clearTimeout(this.previewPaintTimer);
+      this.previewPaintTimer = null;
+    }
+    if (this.activeViewTab !== 'preview' || this.disposed) return;
+    const targetKey = this.getPreviewPaintKey();
+    if (this.previewPaintCache?.key === targetKey) return;
+
+    this.previewPaintTimer = window.setTimeout(() => {
+      this.previewPaintTimer = null;
+      if (this.disposed || this.activeViewTab !== 'preview') return;
+      const liveKey = this.getPreviewPaintKey();
+      if (this.previewPaintCache?.key === liveKey) return;
+
+      const src = this.processed.preparedCanvas;
+      const previewPlan = buildPainterlyTimeline({
+        sourceCanvas: src,
+        paintStyle: this.config.paintStyle,
+        detailLevel: this.config.detailLevel,
+        paintSpeed: 1,
+        stagePauseSec: 0,
+      });
+      const r = new IncrementalPaintRenderer(src.width, src.height, this.config.paintStyle);
+      const rendered = r.renderAtState(previewPlan.strokes, previewPlan.strokes.length, null, 0);
+      const copy = document.createElement('canvas');
+      copy.width = rendered.width;
+      copy.height = rendered.height;
+      const copyCtx = copy.getContext('2d');
+      if (copyCtx) copyCtx.drawImage(rendered, 0, 0);
+      this.previewPaintCache = { key: liveKey, canvas: copy };
+      this.renderCurrentFrame();
+    }, immediate ? 8 : 85);
+  }
+
+  public setViewTab(tab: StageTab): void {
+    if (tab === 'simulation' && !this.hasGenerated) {
+      this.generateSimulation();
+      return;
+    }
+    this.activeViewTab = tab;
+    if (tab === 'preview') {
+      this.schedulePreviewPaint(true);
+    }
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public setPreviewTool(tool: PreviewTool): void {
+    this.previewTool = tool;
+    this.emit();
+  }
+
+  public toggleCompareOriginal(): void {
+    this.compareOriginal = !this.compareOriginal;
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public updateConfig(patch: Partial<StudioConfig>): void {
+    const prevSpeed = this.config.paintSpeed;
+    const prevDetail = this.config.detailLevel;
+    const prevStyle = this.config.paintStyle;
+    const prevPause = this.config.stagePauseSec;
+    const prevAspect = this.config.aspect;
+
+    const imageSettingChanged =
+      (patch.slabAspect !== undefined && patch.slabAspect !== this.config.slabAspect) ||
+      (patch.bgMode !== undefined && patch.bgMode !== this.config.bgMode) ||
+      (patch.bgTol !== undefined && patch.bgTol !== this.config.bgTol) ||
+      (patch.blockBgStyle !== undefined && patch.blockBgStyle !== this.config.blockBgStyle) ||
+      (patch.bgFillColor !== undefined && patch.bgFillColor !== this.config.bgFillColor) ||
+      (patch.bgFillColor2 !== undefined && patch.bgFillColor2 !== this.config.bgFillColor2) ||
+      (patch.fitMode !== undefined && patch.fitMode !== this.config.fitMode) ||
+      (patch.imagePaddingPct !== undefined && patch.imagePaddingPct !== this.config.imagePaddingPct) ||
+      (patch.imageZoom !== undefined && patch.imageZoom !== this.config.imageZoom) ||
+      (patch.imageOffsetX !== undefined && patch.imageOffsetX !== this.config.imageOffsetX) ||
+      (patch.imageOffsetY !== undefined && patch.imageOffsetY !== this.config.imageOffsetY);
+
+    this.config = { ...this.config, ...patch };
+
+    if (
+      (patch.paintSpeed !== undefined && patch.paintSpeed !== prevSpeed) ||
+      (patch.detailLevel !== undefined && patch.detailLevel !== prevDetail) ||
+      (patch.paintStyle !== undefined && patch.paintStyle !== prevStyle) ||
+      (patch.stagePauseSec !== undefined && patch.stagePauseSec !== prevPause)
+    ) {
+      this.rebuildPlanKeepRatio();
+    }
+
+    if (imageSettingChanged) {
+      this.processed = this.computeProcessed();
+      if (this.hasGenerated) {
+        this.needsRegenerate = true;
+      }
+    }
+
+    if (patch.aspect !== undefined && patch.aspect !== prevAspect && this.displayCanvas && this.scene3d) {
+      this.scene3d.setSize(this.displayCanvas.width, this.displayCanvas.height, this.config.aspect);
+    }
+
+    if (this.activeViewTab === 'preview') {
+      const styleOrDetailChanged =
+        (patch.paintStyle !== undefined && patch.paintStyle !== prevStyle) ||
+        (patch.detailLevel !== undefined && patch.detailLevel !== prevDetail);
+      if (imageSettingChanged || styleOrDetailChanged) {
+        this.schedulePreviewPaint(styleOrDetailChanged);
+      }
+    }
+
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public autoCenterSubject(): void {
+    const fitted = computeAutoCenterTransform({
+      source: this.rawSource,
+      bgMode: this.config.bgMode,
+      bgTol: this.config.bgTol,
+      customBgSeeds: this.customBgSeeds,
+      slabAspect: this.config.slabAspect,
+      fitMode: this.config.fitMode,
+      paddingPct: this.config.imagePaddingPct,
+    });
+    this.updateConfig(fitted);
+  }
+
+  public autoPickBlockColor(): void {
+    const balanced = detectBalancedBlockColor(this.rawSource);
+    this.updateConfig({ bgFillColor: balanced });
+  }
+
+  public nudgeImageOffset(deltaXNorm: number, deltaYNorm: number): void {
+    const nextX = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetX + deltaXNorm * 100)));
+    const nextY = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetY + deltaYNorm * 100)));
+    this.updateConfig({ imageOffsetX: nextX, imageOffsetY: nextY });
+  }
+
+  public handlePreviewCanvasClick(clientX: number, clientY: number): void {
+    if (this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
+    const rect = this.displayCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const cx = ((clientX - rect.left) / rect.width) * this.displayCanvas.width;
+    const cy = ((clientY - rect.top) / rect.height) * this.displayCanvas.height;
+    const blockRect = getPreviewBlockRect(
+      this.displayCanvas.width,
+      this.displayCanvas.height,
+      this.processed.width,
+      this.processed.height,
+    );
+
+    const nx = (cx - blockRect.x) / blockRect.w;
+    const ny = (cy - blockRect.y) / blockRect.h;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+
+    const sx = Math.max(0, Math.min(this.processed.width - 1, Math.floor(nx * this.processed.width)));
+    const sy = Math.max(0, Math.min(this.processed.height - 1, Math.floor(ny * this.processed.height)));
+    const origCtx = this.processed.originalCanvas.getContext('2d', { willReadFrequently: true });
+    if (!origCtx) return;
+    const px = origCtx.getImageData(sx, sy, 1, 1).data;
+    if (px[3] < 60) return;
+
+    this.customBgSeeds.push({ nx, ny, rgb: [px[0], px[1], px[2]] });
+    this.processed = this.computeProcessed();
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public undoBgSeed(): void {
+    if (this.customBgSeeds.length === 0) return;
+    this.customBgSeeds.pop();
+    this.processed = this.computeProcessed();
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public clearBgSeeds(): void {
+    if (this.customBgSeeds.length === 0) return;
+    this.customBgSeeds = [];
+    this.processed = this.computeProcessed();
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public loadPreset(presetId: string): void {
+    const preset = BUILTIN_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    this.rawSource = preset.renderToCanvas();
+    this.imageName = `${preset.label} (Preset)`;
+    this.customBgSeeds = [];
+    this.config = {
+      ...this.config,
+      topText: preset.topText,
+      slabAspect: 'auto',
+      fitMode: 'contain',
+      imagePaddingPct: 0,
+      imageZoom: 1,
+      imageOffsetX: 0,
+      imageOffsetY: 0,
+    };
+    this.processed = this.computeProcessed();
+    this.generateSimulation();
+  }
+
+  public async loadImageFile(file: File): Promise<void> {
+    const url = URL.createObjectURL(file);
+    try {
+      await this.loadImageElementFromSrc(url, file.name);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  public async loadImageUrl(url: string): Promise<void> {
+    const clean = url.trim();
+    if (!clean) return;
+    const isDataUrl = /^data:image\//i.test(clean);
+    const label = isDataUrl ? 'imagen_arrastrada.png' : clean.split('/').pop()?.split('?')[0] || 'Imagen URL';
+    try {
+      await this.loadImageElementFromSrc(clean, label, !isDataUrl);
+    } catch {
+      if (!isDataUrl && /^https?:\/\//i.test(clean)) {
+        const resp = await fetch(clean, { mode: 'cors' });
+        if (!resp.ok) throw new Error(`No se pudo descargar la imagen (${resp.status}).`);
+        const blob = await resp.blob();
+        const file = new File([blob], label, { type: blob.type || 'image/png' });
+        await this.loadImageFile(file);
+        return;
+      }
+      throw new Error('No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Ctrl+V).');
+    }
+  }
+
+  private async loadImageElementFromSrc(src: string, name: string, crossOrigin = false): Promise<void> {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      if (crossOrigin) el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
+      el.src = src;
+    });
+
+    this.rawSource = img;
+    this.imageName = name;
+    this.customBgSeeds = [];
+    const balancedBg = detectBalancedBlockColor(img);
+    this.config = {
+      ...this.config,
+      slabAspect: 'auto',
+      fitMode: 'contain',
+      imagePaddingPct: 0,
+      imageZoom: 1,
+      imageOffsetX: 0,
+      imageOffsetY: 0,
+      bgFillColor: balancedBg,
+    };
+    this.processed = this.computeProcessed();
+    this.hasGenerated = false;
+    this.needsRegenerate = false;
+    this.playing = false;
+    this.activeViewTab = 'preview';
+    this.schedulePreviewPaint(true);
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public generateSimulation(): void {
+    this.activeSourceCanvas = this.processed.preparedCanvas;
+    this.activeCanvasWorldW = this.processed.canvasWorldW;
+    this.activeCanvasWorldH = this.processed.canvasWorldH;
+
+    this.plan = buildPainterlyTimeline({
+      sourceCanvas: this.activeSourceCanvas,
+      paintStyle: this.config.paintStyle,
+      detailLevel: this.config.detailLevel,
+      paintSpeed: this.config.paintSpeed,
+      stagePauseSec: this.config.stagePauseSec,
+    });
+    this.paintRenderer.reset(
+      this.activeSourceCanvas.width,
+      this.activeSourceCanvas.height,
+      this.config.paintStyle,
+    );
+    if (this.scene3d) {
+      this.scene3d.setRevealPhotoSource(this.activeSourceCanvas);
+    }
+    this.hasGenerated = true;
+    this.needsRegenerate = false;
+    this.activeViewTab = 'simulation';
+    this.restart();
+  }
+
+  public play(): void {
+    unlockLiveAudio();
+    if (!this.hasGenerated) {
+      this.generateSimulation();
+      return;
+    }
+    if (this.activeViewTab !== 'simulation') {
+      this.activeViewTab = 'simulation';
+    }
+    if (this.currentTime >= this.plan.totalDurationSec) {
+      this.currentTime = 0;
+      this.syncSoundTrackersToTime(0);
+    }
+    this.playing = true;
+    this.lastRafMs = performance.now();
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public pause(): void {
+    this.playing = false;
+    this.emit();
+  }
+
+  public togglePlay(): void {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  public restart(): void {
+    unlockLiveAudio();
+    this.currentTime = 0;
+    this.syncSoundTrackersToTime(0);
+    this.playing = true;
+    this.lastRafMs = performance.now();
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public finishRevealNow(): void {
+    unlockLiveAudio();
+    if (!this.hasGenerated) return;
+    this.activeViewTab = 'simulation';
+    const lastStroke = this.plan.strokes[this.plan.strokes.length - 1];
+    const lastPause = this.plan.pauses[this.plan.pauses.length - 1];
+    const revealStart = lastPause && lastPause.endTime > lastStroke.endTime ? lastPause.endTime : lastStroke?.endTime ?? 0;
+    this.currentTime = revealStart + 0.05;
+    this.playing = true;
+    this.lastRafMs = performance.now();
+    this.lastStrokeSoundIndex = lastStroke ? lastStroke.index : 0;
+    this.finalSoundPlayed = false;
+    if (this.config.soundEnabled) {
+      this.finalSoundPlayed = true;
+      triggerLiveFinalChime(this.config.soundVol);
+    }
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public seek(timeSec: number): void {
+    this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, timeSec));
+    this.syncSoundTrackersToTime(this.currentTime);
+    this.renderCurrentFrame();
+    this.emit();
+  }
+
+  public toggleSound(): void {
+    unlockLiveAudio();
+    this.updateConfig({ soundEnabled: !this.config.soundEnabled });
+  }
+
+  public testFinalSound(): void {
+    unlockLiveAudio();
+    triggerLiveFinalChime(this.config.soundVol);
+  }
+
+  public toggleLoop(): void {
+    this.updateConfig({ loopPlayback: !this.config.loopPlayback });
+  }
+
+  public exportPng(): void {
+    if (!this.displayCanvas) return;
+    const url = this.displayCanvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  private syncSoundTrackersToTime(t: number): void {
+    const ev = evaluatePaintTimelineAt(this.plan, t, this.activeCanvasWorldW, this.activeCanvasWorldH);
+    this.lastStrokeSoundIndex = ev.completedCount;
+    this.finalSoundPlayed = ev.phase === 'reveal';
+  }
+
+  public async exportVideo(format: VideoFormat): Promise<void> {
+    if (this.exporting) return;
+    if (!this.hasGenerated || this.needsRegenerate) {
+      this.activeSourceCanvas = this.processed.preparedCanvas;
+      this.activeCanvasWorldW = this.processed.canvasWorldW;
+      this.activeCanvasWorldH = this.processed.canvasWorldH;
+      this.plan = buildPainterlyTimeline({
+        sourceCanvas: this.activeSourceCanvas,
+        paintStyle: this.config.paintStyle,
+        detailLevel: this.config.detailLevel,
+        paintSpeed: this.config.paintSpeed,
+        stagePauseSec: this.config.stagePauseSec,
+      });
+      this.hasGenerated = true;
+      this.needsRegenerate = false;
+    }
+
+    const wasPlaying = this.playing;
+    this.playing = false;
+    this.exporting = true;
+    this.exportProgress = 0;
+    this.exportMessage = 'Iniciando exportación...';
+    this.emit();
+
+    try {
+      const { blob, filename } = await exportPaintStrokeVideo({
+        config: this.config,
+        plan: this.plan,
+        sourceCanvas: this.activeSourceCanvas,
+        canvasWorldW: this.activeCanvasWorldW,
+        canvasWorldH: this.activeCanvasWorldH,
+        format,
+        fps: 30,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      this.exporting = false;
+      this.playing = wasPlaying;
+      this.lastRafMs = performance.now();
+      this.emit();
+    }
+  }
+
+  public getSnapshot(): StudioSnapshot {
+    const ev = evaluatePaintTimelineAt(this.plan, this.currentTime, this.activeCanvasWorldW, this.activeCanvasWorldH);
+    return {
+      activeViewTab: this.activeViewTab,
+      previewTool: this.previewTool,
+      hasGenerated: this.hasGenerated,
+      needsRegenerate: this.needsRegenerate,
+      compareOriginal: this.compareOriginal,
+      customBgSeedCount: this.customBgSeeds.length,
+      sourceThumbUrl: this.processed.thumbDataUrl,
+      canvasWorldW: this.processed.canvasWorldW,
+      canvasWorldH: this.processed.canvasWorldH,
+      sourceAspectLabel: `${this.processed.sourceWidth}×${this.processed.sourceHeight}`,
+      playing: this.playing,
+      currentTime: this.currentTime,
+      duration: this.plan.totalDurationSec,
+      currentStrokes: ev.completedCount + (ev.activeStroke ? 1 : 0),
+      totalStrokes: this.plan.strokes.length,
+      currentStageName: ev.currentStageName,
+      detailPct: ev.detailPct,
+      phase: ev.phase,
+      imageName: this.imageName,
+      exporting: this.exporting,
+      exportProgress: this.exportProgress,
+      exportMessage: this.exportMessage,
+    };
+  }
+
+  public subscribe(fn: (snap: StudioSnapshot) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    this.listeners.forEach((fn) => fn(snap));
+  }
+
+  private startLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastRafMs = performance.now();
+    const tick = (now: number) => {
+      if (this.disposed || !this.displayCanvas) {
+        this.rafId = null;
+        return;
+      }
+      const dt = Math.min(0.08, Math.max(0, (now - this.lastRafMs) / 1000));
+      this.lastRafMs = now;
+
+      if (this.playing && !this.exporting && this.activeViewTab === 'simulation' && this.hasGenerated) {
+        this.currentTime += dt;
+        if (this.currentTime >= this.plan.totalDurationSec) {
+          if (this.config.loopPlayback) {
+            this.currentTime = 0;
+            this.lastStrokeSoundIndex = 0;
+            this.finalSoundPlayed = false;
+          } else {
+            this.currentTime = this.plan.totalDurationSec;
+            this.playing = false;
+          }
+        }
+
+        const ev = evaluatePaintTimelineAt(
+          this.plan,
+          this.currentTime,
+          this.activeCanvasWorldW,
+          this.activeCanvasWorldH,
+        );
+        if (this.config.soundEnabled) {
+          if (ev.activeStroke && ev.activeStroke.index > this.lastStrokeSoundIndex) {
+            this.lastStrokeSoundIndex = ev.activeStroke.index;
+            if (now - this.lastStrokeSoundMs >= 52) {
+              this.lastStrokeSoundMs = now;
+              triggerLiveBrushSound(
+                this.config.soundPreset,
+                this.config.soundVol,
+                ev.activeStroke.index,
+                ev.activeStroke.endTime - ev.activeStroke.startTime,
+              );
+            }
+          }
+          if (ev.phase === 'reveal' && !this.finalSoundPlayed) {
+            this.finalSoundPlayed = true;
+            triggerLiveFinalChime(this.config.soundVol);
+          }
+        }
+
+        this.renderCurrentFrame();
+        this.emit();
+      }
+
+      if (!this.disposed) {
+        this.rafId = requestAnimationFrame(tick);
+      }
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  private renderCurrentFrame(): void {
+    if (this.disposed || !this.displayCanvas) return;
+    if (this.displayCanvas.width <= 0 || this.displayCanvas.height <= 0) return;
+
+    try {
+      if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
+        const previewKey = this.getPreviewPaintKey();
+        const cachedCanvas =
+          this.activeViewTab === 'preview' && this.previewPaintCache?.key === previewKey
+            ? this.previewPaintCache.canvas
+            : null;
+        if (this.activeViewTab === 'preview' && !cachedCanvas && this.previewPaintTimer === null) {
+          this.schedulePreviewPaint(true);
+        }
+        renderOriginalOrPreviewFrame({
+          targetCanvas: this.displayCanvas,
+          processed: this.processed,
+          mode: this.activeViewTab,
+          compareSplit: this.activeViewTab === 'preview' && this.compareOriginal,
+          config: this.config,
+          finalPaintedCanvas: cachedCanvas,
+          isUpdatingPreview: this.activeViewTab === 'preview' && !cachedCanvas,
+        });
+        return;
+      }
+
+      if (!this.scene3d || this.scene3d.isContextLost()) return;
+      const ev = evaluatePaintTimelineAt(
+        this.plan,
+        this.currentTime,
+        this.activeCanvasWorldW,
+        this.activeCanvasWorldH,
+      );
+      const paintCanvas = this.paintRenderer.renderAtState(
+        this.plan.strokes,
+        ev.completedCount,
+        ev.activeStroke,
+        ev.strokeDrawProgress,
+      );
+      this.scene3d.renderFrame({
+        config: this.config,
+        paintCanvas,
+        canvasWorldW: this.activeCanvasWorldW,
+        canvasWorldH: this.activeCanvasWorldH,
+        revealProgress: ev.revealProgress,
+        phase: ev.phase,
+        brushPose: ev.brushPose,
+      });
+      const webglCanvas = this.scene3d.getDomCanvas();
+      if (webglCanvas.width <= 0 || webglCanvas.height <= 0) return;
+      compositePaintSceneWithOverlay({
+        targetCanvas: this.displayCanvas,
+        webglCanvas,
+        config: this.config,
+        currentStrokes: ev.completedCount + (ev.activeStroke ? 1 : 0),
+        stageName: ev.currentStageName,
+        detailPct: ev.detailPct,
+        phase: ev.phase,
+        revealProgress: ev.revealProgress,
+        milestonePop: ev.milestonePop,
+      });
+    } catch {
+      // ignore teardown errors
+    }
+  }
+}
