@@ -1729,3 +1729,85 @@
     gap: 6px;
   }
 }
+
+/* =========================================================
+   Shared Viewer Fullscreen Mode (Desktop + Mobile Fallback)
+   Placed after responsive media queries so specificity always wins
+   ========================================================= */
+.study-workspace .stage-column.is-stage-fullscreen,
+.study-workspace .stage-column:fullscreen,
+.study-workspace .stage-column:-webkit-full-screen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 9999 !important;
+  background: var(--bg-app) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.study-workspace .stage-column.is-stage-fullscreen .stage-main,
+.study-workspace .stage-column:fullscreen .stage-main,
+.study-workspace .stage-column:-webkit-full-screen .stage-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.study-workspace .stage-column.is-stage-fullscreen .stage-viewport,
+.study-workspace .stage-column:fullscreen .stage-viewport,
+.study-workspace .stage-column:-webkit-full-screen .stage-viewport {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  padding: 12px !important;
+  container-type: size !important;
+}
+
+.study-3d .stage-column.is-stage-fullscreen .stage-viewport,
+.study-3d .stage-column:fullscreen .stage-viewport,
+.study-3d .stage-column:-webkit-full-screen .stage-viewport {
+  background: #050508 !important;
+  background-image: none !important;
+}
+
+.study-workspace .stage-column.is-stage-fullscreen .canvas-frame,
+.study-workspace .stage-column:fullscreen .canvas-frame,
+.study-workspace .stage-column:-webkit-full-screen .canvas-frame,
+.study-workspace .stage-column.is-stage-fullscreen .workspace-artboard,
+.study-workspace .stage-column:fullscreen .workspace-artboard,
+.study-workspace .stage-column:-webkit-full-screen .workspace-artboard {
+  height: min(calc(100cqh - 24px), calc((100cqw - 24px) * var(--frame-h) / var(--frame-w))) !important;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  border-radius: 10px !important;
+}
+
+.study-workspace .stage-column.is-stage-fullscreen .transport-bar,
+.study-workspace .stage-column:fullscreen .transport-bar,
+.study-workspace .stage-column:-webkit-full-screen .transport-bar {
+  flex-shrink: 0 !important;
+  width: 100% !important;
+  border-top: 1px solid var(--border-subtle) !important;
+  border-bottom: none !important;
+  z-index: 25 !important;
+}
+
+@media (max-width: 640px) {
+  .study-workspace .stage-column.is-stage-fullscreen .transport-bar,
+  .study-workspace .stage-column:fullscreen .transport-bar,
+  .study-workspace .stage-column:-webkit-full-screen .transport-bar {
+    padding: 6px 8px !important;
+    gap: 5px 6px !important;
+  }
+}

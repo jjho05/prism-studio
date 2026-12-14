@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
@@ -9,18 +9,26 @@ interface FullscreenElement extends HTMLElement {
   webkitRequestFullscreen?: () => Promise<void> | void;
 }
 
+function getActiveFullscreenEl(): Element | null {
+  const fdoc = document as FullscreenDocument;
+  return document.fullscreenElement || fdoc.webkitFullscreenElement || null;
+}
+
 export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) {
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
+  const attemptSeqRef = useRef(0);
 
   const isFullscreen = isNativeFullscreen || isFallbackFullscreen;
 
   useEffect(() => {
     const syncNative = () => {
-      const fdoc = document as FullscreenDocument;
-      const activeEl = document.fullscreenElement || fdoc.webkitFullscreenElement || null;
+      const activeEl = getActiveFullscreenEl();
       const matches = Boolean(containerRef.current && activeEl === containerRef.current);
       setIsNativeFullscreen(matches);
+      if (!matches) {
+        // Also ensure no stale fallback lock if user pressed ESC inside native fullscreen
+      }
     };
 
     document.addEventListener('fullscreenchange', syncNative);
@@ -32,9 +40,10 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
   }, [containerRef]);
 
   useEffect(() => {
-    if (!isFallbackFullscreen) return;
+    if (!isFallbackFullscreen) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        attemptSeqRef.current++;
         setIsFallbackFullscreen(false);
       }
     };
@@ -45,23 +54,38 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
   const enterFullscreen = useCallback(async () => {
     const el = containerRef.current as FullscreenElement | null;
     if (!el) return;
+    const myAttempt = ++attemptSeqRef.current;
 
-    try {
-      if (el.requestFullscreen) {
-        await el.requestFullscreen();
-        return;
+    if (document.fullscreenEnabled !== false) {
+      const reqMethod = el.requestFullscreen
+        ? () => Promise.resolve(el.requestFullscreen!())
+        : el.webkitRequestFullscreen
+          ? () => Promise.resolve(el.webkitRequestFullscreen!())
+          : null;
+
+      if (reqMethod) {
+        try {
+          // Embedded webviews / headless browsers can resolve to undefined OR hang indefinitely without entering :fullscreen
+          await Promise.race([
+            reqMethod(),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 220)),
+          ]);
+          if (attemptSeqRef.current !== myAttempt) return;
+          if (getActiveFullscreenEl() === el) {
+            return;
+          }
+        } catch {
+          // Fall through to viewport CSS fullscreen fallback
+        }
       }
-      if (el.webkitRequestFullscreen) {
-        await el.webkitRequestFullscreen();
-        return;
-      }
-    } catch {
-      // Fallback cleanly for iOS Safari / restricted webviews
     }
+
+    if (attemptSeqRef.current !== myAttempt) return;
     setIsFallbackFullscreen(true);
   }, [containerRef]);
 
   const exitFullscreen = useCallback(async () => {
+    attemptSeqRef.current++;
     setIsFallbackFullscreen(false);
     const fdoc = document as FullscreenDocument;
     try {

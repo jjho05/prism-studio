@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  FullscreenIcon,
-  PauseIcon,
-  PlayIcon,
-  RestartIcon,
-} from '../../../shared/brandIcons';
-import { useStageFullscreen } from '../../../shared/useStageFullscreen';
+import { FullscreenIcon } from '../../../shared/brandIcons';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
 import { isLightCanvasBg } from '../engine/renderer2d';
 
 interface CanvasStageProps {
   snapshot: StudioStatusSnapshot;
   canvasBg: CanvasBgMode;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
   onMountCanvas: (canvas: HTMLCanvasElement | null, host: HTMLElement | null) => void;
   onViewTabChange: (tab: StageTab) => void;
   onAspectChange: (aspect: CanvasAspect) => void;
@@ -22,8 +18,6 @@ interface CanvasStageProps {
   onToggleCompareOriginal: () => void;
   onStartParametricPi: () => void;
   onReturnManualMode: () => void;
-  onTogglePlay: () => void;
-  onRestart: () => void;
 }
 
 const MIN_ZOOM = 0.4;
@@ -38,6 +32,8 @@ const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: st
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   snapshot,
   canvasBg,
+  isFullscreen,
+  onToggleFullscreen,
   onMountCanvas,
   onViewTabChange,
   onAspectChange,
@@ -48,13 +44,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onToggleCompareOriginal,
   onStartParametricPi,
   onReturnManualMode,
-  onTogglePlay,
-  onRestart,
 }) => {
-  const stageRootRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageRootRef);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -154,8 +146,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         : { w: 9, h: 16 };
 
   const allowTouchPan = zoom > 1.02;
-  const playingNow = isWaveMode ? snapshot.isWavePlaying : snapshot.isPlaying;
-  const canTogglePlay = isWaveMode ? !isBusy : snapshot.hasGenerated && !isBusy;
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -237,7 +227,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   } as React.CSSProperties;
 
   return (
-    <div ref={stageRootRef} className={`stage-main ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
+    <div className="stage-main">
       {/* Barra superior: [Original | Recorte | Simulación] + [Simulación π | Ondas de señal] + regreso a imagen manual */}
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
@@ -549,32 +539,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
             title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
             aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-            onClick={toggleFullscreen}
+            onClick={onToggleFullscreen}
           >
             <FullscreenIcon active={isFullscreen} size={13} />
           </button>
         </div>
-
-        {isFullscreen && (
-          <div className="stage-fullscreen-bar" role="toolbar" aria-label="Controles en pantalla completa">
-            {canTogglePlay && (
-              <>
-                <button type="button" className="stage-fullscreen-btn" onClick={onTogglePlay}>
-                  {playingNow ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-                  <span>{playingNow ? 'Pausar' : 'Reproducir'}</span>
-                </button>
-                <button type="button" className="stage-fullscreen-btn" onClick={onRestart}>
-                  <RestartIcon size={12} />
-                  <span>Reiniciar</span>
-                </button>
-              </>
-            )}
-            <button type="button" className="stage-fullscreen-btn" onClick={toggleFullscreen}>
-              <FullscreenIcon active size={12} />
-              <span>Salir</span>
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

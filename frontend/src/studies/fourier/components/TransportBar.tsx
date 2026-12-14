@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { FullscreenIcon } from '../../../shared/brandIcons';
 import type { FourierStudioEngine } from '../engine/studioEngine';
 import type { StudioStatusSnapshot, VideoFormat } from '../types/fourier';
 
@@ -8,6 +9,8 @@ interface TransportBarProps {
   soundEnabled: boolean;
   loopPlayback: boolean;
   videoFormat: VideoFormat;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onVideoFormatChange: (fmt: VideoFormat) => void;
   onExportPng: () => void;
   onExportVideo: () => void;
@@ -21,6 +24,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   soundEnabled,
   loopPlayback,
   videoFormat,
+  isFullscreen = false,
+  onToggleFullscreen,
   onVideoFormatChange,
   onExportPng,
   onExportVideo,
@@ -32,6 +37,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
     return engine.subscribeProgress((prog) => {
       if (scrubRef.current) {
         scrubRef.current.value = String(Math.round(prog * SCRUB_MAX));
+        scrubRef.current.style.setProperty('--range-pct', `${(prog * 100).toFixed(1)}%`);
       }
       if (progressLabelRef.current) {
         progressLabelRef.current.textContent = `${Math.round(prog * 100)}%`;
@@ -143,6 +149,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           ref={scrubRef}
           id="rngScrub"
           type="range"
+          className="macos-range"
           min={0}
           max={SCRUB_MAX}
           defaultValue={0}
@@ -200,6 +207,18 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               : `Generar ${videoFormat.toUpperCase()}`}
           </span>
         </button>
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
+            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            onClick={onToggleFullscreen}
+          >
+            <FullscreenIcon active={isFullscreen} size={13} />
+            {isFullscreen && <span>Salir</span>}
+          </button>
+        )}
       </div>
     </footer>
   );

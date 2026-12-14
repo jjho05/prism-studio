@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   formatTimeSec,
+  FullscreenIcon,
   LoopIcon,
   PauseIcon,
   PlayIcon,
@@ -18,6 +19,8 @@ interface TransportBarProps {
   soundEnabled: boolean;
   loopPlayback: boolean;
   videoFormat: VideoFormat;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onVideoFormatChange: (fmt: VideoFormat) => void;
 }
 
@@ -27,6 +30,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   soundEnabled,
   loopPlayback,
   videoFormat,
+  isFullscreen = false,
+  onToggleFullscreen,
   onVideoFormatChange,
 }) => {
   const isBusy = snapshot.exporting;
@@ -151,6 +156,18 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               {snapshot.exporting ? `${snapshot.exportProgress}%` : `Generar ${videoFormat.toUpperCase()}`}
             </span>
           </button>
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
+              title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+              aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              onClick={onToggleFullscreen}
+            >
+              <FullscreenIcon active={isFullscreen} size={13} />
+              {isFullscreen && <span>Salir</span>}
+            </button>
+          )}
         </div>
       </footer>
     </>

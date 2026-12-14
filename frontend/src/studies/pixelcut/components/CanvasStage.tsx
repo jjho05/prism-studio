@@ -3,11 +3,8 @@ import {
   EyedropperIcon,
   FullscreenIcon,
   MoveHandIcon,
-  PauseIcon,
   PlayIcon,
-  RestartIcon,
 } from '../../../shared/brandIcons';
-import { useStageFullscreen } from '../../../shared/useStageFullscreen';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type { PixelCutStudioEngine } from '../engine/studioEngine';
 import type { CanvasAspect, StageTab, StudioSnapshot } from '../types/pixelcut';
@@ -16,6 +13,8 @@ interface CanvasStageProps {
   engine: PixelCutStudioEngine;
   aspect: CanvasAspect;
   snapshot: StudioSnapshot;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
   onStartPreset?: (id: string) => void;
 }
 
@@ -35,12 +34,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   engine,
   aspect,
   snapshot,
+  isFullscreen,
+  onToggleFullscreen,
   onStartPreset,
 }) => {
-  const stageRootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageRootRef);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -174,7 +173,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const showMaskTools = snapshot.hasImage && isPreview;
 
   return (
-    <div ref={stageRootRef} className={`stage-main ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
+    <div className="stage-main">
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
           <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
@@ -401,34 +400,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <button
             type="button"
             className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
-            onClick={toggleFullscreen}
+            onClick={onToggleFullscreen}
             title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
             aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
           >
             <FullscreenIcon active={isFullscreen} size={13} />
           </button>
         </div>
-
-        {isFullscreen && (
-          <div className="stage-fullscreen-bar" role="toolbar" aria-label="Controles en pantalla completa">
-            {snapshot.hasImage && (
-              <>
-                <button type="button" className="stage-fullscreen-btn" onClick={() => engine.togglePlay()}>
-                  {snapshot.playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-                  <span>{snapshot.playing ? 'Pausar' : 'Reproducir'}</span>
-                </button>
-                <button type="button" className="stage-fullscreen-btn" onClick={() => engine.restart()}>
-                  <RestartIcon size={12} />
-                  <span>Reiniciar</span>
-                </button>
-              </>
-            )}
-            <button type="button" className="stage-fullscreen-btn" onClick={toggleFullscreen}>
-              <FullscreenIcon active size={12} />
-              <span>Salir</span>
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../../shared/dropHelper';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
+import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
 import { TransportBar } from './components/TransportBar';
@@ -68,6 +69,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
   const [config, setConfig] = useState<StudioConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<StudioStatusSnapshot>(() => engine.getSnapshot());
+  const stageColumnRef = useRef<HTMLElement | null>(null);
+  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageColumnRef);
 
   useEffect(() => {
     const unsub = engine.subscribe((snap) => {
@@ -241,10 +244,12 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
           onTestSound={() => engine.testSoundPreset()}
         />
 
-        <main className="stage-column">
+        <main ref={stageColumnRef} className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>
           <CanvasStage
             snapshot={snapshot}
             canvasBg={config.canvasBg}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
             onMountCanvas={handleMountCanvas}
             onViewTabChange={(t: StageTab) => engine.setViewTab(t)}
             onAspectChange={(asp: CanvasAspect) => engine.setAspect(asp)}
@@ -261,8 +266,6 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
               })
             }
             onReturnManualMode={() => engine.returnToManualImageMode()}
-            onTogglePlay={() => engine.togglePlayPause()}
-            onRestart={() => engine.restartAnimation()}
           />
 
           <TransportBar
@@ -271,6 +274,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             soundEnabled={config.soundEnabled}
             loopPlayback={config.loopPlayback}
             videoFormat={videoFormat}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
             onVideoFormatChange={setVideoFormat}
             onExportPng={() => void engine.exportPng()}
             onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
