@@ -64,7 +64,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           title={activeRoute === 'hub' ? 'Menú principal de estudios' : 'Volver al menú principal'}
         >
           <span className="suite-logo-mark">
-            <StudyLogoIcon id="hub" size={20} />
+            <StudyLogoIcon id="hub" size={24} />
           </span>
           <span className="suite-brand-name">{STUDIO_BRAND.name}</span>
         </button>
@@ -87,7 +87,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               title={`${study.name} — ${study.tagline}`}
             >
               <span className="suite-study-icon" style={{ color: isCurrent ? study.accent : undefined }}>
-                <StudyLogoIcon id={study.id} size={15} />
+                <StudyLogoIcon id={study.id} size={18} />
               </span>
               <span>{study.shortName}</span>
             </button>

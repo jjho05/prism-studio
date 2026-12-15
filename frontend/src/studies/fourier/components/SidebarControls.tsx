@@ -148,7 +148,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
   const noFill = isNoFillRenderMode(config.renderMode);
   const isBusy = snapshot.isGenerating || snapshot.isRecording;
-  const health = snapshot.backendHealth;
   const isCustomStrokeHex =
     config.strokeColorPref === 'custom' ||
     (config.strokeColorPref.startsWith('#') &&
@@ -196,23 +195,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               style={{ background: STUDY_ACCENT_GRADIENT.fourier }}
               aria-hidden="true"
             >
-              <StudyLogoIcon id="fourier" size={15} />
+              <StudyLogoIcon id="fourier" size={19} />
             </span>
             <h1 className="macos-app-title">Fourier Studio</h1>
-            <span
-              id="engineModePill"
-              className={`macos-engine-chip ${health.available ? 'is-online' : ''}`}
-              title={
-                health.available
-                  ? `Motor nativo conectado (${health.cNativeLib || 'C99'})`
-                  : 'Motor local FFT en navegador'
-              }
-            >
-              <span className="macos-engine-dot" />
-              {health.available ? 'C99' : 'FFT 2D'}
-            </span>
           </div>
-          <span className="macos-meta-label">Epiciclos</span>
         </div>
       </header>
 

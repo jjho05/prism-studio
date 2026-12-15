@@ -29,7 +29,7 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
   {
     id: 'fourier',
     name: 'Fourier Studio',
-    shortName: 'Fourier',
+    shortName: 'Fourier Studio',
     badge: 'FFT & Epiciclos',
     accent: '#4db2ff',
     tagline: 'Contornos vectoriales, epiciclos rotatorios y ondas 1D',
@@ -44,10 +44,10 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
   },
   {
     id: 'pixelcut',
-    name: 'PixelCut Studio',
+    name: 'PixelCut 3D',
     shortName: 'PixelCut 3D',
     badge: '2ⁿ Cortes ASMR',
-    accent: '#ff375f',
+    accent: '#ff3b47',
     tagline: 'Bloques 3D divididos exponencialmente con cuchillo real',
     description:
       'Toma tu imagen sobre un bloque 3D y la subdivide ronda por ronda (1, 2, 4, 8… hasta 16,384 píxeles) con cortes animados y audio táctil ASMR.',
@@ -60,10 +60,10 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
   },
   {
     id: 'paintstroke',
-    name: 'PaintStroke Studio',
+    name: 'PaintStroke 3D',
     shortName: 'PaintStroke 3D',
     badge: 'Óleo & Pincel 3D',
-    accent: '#f59e0b',
+    accent: '#f97316',
     tagline: 'Pintura continua 0 → 100% sobre caballete en 3D',
     description:
       'Un pincel 3D construye tu obra capa por capa: desde un boceto aguado misterioso hasta micro-pinceladas fieles de óleo, acuarela, acrílico o carboncillo.',

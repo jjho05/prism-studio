@@ -2,6 +2,30 @@
    Unified Lab Design System (Fourier, PixelCut 3D, PaintStroke 3D)
    ========================================================= */
 
+.study-workspace.study-pixelcut {
+  --accent: #ff3b47;
+  --accent-strong: #dc2626;
+  --accent-soft: rgba(255, 59, 71, 0.15);
+}
+
+:root[data-theme="light"] .study-workspace.study-pixelcut {
+  --accent: #dc2626;
+  --accent-strong: #b91c1c;
+  --accent-soft: rgba(220, 38, 38, 0.12);
+}
+
+.study-workspace.study-paintstroke {
+  --accent: #f97316;
+  --accent-strong: #ea580c;
+  --accent-soft: rgba(249, 115, 22, 0.15);
+}
+
+:root[data-theme="light"] .study-workspace.study-paintstroke {
+  --accent: #ea580c;
+  --accent-strong: #c2410c;
+  --accent-soft: rgba(234, 88, 12, 0.12);
+}
+
 .study-workspace {
   width: 100%;
   height: 100%;
@@ -65,9 +89,9 @@
 }
 
 .study-workspace .macos-app-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   color: #ffffff;
   display: inline-grid;
   place-items: center;
@@ -320,12 +344,27 @@
 }
 
 .study-workspace .macos-dropzone-btns {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7.5px;
+  overflow: hidden;
   margin-top: 8px;
+}
+
+.study-workspace .macos-dropzone-btns .macos-btn {
+  border: 0;
+  border-radius: 0;
+  background: var(--seg-cell-bg);
+  box-shadow: none;
+  padding: 0 6px;
+}
+
+.study-workspace .macos-dropzone-btns .macos-btn:hover:not(:disabled) {
+  background: var(--seg-cell-hover);
 }
 
 .study-workspace .macos-file-card {
@@ -412,13 +451,33 @@
 .study-workspace .macos-preset-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7.5px;
+  overflow: hidden;
 }
 
 .study-workspace .macos-preset-row .macos-btn-xs {
+  border: 0;
+  border-radius: 0;
+  height: 26px;
   padding: 0 5px;
+  background: var(--seg-cell-bg);
+  box-shadow: none;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.study-workspace .macos-preset-row .macos-btn-xs:hover:not(:disabled) {
+  background: var(--seg-cell-hover);
+}
+
+.study-workspace .macos-preset-row .macos-btn-xs.is-active {
+  background: var(--seg-cell-active);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 /* Collapsible URL Bar */
@@ -496,7 +555,7 @@
   cursor: pointer;
   white-space: nowrap;
   box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.14);
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.06s ease;
+  transition: border-color 0.12s ease, color 0.12s ease, box-shadow 0.14s ease, transform 0.06s ease;
 }
 
 .study-workspace .macos-btn:hover:not(:disabled) {
@@ -555,6 +614,10 @@
   gap: 5px;
 }
 
+.study-workspace .macos-chip-row .macos-btn-xs {
+  flex: 1 1 auto;
+}
+
 .study-workspace .macos-w-full {
   width: 100%;
 }
@@ -584,6 +647,14 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
+.study-workspace.study-pixelcut .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #ff5c66 0%, #dc2626 100%);
+}
+
+.study-workspace.study-paintstroke .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+}
+
 .study-workspace .macos-cta-btn.is-dirty {
   background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
   color: #ffffff;
@@ -611,59 +682,67 @@
 
 /* Segmented Controls */
 .study-workspace .macos-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 7px;
-  background: rgba(120, 120, 128, 0.18);
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  padding: 0;
+  border-radius: 7.5px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
   gap: 1px;
-}
-
-:root[data-theme="light"] .study-workspace .macos-seg {
-  background: rgba(118, 118, 128, 0.12);
+  overflow: hidden;
 }
 
 .study-workspace .macos-seg-grid4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
+  gap: 1px;
   width: 100%;
 }
 
 .study-workspace .macos-seg-grid3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
+  gap: 1px;
   width: 100%;
 }
 
 .study-workspace .macos-seg-grid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
+  gap: 1px;
   width: 100%;
 }
 
 .study-workspace .macos-seg-btn {
   appearance: none;
   border: 0;
-  background: transparent;
+  background: var(--seg-cell-bg);
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 500;
-  line-height: 1;
-  padding: 6px 8px;
-  border-radius: 5.5px;
+  line-height: 1.15;
+  padding: 6.5px 9px;
+  border-radius: 0;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  min-width: 0;
+  transition: color 0.1s ease, box-shadow 0.14s ease;
+}
+
+.study-workspace .macos-seg-grid4 .macos-seg-btn,
+.study-workspace .macos-seg-grid3 .macos-seg-btn,
+.study-workspace .macos-seg-grid2 .macos-seg-btn {
+  padding: 6.5px 5px;
 }
 
 .study-workspace .macos-seg-btn:hover:not(:disabled):not(.is-active) {
+  background: var(--seg-cell-hover);
   color: var(--text-primary);
 }
 
@@ -673,14 +752,10 @@
 }
 
 .study-workspace .macos-seg-btn.is-active {
-  background: var(--bg-card-elevated);
+  background: var(--seg-cell-active);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-}
-
-:root[data-theme="light"] .study-workspace .macos-seg-btn.is-active {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 /* Property Row & Selects */
@@ -926,7 +1001,9 @@
 
 /* Disclosure Group */
 .study-workspace .macos-disclosure {
-  padding-top: 2px;
+  padding-top: 9px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .study-workspace .macos-disclosure-btn {
@@ -1664,12 +1741,12 @@
   }
 
   .study-workspace .macos-stage-bar .macos-seg {
-    max-width: 100%;
-    overflow-x: auto;
+    flex-shrink: 0;
+    overflow: hidden;
   }
 
   .study-workspace .macos-stage-bar .macos-seg-btn {
-    padding: 5px 6px;
+    padding: 5.5px 7px;
     font-size: 11px;
   }
 

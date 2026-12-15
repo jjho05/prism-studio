@@ -11,8 +11,11 @@
   --bg-card-hover: #121218;
   --bg-card-elevated: #17171f;
   --bg-input: rgba(255, 255, 255, 0.055);
-  --border-subtle: rgba(255, 255, 255, 0.125);
-  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-subtle: rgba(255, 255, 255, 0.145);
+  --border-strong: rgba(255, 255, 255, 0.26);
+  --seg-cell-bg: #0c0c10;
+  --seg-cell-hover: #14141d;
+  --seg-cell-active: #1c1c27;
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
@@ -44,8 +47,11 @@
   --bg-card-hover: #f2f1ec;
   --bg-card-elevated: #ffffff;
   --bg-input: rgba(10, 10, 12, 0.06);
-  --border-subtle: rgba(10, 10, 12, 0.12);
-  --border-strong: rgba(10, 10, 12, 0.25);
+  --border-subtle: rgba(10, 10, 12, 0.14);
+  --border-strong: rgba(10, 10, 12, 0.26);
+  --seg-cell-bg: #eeede8;
+  --seg-cell-hover: #e5e3dc;
+  --seg-cell-active: #ffffff;
   --text-primary: #0a0a0b;
   --text-secondary: #52525b;
   --text-muted: #71717a;
@@ -135,7 +141,7 @@ body,
 
 /* Suite Persistent Top Navigation — 3-column grid keeps center switcher locked in place */
 .suite-navbar {
-  height: 48px;
+  height: 52px;
   flex-shrink: 0;
   padding: 0 14px;
   display: grid;
@@ -179,12 +185,16 @@ body,
 .suite-brand-btn.is-active {
   background: var(--bg-input);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
+  background-image: linear-gradient(90deg, #4db2ff 0%, #ff3b47 50%, #f97316 100%);
+  background-size: 100% 2.5px;
+  background-position: bottom;
+  background-repeat: no-repeat;
 }
 
 .suite-logo-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: #101015;
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f4f4f5;
@@ -202,44 +212,51 @@ body,
 
 .suite-switcher {
   justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: clamp(440px, 40vw, 520px);
+  max-width: 100%;
+  align-items: stretch;
+  gap: 1px;
+  padding: 0;
   border-radius: 9px;
-  background: var(--bg-input);
+  background: var(--border-subtle);
   border: 1px solid var(--border-subtle);
+  overflow: hidden;
 }
 
 .suite-study-tab {
   position: relative;
   appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 0;
+  background: var(--seg-cell-bg);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
-  padding: 5px 14px;
-  border-radius: 7px;
+  padding: 7px 10px;
+  border-radius: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+  min-width: 0;
+  transition: color 0.1s ease, box-shadow 0.14s ease;
   white-space: nowrap;
 }
 
 .suite-study-tab:hover {
+  background: var(--seg-cell-hover);
   color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--study-accent, var(--accent)) 45%, transparent);
 }
 
 .suite-study-tab.is-active {
-  background: var(--bg-card-elevated);
-  border-color: var(--border-strong);
+  background: var(--seg-cell-active);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  box-shadow: inset 0 -2.5px 0 var(--study-accent, var(--accent));
 }
 
 .suite-study-icon {
@@ -351,34 +368,42 @@ body,
 }
 
 .suite-theme-seg {
-  display: inline-flex;
-  padding: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 186px;
+  align-items: stretch;
+  gap: 1px;
+  padding: 0;
   border-radius: 8px;
-  background: var(--bg-input);
+  background: var(--border-subtle);
   border: 1px solid var(--border-subtle);
+  overflow: hidden;
 }
 
 .suite-theme-btn {
   border: none;
-  background: transparent;
+  background: var(--seg-cell-bg);
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 5px 8px;
+  text-align: center;
+  border-radius: 0;
   cursor: pointer;
+  transition: color 0.1s ease, box-shadow 0.14s ease;
 }
 
 .suite-theme-btn:hover {
+  background: var(--seg-cell-hover);
   color: var(--text-primary);
 }
 
 .suite-theme-btn.is-active {
-  background: var(--bg-card-elevated);
+  background: var(--seg-cell-active);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 /* =========================================================
@@ -444,6 +469,12 @@ body,
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
+}
+
+.hub-hero-btn-primary,
+.hub-hero-btn-ghost {
+  min-width: 186px;
+  justify-content: center;
 }
 
 .hub-hero-btn-primary {
@@ -709,7 +740,9 @@ body,
 .hub-drop-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
 }
 
 .hub-mini-btn {
@@ -726,7 +759,12 @@ body,
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition: border-color 0.12s ease, color 0.12s ease, box-shadow 0.14s ease;
+}
+
+.hub-drop-actions .hub-mini-btn {
+  border: 0;
+  background: var(--seg-cell-bg);
 }
 
 .hub-mini-btn:hover {
@@ -734,11 +772,21 @@ body,
   border-color: var(--border-strong);
 }
 
+.hub-drop-actions .hub-mini-btn:hover {
+  background: var(--seg-cell-hover);
+}
+
 .hub-mini-btn.is-active,
 .hub-mini-btn.is-accent {
   background: var(--text-primary);
   color: var(--bg-app);
   border-color: var(--text-primary);
+}
+
+.hub-drop-actions .hub-mini-btn.is-active {
+  background: var(--seg-cell-active);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .hub-url-row {
@@ -792,11 +840,13 @@ body,
   background: var(--bg-app);
   display: flex;
   flex-direction: column;
-  transition: background 0.18s ease;
+  box-shadow: inset 0 2.5px 0 var(--study-accent, var(--border-subtle));
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 }
 
 .hub-card:hover {
   background: var(--bg-card);
+  box-shadow: inset 0 3.5px 0 var(--study-accent, var(--accent));
 }
 
 .hub-card-topmeta {
@@ -849,9 +899,9 @@ body,
 }
 
 .hub-card-app-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
   color: #ffffff;
   display: grid;
   place-items: center;
@@ -884,20 +934,24 @@ body,
 
 .hub-cap-list {
   margin-top: auto;
-  padding-top: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
 }
 
 .hub-cap-chip {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.8px;
   color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  padding: 3px 7px;
+  border: 0;
+  background: var(--seg-cell-bg);
+  padding: 6px 5px;
+  text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hub-card-footer {
@@ -1565,8 +1619,9 @@ body,
   .suite-study-tab {
     justify-content: center;
     min-height: 36px;
-    padding: 6px 6px;
-    font-size: 12.5px;
+    padding: 6px 4px;
+    font-size: 11.5px;
+    gap: 5px;
   }
   .suite-send-btn span {
     display: none;
@@ -1654,8 +1709,23 @@ body,
   .suite-brand-name {
     font-size: 14px;
   }
+  .suite-theme-seg {
+    min-width: 0;
+  }
   .suite-theme-btn {
     padding: 4px 6px;
     font-size: 10px;
+  }
+  .hub-hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .hub-hero-btn-primary,
+  .hub-hero-btn-ghost {
+    min-width: 0;
+    width: 100%;
+    padding: 10px 8px;
+    font-size: 10.5px;
   }
 }

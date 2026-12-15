@@ -491,7 +491,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       className="hub-card-app-icon"
                       style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
                     >
-                      <StudyLogoIcon id={study.id} size={16} />
+                      <StudyLogoIcon id={study.id} size={22} />
                     </span>
                     <div className="hub-card-titles">
                       <h2>{study.name}</h2>

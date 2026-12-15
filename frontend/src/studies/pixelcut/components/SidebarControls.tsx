@@ -82,15 +82,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               style={{ background: STUDY_ACCENT_GRADIENT.pixelcut }}
               aria-hidden="true"
             >
-              <StudyLogoIcon id="pixelcut" size={15} />
+              <StudyLogoIcon id="pixelcut" size={19} />
             </span>
             <h1 className="macos-app-title">PixelCut 3D</h1>
-            <span className="macos-engine-chip is-online">
-              <span className="macos-engine-dot" />
-              WebGL
-            </span>
           </div>
-          <span className="macos-meta-label">Cortes 2ⁿ</span>
         </div>
       </header>
 
