@@ -579,8 +579,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 onChange={(e) => onUpdateConfig({ detailLevel: e.target.value as DetailLevel })}
               >
                 <option value="fast">Rápido (fidelidad base)</option>
-                <option value="medium">Medio (equilibrado)</option>
-                <option value="high">Alto (recomendado)</option>
+                <option value="medium">Medio (recomendado)</option>
+                <option value="high">Alto (alta fidelidad)</option>
                 <option value="ultra">Ultra (máximo detalle)</option>
               </select>
             </div>

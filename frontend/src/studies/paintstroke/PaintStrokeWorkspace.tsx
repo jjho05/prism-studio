@@ -21,7 +21,7 @@ export const PAINTSTROKE_INITIAL_CONFIG: StudioConfig = {
   aspect: '9:16',
   slabAspect: 'auto',
   paintStyle: 'oil_impasto',
-  detailLevel: 'high',
+  detailLevel: 'medium',
   environment: 'art_studio',
   sceneBgColor: 'auto',
   easelColor: 'auto',

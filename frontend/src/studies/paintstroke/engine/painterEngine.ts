@@ -599,7 +599,7 @@ export function buildPainterlyTimeline(params: {
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
   const finalHoldSec = 2.3;
 
-  const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.high;
+  const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.medium;
 
   const allStrokes: BrushStroke[] = [];
   const pauses: StagePauseWindow[] = [];
