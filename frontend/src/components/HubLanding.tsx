@@ -29,7 +29,7 @@ interface HubLandingProps {
 const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   fourier: ['FFT 2D · Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
   pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
-  paintstroke: ['4 estilos pictóricos', 'Pincel 3D · Caballete', 'Progreso 0 → 100%'],
+  paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
 };
 
 const STUDY_INDEX: Record<StudyId, string> = {
@@ -275,19 +275,14 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
           <div className="hub-hero-left">
             <div className="hub-hero-top">
-              <div className="hub-status-pill">
-                <span className="hub-status-dot" aria-hidden="true" />
-                <span>{STUDIO_BRAND.name.toUpperCase()} // SUITE LOCAL</span>
-              </div>
-
               <h1 className="hub-title">
-                Tres motores, una imagen,{' '}
-                <em>criterio propio.</em>
+                Una imagen, tres{' '}
+                <em>simulaciones.</em>
               </h1>
               <p className="hub-subtitle">
-                Suite creativa para transformar una misma imagen en epiciclos de Fourier, bloques
-                cortados en 3D o pintura sobre caballete. Sesiones independientes y renderizado 100%
-                en tu navegador.
+                Transforma cualquier imagen en trazos armónicos de Fourier, bloques cortados en 3D
+                o pintura sobre caballete. Sesiones independientes y renderizado 100% en tu
+                navegador.
               </p>
 
               <div className="hub-hero-actions">

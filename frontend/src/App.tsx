@@ -370,7 +370,6 @@ export const App: React.FC = () => {
         activeStudyHasImage={activeHasImage}
         activeStudyBusy={activeBusy}
         onSendCurrentImageTo={handleSendCurrentImageTo}
-        sessionActiveMap={sessionActiveMap}
         themePref={themePref}
         onThemeChange={setThemePref}
       />

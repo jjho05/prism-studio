@@ -9,7 +9,6 @@ interface SuiteNavbarProps {
   activeStudyHasImage: boolean;
   activeStudyBusy?: boolean;
   onSendCurrentImageTo: (targetStudy: StudyId) => void;
-  sessionActiveMap: Record<StudyId, boolean>;
   themePref: ThemePreference;
   onThemeChange: (pref: ThemePreference) => void;
 }
@@ -20,7 +19,6 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
   activeStudyHasImage,
   activeStudyBusy = false,
   onSendCurrentImageTo,
-  sessionActiveMap,
   themePref,
   onThemeChange,
 }) => {
@@ -63,7 +61,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           title={activeRoute === 'hub' ? 'Menú principal de estudios' : 'Volver al menú principal'}
         >
           <span className="suite-logo-mark">
-            <StudyLogoIcon id="hub" size={18} />
+            <StudyLogoIcon id="hub" size={20} />
           </span>
           <span className="suite-brand-name">{STUDIO_BRAND.name}</span>
         </button>
@@ -72,7 +70,6 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
       <nav className="suite-switcher" aria-label="Estudios disponibles">
         {STUDY_CATALOG.map((study) => {
           const isCurrent = activeRoute === study.id;
-          const hasSession = sessionActiveMap[study.id];
           return (
             <button
               key={study.id}
@@ -84,12 +81,9 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               title={`${study.name} — ${study.tagline}`}
             >
               <span className="suite-study-icon" style={{ color: isCurrent ? study.accent : undefined }}>
-                <StudyLogoIcon id={study.id} size={14} />
+                <StudyLogoIcon id={study.id} size={15} />
               </span>
               <span>{study.shortName}</span>
-              {hasSession && !isCurrent && (
-                <span className="suite-session-dot" title="Sesión activa" aria-hidden="true" />
-              )}
             </button>
           );
         })}

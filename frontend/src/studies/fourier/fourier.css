@@ -1064,9 +1064,9 @@
 
 .study-fourier .macos-app-title{
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.016em;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
   white-space: nowrap;
 }
