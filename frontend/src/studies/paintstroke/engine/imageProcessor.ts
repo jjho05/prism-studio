@@ -57,7 +57,7 @@ export function buildAdaptedCanvasImage(params: {
 }): ProcessedImageResult {
   const res = buildAdaptedSurfaceImage({
     ...params,
-    maxSide: 640,
+    maxSide: 840,
     targetArea: 8.4,
     maxWorldDim: 3.65,
   });

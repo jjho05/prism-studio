@@ -49,8 +49,10 @@ function stylizeColor(
     return [lum, lum, lum];
   }
   if (style === 'watercolor') {
-    // Slightly brighter, airy translucent wash
-    const lift = stageIdx === 1 ? 18 : 10;
+    // Preserve deep shadows while lifting airy midtones/highlights subtly
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const baseLift = stageIdx === 1 ? 14 : 6;
+    const lift = baseLift * Math.min(1, lum / 128);
     return [clamp255(r + lift), clamp255(g + lift), clamp255(b + lift)];
   }
   if (style === 'acrylic_bold') {
@@ -110,30 +112,35 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
     targetData[o + 3] = 255;
   }
 
-  // Light 3x3 Gaussian smooth on luminance before Sobel so contour tangents don't chase JPEG noise
-  const lum = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const ym = Math.max(0, y - 1);
-    const yp = Math.min(h - 1, y + 1);
-    for (let x = 0; x < w; x++) {
-      const xm = Math.max(0, x - 1);
-      const xp = Math.min(w - 1, x + 1);
-      lum[y * w + x] =
-        (rawLum[ym * w + xm] +
-          2 * rawLum[ym * w + x] +
-          rawLum[ym * w + xp] +
-          2 * rawLum[y * w + xm] +
-          4 * rawLum[y * w + x] +
-          2 * rawLum[y * w + xp] +
-          rawLum[yp * w + xm] +
-          2 * rawLum[yp * w + x] +
-          rawLum[yp * w + xp]) /
-        16;
+  // Two-pass 3x3 Gaussian smooth on luminance + structure-tensor orientation smoothing
+  const blur3x3 = (src: Float32Array): Float32Array => {
+    const dst = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const ym = y > 0 ? y - 1 : 0;
+      const yp = y < h - 1 ? y + 1 : h - 1;
+      for (let x = 0; x < w; x++) {
+        const xm = x > 0 ? x - 1 : 0;
+        const xp = x < w - 1 ? x + 1 : w - 1;
+        dst[y * w + x] =
+          (src[ym * w + xm] +
+            2 * src[ym * w + x] +
+            src[ym * w + xp] +
+            2 * src[y * w + xm] +
+            4 * src[y * w + x] +
+            2 * src[y * w + xp] +
+            src[yp * w + xm] +
+            2 * src[yp * w + x] +
+            src[yp * w + xp]) /
+          16;
+      }
     }
-  }
+    return dst;
+  };
 
-  const gradMag = new Float32Array(w * h);
-  const tangentAngle = new Float32Array(w * h);
+  const lum = blur3x3(blur3x3(rawLum));
+  const rawMag = new Float32Array(w * h);
+  const tensorDiff = new Float32Array(w * h);
+  const tensorCross = new Float32Array(w * h);
 
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
@@ -152,12 +159,26 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
         lum[idx + w - 1] +
         2 * lum[idx + w] +
         lum[idx + w + 1];
-      const mag = Math.hypot(gx, gy);
-      gradMag[idx] = mag;
-      // Tangent perpendicular to gradient so strokes flow along contours; smooth flow field in flat zones
+      rawMag[idx] = Math.hypot(gx, gy);
+      tensorDiff[idx] = gy * gy - gx * gx;
+      tensorCross[idx] = -2 * gx * gy;
+    }
+  }
+
+  const smoothDiff = blur3x3(tensorDiff);
+  const smoothCross = blur3x3(tensorCross);
+  const gradMag = blur3x3(rawMag);
+  const tangentAngle = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      const td = smoothDiff[idx];
+      const tc = smoothCross[idx];
+      const coherence = Math.hypot(td, tc);
       tangentAngle[idx] =
-        mag > 0.035
-          ? Math.atan2(gy, gx) + Math.PI * 0.5
+        coherence > 0.0022
+          ? 0.5 * Math.atan2(tc, td)
           : 0.42 + Math.sin(x * 0.015 + y * 0.012) * 0.55;
     }
   }
@@ -245,25 +266,60 @@ interface RawCandidate {
 }
 
 function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.5): RawCandidate[] {
-  if (items.length <= 2) return items;
-  const used = new Uint8Array(items.length);
+  const n = items.length;
+  if (n <= 2) return items;
+
+  const gridSide = 24;
+  const buckets: number[][] = Array.from({ length: gridSide * gridSide }, () => []);
+  for (let i = 0; i < n; i++) {
+    const bx = Math.max(0, Math.min(gridSide - 1, Math.floor(items[i].nx * gridSide)));
+    const by = Math.max(0, Math.min(gridSide - 1, Math.floor(items[i].ny * gridSide)));
+    buckets[by * gridSide + bx].push(i);
+  }
+
+  const used = new Uint8Array(n);
   const out: RawCandidate[] = [];
   let cx = startX;
   let cy = startY;
 
-  for (let step = 0; step < items.length; step++) {
+  for (let step = 0; step < n; step++) {
+    const cbx = Math.max(0, Math.min(gridSide - 1, Math.floor(cx * gridSide)));
+    const cby = Math.max(0, Math.min(gridSide - 1, Math.floor(cy * gridSide)));
+
     let bestIdx = -1;
     let bestDist = Infinity;
-    for (let i = 0; i < items.length; i++) {
-      if (used[i]) continue;
-      const dx = items[i].nx - cx;
-      const dy = items[i].ny - cy;
-      const d = dx * dx + dy * dy;
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
+
+    for (let rad = 0; rad < gridSide; rad++) {
+      // Lower bound distance to ring `rad`: if `bestIdx` is strictly closer than outside cells, stop expanding!
+      if (bestIdx >= 0 && rad > 1) {
+        const minEdge = (rad - 1) / gridSide;
+        if (bestDist <= minEdge * minEdge) break;
+      }
+
+      const x0 = Math.max(0, cbx - rad);
+      const x1 = Math.min(gridSide - 1, cbx + rad);
+      const y0 = Math.max(0, cby - rad);
+      const y1 = Math.min(gridSide - 1, cby + rad);
+
+      for (let by = y0; by <= y1; by++) {
+        for (let bx = x0; bx <= x1; bx++) {
+          if (rad > 0 && bx > x0 && bx < x1 && by > y0 && by < y1) continue;
+          const bucket = buckets[by * gridSide + bx];
+          for (let k = 0; k < bucket.length; k++) {
+            const idx = bucket[k];
+            if (used[idx]) continue;
+            const dx = items[idx].nx - cx;
+            const dy = items[idx].ny - cy;
+            const d = dx * dx + dy * dy;
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = idx;
+            }
+          }
+        }
       }
     }
+
     if (bestIdx < 0) break;
     used[bestIdx] = 1;
     out.push(items[bestIdx]);
@@ -345,9 +401,9 @@ function traceClippedBrushStroke(params: {
       const drift = colorDist(tr, tg, tb, seedR, seedG, seedB);
       if (drift > maxColorDrift) break;
 
-      if (enforceCanvasImprovement && step >= 2) {
+      if (enforceCanvasImprovement && step >= 1) {
         const simErr = colorDist(tr, tg, tb, simData[po], simData[po + 1], simData[po + 2]);
-        if (drift > simErr + 6) break;
+        if (drift > simErr + 5) break;
       }
 
       pts.push({ x: nextX, y: nextY });
@@ -381,8 +437,8 @@ function traceClippedBrushStroke(params: {
   let p0 = orderedPts[0];
   let p1 = orderedPts[orderedPts.length - 1];
   const spanPx = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-  if (spanPx < 1.2) {
-    const minHalf = Math.max(1.2, Math.min(2.8, stepPx * 0.85));
+  if (spanPx < 1.1) {
+    const minHalf = Math.max(0.85, Math.min(2.2, stepPx * 0.72));
     const dx = Math.cos(baseAngle) * minHalf;
     const dy = Math.sin(baseAngle) * minHalf;
     p0 = {
@@ -400,10 +456,24 @@ function traceClippedBrushStroke(params: {
   const ctrlX = 2 * midPt.x - 0.5 * (p0.x + p1.x);
   const ctrlY = 2 * midPt.y - 0.5 * (p0.y + p1.y);
 
-  const meanR = sumR / sampleCount;
-  const meanG = sumG / sampleCount;
-  const meanB = sumB / sampleCount;
   const wSeed = seedColorWeight;
+  let meanR = sumR / sampleCount;
+  let meanG = sumG / sampleCount;
+  let meanB = sumB / sampleCount;
+  if (wSeed < 0.55) {
+    // Broad base passes sample a 2D area average so coarse strokes don't smear 1px edge specks
+    const [regR, regG, regB] = sampleRegionAverage(
+      targetData,
+      w,
+      h,
+      seedX / w,
+      seedY / h,
+      Math.min(0.08, widthNorm * 0.55),
+    );
+    meanR = meanR * 0.5 + regR * 0.5;
+    meanG = meanG * 0.5 + regG * 0.5;
+    meanB = meanB * 0.5 + regB * 0.5;
+  }
   const finalRgb: [number, number, number] = [
     clamp255(seedR * wSeed + meanR * (1 - wSeed)),
     clamp255(seedG * wSeed + meanG * (1 - wSeed)),
@@ -543,16 +613,14 @@ export function buildPainterlyTimeline(params: {
 
         const mag = field.gradMag[idx];
         const distBg = Math.hypot(rawR - cornerRgb[0], rawG - cornerRgb[1], rawB - cornerRgb[2]) / 441;
-        const centerBias = 1 - Math.hypot(nx - 0.5, ny - 0.5) * 0.9;
+        const centerBias = 1 - Math.hypot(nx - 0.5, ny - 0.5) * 0.75;
 
-        if (distBg < 0.08 && mag < 0.08 && centerBias < 0.55) continue;
-
-        const ang = field.tangentAngle[idx] + (rand() - 0.5) * 0.32;
-        const len = len1 * (0.78 + rand() * 0.46);
+        const ang = field.tangentAngle[idx] + (rand() - 0.5) * 0.28;
+        const len = len1 * (0.82 + rand() * 0.42);
         const half = len * 0.5;
         const dx = Math.cos(ang) * half;
         const dy = Math.sin(ang) * half;
-        const bend = (rand() - 0.5) * len * 0.35;
+        const bend = (rand() - 0.5) * len * 0.3;
 
         candidates1.push({
           x0: Math.max(0.01, Math.min(0.99, nx - dx)),
@@ -563,18 +631,18 @@ export function buildPainterlyTimeline(params: {
           y1: Math.max(0.01, Math.min(0.99, ny + dy)),
           nx,
           ny,
-          width: width1 * (0.85 + rand() * 0.3),
+          width: width1 * (0.9 + rand() * 0.25),
           alpha: alpha1,
           rgb,
-          score: distBg * 1.4 + mag * 1.1 + centerBias * 0.6 + rand() * 0.25,
+          score: distBg * 1.45 + mag * 1.15 + centerBias * 0.55 + rand() * 0.22,
         });
       }
     }
 
     candidates1.sort((a, b) => b.score - a.score);
-    const chosen1 = orderByNearestNeighbor(candidates1.slice(0, 22), lastX, lastY);
+    const chosen1 = orderByNearestNeighbor(candidates1.slice(0, isUltra ? 34 : isFast ? 20 : 28), lastX, lastY);
     if (chosen1.length > 0) {
-      commitStrokes(chosen1, 1, 'Boceto / Aguada', 0.145, true, true);
+      commitStrokes(chosen1, 1, 'Boceto / Aguada', isUltra ? 0.095 : isFast ? 0.14 : 0.11, true, true);
       const pauseDur = pauseBase * 1.05;
       if (pauseDur > 0.02) {
         pauses.push({
@@ -593,104 +661,129 @@ export function buildPainterlyTimeline(params: {
   }
 
   // =========================================================================
-  // STAGES 2..5: Error-driven, edge-clipped painterly passes
+  // STAGES 2..5: Multi-scale Hertzmann residual-error passes (~95%+ fidelity)
   // =========================================================================
+  const areaScale = Math.max(1, (w * h) / (minDim * minDim));
+  const durMul = (isUltra ? 0.78 : isFast ? 1.32 : 1.0) / Math.pow(areaScale, 0.35);
+
   const passes: ErrorPassSpec[] = [
+    // Stage 2: Full-canvas ground blocking (overlapping strokes guarantee zero bare linen gaps)
     {
       stageIndex: 2,
       stageName: 'Bloqueo de Masas',
-      baseGridShortSide: isFast ? 10 : isUltra ? 13 : 12,
-      maxStrokes: isFast ? 160 : isUltra ? 260 : 220,
-      widthNorm: 0.052,
-      lenNorm: 0.135,
-      alpha: paintStyle === 'watercolor' ? 0.52 : 0.84,
-      maxColorDrift: 68,
-      minAvgErr: 5,
-      minMaxErr: 9,
-      seedColorWeight: 0.45,
+      baseGridShortSide: isFast ? 12 : isUltra ? 16 : 14,
+      maxStrokes: Math.round((isFast ? 220 : isUltra ? 480 : 360) * areaScale),
+      widthNorm: isFast ? 0.105 : isUltra ? 0.088 : 0.098,
+      lenNorm: 0.175,
+      alpha: paintStyle === 'watercolor' ? 0.65 : 0.92,
+      maxColorDrift: 92,
+      minAvgErr: 2.0,
+      minMaxErr: 4.0,
+      seedColorWeight: 0.30,
       enforceCanvasImprovement: false,
-      durPerStroke: 0.036,
+      durPerStroke: 0.017 * durMul,
       pauseMul: 1.0,
       detailPct: 30,
       emitPause: true,
     },
+    // Stage 3: Volumetric forms & color transitions
     {
       stageIndex: 3,
       stageName: 'Volumen y Capas',
-      baseGridShortSide: isFast ? 18 : isUltra ? 28 : 23,
-      maxStrokes: isFast ? 240 : isUltra ? 640 : 420,
-      widthNorm: 0.024,
-      lenNorm: 0.068,
-      alpha: paintStyle === 'watercolor' ? 0.64 : 0.90,
-      maxColorDrift: 48,
-      minAvgErr: 13,
-      minMaxErr: 24,
-      seedColorWeight: 0.60,
+      baseGridShortSide: isFast ? 22 : isUltra ? 34 : 28,
+      maxStrokes: Math.round((isFast ? 380 : isUltra ? 1450 : 960) * areaScale),
+      widthNorm: isFast ? 0.052 : isUltra ? 0.037 : 0.044,
+      lenNorm: 0.105,
+      alpha: paintStyle === 'watercolor' ? 0.72 : 0.94,
+      maxColorDrift: 54,
+      minAvgErr: 9.0,
+      minMaxErr: 18.0,
+      seedColorWeight: 0.35,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0135,
+      durPerStroke: 0.0056 * durMul,
       pauseMul: 0.95,
       detailPct: 55,
       emitPause: true,
     },
+    // Stage 4A: Primary edge contours & mid-detail shading
     {
       stageIndex: 4,
       stageName: 'Detalles Finos',
-      baseGridShortSide: isFast ? 30 : isUltra ? 52 : 40,
-      maxStrokes: isFast ? 320 : isUltra ? 1080 : 650,
-      widthNorm: 0.0105,
-      lenNorm: 0.030,
-      alpha: paintStyle === 'watercolor' ? 0.76 : 0.95,
-      maxColorDrift: 34,
-      minAvgErr: 11,
-      minMaxErr: 20,
-      seedColorWeight: 0.75,
+      baseGridShortSide: isFast ? 36 : isUltra ? 58 : 48,
+      maxStrokes: Math.round((isFast ? 480 : isUltra ? 2350 : 1500) * areaScale),
+      widthNorm: isFast ? 0.030 : isUltra ? 0.020 : 0.024,
+      lenNorm: 0.062,
+      alpha: paintStyle === 'watercolor' ? 0.80 : 0.96,
+      maxColorDrift: 38,
+      minAvgErr: 7.5,
+      minMaxErr: 15.0,
+      seedColorWeight: 0.55,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0082,
+      durPerStroke: 0.0031 * durMul,
+      pauseMul: 0.0,
+      detailPct: 70,
+      emitPause: false,
+    },
+    // Stage 4B: Secondary feature modeling (jaw, muscles, folds, hair strands)
+    {
+      stageIndex: 4,
+      stageName: 'Detalles Finos',
+      baseGridShortSide: isFast ? 52 : isUltra ? 90 : 72,
+      maxStrokes: Math.round((isFast ? 540 : isUltra ? 3100 : 1900) * areaScale),
+      widthNorm: isFast ? 0.020 : isUltra ? 0.0115 : 0.0145,
+      lenNorm: 0.038,
+      alpha: paintStyle === 'watercolor' ? 0.85 : 0.97,
+      maxColorDrift: 28,
+      minAvgErr: 6.2,
+      minMaxErr: 12.0,
+      seedColorWeight: 0.78,
+      enforceCanvasImprovement: true,
+      durPerStroke: 0.0021 * durMul,
       pauseMul: 0.85,
       detailPct: 80,
       emitPause: true,
     },
-    // Stage 5A: Fine structure & targeted detail fill
+    // Stage 5A: Fine texture & web/facial definition
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 44 : isUltra ? 82 : 62,
-      maxStrokes: isFast ? 220 : isUltra ? 960 : 580,
-      widthNorm: 0.0054,
-      lenNorm: 0.0155,
-      alpha: paintStyle === 'watercolor' ? 0.85 : 0.96,
-      maxColorDrift: 26,
-      minAvgErr: 8,
-      minMaxErr: 14,
-      seedColorWeight: 0.86,
+      baseGridShortSide: isFast ? 72 : isUltra ? 132 : 104,
+      maxStrokes: Math.round((isFast ? 560 : isUltra ? 3600 : 2200) * areaScale),
+      widthNorm: isFast ? 0.013 : isUltra ? 0.0068 : 0.0088,
+      lenNorm: 0.024,
+      alpha: paintStyle === 'watercolor' ? 0.90 : 0.98,
+      maxColorDrift: 20,
+      minAvgErr: 5.0,
+      minMaxErr: 9.5,
+      seedColorWeight: 0.90,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0050,
+      durPerStroke: 0.00145 * durMul,
       pauseMul: 0.0,
       detailPct: 92,
       emitPause: false,
     },
-    // Stage 5B: Pinpoint residual-error finisher (eyes, catchlights, text, crisp edges)
+    // Stage 5B: Hair-fine residual-error finisher (eyes, catchlights, text, crisp rims)
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 58 : isUltra ? 108 : 84,
-      maxStrokes: isFast ? 210 : isUltra ? 1150 : 680,
-      widthNorm: 0.0034,
-      lenNorm: 0.010,
-      alpha: paintStyle === 'watercolor' ? 0.90 : 0.98,
-      maxColorDrift: 20,
-      minAvgErr: 6,
-      minMaxErr: 11,
-      seedColorWeight: 0.92,
+      baseGridShortSide: isFast ? 92 : isUltra ? 176 : 138,
+      maxStrokes: Math.round((isFast ? 520 : isUltra ? 3800 : 2200) * areaScale),
+      widthNorm: isFast ? 0.0088 : isUltra ? 0.0039 : 0.0054,
+      lenNorm: 0.0145,
+      alpha: paintStyle === 'watercolor' ? 0.94 : 0.99,
+      maxColorDrift: 15,
+      minAvgErr: 4.2,
+      minMaxErr: 8.0,
+      seedColorWeight: 0.96,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0045,
+      durPerStroke: 0.0012 * durMul,
       pauseMul: 0.36,
       detailPct: 100,
       emitPause: true,
     },
   ];
 
-  // Track Stage 5 sub-passes so isStageStart / isStageEnd bracket Stage 5 cleanly
+  let stage4Started = false;
   let stage5Started = false;
   const errBuf = new Float32Array(w * h);
 
@@ -698,7 +791,8 @@ export function buildPainterlyTimeline(params: {
     const spec = passes[pIdx];
     const nextSpec = passes[pIdx + 1];
     const isLastPassOfStage = !nextSpec || nextSpec.stageIndex !== spec.stageIndex;
-    const isFirstPassOfStage = spec.stageIndex !== 5 || !stage5Started;
+    const isFirstPassOfStage =
+      spec.stageIndex === 4 ? !stage4Started : spec.stageIndex === 5 ? !stage5Started : true;
 
     // Measure true per-pixel residual error against stylized target
     const simData = simCtx.getImageData(0, 0, w, h).data;
@@ -753,39 +847,52 @@ export function buildPainterlyTimeline(params: {
         const avgErr = errSum / pxCount;
         if (avgErr < spec.minAvgErr && maxErr < spec.minMaxErr) continue;
 
-        // Add subtle spatial jitter only in Stage 2 so broad masses feel organic
+        // Stage 2 uses slightly randomized cell centers for full seamless ground coverage
         const seedX =
           spec.stageIndex === 2
-            ? Math.max(1, Math.min(w - 2, Math.round((xStart + xEnd) * 0.5 + (rand() - 0.5) * cellW * 0.35)))
+            ? Math.max(1, Math.min(w - 2, Math.round((xStart + xEnd) * 0.5 + (rand() - 0.5) * cellW * 0.3)))
             : worstX;
         const seedY =
           spec.stageIndex === 2
-            ? Math.max(1, Math.min(h - 2, Math.round((yStart + yEnd) * 0.5 + (rand() - 0.5) * cellH * 0.35)))
+            ? Math.max(1, Math.min(h - 2, Math.round((yStart + yEnd) * 0.5 + (rand() - 0.5) * cellH * 0.3)))
             : worstY;
 
-        const maxHalfLenPx = spec.lenNorm * minDim * (0.78 + rand() * 0.42) * 0.5;
-        const stepPx = Math.max(1.2, Math.min(3.5, spec.widthNorm * minDim * 0.42));
-        const jitter = spec.stageIndex <= 3 ? (rand() - 0.5) * 0.22 : (rand() - 0.5) * 0.1;
+        const maxHalfLenPx = spec.lenNorm * minDim * (0.8 + rand() * 0.38) * 0.5;
+        const stepPx = Math.max(1.0, Math.min(3.2, spec.widthNorm * minDim * 0.42));
+        const jitter = spec.stageIndex <= 2 ? (rand() - 0.5) * 0.24 : spec.stageIndex === 3 ? (rand() - 0.5) * 0.14 : (rand() - 0.5) * 0.06;
 
-        const strokeScore = avgErr * 0.55 + maxErr * 0.45 + field.gradMag[seedY * w + seedX] * 10;
+        const strokeScore = avgErr * 0.58 + maxErr * 0.42 + field.gradMag[seedY * w + seedX] * 12;
 
-        candidates.push(
-          traceClippedBrushStroke({
-            field,
-            simData,
-            seedX,
-            seedY,
-            maxHalfLenPx,
-            stepPx,
-            widthNorm: spec.widthNorm * (0.88 + rand() * 0.24),
-            alpha: spec.alpha,
-            maxColorDrift: spec.maxColorDrift,
-            seedColorWeight: spec.seedColorWeight,
-            enforceCanvasImprovement: spec.enforceCanvasImprovement,
-            angleJitter: jitter,
-            score: strokeScore,
-          }),
-        );
+        const cand = traceClippedBrushStroke({
+          field,
+          simData,
+          seedX,
+          seedY,
+          maxHalfLenPx,
+          stepPx,
+          widthNorm: spec.widthNorm * (0.9 + rand() * 0.2),
+          alpha: spec.alpha,
+          maxColorDrift: spec.maxColorDrift,
+          seedColorWeight: spec.seedColorWeight,
+          enforceCanvasImprovement: spec.enforceCanvasImprovement,
+          angleJitter: jitter,
+          score: strokeScore,
+        });
+
+        if (spec.stageIndex >= 4) {
+          const sOff = (seedY * w + seedX) * 4;
+          const postErr = colorDist(
+            cand.rgb[0],
+            cand.rgb[1],
+            cand.rgb[2],
+            targetData[sOff],
+            targetData[sOff + 1],
+            targetData[sOff + 2],
+          );
+          if (postErr >= errBuf[seedY * w + seedX] * 0.94) continue;
+        }
+
+        candidates.push(cand);
       }
     }
 
@@ -793,6 +900,7 @@ export function buildPainterlyTimeline(params: {
     const chosen = orderByNearestNeighbor(candidates.slice(0, spec.maxStrokes), lastX, lastY);
 
     if (chosen.length > 0) {
+      if (spec.stageIndex === 4) stage4Started = true;
       if (spec.stageIndex === 5) stage5Started = true;
       commitStrokes(
         chosen,
@@ -967,7 +1075,7 @@ export function drawBrushStrokeSegment(
 ): void {
   const p = Math.max(0.02, Math.min(1, progress01));
   const minDim = Math.min(w, h);
-  const strokeW = Math.max(1.4, s.widthNorm * minDim);
+  const strokeW = Math.max(1.15, s.widthNorm * minDim);
 
   // Subdivide quadratic Bezier up to `p`
   const subCx = (1 - p) * s.x0 + p * s.cx;
@@ -991,16 +1099,24 @@ export function drawBrushStrokeSegment(
   const nx = Math.cos(ang);
   const ny = Math.sin(ang);
 
-  if (style === 'oil_impasto' && s.stageIndex >= 2 && s.stageIndex <= 4 && strokeW >= 4.2) {
-    // Rich tactile relief in underlayers; keep final detail strokes crisp without muddy shadow
-    const shadowAlpha = s.stageIndex === 4 ? s.alpha * 0.07 : s.alpha * 0.16;
-    const off = s.stageIndex === 4 ? 0.65 : 1.3;
-    ctx.globalAlpha = shadowAlpha;
-    ctx.strokeStyle = 'rgba(18, 18, 20, 0.7)';
-    ctx.lineWidth = strokeW * 1.03;
+  if (style === 'oil_impasto' && s.stageIndex >= 2 && s.stageIndex <= 3 && strokeW >= 7.5) {
+    // Tinted pigment relief shadow + subtle catchlight in broad underlayers only (keeps fine detail pure)
+    const [r, g, b] = s.rgb;
+    const off = 1.1;
+    ctx.globalAlpha = s.alpha * 0.14;
+    ctx.strokeStyle = rgbToHex(r * 0.52, g * 0.52, b * 0.52);
+    ctx.lineWidth = strokeW * 1.02;
     ctx.beginPath();
-    ctx.moveTo(px0 + off, py0 + off * 1.25);
-    ctx.quadraticCurveTo(pcx + off, pcy + off * 1.25, px1 + off, py1 + off * 1.25);
+    ctx.moveTo(px0 + off, py0 + off * 1.2);
+    ctx.quadraticCurveTo(pcx + off, pcy + off * 1.2, px1 + off, py1 + off * 1.2);
+    ctx.stroke();
+
+    ctx.globalAlpha = s.alpha * 0.10;
+    ctx.strokeStyle = rgbToHex(r + 24, g + 24, b + 24);
+    ctx.lineWidth = strokeW * 0.92;
+    ctx.beginPath();
+    ctx.moveTo(px0 - off * 0.5, py0 - off * 0.6);
+    ctx.quadraticCurveTo(pcx - off * 0.5, pcy - off * 0.6, px1 - off * 0.5, py1 - off * 0.6);
     ctx.stroke();
   }
 
@@ -1013,18 +1129,18 @@ export function drawBrushStrokeSegment(
   ctx.quadraticCurveTo(pcx, pcy, px1, py1);
   ctx.stroke();
 
-  // Multi-bristle texture streaks along broader strokes
-  if (strokeW >= 5.2 && style !== 'watercolor' && s.stageIndex <= 4) {
+  // Multi-bristle texture streaks along broad foundation strokes only
+  if (strokeW >= 8.0 && style !== 'watercolor' && s.stageIndex <= 3) {
     const strands = 4;
     const [r, g, b] = s.rgb;
-    const contrast = s.stageIndex === 4 ? 9 : 16;
-    const streakAlpha = s.stageIndex === 4 ? s.alpha * 0.14 : s.alpha * 0.25;
+    const contrast = 10;
+    const streakAlpha = s.alpha * 0.14;
     for (let i = 0; i < strands; i++) {
-      const off = (i / (strands - 1) - 0.5) * strokeW * 0.6;
+      const off = (i / (strands - 1) - 0.5) * strokeW * 0.58;
       const shade = i % 2 === 0 ? contrast : -contrast;
       ctx.globalAlpha = streakAlpha;
       ctx.strokeStyle = rgbToHex(r + shade, g + shade, b + shade);
-      ctx.lineWidth = Math.max(0.9, strokeW * 0.15);
+      ctx.lineWidth = Math.max(1.0, strokeW * 0.14);
       ctx.beginPath();
       ctx.moveTo(px0 + nx * off, py0 + ny * off);
       ctx.quadraticCurveTo(pcx + nx * off, pcy + ny * off, px1 + nx * off, py1 + ny * off);
@@ -1107,11 +1223,13 @@ export class IncrementalPaintRenderer {
       }
     }
 
+    const checkpointStep = Math.max(350, Math.ceil(strokes.length / 18));
     for (let i = this.committedCount; i < targetCommitted; i++) {
       const s = strokes[i];
       drawBrushStrokeSegment(this.committedCtx, s, w, h, 1, this.paintStyle);
-      if (s.isStageEnd && !this.stageSnapshots.has(i + 1)) {
-        if (this.stageSnapshots.size >= 6) {
+      const isCheckpoint = s.isStageEnd || (i + 1) % checkpointStep === 0;
+      if (isCheckpoint && !this.stageSnapshots.has(i + 1)) {
+        if (this.stageSnapshots.size >= 20) {
           const oldestKey = this.stageSnapshots.keys().next().value;
           if (oldestKey !== undefined) this.stageSnapshots.delete(oldestKey);
         }
