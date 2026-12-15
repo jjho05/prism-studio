@@ -13,7 +13,6 @@
   --bg-input: rgba(255, 255, 255, 0.055);
   --border-subtle: rgba(255, 255, 255, 0.125);
   --border-strong: rgba(255, 255, 255, 0.24);
-  --hub-grid-line: rgba(255, 255, 255, 0.036);
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
@@ -47,7 +46,6 @@
   --bg-input: rgba(10, 10, 12, 0.06);
   --border-subtle: rgba(10, 10, 12, 0.12);
   --border-strong: rgba(10, 10, 12, 0.25);
-  --hub-grid-line: rgba(10, 10, 12, 0.045);
   --text-primary: #0a0a0b;
   --text-secondary: #52525b;
   --text-muted: #71717a;
@@ -241,6 +239,7 @@ body,
   border-color: var(--border-strong);
   color: var(--text-primary);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
 .suite-study-icon {
@@ -392,12 +391,7 @@ body,
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  background-color: var(--bg-app);
-  background-image:
-    linear-gradient(to right, var(--hub-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--hub-grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
-  background-position: top center;
+  background: var(--bg-app);
   padding: 0 20px;
 }
 
@@ -407,11 +401,6 @@ body,
   margin: 0 auto;
   border-inline: 1px solid var(--border-subtle);
   background: var(--bg-app);
-  background-image:
-    linear-gradient(to right, var(--hub-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--hub-grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
-  background-position: top left;
   display: flex;
   flex-direction: column;
 }
@@ -522,10 +511,10 @@ body,
 
 .hub-subtitle {
   margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.58;
   color: var(--text-secondary);
-  max-width: 56ch;
+  width: 100%;
 }
 
 .hub-meta-strip {
@@ -1386,9 +1375,13 @@ body,
 
 .suite-brand-btn:focus-visible,
 .suite-study-tab:focus-visible,
+.suite-theme-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
 .suite-send-btn:focus-visible,
 .suite-send-item:focus-visible,
-.suite-theme-btn:focus-visible,
 .hub-hero-btn-primary:focus-visible,
 .hub-hero-btn-ghost:focus-visible,
 .hub-drop-trigger:focus-visible,

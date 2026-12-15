@@ -57,7 +57,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           type="button"
           className={`suite-brand-btn ${activeRoute === 'hub' ? 'is-active' : ''}`}
           aria-current={activeRoute === 'hub' ? 'page' : undefined}
-          onClick={() => onSelectRoute('hub')}
+          onClick={(e) => {
+            if (e.detail > 0) e.currentTarget.blur();
+            onSelectRoute('hub');
+          }}
           title={activeRoute === 'hub' ? 'Menú principal de estudios' : 'Volver al menú principal'}
         >
           <span className="suite-logo-mark">
@@ -77,7 +80,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               className={`suite-study-tab ${isCurrent ? 'is-active' : ''}`}
               aria-current={isCurrent ? 'page' : undefined}
               style={{ '--study-accent': study.accent } as React.CSSProperties}
-              onClick={() => onSelectRoute(study.id)}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur();
+                onSelectRoute(study.id);
+              }}
               title={`${study.name} — ${study.tagline}`}
             >
               <span className="suite-study-icon" style={{ color: isCurrent ? study.accent : undefined }}>
@@ -142,7 +148,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               type="button"
               aria-pressed={themePref === pref}
               className={`suite-theme-btn ${themePref === pref ? 'is-active' : ''}`}
-              onClick={() => onThemeChange(pref)}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur();
+                onThemeChange(pref);
+              }}
             >
               {pref === 'auto' ? 'Auto' : pref === 'light' ? 'Claro' : 'Oscuro'}
             </button>
