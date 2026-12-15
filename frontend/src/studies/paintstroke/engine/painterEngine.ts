@@ -515,6 +515,71 @@ interface ErrorPassSpec {
   emitPause: boolean;
 }
 
+interface DetailPassTuple {
+  grid: number;
+  maxStrokes: number;
+  widthNorm: number;
+}
+
+interface DetailProfile {
+  stage1Limit: number;
+  stage1Dur: number;
+  durMul: number;
+  s2: DetailPassTuple;
+  s3: DetailPassTuple;
+  s4a: DetailPassTuple;
+  s4b: DetailPassTuple;
+  s5a: DetailPassTuple;
+  s5b: DetailPassTuple;
+}
+
+const DETAIL_PROFILES: Record<DetailLevel, DetailProfile> = {
+  fast: {
+    stage1Limit: 20,
+    stage1Dur: 0.14,
+    durMul: 1.32,
+    s2: { grid: 12, maxStrokes: 220, widthNorm: 0.105 },
+    s3: { grid: 22, maxStrokes: 380, widthNorm: 0.052 },
+    s4a: { grid: 36, maxStrokes: 480, widthNorm: 0.030 },
+    s4b: { grid: 52, maxStrokes: 540, widthNorm: 0.020 },
+    s5a: { grid: 72, maxStrokes: 560, widthNorm: 0.013 },
+    s5b: { grid: 92, maxStrokes: 520, widthNorm: 0.0088 },
+  },
+  medium: {
+    stage1Limit: 24,
+    stage1Dur: 0.125,
+    durMul: 1.15,
+    s2: { grid: 13, maxStrokes: 290, widthNorm: 0.102 },
+    s3: { grid: 25, maxStrokes: 660, widthNorm: 0.048 },
+    s4a: { grid: 42, maxStrokes: 960, widthNorm: 0.027 },
+    s4b: { grid: 62, maxStrokes: 1200, widthNorm: 0.017 },
+    s5a: { grid: 88, maxStrokes: 1350, widthNorm: 0.0108 },
+    s5b: { grid: 115, maxStrokes: 1300, widthNorm: 0.0070 },
+  },
+  high: {
+    stage1Limit: 28,
+    stage1Dur: 0.11,
+    durMul: 1.0,
+    s2: { grid: 14, maxStrokes: 360, widthNorm: 0.098 },
+    s3: { grid: 28, maxStrokes: 960, widthNorm: 0.044 },
+    s4a: { grid: 48, maxStrokes: 1500, widthNorm: 0.024 },
+    s4b: { grid: 72, maxStrokes: 1900, widthNorm: 0.0145 },
+    s5a: { grid: 104, maxStrokes: 2200, widthNorm: 0.0088 },
+    s5b: { grid: 138, maxStrokes: 2200, widthNorm: 0.0054 },
+  },
+  ultra: {
+    stage1Limit: 34,
+    stage1Dur: 0.095,
+    durMul: 0.78,
+    s2: { grid: 16, maxStrokes: 480, widthNorm: 0.088 },
+    s3: { grid: 34, maxStrokes: 1450, widthNorm: 0.037 },
+    s4a: { grid: 58, maxStrokes: 2350, widthNorm: 0.020 },
+    s4b: { grid: 90, maxStrokes: 3100, widthNorm: 0.0115 },
+    s5a: { grid: 132, maxStrokes: 3600, widthNorm: 0.0068 },
+    s5b: { grid: 176, maxStrokes: 3800, widthNorm: 0.0039 },
+  },
+};
+
 export function buildPainterlyTimeline(params: {
   sourceCanvas: HTMLCanvasElement;
   paintStyle: PaintStyle;
@@ -534,8 +599,7 @@ export function buildPainterlyTimeline(params: {
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
   const finalHoldSec = 2.3;
 
-  const isFast = detailLevel === 'fast';
-  const isUltra = detailLevel === 'ultra';
+  const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.high;
 
   const allStrokes: BrushStroke[] = [];
   const pauses: StagePauseWindow[] = [];
@@ -640,9 +704,9 @@ export function buildPainterlyTimeline(params: {
     }
 
     candidates1.sort((a, b) => b.score - a.score);
-    const chosen1 = orderByNearestNeighbor(candidates1.slice(0, isUltra ? 34 : isFast ? 20 : 28), lastX, lastY);
+    const chosen1 = orderByNearestNeighbor(candidates1.slice(0, profile.stage1Limit), lastX, lastY);
     if (chosen1.length > 0) {
-      commitStrokes(chosen1, 1, 'Boceto / Aguada', isUltra ? 0.095 : isFast ? 0.14 : 0.11, true, true);
+      commitStrokes(chosen1, 1, 'Boceto / Aguada', profile.stage1Dur, true, true);
       const pauseDur = pauseBase * 1.05;
       if (pauseDur > 0.02) {
         pauses.push({
@@ -664,16 +728,16 @@ export function buildPainterlyTimeline(params: {
   // STAGES 2..5: Multi-scale Hertzmann residual-error passes (~95%+ fidelity)
   // =========================================================================
   const areaScale = Math.max(1, (w * h) / (minDim * minDim));
-  const durMul = (isUltra ? 0.78 : isFast ? 1.32 : 1.0) / Math.pow(areaScale, 0.35);
+  const durMul = profile.durMul / Math.pow(areaScale, 0.35);
 
   const passes: ErrorPassSpec[] = [
     // Stage 2: Full-canvas ground blocking (overlapping strokes guarantee zero bare linen gaps)
     {
       stageIndex: 2,
       stageName: 'Bloqueo de Masas',
-      baseGridShortSide: isFast ? 12 : isUltra ? 16 : 14,
-      maxStrokes: Math.round((isFast ? 220 : isUltra ? 480 : 360) * areaScale),
-      widthNorm: isFast ? 0.105 : isUltra ? 0.088 : 0.098,
+      baseGridShortSide: profile.s2.grid,
+      maxStrokes: Math.round(profile.s2.maxStrokes * areaScale),
+      widthNorm: profile.s2.widthNorm,
       lenNorm: 0.175,
       alpha: paintStyle === 'watercolor' ? 0.65 : 0.92,
       maxColorDrift: 92,
@@ -690,9 +754,9 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 3,
       stageName: 'Volumen y Capas',
-      baseGridShortSide: isFast ? 22 : isUltra ? 34 : 28,
-      maxStrokes: Math.round((isFast ? 380 : isUltra ? 1450 : 960) * areaScale),
-      widthNorm: isFast ? 0.052 : isUltra ? 0.037 : 0.044,
+      baseGridShortSide: profile.s3.grid,
+      maxStrokes: Math.round(profile.s3.maxStrokes * areaScale),
+      widthNorm: profile.s3.widthNorm,
       lenNorm: 0.105,
       alpha: paintStyle === 'watercolor' ? 0.72 : 0.94,
       maxColorDrift: 54,
@@ -709,9 +773,9 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 4,
       stageName: 'Detalles Finos',
-      baseGridShortSide: isFast ? 36 : isUltra ? 58 : 48,
-      maxStrokes: Math.round((isFast ? 480 : isUltra ? 2350 : 1500) * areaScale),
-      widthNorm: isFast ? 0.030 : isUltra ? 0.020 : 0.024,
+      baseGridShortSide: profile.s4a.grid,
+      maxStrokes: Math.round(profile.s4a.maxStrokes * areaScale),
+      widthNorm: profile.s4a.widthNorm,
       lenNorm: 0.062,
       alpha: paintStyle === 'watercolor' ? 0.80 : 0.96,
       maxColorDrift: 38,
@@ -728,9 +792,9 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 4,
       stageName: 'Detalles Finos',
-      baseGridShortSide: isFast ? 52 : isUltra ? 90 : 72,
-      maxStrokes: Math.round((isFast ? 540 : isUltra ? 3100 : 1900) * areaScale),
-      widthNorm: isFast ? 0.020 : isUltra ? 0.0115 : 0.0145,
+      baseGridShortSide: profile.s4b.grid,
+      maxStrokes: Math.round(profile.s4b.maxStrokes * areaScale),
+      widthNorm: profile.s4b.widthNorm,
       lenNorm: 0.038,
       alpha: paintStyle === 'watercolor' ? 0.85 : 0.97,
       maxColorDrift: 28,
@@ -747,9 +811,9 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 72 : isUltra ? 132 : 104,
-      maxStrokes: Math.round((isFast ? 560 : isUltra ? 3600 : 2200) * areaScale),
-      widthNorm: isFast ? 0.013 : isUltra ? 0.0068 : 0.0088,
+      baseGridShortSide: profile.s5a.grid,
+      maxStrokes: Math.round(profile.s5a.maxStrokes * areaScale),
+      widthNorm: profile.s5a.widthNorm,
       lenNorm: 0.024,
       alpha: paintStyle === 'watercolor' ? 0.90 : 0.98,
       maxColorDrift: 20,
@@ -766,9 +830,9 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 92 : isUltra ? 176 : 138,
-      maxStrokes: Math.round((isFast ? 520 : isUltra ? 3800 : 2200) * areaScale),
-      widthNorm: isFast ? 0.0088 : isUltra ? 0.0039 : 0.0054,
+      baseGridShortSide: profile.s5b.grid,
+      maxStrokes: Math.round(profile.s5b.maxStrokes * areaScale),
+      widthNorm: profile.s5b.widthNorm,
       lenNorm: 0.0145,
       alpha: paintStyle === 'watercolor' ? 0.94 : 0.99,
       maxColorDrift: 15,
