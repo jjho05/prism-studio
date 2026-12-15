@@ -565,14 +565,14 @@ export class PixelCutScene3D {
       const z0 = (zEdges[r] - 0.5) * slabDepth;
       const z1 = (zEdges[r + 1] - 0.5) * slabDepth;
       const zCenter = (z0 + z1) * 0.5;
-      const d = Math.max(0.01, (z1 - z0) - (rows > 1 ? gap : 0));
+      const d = Math.max(0.002, (z1 - z0) - (rows > 1 ? gap : 0));
 
       for (let c = 0; c < cols; c++) {
         if (idx >= total) break;
         const x0 = (xEdges[c] - 0.5) * slabWidth;
         const x1 = (xEdges[c + 1] - 0.5) * slabWidth;
         const xCenter = (x0 + x1) * 0.5;
-        const w = Math.max(0.01, (x1 - x0) - (cols > 1 ? gap : 0));
+        const w = Math.max(0.002, (x1 - x0) - (cols > 1 ? gap : 0));
 
         this.dummy.position.set(xCenter, SLAB_HEIGHT / 2, zCenter);
         this.dummy.scale.set(w, SLAB_HEIGHT, d);

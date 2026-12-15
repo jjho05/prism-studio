@@ -30,9 +30,63 @@ export function computeSlabAspectRatio(
   if (mode === '4:3') return 4 / 3;
   if (mode === '16:9') return 16 / 9;
 
-  // 'auto': adapt smoothly to source image aspect, clamped to aesthetic poster/panoramic bounds
+  // 'auto': adapt cleanly to any real poster, 9:16 vertical, or panoramic banner aspect without forcing gray margins
   const raw = Math.max(1, sourceW) / Math.max(1, sourceH);
-  return Math.max(0.62, Math.min(1.78, raw));
+  return Math.max(0.35, Math.min(3.4, raw));
+}
+
+/**
+ * Strips dead outer transparent borders (alpha <= 12) from loaded PNG/WebP/SVG images
+ * so invisible canvas padding does not turn into unwanted gray block margins.
+ * Opaque images are returned untouched without copying or cropping.
+ */
+export function trimTransparentOuterPadding(
+  source: HTMLCanvasElement | HTMLImageElement,
+  alphaThreshold = 12,
+): HTMLCanvasElement | HTMLImageElement {
+  const w = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const h = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  if (w < 8 || h < 8) return source;
+
+  const probe = document.createElement('canvas');
+  probe.width = w;
+  probe.height = h;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return source;
+  ctx.drawImage(source, 0, 0, w, h);
+
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (data[rowOff + x * 4 + 3] > alphaThreshold) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  // Fully transparent or negligible outer trim (< 2px) -> keep original source untouched
+  if (maxX < minX || maxY < minY) return source;
+  const cropW = maxX - minX + 1;
+  const cropH = maxY - minY + 1;
+  if (w - cropW <= 2 && h - cropH <= 2) return source;
+  if (cropW < 4 || cropH < 4) return source;
+
+  const trimmed = document.createElement('canvas');
+  trimmed.width = cropW;
+  trimmed.height = cropH;
+  const tCtx = trimmed.getContext('2d');
+  if (!tCtx) return source;
+  tCtx.drawImage(probe, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+  return trimmed;
 }
 
 export function computeSlabWorldSize(aspectRatio: number): { slabWidth: number; slabDepth: number } {
@@ -53,10 +107,11 @@ export function computeSlabWorldSize(aspectRatio: number): { slabWidth: number; 
 }
 
 export function computeCanvasTargetDimensions(aspectRatio: number, maxSide = 560): { w: number; h: number } {
+  const minFloor = Math.max(72, Math.round(maxSide * 0.22));
   if (aspectRatio >= 1) {
-    return { w: maxSide, h: Math.max(240, Math.round(maxSide / aspectRatio)) };
+    return { w: maxSide, h: Math.max(minFloor, Math.round(maxSide / aspectRatio)) };
   }
-  return { w: Math.max(240, Math.round(maxSide * aspectRatio)), h: maxSide };
+  return { w: Math.max(minFloor, Math.round(maxSide * aspectRatio)), h: maxSide };
 }
 
 /**
@@ -449,9 +504,24 @@ export function buildAdaptedBlockImage(params: {
 
   let dw: number;
   let dh: number;
+  const srcRatio = Math.max(1, sw) / Math.max(1, sh);
+  const dstRatio = w / Math.max(1, h);
+  const ratioMatched = Math.abs(srcRatio - dstRatio) / Math.max(srcRatio, dstRatio) < 0.02;
+
   if (params.fitMode === 'stretch') {
     dw = innerW * params.imageZoom;
     dh = innerH * params.imageZoom;
+  } else if (
+    params.fitMode === 'contain' &&
+    padFrac === 0 &&
+    Math.abs(params.imageZoom - 1) < 0.005 &&
+    params.imageOffsetX === 0 &&
+    params.imageOffsetY === 0 &&
+    ratioMatched
+  ) {
+    // Eliminate sub-pixel hairline gaps from integer canvas height rounding when block aspect matches image
+    dw = w;
+    dh = h;
   } else {
     const baseScale =
       params.fitMode === 'cover'

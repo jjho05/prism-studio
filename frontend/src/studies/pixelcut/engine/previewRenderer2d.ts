@@ -35,8 +35,9 @@ function getOrBuildPixelCutFinalCanvas(
     return { canvas: cached.canvas, cols: cached.cols, rows: cached.rows };
   }
 
-  const outW = Math.max(480, preparedCanvas.width);
-  const outH = Math.max(320, preparedCanvas.height);
+  const scaleUp = Math.max(1, 560 / Math.max(1, preparedCanvas.width, preparedCanvas.height));
+  const outW = Math.round(preparedCanvas.width * scaleUp);
+  const outH = Math.round(preparedCanvas.height * scaleUp);
   const out = document.createElement('canvas');
   out.width = outW;
   out.height = outH;
@@ -138,7 +139,7 @@ export function getPreviewBlockRect(
 ): PreviewBlockRect {
   const maxW = canvasW * 0.82;
   const maxH = canvasH * 0.72;
-  const ratio = Math.max(0.4, Math.min(2.2, blockW / Math.max(1, blockH)));
+  const ratio = Math.max(0.32, Math.min(3.5, blockW / Math.max(1, blockH)));
 
   let w = maxW;
   let h = w / ratio;

@@ -13,6 +13,7 @@ import {
   buildAdaptedBlockImage,
   computeAutoCenterTransform,
   detectBalancedBlockColor,
+  trimTransparentOuterPadding,
   type ProcessedImageResult,
 } from './imageProcessor';
 import { prepareAdaptedSampledImage, type SampledImage } from './pixelSampler';
@@ -176,7 +177,7 @@ export class PixelCutStudioEngine {
   public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
     this.loadSeq++;
     this.sourceSeq++;
-    const copy = cloneSourceToCanvas(canvas);
+    const copy = trimTransparentOuterPadding(cloneSourceToCanvas(canvas));
     this.rawSource = copy;
     this.imageName = name;
     this.customBgSeeds = [];
@@ -476,8 +477,9 @@ export class PixelCutStudioEngine {
       return;
     }
 
+    const cleanedSource = trimTransparentOuterPadding(img);
     this.sourceSeq++;
-    this.rawSource = img;
+    this.rawSource = cleanedSource;
     this.imageName = name;
     this.customBgSeeds = [];
     this.sampledImage = null;
@@ -485,7 +487,7 @@ export class PixelCutStudioEngine {
 
     // Smart defaults for newly uploaded image:
     // Use 'auto' block aspect + 'contain' with 0% border so the full image fills the block cleanly without margins or cropping.
-    const balancedBg = detectBalancedBlockColor(img);
+    const balancedBg = detectBalancedBlockColor(cleanedSource);
     const nextTopText =
       this.config.topText === 'CAN YOU GUESS\nTHE ANIMAL?'
         ? 'CAN YOU GUESS\nWHAT THIS IS?'
