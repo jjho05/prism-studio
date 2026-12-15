@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { drawScene3dTextOverlay } from '../../../shared/overlay3d';
+import {
+  applyPerspectiveCameraFraming,
+  type CameraFramingPreset,
+} from '../../../shared/StudioCameraControl';
 import { disposeSceneAndRenderer } from '../../../shared/threeDispose';
+
+const PAINT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
+  '9:16': { fov: 42, lookY: -0.06, offsetY: 0.28, offsetZ: 8.15 },
+  '1:1': { fov: 42, lookY: -0.06, offsetY: 0.24, offsetZ: 7.25 },
+  '16:9': { fov: 42, lookY: -0.05, offsetY: 0.20, offsetZ: 6.70 },
+};
 import type {
   BrushPose3D,
   CanvasAspect,
@@ -141,6 +151,7 @@ export class PaintStrokeScene3D {
   private currentAspect: CanvasAspect = '9:16';
   private lastWorldW = 3.2;
   private lastWorldH = 3.2;
+  private lastCameraZoom = 1.0;
   private lastTexRevision = -1;
   private contextLost = false;
   private onRestoreRenderCallback?: () => void;
@@ -178,8 +189,8 @@ export class PaintStrokeScene3D {
     this.scene.background = new THREE.Color('#3b423f');
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
-    this.camera.position.set(0.0, 0.35, 8.8);
-    this.camera.lookAt(0, -0.05, 0);
+    this.camera.position.set(0.0, 0.22, 8.15);
+    this.camera.lookAt(0, -0.06, 0);
 
     // Neutral balanced studio lighting so painted artwork + monochrome inputs stay accurate
     const hemi = new THREE.HemisphereLight(0xffffff, 0x303238, 0.95);
@@ -328,37 +339,34 @@ export class PaintStrokeScene3D {
     this.onRestoreRenderCallback = cb;
   }
 
-  private updateCameraFraming(aspect: CanvasAspect, worldW: number, worldH: number): void {
+  private updateCameraFraming(
+    aspect: CanvasAspect,
+    worldW: number,
+    worldH: number,
+    cameraZoom = this.lastCameraZoom,
+  ): void {
     this.currentAspect = aspect;
     this.lastWorldW = worldW;
     this.lastWorldH = worldH;
+    this.lastCameraZoom = cameraZoom;
 
     const sizeBoost = Math.max(
       1,
-      worldH / 2.85,
-      worldW / (aspect === '9:16' ? 3.4 : 4.2),
+      worldH / 3.25,
+      worldW / (aspect === '9:16' ? 3.2 : 4.0),
     );
-
-    if (aspect === '9:16') {
-      this.camera.fov = 42;
-      this.camera.position.set(0.0, 0.25, 9.4 * sizeBoost);
-      this.camera.lookAt(0, -0.08, 0);
-    } else if (aspect === '1:1') {
-      this.camera.fov = 42;
-      this.camera.position.set(0.0, 0.22, 8.4 * sizeBoost);
-      this.camera.lookAt(0, -0.08, 0);
-    } else {
-      this.camera.fov = 42;
-      this.camera.position.set(0.0, 0.18, 7.8 * sizeBoost);
-      this.camera.lookAt(0, -0.05, 0);
-    }
-    this.camera.updateProjectionMatrix();
+    applyPerspectiveCameraFraming(
+      this.camera,
+      PAINT_CAMERA_PRESETS[aspect],
+      sizeBoost,
+      cameraZoom,
+    );
   }
 
   public setSize(width: number, height: number, aspect: CanvasAspect): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
-    this.updateCameraFraming(aspect, this.lastWorldW, this.lastWorldH);
+    this.updateCameraFraming(aspect, this.lastWorldW, this.lastWorldH, this.lastCameraZoom);
   }
 
   public setRevealPhotoSource(sourceCanvas: HTMLCanvasElement, paintStyle?: PaintStyle): void {
@@ -491,11 +499,13 @@ export class PaintStrokeScene3D {
 
     const { config, paintCanvas, canvasWorldW, canvasWorldH, revealProgress, phase, brushPose, texRevision } = params;
 
+    const nextZoom = config.cameraZoom ?? 1.0;
     if (
       Math.abs(canvasWorldW - this.lastWorldW) > 0.005 ||
-      Math.abs(canvasWorldH - this.lastWorldH) > 0.005
+      Math.abs(canvasWorldH - this.lastWorldH) > 0.005 ||
+      Math.abs(nextZoom - this.lastCameraZoom) > 0.002
     ) {
-      this.updateCameraFraming(this.currentAspect, canvasWorldW, canvasWorldH);
+      this.updateCameraFraming(this.currentAspect, canvasWorldW, canvasWorldH, nextZoom);
     }
 
     this.applyEnvironment(config.environment, config.sceneBgColor, config.easelColor);

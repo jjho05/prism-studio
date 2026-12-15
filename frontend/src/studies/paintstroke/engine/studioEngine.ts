@@ -407,6 +407,7 @@ export class PaintStrokeStudioEngine {
       (patch.environment !== undefined && patch.environment !== this.config.environment) ||
       (patch.sceneBgColor !== undefined && patch.sceneBgColor !== this.config.sceneBgColor) ||
       (patch.easelColor !== undefined && patch.easelColor !== this.config.easelColor) ||
+      (patch.cameraZoom !== undefined && patch.cameraZoom !== this.config.cameraZoom) ||
       (patch.revealFinalPhoto !== undefined && patch.revealFinalPhoto !== this.config.revealFinalPhoto) ||
       (patch.topText !== undefined && patch.topText !== this.config.topText) ||
       (patch.showCounters !== undefined && patch.showCounters !== this.config.showCounters) ||

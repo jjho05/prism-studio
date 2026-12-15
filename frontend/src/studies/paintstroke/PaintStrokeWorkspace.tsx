@@ -25,6 +25,7 @@ export const PAINTSTROKE_INITIAL_CONFIG: StudioConfig = {
   environment: 'art_studio',
   sceneBgColor: 'auto',
   easelColor: 'auto',
+  cameraZoom: 1.0,
   paintSpeed: 1.0,
   stagePauseSec: 0,
   revealFinalPhoto: false,

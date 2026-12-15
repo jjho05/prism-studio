@@ -7,6 +7,7 @@ import {
   STUDY_ACCENT_GRADIENT,
   StudyLogoIcon,
 } from '../../../shared/brandIcons';
+import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type {
@@ -406,6 +407,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </select>
             </div>
           </div>
+
+          <StudioCameraZoomSlider
+            value={config.cameraZoom}
+            disabled={isBusy}
+            onChange={(cameraZoom) => onUpdateConfig({ cameraZoom })}
+          />
 
           <label className="macos-toggle-row">
             <span>Mostrar contador (STROKES / %)</span>

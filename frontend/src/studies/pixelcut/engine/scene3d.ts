@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { drawScene3dTextOverlay } from '../../../shared/overlay3d';
+import {
+  applyPerspectiveCameraFraming,
+  type CameraFramingPreset,
+} from '../../../shared/StudioCameraControl';
 import { disposeSceneAndRenderer } from '../../../shared/threeDispose';
 import type {
   BlockMaterial,
@@ -11,6 +15,12 @@ import type {
   TimelinePhase,
 } from '../types/pixelcut';
 import { sampleGridByEdges, type SampledImage } from './pixelSampler';
+
+const PIXELCUT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
+  '9:16': { fov: 44, lookY: -0.18, offsetY: 8.28, offsetZ: 7.38 },
+  '1:1': { fov: 42, lookY: -0.10, offsetY: 7.45, offsetZ: 6.45 },
+  '16:9': { fov: 42, lookY: -0.10, offsetY: 6.95, offsetZ: 6.05 },
+};
 
 const MAX_INSTANCES = 128 * 128; // 16384 max pixels (supports up to 128x128)
 const SLAB_HEIGHT = 0.52;
@@ -216,6 +226,7 @@ export class PixelCutScene3D {
   private currentAspect: CanvasAspect = '9:16';
   private lastSlabWidth = 3.2;
   private lastSlabDepth = 3.2;
+  private lastCameraZoom = 1.0;
   private currentEnvKey = '';
   private currentMaterial: BlockMaterial | null = null;
   private contextLost = false;
@@ -257,8 +268,8 @@ export class PixelCutScene3D {
     this.scene.background = new THREE.Color('#4a6b31');
 
     this.camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 80);
-    this.camera.position.set(0.0, 9.2, 8.2);
-    this.camera.lookAt(0, -0.2, 0);
+    this.camera.position.set(0.0, 8.1, 7.38);
+    this.camera.lookAt(0, -0.18, 0);
 
     // Neutral balanced studio + daylight lighting so grayscale/neutral blocks render true to preview
     const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4048, 0.9);
@@ -382,37 +393,34 @@ export class PixelCutScene3D {
     this.onRestoreRenderCallback = cb;
   }
 
-  private updateCameraFraming(aspect: CanvasAspect, slabWidth: number, slabDepth: number): void {
+  private updateCameraFraming(
+    aspect: CanvasAspect,
+    slabWidth: number,
+    slabDepth: number,
+    cameraZoom = this.lastCameraZoom,
+  ): void {
     this.currentAspect = aspect;
     this.lastSlabWidth = slabWidth;
     this.lastSlabDepth = slabDepth;
+    this.lastCameraZoom = cameraZoom;
 
     const sizeBoost = Math.max(
       1,
-      slabDepth / 2.85,
-      slabWidth / (aspect === '9:16' ? 3.55 : 4.4),
+      slabDepth / 2.95,
+      slabWidth / (aspect === '9:16' ? 3.5 : 4.35),
     );
-
-    if (aspect === '9:16') {
-      this.camera.fov = 44;
-      this.camera.position.set(0.0, 9.2 * sizeBoost, 8.2 * sizeBoost);
-      this.camera.lookAt(0, -0.2, 0);
-    } else if (aspect === '1:1') {
-      this.camera.fov = 42;
-      this.camera.position.set(0.0, 8.4 * sizeBoost, 7.2 * sizeBoost);
-      this.camera.lookAt(0, -0.1, 0);
-    } else {
-      this.camera.fov = 42;
-      this.camera.position.set(0.0, 7.8 * sizeBoost, 6.8 * sizeBoost);
-      this.camera.lookAt(0, -0.1, 0);
-    }
-    this.camera.updateProjectionMatrix();
+    applyPerspectiveCameraFraming(
+      this.camera,
+      PIXELCUT_CAMERA_PRESETS[aspect],
+      sizeBoost,
+      cameraZoom,
+    );
   }
 
   public setSize(width: number, height: number, aspect: CanvasAspect): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
-    this.updateCameraFraming(aspect, this.lastSlabWidth, this.lastSlabDepth);
+    this.updateCameraFraming(aspect, this.lastSlabWidth, this.lastSlabDepth, this.lastCameraZoom);
   }
 
   public setSourceTexture(sourceCanvas: HTMLCanvasElement): void {
@@ -562,11 +570,13 @@ export class PixelCutScene3D {
     );
     this.applyBlockMaterial(config.material);
 
+    const nextZoom = config.cameraZoom ?? 1.0;
     if (
       Math.abs(slabWidth - this.lastSlabWidth) > 0.005 ||
-      Math.abs(slabDepth - this.lastSlabDepth) > 0.005
+      Math.abs(slabDepth - this.lastSlabDepth) > 0.005 ||
+      Math.abs(nextZoom - this.lastCameraZoom) > 0.002
     ) {
-      this.updateCameraFraming(this.currentAspect, slabWidth, slabDepth);
+      this.updateCameraFraming(this.currentAspect, slabWidth, slabDepth, nextZoom);
     }
 
     // Resize table + legs smoothly around slab proportions

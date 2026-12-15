@@ -25,6 +25,7 @@ export const PIXELCUT_INITIAL_CONFIG: StudioConfig = {
   sceneBgColor: 'auto',
   tableColor: 'auto',
   showGardenProps: true,
+  cameraZoom: 1.0,
   cutSpeed: 1.0,
   roundPauseSec: 0.85,
   maxPixelsTarget: 16384,

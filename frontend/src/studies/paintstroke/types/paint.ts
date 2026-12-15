@@ -83,6 +83,7 @@ export interface StudioConfig {
   environment: SceneEnvironment;
   sceneBgColor: string; // 'auto' or #hex
   easelColor: string;   // 'auto' or #hex
+  cameraZoom: number;
   paintSpeed: number;
   stagePauseSec: number;
   revealFinalPhoto: boolean;

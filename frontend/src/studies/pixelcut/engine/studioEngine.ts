@@ -297,7 +297,23 @@ export class PixelCutStudioEngine {
       (patch.imageOffsetX !== undefined && patch.imageOffsetX !== this.config.imageOffsetX) ||
       (patch.imageOffsetY !== undefined && patch.imageOffsetY !== this.config.imageOffsetY);
 
+    const sceneChanged =
+      (patch.cameraZoom !== undefined && patch.cameraZoom !== this.config.cameraZoom) ||
+      (patch.environment !== undefined && patch.environment !== this.config.environment) ||
+      (patch.material !== undefined && patch.material !== this.config.material) ||
+      (patch.sceneBgColor !== undefined && patch.sceneBgColor !== this.config.sceneBgColor) ||
+      (patch.tableColor !== undefined && patch.tableColor !== this.config.tableColor) ||
+      (patch.showGardenProps !== undefined && patch.showGardenProps !== this.config.showGardenProps) ||
+      (patch.revealFinalPhoto !== undefined && patch.revealFinalPhoto !== this.config.revealFinalPhoto) ||
+      (patch.topText !== undefined && patch.topText !== this.config.topText) ||
+      (patch.showCounters !== undefined && patch.showCounters !== this.config.showCounters) ||
+      (patch.watermark !== undefined && patch.watermark !== this.config.watermark);
+
     this.config = { ...this.config, ...patch };
+
+    if (sceneChanged && this.hasGenerated) {
+      this.hasExportedCurrent = false;
+    }
 
     if (
       (patch.cutSpeed !== undefined && patch.cutSpeed !== prevSpeed) ||

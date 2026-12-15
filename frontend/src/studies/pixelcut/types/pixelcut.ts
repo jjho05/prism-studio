@@ -79,6 +79,7 @@ export interface StudioConfig {
   sceneBgColor: string; // 'auto' or #hex
   tableColor: string;   // 'auto' or #hex
   showGardenProps: boolean;
+  cameraZoom: number;
   cutSpeed: number;
   roundPauseSec: number;
   maxPixelsTarget: number; // 64..16384
