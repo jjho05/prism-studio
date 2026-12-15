@@ -166,20 +166,20 @@ export function resolveSegmentStrokeColor(
   const bgFrac = typeof seg.bgFrac === 'number' ? seg.bgFrac : 0;
 
   if (isNoFillRenderMode(renderMode) || effFill < 0.25 || bgFrac >= 0.54) {
-    return isDarkBg ? '#f8fafc' : '#0f172a';
+    return isDarkBg ? '#f4f4f5' : '#141416';
   }
 
   const rawFgLum = typeof seg.fgMeanLum === 'number' ? seg.fgMeanLum : seg.localLum;
   const insideLum = rawFgLum * effFill + canvasBgLum * (1 - effFill);
 
   if (bgFrac >= 0.22) {
-    if (!isDarkBg) return '#0f172a';
-    return insideLum >= 175 ? '#0b0e14' : '#e2e8f0';
+    if (!isDarkBg) return '#141416';
+    return insideLum >= 175 ? '#101012' : '#e4e4e7';
   }
 
   const strokeLum = typeof seg.localLum === 'number' ? seg.localLum : insideLum;
   const isLightStrokeOnDark = strokeLum >= rawFgLum + 18 && rawFgLum < 120;
-  return insideLum < 46 || isLightStrokeOnDark ? (isDarkBg ? '#e2e8f0' : '#f8fafc') : '#0b0e14';
+  return insideLum < 46 || isLightStrokeOnDark ? (isDarkBg ? '#e4e4e7' : '#f4f4f5') : '#101012';
 }
 
 export function fftRadix2(re: Float64Array, im: Float64Array, inverse = false): void {
@@ -1013,15 +1013,45 @@ function buildAdaptiveMultiArmBuckets(
   });
 }
 
-export async function computeFourierStagesAndSpectrumHybrid(
+export function refreshArmsStrokeColors(
+  arms: ReadonlyArray<ArmSnapshot>,
+  colorPref: string,
+  renderMode: RenderMode,
+  canvasBg: string,
+  fillAlpha: number,
+): void {
+  for (let a = 0; a < arms.length; a++) {
+    const pts = arms[a].exactPoints;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].segMeta) {
+        pts[i].color = resolveSegmentStrokeColor(
+          pts[i].segMeta!,
+          colorPref,
+          renderMode,
+          canvasBg,
+          fillAlpha,
+        );
+      }
+    }
+  }
+}
+
+interface PreparedFourierArmSetup {
+  shapeMetas: ShapeMetaSummary[];
+  shapeUnits: ShapeUnit[];
+  detailSegs: InternalSegment[];
+  isSingle: boolean;
+  denseSingle: boolean;
+  useNativeCBackend: boolean;
+}
+
+function buildFourierShapeUnitsAndDetailSegs(
   polylines: ReadonlyArray<PolylineSegment>,
   options: ComputeStagesOptions,
-): Promise<BuiltFourierPipeline> {
+): PreparedFourierArmSetup {
   const {
     traceMode,
-    numArms,
     harmonicsRatio,
-    revealMode,
     toScale,
     offX,
     offY,
@@ -1034,18 +1064,6 @@ export async function computeFourierStagesAndSpectrumHybrid(
   } = options;
 
   const isSingle = traceMode === 'single';
-  if (polylines.length === 0 && filledShapes.length === 0) {
-    return {
-      stages: [],
-      finalArms: [],
-      spectrumStats: null,
-      cycleSteps: isSingle ? SINGLE_CYCLE_STEPS : MULTI_CYCLE_STEPS,
-      computeSource: 'js_fallback',
-      computeMs: 0,
-      tspReductionPct: 0,
-    };
-  }
-
   let nextLoopId = 0;
   const shapeMetas: ShapeMetaSummary[] = [];
   const shapeUnits: ShapeUnit[] = [];
@@ -1065,7 +1083,7 @@ export async function computeFourierStagesAndSpectrumHybrid(
     const loopId = nextLoopId++;
     const baseMeta: VertexMeta = ptsMeta
       ? ptsMeta[0]
-      : { kind: 1, localLum: 128, fgMeanLum: 128, bgFrac: 0.3, imgColor: '#e2e8f0' };
+      : { kind: 1, localLum: 128, fgMeanLum: 128, bgFrac: 0.3, imgColor: '#e4e4e7' };
     return {
       pts,
       ptsMeta,
@@ -1132,67 +1150,37 @@ export async function computeFourierStagesAndSpectrumHybrid(
     };
   });
 
-  const tComputeStart = performance.now();
-  let computeSource: 'c_native' | 'js_fallback' = 'js_fallback';
-  let backendMs = 0;
-  let tspReductionPct = 0;
+  const denseSingle = isSingle && polylines.length + filledShapes.length > 22 && harmonicsRatio >= 0.72;
+  return {
+    shapeMetas,
+    shapeUnits,
+    detailSegs,
+    isSingle,
+    denseSingle,
+    useNativeCBackend,
+  };
+}
 
-  let buckets: InternalSegment[][];
-  if (isSingle) {
-    let detailTour: InternalSegment[] = [];
-    if (detailSegs.length > 0) {
-      let tspDoneByC = false;
-
-      if (useNativeCBackend && detailSegs.length >= 2) {
-        try {
-          const sortedForC = detailSegs.slice().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
-          const starts = sortedForC.map((s) => [s.pts[0].x, s.pts[0].y]);
-          const ends = sortedForC.map((s) => [s.pts[s.pts.length - 1].x, s.pts[s.pts.length - 1].y]);
-          const resp = await batchComputeViaBackend([{ starts, ends, maxPasses: 40 }], []);
-          const res = resp.tspResults[0];
-          if (res && res.order.length === sortedForC.length) {
-            detailTour = res.order.map((origIdx, outPos) => {
-              const seg = sortedForC[origIdx];
-              if (res.reverse[outPos]) seg.pts.reverse();
-              return seg;
-            });
-            tspReductionPct = res.rawDist > 1e-6 ? ((res.rawDist - res.optDist) / res.rawDist) * 100 : 0;
-            backendMs += resp.totalTspMs;
-            computeSource = 'c_native';
-            tspDoneByC = true;
-          }
-        } catch (err) {
-          console.warn('TSP C backend fallback a JS:', err);
-        }
-      }
-
-      if (!tspDoneByC) {
-        const localTsp = orderSegmentsWithTsp2OptLocal(detailSegs);
-        detailTour = localTsp.tour;
-        tspReductionPct =
-          localTsp.rawDist > 1e-6 ? ((localTsp.rawDist - localTsp.optDist) / localTsp.rawDist) * 100 : 0;
-      }
-    }
-    buckets = [stitchShapeUnitsAndDetailTour(shapeUnits, detailTour)];
-  } else {
-    buckets = buildAdaptiveMultiArmBuckets(shapeUnits, detailSegs, numArms);
-  }
-
-  // Resolución adaptable según el número final de brazos activos
+function finalizePreparedBucketsLocal(
+  buckets: InternalSegment[][],
+  setup: PreparedFourierArmSetup,
+  harmonicsRatio: number,
+): {
+  cycleSteps: number;
+  preparedArms: Array<{ sampled: ExactPointSample[]; tipColor: string }>;
+  loopFallbackStep: Map<number, { armIndex: number; step: number }>;
+} {
+  const { isSingle, denseSingle } = setup;
+  const singleSteps = denseSingle ? 8192 : SINGLE_CYCLE_STEPS;
   const cycleSteps =
     isSingle || buckets.length <= 1
-      ? SINGLE_CYCLE_STEPS
+      ? singleSteps
       : buckets.length <= 3
         ? 2048
         : MULTI_CYCLE_STEPS;
   const baseBridgeWeight = isSingle ? 0.25 : 0.42;
 
-  // Preparar brazos y remuestreo
-  interface PreparedArm {
-    sampled: ExactPointSample[];
-    tipColor: string;
-  }
-  const preparedArms: PreparedArm[] = [];
+  const preparedArms: Array<{ sampled: ExactPointSample[]; tipColor: string }> = [];
   const loopFallbackStep = new Map<number, { armIndex: number; step: number }>();
 
   for (let a = 0; a < buckets.length; a++) {
@@ -1225,55 +1213,20 @@ export async function computeFourierStagesAndSpectrumHybrid(
       tipColor: TIP_PALETTE[a % TIP_PALETTE.length],
     });
   }
+  void harmonicsRatio;
+  return { cycleSteps, preparedArms, loopFallbackStep };
+}
 
-  if (preparedArms.length === 0) {
-    return {
-      stages: [],
-      finalArms: [],
-      spectrumStats: null,
-      cycleSteps,
-      computeSource: 'js_fallback',
-      computeMs: 0,
-      tspReductionPct,
-    };
-  }
-
-  // Fase 2: Batch FFT 2D en C Nativo (un único POST para todos los brazos) o Radix-2 local
-  let fftList: Fft2DComputed[] | null = null;
-  if (useNativeCBackend) {
-    try {
-      const fftTasks = preparedArms.map((pa) => ({
-        points: pa.sampled.map((pt) => [pt.x, pt.y]),
-        keepRatio: 1.0,
-      }));
-      const batchResp = await batchComputeViaBackend([], fftTasks);
-      if (batchResp.fftResults.length === preparedArms.length) {
-        fftList = batchResp.fftResults.map((fr) => {
-          const mappedTerms: EpicycleTerm[] = fr.epicycles.map((e) => ({
-            k: e.k,
-            freq: e.k,
-            re: e.re,
-            im: e.im,
-            amp: e.amp,
-            phase: e.phase,
-          }));
-          return buildFftResultFromTerms(mappedTerms, cycleSteps, harmonicsRatio);
-        });
-        backendMs += batchResp.totalFftMs;
-        computeSource = 'c_native';
-      }
-    } catch (err) {
-      console.warn('FFT C backend fallback a JS:', err);
-    }
-  }
-
-  if (!fftList) {
-    fftList = preparedArms.map((pa) => computeFFT2DLocal(pa.sampled, harmonicsRatio));
-  }
-
+function assembleFourierStageData(
+  preparedArms: Array<{ sampled: ExactPointSample[]; tipColor: string }>,
+  fftList: Fft2DComputed[],
+  shapeMetas: ShapeMetaSummary[],
+  loopFallbackStep: Map<number, { armIndex: number; step: number }>,
+  cycleSteps: number,
+) {
   const armResults = preparedArms.map((pa, idx) => ({
     sampled: pa.sampled,
-    fft: fftList![idx],
+    fft: fftList[idx],
     tipColor: pa.tipColor,
   }));
 
@@ -1379,6 +1332,226 @@ export async function computeFourierStagesAndSpectrumHybrid(
     });
   }
   finalVectorShapes.sort((a, b) => a.depth - b.depth || b.area - a.area || a.id - b.id);
+
+  return {
+    armResults,
+    totalEnergyAll,
+    keptEnergyAll,
+    capturedPct,
+    spectrumStats,
+    makeArmSnapshot,
+    finalArms,
+    finalVectorShapes,
+  };
+}
+
+/**
+ * Síntesis FFT síncrona en espacio normalizado (1:1 de extracción) para que Vista Previa
+ * muestre el contorno y relleno real de Fourier sin esperar a Generar Simulación.
+ */
+export function buildFourierPreviewStage(
+  polylines: ReadonlyArray<PolylineSegment>,
+  options: Omit<ComputeStagesOptions, 'revealMode' | 'toScale' | 'offX' | 'offY' | 'useNativeCBackend'>,
+): FourierStage | null {
+  if (polylines.length === 0 && (!options.filledShapes || options.filledShapes.length === 0)) {
+    return null;
+  }
+  const fullOpts: ComputeStagesOptions = {
+    ...options,
+    revealMode: 'simultaneous',
+    toScale: 1,
+    offX: 0,
+    offY: 0,
+    useNativeCBackend: false,
+  };
+  const setup = buildFourierShapeUnitsAndDetailSegs(polylines, fullOpts);
+  let buckets: InternalSegment[][];
+  if (setup.isSingle) {
+    const detailTour =
+      setup.detailSegs.length > 0 ? orderSegmentsWithTsp2OptLocal(setup.detailSegs).tour : [];
+    buckets = [stitchShapeUnitsAndDetailTour(setup.shapeUnits, detailTour)];
+  } else {
+    buckets = buildAdaptiveMultiArmBuckets(setup.shapeUnits, setup.detailSegs, options.numArms);
+  }
+  const { cycleSteps, preparedArms, loopFallbackStep } = finalizePreparedBucketsLocal(
+    buckets,
+    setup,
+    options.harmonicsRatio,
+  );
+  if (preparedArms.length === 0) return null;
+
+  const fftList = preparedArms.map((pa) => computeFFT2DLocal(pa.sampled, options.harmonicsRatio));
+  const assembled = assembleFourierStageData(
+    preparedArms,
+    fftList,
+    setup.shapeMetas,
+    loopFallbackStep,
+    cycleSteps,
+  );
+  const totalAcSum = assembled.finalArms.reduce(
+    (acc, a) => acc + Math.max(0, a.epicycles.length - 1),
+    0,
+  );
+  const maxAc = Math.max(...assembled.finalArms.map((a) => Math.max(1, a.epicycles.length - 1)));
+  return {
+    stageIndex: 0,
+    stageCount: 1,
+    steps: cycleSteps,
+    acCount: maxAc,
+    totalAcSum,
+    energyPct: assembled.capturedPct,
+    similarityPct: options.harmonicsRatio >= 0.995 ? 100 : assembled.capturedPct,
+    label: 'Vista previa FFT',
+    isFinal: true,
+    baseDrawSec: 1,
+    pauseSec: 0,
+    startProg: 0,
+    drawEndProg: 1,
+    endProg: 1,
+    arms: assembled.finalArms,
+    vectorShapes: assembled.finalVectorShapes,
+  };
+}
+
+export async function computeFourierStagesAndSpectrumHybrid(
+  polylines: ReadonlyArray<PolylineSegment>,
+  options: ComputeStagesOptions,
+): Promise<BuiltFourierPipeline> {
+  const {
+    traceMode,
+    numArms,
+    harmonicsRatio,
+    revealMode,
+    filledShapes = [],
+    useNativeCBackend = false,
+  } = options;
+
+  const isSingle = traceMode === 'single';
+  if (polylines.length === 0 && filledShapes.length === 0) {
+    return {
+      stages: [],
+      finalArms: [],
+      spectrumStats: null,
+      cycleSteps: isSingle ? SINGLE_CYCLE_STEPS : MULTI_CYCLE_STEPS,
+      computeSource: 'js_fallback',
+      computeMs: 0,
+      tspReductionPct: 0,
+    };
+  }
+
+  const setup = buildFourierShapeUnitsAndDetailSegs(polylines, options);
+  const tComputeStart = performance.now();
+  let computeSource: 'c_native' | 'js_fallback' = 'js_fallback';
+  let backendMs = 0;
+  let tspReductionPct = 0;
+
+  let buckets: InternalSegment[][];
+  if (isSingle) {
+    let detailTour: InternalSegment[] = [];
+    if (setup.detailSegs.length > 0) {
+      let tspDoneByC = false;
+
+      if (useNativeCBackend && setup.detailSegs.length >= 2) {
+        try {
+          const sortedForC = setup.detailSegs.slice().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
+          const starts = sortedForC.map((s) => [s.pts[0].x, s.pts[0].y]);
+          const ends = sortedForC.map((s) => [s.pts[s.pts.length - 1].x, s.pts[s.pts.length - 1].y]);
+          const resp = await batchComputeViaBackend([{ starts, ends, maxPasses: 40 }], []);
+          const res = resp.tspResults[0];
+          if (res && res.order.length === sortedForC.length) {
+            detailTour = res.order.map((origIdx, outPos) => {
+              const seg = sortedForC[origIdx];
+              if (res.reverse[outPos]) seg.pts.reverse();
+              return seg;
+            });
+            tspReductionPct = res.rawDist > 1e-6 ? ((res.rawDist - res.optDist) / res.rawDist) * 100 : 0;
+            backendMs += resp.totalTspMs;
+            computeSource = 'c_native';
+            tspDoneByC = true;
+          }
+        } catch (err) {
+          console.warn('TSP C backend fallback a JS:', err);
+        }
+      }
+
+      if (!tspDoneByC) {
+        const localTsp = orderSegmentsWithTsp2OptLocal(setup.detailSegs);
+        detailTour = localTsp.tour;
+        tspReductionPct =
+          localTsp.rawDist > 1e-6 ? ((localTsp.rawDist - localTsp.optDist) / localTsp.rawDist) * 100 : 0;
+      }
+    }
+    buckets = [stitchShapeUnitsAndDetailTour(setup.shapeUnits, detailTour)];
+  } else {
+    buckets = buildAdaptiveMultiArmBuckets(setup.shapeUnits, setup.detailSegs, numArms);
+  }
+
+  const { cycleSteps, preparedArms, loopFallbackStep } = finalizePreparedBucketsLocal(
+    buckets,
+    setup,
+    harmonicsRatio,
+  );
+
+  if (preparedArms.length === 0) {
+    return {
+      stages: [],
+      finalArms: [],
+      spectrumStats: null,
+      cycleSteps,
+      computeSource: 'js_fallback',
+      computeMs: 0,
+      tspReductionPct,
+    };
+  }
+
+  let fftList: Fft2DComputed[] | null = null;
+  if (useNativeCBackend) {
+    try {
+      const fftTasks = preparedArms.map((pa) => ({
+        points: pa.sampled.map((pt) => [pt.x, pt.y]),
+        keepRatio: 1.0,
+      }));
+      const batchResp = await batchComputeViaBackend([], fftTasks);
+      if (batchResp.fftResults.length === preparedArms.length) {
+        fftList = batchResp.fftResults.map((fr) => {
+          const mappedTerms: EpicycleTerm[] = fr.epicycles.map((e) => ({
+            k: e.k,
+            freq: e.k,
+            re: e.re,
+            im: e.im,
+            amp: e.amp,
+            phase: e.phase,
+          }));
+          return buildFftResultFromTerms(mappedTerms, cycleSteps, harmonicsRatio);
+        });
+        backendMs += batchResp.totalFftMs;
+        computeSource = 'c_native';
+      }
+    } catch (err) {
+      console.warn('FFT C backend fallback a JS:', err);
+    }
+  }
+
+  if (!fftList) {
+    fftList = preparedArms.map((pa) => computeFFT2DLocal(pa.sampled, harmonicsRatio));
+  }
+
+  const {
+    armResults,
+    totalEnergyAll,
+    keptEnergyAll,
+    capturedPct,
+    spectrumStats,
+    makeArmSnapshot,
+    finalArms,
+    finalVectorShapes,
+  } = assembleFourierStageData(
+    preparedArms,
+    fftList,
+    setup.shapeMetas,
+    loopFallbackStep,
+    cycleSteps,
+  );
 
   const totalFinalAc = finalArms.reduce((acc, a) => acc + Math.max(0, a.epicycles.length - 1), 0);
   const maxAcPerArm = Math.max(...finalArms.map((a) => Math.max(1, a.epicycles.length - 1)));

@@ -18,6 +18,7 @@ import {
   resolveSegmentStrokeColor,
   type FigureFormulaTelemetry,
 } from './fourierMath';
+import { renderSideBySideCompare } from '../../../shared/previewCompare';
 
 export interface StageLayout {
   pw: number;
@@ -363,14 +364,9 @@ function stampStageStepToTargets(
 
     if (pCurr.penDown) {
       if (pCurr.color === 'none') continue;
-      let startX = pPrev.x;
-      let startY = pPrev.y;
-      if (!pPrev.penDown && pPrev.isBridge && bridgeStyle === 'hidden' && d > 3.5 * uiScale) {
-        const clampSpan = Math.min(d, 2.2 * uiScale);
-        const inv = d > 1e-6 ? clampSpan / d : 0;
-        startX = pCurr.x - (pCurr.x - pPrev.x) * inv;
-        startY = pCurr.y - (pCurr.y - pPrev.y) * inv;
-      }
+      if (!pPrev.penDown && pPrev.isBridge && bridgeStyle === 'hidden') continue;
+      const startX = pPrev.x;
+      const startY = pPrev.y;
       linesCtx.strokeStyle = pCurr.color;
       linesCtx.lineWidth = strokeWidth * uiScale;
       linesCtx.beginPath();
@@ -865,6 +861,11 @@ function drawCompletedFourierShapesTo(
       targetCtx.save();
       targetCtx.globalAlpha = fillAlpha;
       targetCtx.drawImage(compCanvas, 0, 0);
+      if (stage?.isFinal && stageLocalProg > 0.94) {
+        const fullBlend = Math.min(1, (stageLocalProg - 0.94) / 0.055);
+        targetCtx.globalAlpha = fillAlpha * fullBlend;
+        targetCtx.drawImage(sharpCanvas, 0, 0);
+      }
       targetCtx.restore();
     }
     return;
@@ -1124,79 +1125,153 @@ function drawFourierTextOverlaysTo(
   }
 }
 
-function drawCheckerboardRect(
+const fgMaskCheckerCache = new WeakMap<Uint8Array, HTMLCanvasElement>();
+
+function getOrBuildMaskExteriorChecker(
+  fgMask: Uint8Array,
+  pw: number,
+  ph: number,
+  isDarkBg: boolean,
+): HTMLCanvasElement {
+  const existing = fgMaskCheckerCache.get(fgMask);
+  if (existing && existing.width === pw && existing.height === ph && existing.dataset.dark === (isDarkBg ? '1' : '0')) {
+    return existing;
+  }
+  const c = document.createElement('canvas');
+  c.width = pw;
+  c.height = ph;
+  c.dataset.dark = isDarkBg ? '1' : '0';
+  const cctx = c.getContext('2d')!;
+  const img = cctx.createImageData(pw, ph);
+  const d = img.data;
+  const tile = Math.max(8, Math.round(Math.min(pw, ph) / 24));
+  const cA = isDarkBg ? [28, 30, 36] : [241, 245, 249];
+  const cB = isDarkBg ? [38, 41, 50] : [226, 232, 240];
+  for (let y = 0; y < ph; y++) {
+    const ry = Math.floor(y / tile);
+    for (let x = 0; x < pw; x++) {
+      const idx = y * pw + x;
+      if (fgMask[idx]) continue;
+      const o = idx * 4;
+      const useA = (((x / tile) | 0) + ry) % 2 === 0;
+      const col = useA ? cA : cB;
+      d[o] = col[0];
+      d[o + 1] = col[1];
+      d[o + 2] = col[2];
+      d[o + 3] = 255;
+    }
+  }
+  cctx.putImageData(img, 0, 0);
+  fgMaskCheckerCache.set(fgMask, c);
+  return c;
+}
+
+function drawPreviewStageShapesAndArms(
   ctx: CanvasRenderingContext2D,
+  stage: FourierStage,
   ox: number,
   oy: number,
-  boxW: number,
-  boxH: number,
-  tileSize: number,
-  isDarkBg: boolean,
+  sc: number,
   uiScale: number,
+  renderMode: RenderMode,
+  colorPref: string,
+  fillAlpha: number,
+  strokeW: number,
+  bridgeStyle: BridgeStyle,
 ): void {
+  const noFill = isNoFillRenderMode(renderMode);
+  const arms = stage.arms;
+  if (!noFill && renderMode === 'tiktok_exact' && stage.vectorShapes.length > 0 && fillAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = fillAlpha;
+    for (let i = 0; i < stage.vectorShapes.length; i++) {
+      const sh = stage.vectorShapes[i];
+      const armPts = arms[sh.armIndex] ? arms[sh.armIndex].exactPoints : null;
+      ctx.beginPath();
+      const appendLoop = (startIdx: number, endIdx: number, fb: ReadonlyArray<Point2D>) => {
+        if (armPts && startIdx >= 0 && endIdx - startIdx >= 2) {
+          ctx.moveTo(armPts[startIdx].x * sc + ox, armPts[startIdx].y * sc + oy);
+          for (let k = startIdx + 1; k <= endIdx; k++) {
+            ctx.lineTo(armPts[k].x * sc + ox, armPts[k].y * sc + oy);
+          }
+          ctx.closePath();
+        } else if (fb && fb.length >= 3) {
+          ctx.moveTo(fb[0].x * sc + ox, fb[0].y * sc + oy);
+          for (let k = 1; k < fb.length; k++) {
+            ctx.lineTo(fb[k].x * sc + ox, fb[k].y * sc + oy);
+          }
+          ctx.closePath();
+        }
+      };
+      appendLoop(sh.outerStart, sh.outerEnd, sh.fallbackOuter);
+      for (let h = 0; h < sh.holeRanges.length; h++) {
+        const hr = sh.holeRanges[h];
+        appendLoop(hr.start, hr.end, hr.fallback);
+      }
+      ctx.fillStyle = sh.fillColor;
+      ctx.fill('evenodd');
+    }
+    ctx.restore();
+  }
+
+  const hideStroke = !noFill && colorPref === 'none';
+  if (hideStroke) return;
+
+  const boxW = ctx.canvas.width;
+  const boxH = ctx.canvas.height;
+  const jumpThresh = Math.max(48 * uiScale, Math.min(boxW, boxH) * 0.14);
+  const baseLw = Math.max(0.9 * uiScale, strokeW * uiScale);
+
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(ox, oy, boxW, boxH);
-  ctx.clip();
-  ctx.fillStyle = isDarkBg ? 'rgba(148, 163, 184, 0.08)' : 'rgba(15, 23, 42, 0.06)';
-  for (let gy = 0; gy < boxH; gy += tileSize) {
-    const row = Math.floor(gy / tileSize);
-    for (let gx = 0; gx < boxW; gx += tileSize) {
-      const col = Math.floor(gx / tileSize);
-      if (((row + col) & 1) === 0) {
-        ctx.fillRect(ox + gx, oy + gy, tileSize, tileSize);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let a = 0; a < arms.length; a++) {
+    const pts = arms[a].exactPoints;
+    if (pts.length < 2) continue;
+
+    for (let step = 1; step < pts.length; step++) {
+      const pPrev = pts[step - 1];
+      const pCurr = pts[step];
+      const x0 = pPrev.x * sc + ox;
+      const y0 = pPrev.y * sc + oy;
+      const x1 = pCurr.x * sc + ox;
+      const y1 = pCurr.y * sc + oy;
+      if (Math.hypot(x1 - x0, y1 - y0) > jumpThresh) continue;
+
+      if (pCurr.penDown) {
+        if (pCurr.color === 'none') continue;
+        if (!pPrev.penDown && pPrev.isBridge && bridgeStyle === 'hidden') continue;
+        ctx.strokeStyle = pCurr.color;
+        ctx.lineWidth = baseLw;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        if (step === pts.length - 1 && pts[0].penDown) {
+          const sx = pts[0].x * sc + ox;
+          const sy = pts[0].y * sc + oy;
+          const dClose = Math.hypot(sx - x1, sy - y1);
+          if (dClose > 0.25 && dClose <= jumpThresh) ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      } else if (pCurr.isBridge && bridgeStyle !== 'hidden') {
+        if (pCurr.color === 'none') continue;
+        ctx.save();
+        ctx.strokeStyle = pCurr.color;
+        if (bridgeStyle === 'faint') {
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = Math.max(0.85 * uiScale, strokeW * 0.55 * uiScale);
+        } else {
+          ctx.lineWidth = baseLw;
+        }
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
-  ctx.restore();
-
-  ctx.save();
-  ctx.strokeStyle = isDarkBg ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.18)';
-  ctx.lineWidth = Math.max(1, uiScale);
-  ctx.setLineDash([6 * uiScale, 5 * uiScale]);
-  ctx.strokeRect(ox, oy, boxW, boxH);
-  ctx.restore();
-}
-
-function drawPreviewBadge(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  cx: number,
-  topY: number,
-  uiScale: number,
-  isDarkBg: boolean,
-  isAccent = false,
-): void {
-  const fontSize = Math.max(10, Math.round(13 * uiScale));
-  ctx.save();
-  ctx.font = `600 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-  const textW = ctx.measureText(text).width;
-  const padX = 11 * uiScale;
-  const badgeW = textW + padX * 2;
-  const badgeH = fontSize + 10 * uiScale;
-  const bx = cx - badgeW / 2;
-  ctx.fillStyle = isAccent
-    ? isDarkBg
-      ? 'rgba(10, 132, 255, 0.24)'
-      : 'rgba(0, 122, 255, 0.14)'
-    : isDarkBg
-      ? 'rgba(15, 23, 42, 0.72)'
-      : 'rgba(15, 23, 42, 0.08)';
-  ctx.strokeStyle = isAccent
-    ? 'rgba(56, 189, 248, 0.55)'
-    : isDarkBg
-      ? 'rgba(148, 163, 184, 0.28)'
-      : 'rgba(15, 23, 42, 0.16)';
-  ctx.lineWidth = Math.max(1, uiScale);
-  ctx.beginPath();
-  ctx.roundRect(bx, topY, badgeW, badgeH, badgeH / 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = isAccent ? (isDarkBg ? '#e0f2fe' : '#0369a1') : isDarkBg ? '#cbd5e1' : '#334155';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, cx, topY + badgeH / 2);
   ctx.restore();
 }
 
@@ -1214,26 +1289,58 @@ function drawExtractedFinalPreview(
   canvasBg: string,
   fillAlpha: number,
   strokeW: number,
+  previewStage: FourierStage | null = null,
+  bridgeStyle: BridgeStyle = 'hidden',
 ): void {
   const isDarkBg = !isLightCanvasBg(canvasBg);
-  const tileSize = Math.max(12 * uiScale, Math.min(boxW, boxH) / 16);
-  drawCheckerboardRect(ctx, ox, oy, boxW, boxH, tileSize, isDarkBg, uiScale);
-
-  const { posterCanvas, filledShapes = [] } = extraction;
+  const { posterCanvas, filledShapes = [], fgMask, hasMaskCut, pw, ph } = extraction;
   const noFill = isNoFillRenderMode(renderMode);
 
-  if (noFill) {
-    // En Trazos o Silueta mostramos la foto recortada muy tenue como referencia de recorte/cuentagotas
-    // y encima el trazado vectorial exacto con el color y grosor elegidos.
-    if (posterCanvas) {
-      ctx.save();
-      ctx.globalAlpha = 0.16;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(posterCanvas, ox, oy, boxW, boxH);
-      ctx.restore();
-    }
-  } else if (renderMode === 'tiktok_exact' && filledShapes.length > 0 && fillAlpha > 0) {
+  // Solo mostrar damero estrictamente en píxeles de fondo recortados/transparentes, jamás bajo relleno vacío
+  if (hasMaskCut && fgMask) {
+    const maskChecker = getOrBuildMaskExteriorChecker(fgMask, pw, ph, isDarkBg);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(maskChecker, ox, oy, boxW, boxH);
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = isDarkBg ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.16)';
+    ctx.lineWidth = Math.max(1, uiScale);
+    ctx.setLineDash([6 * uiScale, 5 * uiScale]);
+    ctx.strokeRect(ox, oy, boxW, boxH);
+    ctx.restore();
+  }
+
+  // En foto HD el relleno raster subyacente coincide con sharpCanvas final
+  if (renderMode === 'photo_exact' && posterCanvas && fillAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = fillAlpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(posterCanvas, ox, oy, boxW, boxH);
+    ctx.restore();
+  }
+
+  if (previewStage) {
+    drawPreviewStageShapesAndArms(
+      ctx,
+      previewStage,
+      ox,
+      oy,
+      sc,
+      uiScale,
+      renderMode,
+      colorPref,
+      fillAlpha,
+      strokeW,
+      bridgeStyle,
+    );
+    return;
+  }
+
+  // Fallback rápido antes de que termine el primer frame FFT de vista previa
+  if (!noFill && renderMode === 'tiktok_exact' && filledShapes.length > 0 && fillAlpha > 0) {
     ctx.save();
     const sorted = filledShapes.slice().sort((a, b) => a.depth - b.depth || b.area - a.area || a.id - b.id);
     ctx.globalAlpha = fillAlpha;
@@ -1263,7 +1370,7 @@ function drawExtractedFinalPreview(
       ctx.fill('evenodd');
     }
     ctx.restore();
-  } else if (posterCanvas && fillAlpha > 0) {
+  } else if (!noFill && posterCanvas && fillAlpha > 0 && renderMode !== 'photo_exact') {
     ctx.save();
     ctx.globalAlpha = fillAlpha;
     ctx.imageSmoothingEnabled = true;
@@ -1272,7 +1379,6 @@ function drawExtractedFinalPreview(
     ctx.restore();
   }
 
-  // Dibujar los contornos reales exactamente como aparecerán al finalizar la Etapa 5
   const hideStroke = !noFill && colorPref === 'none';
   if (!hideStroke) {
     ctx.save();
@@ -1310,6 +1416,8 @@ export function renderSourcePreviewTab(
   colorPref: string,
   fillAlpha: number,
   strokeW: number,
+  previewStage: FourierStage | null = null,
+  bridgeStyle: BridgeStyle = 'hidden',
 ): MaskViewLayout | null {
   targetCtx.save();
   targetCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1326,93 +1434,62 @@ export function renderSourcePreviewTab(
   const availW = logicalW * 0.9;
   const availH = logicalH - topPad - logicalH * 0.065;
   const uiScale = getUiScale(logicalW, logicalH);
-  const isDarkBg = !isLightCanvasBg(canvasBg);
 
   if (viewTab === 'mask' && isComparingOriginal && extraction) {
     const { pw, ph } = extraction;
-    const sw = sourceCanvas.width;
-    const sh = sourceCanvas.height;
-    const labelHeadH = Math.max(28, 36 * uiScale);
-    const gap = Math.max(16, 28 * uiScale);
-
-    // Elegir distribución lado a lado vs arriba/abajo según cuál aprovecha más espacio en el formato activo
-    const hCellW = (availW - gap) / 2;
-    const hCellH = availH - labelHeadH;
-    const hScale = Math.min(hCellW / pw, hCellH / ph);
-
-    const vCellW = availW;
-    const vCellH = (availH - gap) / 2 - labelHeadH;
-    const vScale = Math.min(vCellW / pw, vCellH / ph);
-
-    const useHorizontalSplit = hScale >= vScale;
-    const scPreview = useHorizontalSplit ? hScale : vScale;
-    const scOrig = Math.min(
-      (useHorizontalSplit ? hCellW : vCellW) / sw,
-      (useHorizontalSplit ? hCellH : vCellH) / sh,
-    );
-
-    const startX = (logicalW - availW) / 2;
-    let oxOrig = 0;
-    let oyOrig = 0;
-    let oxPrev = 0;
-    let oyPrev = 0;
-    let origBadgeX = 0;
-    let origBadgeY = 0;
-    let prevBadgeX = 0;
-    let prevBadgeY = 0;
-
-    if (useHorizontalSplit) {
-      oxOrig = startX + (hCellW - sw * scOrig) / 2;
-      oyOrig = topPad + labelHeadH + (hCellH - sh * scOrig) / 2;
-      oxPrev = startX + hCellW + gap + (hCellW - pw * scPreview) / 2;
-      oyPrev = topPad + labelHeadH + (hCellH - ph * scPreview) / 2;
-      origBadgeX = startX + hCellW / 2;
-      origBadgeY = topPad;
-      prevBadgeX = startX + hCellW + gap + hCellW / 2;
-      prevBadgeY = topPad;
-    } else {
-      const topHalfY = topPad;
-      const botHalfY = topPad + (availH + gap) / 2;
-      oxOrig = startX + (vCellW - sw * scOrig) / 2;
-      oyOrig = topHalfY + labelHeadH + (vCellH - sh * scOrig) / 2;
-      oxPrev = startX + (vCellW - pw * scPreview) / 2;
-      oyPrev = botHalfY + labelHeadH + (vCellH - ph * scPreview) / 2;
-      origBadgeX = logicalW / 2;
-      origBadgeY = topHalfY;
-      prevBadgeX = logicalW / 2;
-      prevBadgeY = botHalfY;
-    }
-
-    targetCtx.save();
-    targetCtx.imageSmoothingEnabled = true;
-    targetCtx.imageSmoothingQuality = 'high';
-    targetCtx.drawImage(sourceCanvas, oxOrig, oyOrig, sw * scOrig, sh * scOrig);
-    targetCtx.strokeStyle = isDarkBg ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.16)';
-    targetCtx.lineWidth = Math.max(1, uiScale);
-    targetCtx.strokeRect(oxOrig, oyOrig, sw * scOrig, sh * scOrig);
-    targetCtx.restore();
-
-    drawPreviewBadge(targetCtx, 'ORIGINAL', origBadgeX, origBadgeY, uiScale, isDarkBg, false);
-    drawPreviewBadge(targetCtx, 'VISTA PREVIA FINAL', prevBadgeX, prevBadgeY, uiScale, isDarkBg, true);
-
-    drawExtractedFinalPreview(
-      targetCtx,
-      oxPrev,
-      oyPrev,
-      scPreview,
-      pw * scPreview,
-      ph * scPreview,
+    let outLayout: MaskViewLayout | null = null;
+    renderSideBySideCompare({
+      ctx: targetCtx,
+      logicalW,
+      logicalH,
       uiScale,
-      extraction,
-      renderMode,
-      colorPref,
       canvasBg,
-      fillAlpha,
-      strokeW,
-    );
-
+      leftTitle: 'ORIGINAL',
+      rightTitle: 'VISTA PREVIA FINAL',
+      topInset: topPad,
+      contentAspect: pw / Math.max(1, ph),
+      drawLeft: (box) => {
+        const sw = sourceCanvas.width;
+        const sh = sourceCanvas.height;
+        const scOrig = Math.min(box.w / sw, box.h / sh);
+        const dw = sw * scOrig;
+        const dh = sh * scOrig;
+        const dx = box.x + (box.w - dw) * 0.5;
+        const dy = box.y + (box.h - dh) * 0.5;
+        targetCtx.save();
+        targetCtx.imageSmoothingEnabled = true;
+        targetCtx.imageSmoothingQuality = 'high';
+        targetCtx.drawImage(sourceCanvas, dx, dy, dw, dh);
+        targetCtx.restore();
+      },
+      drawRight: (box) => {
+        const scPreview = Math.min(box.w / pw, box.h / ph);
+        const pwBox = pw * scPreview;
+        const phBox = ph * scPreview;
+        const oxPrev = box.x + (box.w - pwBox) * 0.5;
+        const oyPrev = box.y + (box.h - phBox) * 0.5;
+        outLayout = { pw, ph, sc: scPreview, ox: oxPrev, oy: oyPrev, logicalW, logicalH };
+        drawExtractedFinalPreview(
+          targetCtx,
+          oxPrev,
+          oyPrev,
+          scPreview,
+          pwBox,
+          phBox,
+          uiScale,
+          extraction,
+          renderMode,
+          colorPref,
+          canvasBg,
+          fillAlpha,
+          strokeW,
+          previewStage,
+          bridgeStyle,
+        );
+      },
+    });
     targetCtx.restore();
-    return { pw, ph, sc: scPreview, ox: oxPrev, oy: oyPrev, logicalW, logicalH };
+    return outLayout;
   }
 
   let maskLayout: MaskViewLayout | null = null;
@@ -1463,6 +1540,8 @@ export function renderSourcePreviewTab(
     canvasBg,
     fillAlpha,
     strokeW,
+    previewStage,
+    bridgeStyle,
   );
 
   targetCtx.restore();

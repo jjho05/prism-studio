@@ -132,34 +132,6 @@ export class PaintStrokeStudioEngine {
     this.syncSoundTrackersToTime(this.currentTime);
   }
 
-  private rebuildPlanKeepRatio(): void {
-    if (!this.activeSourceCanvas) return;
-    const prevTotal = this.plan?.totalDurationSec ?? 0;
-    const ratio = prevTotal > 0 ? this.currentTime / prevTotal : 0;
-    this.plan = buildPainterlyTimeline({
-      sourceCanvas: this.activeSourceCanvas,
-      paintStyle: this.config.paintStyle,
-      detailLevel: this.config.detailLevel,
-      paintSpeed: this.config.paintSpeed,
-      stagePauseSec: this.config.stagePauseSec,
-    });
-    if (!this.paintRenderer) {
-      this.paintRenderer = new IncrementalPaintRenderer(
-        this.activeSourceCanvas.width,
-        this.activeSourceCanvas.height,
-        this.config.paintStyle,
-      );
-    } else {
-      this.paintRenderer.reset(
-        this.activeSourceCanvas.width,
-        this.activeSourceCanvas.height,
-        this.config.paintStyle,
-      );
-    }
-    this.scene3d?.setRevealPhotoSource(this.activeSourceCanvas, this.config.paintStyle);
-    this.currentTime = ratio * this.plan.totalDurationSec;
-    this.syncSoundTrackersToTime(this.currentTime);
-  }
 
   public attachDisplayCanvas(canvas: HTMLCanvasElement): void {
     this.disposed = false;
@@ -355,7 +327,12 @@ export class PaintStrokeStudioEngine {
         paintSpeed: 1,
         stagePauseSec: 0,
       });
-      const r = new IncrementalPaintRenderer(src.width, src.height, this.config.paintStyle);
+      const r = new IncrementalPaintRenderer(
+        src.width,
+        src.height,
+        this.config.paintStyle,
+        Boolean(previewPlan.isAchromatic),
+      );
       const rendered = r.renderAtState(previewPlan.strokes, previewPlan.strokes.length, null, 0);
       const copy = document.createElement('canvas');
       copy.width = rendered.width;
@@ -369,14 +346,14 @@ export class PaintStrokeStudioEngine {
 
   public setViewTab(tab: StageTab): void {
     if (!this.rawSource) return;
-    if (tab === 'simulation' && (!this.hasGenerated || this.needsRegenerate)) {
-      this.generateSimulation();
-      return;
-    }
+    if (tab === 'simulation' && !this.hasGenerated) return;
     this.activeViewTab = tab;
-    if (tab !== 'simulation' && this.playing) {
-      this.playing = false;
-      silenceLiveAudio();
+    if (tab !== 'simulation') {
+      this.compareOriginal = tab === 'preview' ? this.compareOriginal : false;
+      if (this.playing) {
+        this.playing = false;
+        silenceLiveAudio();
+      }
     }
     if (tab === 'preview') {
       this.schedulePreviewPaint(true);
@@ -438,7 +415,9 @@ export class PaintStrokeStudioEngine {
     this.config = { ...this.config, ...patch };
 
     if (styleOrDetailChanged) {
-      this.rebuildPlanKeepRatio();
+      if (this.hasGenerated) {
+        this.needsRegenerate = true;
+      }
     } else if (timingChanged) {
       this.retimePlanKeepRatio();
     }
@@ -769,12 +748,14 @@ export class PaintStrokeStudioEngine {
         this.activeSourceCanvas.width,
         this.activeSourceCanvas.height,
         this.config.paintStyle,
+        Boolean(this.plan.isAchromatic),
       );
     } else {
       this.paintRenderer.reset(
         this.activeSourceCanvas.width,
         this.activeSourceCanvas.height,
         this.config.paintStyle,
+        Boolean(this.plan.isAchromatic),
       );
     }
     if (this.scene3d) {
@@ -789,12 +770,8 @@ export class PaintStrokeStudioEngine {
   }
 
   public play(): void {
-    if (!this.rawSource) return;
+    if (!this.rawSource || !this.hasGenerated || !this.plan) return;
     unlockLiveAudio();
-    if (!this.hasGenerated || this.needsRegenerate || !this.plan) {
-      this.generateSimulation();
-      return;
-    }
     if (this.activeViewTab !== 'simulation') {
       this.activeViewTab = 'simulation';
     }

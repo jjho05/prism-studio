@@ -6,6 +6,7 @@ import type {
   ShapeDataResult,
   VertexMeta,
 } from '../types/fourier';
+import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
 
 export function smoothPolylineCurve(pts: Point2D[], passes = 2): Point2D[] {
   if (pts.length < 4) return pts.map((p) => ({ x: p.x, y: p.y }));
@@ -590,10 +591,10 @@ export function buildVectorShapesFromRegions(
   }
 
   const isSolidComp = (c: RegionComp) =>
-    c.area >= 32 && c.interior >= 8 && c.interior / c.area >= 0.34 && c.interior2 >= 4;
+    c.area >= 18 && c.interior >= 4 && c.interior / c.area >= 0.28 && c.interior2 >= 1;
   const solidCandidates = comps.filter(isSolidComp);
   solidCandidates.sort((a, b) => b.area - a.area);
-  const maxShapesCap = 96;
+  const maxShapesCap = 148;
   let keptComps = solidCandidates.slice(0, maxShapesCap);
   const keptSet = new Set(keptComps.map((c) => c.id));
 
@@ -890,6 +891,7 @@ export function extractUniversalPolylines(
   const shapeGrid = shapeData ? shapeData.shapeGrid : null;
   const shapeBoundaryMask = shapeData ? shapeData.shapeBoundaryMask : null;
   const isSilhouetteOnly = renderMode === 'silhouette_only';
+  const isAchromatic = analyzeRgbaChroma(sm, fgMask, 1600).isAchromatic;
 
   const mag = new Float32Array(w * h);
   const dir = new Uint8Array(w * h);
@@ -1284,7 +1286,7 @@ export function extractUniversalPolylines(
 
       if (pts.length >= acceptMin) {
         const smoothed = smoothPolylineCurve(pts, smoothStrength > 35 ? 2 : 1);
-        const simplified = rdpSimplify(smoothed, 0.36);
+        const simplified = rdpSimplify(smoothed, detailLevel >= 75 ? 0.28 : 0.36);
 
         let sr = 0;
         let sg = 0;
@@ -1298,6 +1300,12 @@ export function extractUniversalPolylines(
         sr /= pts.length;
         sg /= pts.length;
         sb /= pts.length;
+        if (isAchromatic) {
+          const lum = lumaByte(sr, sg, sb);
+          sr = lum;
+          sg = lum;
+          sb = lum;
+        }
         const localLum = 0.299 * sr + 0.587 * sg + 0.114 * sb;
 
         let bgCount = 0;
@@ -1387,7 +1395,7 @@ export function extractUniversalPolylines(
 
   // Si la imagen está saturada y generó exceso de micro-trazos, conservar siempre los contornos de silueta (kind===1)
   // y los trazos internos más largos/prominentes para que Fourier calque la estructura principal sin ruido.
-  const maxPolylines = Math.max(240, Math.round(240 + detailLevel * 4.5));
+  const maxPolylines = Math.max(280, Math.round(280 + detailLevel * 5.2));
   if (polylines.length > maxPolylines) {
     polylines.sort((a, b) => {
       const sa = a.pts.length * (a.kind === 1 ? 3.5 : 1.0);

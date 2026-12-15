@@ -114,18 +114,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 { id: 'preview', label: 'Vista previa' },
                 { id: 'simulation', label: 'Pintura 3D' },
               ] as Array<{ id: StageTab; label: string }>
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                disabled={snapshot.exporting || !snapshot.hasImage}
-                className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
-                onClick={() => engine.setViewTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const tabDisabled =
+                snapshot.exporting ||
+                !snapshot.hasImage ||
+                (tab.id === 'simulation' && !snapshot.hasGenerated);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  disabled={tabDisabled}
+                  title={
+                    tab.id === 'simulation' && !snapshot.hasGenerated
+                      ? 'Primero pulsa Generar pintura 3D'
+                      : undefined
+                  }
+                  className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
+                  onClick={() => engine.setViewTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="macos-seg" role="group" aria-label="Formato del lienzo">
@@ -217,11 +228,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             )}
             <button
               type="button"
-              className="macos-btn macos-btn-xs is-accent"
+              className={`macos-btn macos-btn-xs ${snapshot.hasGenerated && snapshot.needsRegenerate ? 'is-warning' : 'is-accent'}`}
               onClick={() => engine.generateSimulation()}
             >
               <PlayIcon size={11} />
-              <span>Pintar 3D</span>
+              <span>{snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar pintura' : 'Pintar 3D'}</span>
             </button>
           </div>
         )}

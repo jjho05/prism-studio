@@ -70,6 +70,9 @@ export interface ExtractionResult {
   filledShapes: FilledShape[];
   polylines: PolylineSegment[];
   maskSource: 'heuristic';
+  fgMask: Uint8Array;
+  isAchromatic: boolean;
+  hasMaskCut: boolean;
 }
 
 export interface EpicycleTerm {

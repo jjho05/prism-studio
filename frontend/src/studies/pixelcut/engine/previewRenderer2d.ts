@@ -1,17 +1,13 @@
 import { getPreviewRectInCanvas } from '../../../shared/imageFraming';
+import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
+import {
+  drawCheckerboardRect,
+  isLightHexBg,
+  renderSideBySideCompare,
+} from '../../../shared/previewCompare';
 import type { ResolvedTheme } from '../../../shared/theme';
 import type { BlockMaterial, StudioConfig } from '../types/pixelcut';
 import type { ProcessedImageResult } from './imageProcessor';
-
-function isLightHex(hex: string): boolean {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return false;
-  const v = parseInt(m[1], 16);
-  const r = (v >> 16) & 255;
-  const g = (v >> 8) & 255;
-  const b = v & 255;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
-}
 
 export interface PreviewBlockRect {
   x: number;
@@ -59,6 +55,7 @@ function getOrBuildPixelCutFinalCanvas(
   const sh = preparedCanvas.height;
   const srcCtx = preparedCanvas.getContext('2d', { willReadFrequently: true })!;
   const srcData = srcCtx.getImageData(0, 0, sw, sh).data;
+  const isAchromatic = analyzeRgbaChroma(srcData, null, 1800).isAchromatic;
 
   const cellW = outW / cols;
   const cellH = outH / rows;
@@ -90,19 +87,33 @@ function getOrBuildPixelCutFinalCanvas(
       let mg = cnt > 0 ? sg / cnt : 128;
       let mb = cnt > 0 ? sb / cnt : 128;
 
+      if (isAchromatic) {
+        const lum = lumaByte(mr, mg, mb);
+        mr = lum;
+        mg = lum;
+        mb = lum;
+      }
+
       if (material === 'soap_glossy') {
-        mr = Math.min(255, mr * 1.03 + 6);
-        mg = Math.min(255, mg * 1.03 + 6);
-        mb = Math.min(255, mb * 1.03 + 8);
+        mr = Math.min(255, mr * 1.02 + 4);
+        mg = Math.min(255, mg * 1.02 + 4);
+        mb = Math.min(255, mb * 1.02 + (isAchromatic ? 4 : 6));
       } else if (material === 'marble_stone') {
         const avg = (mr + mg + mb) / 3;
         mr = mr * 0.88 + avg * 0.12;
         mg = mg * 0.88 + avg * 0.12;
         mb = mb * 0.88 + avg * 0.12;
       } else if (material === 'cake_velvet') {
-        mr = mr * 0.94 + 240 * 0.06;
-        mg = mg * 0.92 + 225 * 0.06;
-        mb = mb * 0.92 + 215 * 0.06;
+        const avg = (mr + mg + mb) / 3;
+        if (isAchromatic) {
+          mr = mr * 0.94 + avg * 0.06;
+          mg = mr;
+          mb = mr;
+        } else {
+          mr = mr * 0.95 + avg * 0.05;
+          mg = mg * 0.95 + avg * 0.05;
+          mb = mb * 0.95 + avg * 0.05;
+        }
       }
 
       ctx.fillStyle = `rgb(${Math.round(mr)},${Math.round(mg)},${Math.round(mb)})`;
@@ -162,7 +173,54 @@ export function renderOriginalOrPreviewFrame(params: {
 
   const defaultBg = resolvedTheme === 'light' ? '#eef2f7' : '#0e1015';
   const stageBg = config.sceneBgColor !== 'auto' ? config.sceneBgColor : defaultBg;
-  const isLightBackdrop = config.sceneBgColor !== 'auto' ? isLightHex(config.sceneBgColor) : resolvedTheme === 'light';
+  const isLightBackdrop = config.sceneBgColor !== 'auto' ? isLightHexBg(config.sceneBgColor) : resolvedTheme === 'light';
+
+  const finalResult =
+    mode === 'preview'
+      ? getOrBuildPixelCutFinalCanvas(
+          processed.preparedCanvas,
+          config.maxPixelsTarget,
+          config.material,
+        )
+      : null;
+  const ratioTxt = `${processed.slabWidth.toFixed(1)}×${processed.slabDepth.toFixed(1)}`;
+
+  if (mode === 'preview' && compareSplit && finalResult) {
+    const uiScale = Math.max(0.72, Math.min(1.4, Math.min(w, h) / 760));
+    const caption = `Resultado final (${finalResult.cols}×${finalResult.rows} · ${finalResult.cols * finalResult.rows} px) · Bloque ${ratioTxt}`;
+    renderSideBySideCompare({
+      ctx,
+      logicalW: w,
+      logicalH: h,
+      uiScale,
+      canvasBg: stageBg,
+      leftTitle: 'ORIGINAL',
+      rightTitle: `BLOQUE FINAL · ${finalResult.cols}×${finalResult.rows}`,
+      caption,
+      contentAspect: processed.width / Math.max(1, processed.height),
+      topInset: Math.round(h * 0.045),
+      drawLeft: (box) => {
+        drawCheckerboardRect(ctx, box.x, box.y, box.w, box.h, Math.max(10, Math.min(box.w, box.h) / 16), !isLightBackdrop);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(processed.originalCanvas, box.x, box.y, box.w, box.h);
+        ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = Math.max(1, uiScale);
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+      },
+      drawRight: (box) => {
+        ctx.fillStyle = isLightBackdrop ? '#ffffff' : '#181b22';
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(finalResult.canvas, box.x, box.y, box.w, box.h);
+        ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = Math.max(1, uiScale);
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+      },
+    });
+    return;
+  }
 
   ctx.fillStyle = stageBg;
   ctx.fillRect(0, 0, w, h);
@@ -183,57 +241,12 @@ export function renderOriginalOrPreviewFrame(params: {
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   ctx.restore();
 
-  const finalResult =
-    mode === 'preview'
-      ? getOrBuildPixelCutFinalCanvas(
-          processed.preparedCanvas,
-          config.maxPixelsTarget,
-          config.material,
-        )
-      : null;
-
   ctx.save();
   if (mode === 'original' || !finalResult) {
+    drawCheckerboardRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, !isLightBackdrop);
     ctx.drawImage(processed.originalCanvas, rect.x, rect.y, rect.w, rect.h);
-  } else if (!compareSplit) {
-    ctx.drawImage(finalResult.canvas, rect.x, rect.y, rect.w, rect.h);
   } else {
-    const half = Math.floor(rect.w / 2);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, rect.y, half, rect.h);
-    ctx.clip();
-    ctx.drawImage(processed.originalCanvas, rect.x, rect.y, rect.w, rect.h);
-    ctx.restore();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x + half, rect.y, rect.w - half, rect.h);
-    ctx.clip();
     ctx.drawImage(finalResult.canvas, rect.x, rect.y, rect.w, rect.h);
-    ctx.restore();
-
-    ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(rect.x + half, rect.y);
-    ctx.lineTo(rect.x + half, rect.y + rect.h);
-    ctx.stroke();
-
-    const tagFont = Math.max(12, Math.round(Math.min(w, h) * 0.017));
-    const tagH = Math.max(24, Math.round(tagFont * 1.9));
-    ctx.font = `700 ${tagFont}px Inter, sans-serif`;
-    const leftW = Math.round(ctx.measureText('Original').width + 20);
-    const rightTxt = `PixelCut ${finalResult.cols}×${finalResult.rows}`;
-    const rightW = Math.round(ctx.measureText(rightTxt).width + 22);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.fillRect(rect.x + 8, rect.y + 8, leftW, tagH);
-    ctx.fillRect(rect.x + rect.w - rightW - 8, rect.y + 8, rightW, tagH);
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Original', rect.x + 8 + leftW / 2, rect.y + 8 + tagH / 2);
-    ctx.fillText(rightTxt, rect.x + rect.w - rightW / 2 - 8, rect.y + 8 + tagH / 2);
   }
 
   ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.25)';
@@ -246,7 +259,6 @@ export function renderOriginalOrPreviewFrame(params: {
   ctx.fillStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.84)' : 'rgba(241, 245, 249, 0.84)';
   const capSize = Math.max(12, Math.round(w * 0.022));
   ctx.font = `600 ${capSize}px Inter, sans-serif`;
-  const ratioTxt = `${processed.slabWidth.toFixed(1)}×${processed.slabDepth.toFixed(1)}`;
   const caption =
     mode === 'original'
       ? `Original encuadrada · Bloque ${ratioTxt}`

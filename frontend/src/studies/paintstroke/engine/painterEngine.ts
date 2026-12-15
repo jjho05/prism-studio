@@ -1,3 +1,4 @@
+import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
 import type {
   BrushStroke,
   DetailLevel,
@@ -9,6 +10,7 @@ import type {
 interface GradientField {
   w: number;
   h: number;
+  isAchromatic: boolean;
   sourceData: Uint8ClampedArray;
   targetData: Uint8ClampedArray;
   gradMag: Float32Array;
@@ -30,11 +32,21 @@ function stylizeColor(
   b: number,
   style: PaintStyle,
   stageIdx: number,
+  isAchromatic = false,
 ): [number, number, number] {
   if (style === 'charcoal_sketch') {
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     // Warm charcoal / sepia pencil tones
     return [clamp255(lum * 0.96 + 8), clamp255(lum * 0.92 + 4), clamp255(lum * 0.86)];
+  }
+  if (isAchromatic) {
+    const lum = lumaByte(r, g, b);
+    if (style === 'watercolor') {
+      const lift = stageIdx === 1 ? 14 : 6;
+      const v = clamp255(lum + lift);
+      return [v, v, v];
+    }
+    return [lum, lum, lum];
   }
   if (style === 'watercolor') {
     // Slightly brighter, airy translucent wash
@@ -69,6 +81,7 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const imgData = ctx.getImageData(0, 0, w, h);
   const sourceData = imgData.data;
+  const isAchromatic = analyzeRgbaChroma(sourceData, null, 2000).isAchromatic;
 
   // Precompute style-matched final target RGB buffer so error evaluation works cleanly for all styles
   const targetData = new Uint8ClampedArray(sourceData.length);
@@ -76,12 +89,21 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
 
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
-    const r = sourceData[o];
-    const g = sourceData[o + 1];
-    const b = sourceData[o + 2];
+    let r = sourceData[o];
+    let g = sourceData[o + 1];
+    let b = sourceData[o + 2];
+    if (isAchromatic && paintStyle !== 'charcoal_sketch') {
+      const lum = lumaByte(r, g, b);
+      r = lum;
+      g = lum;
+      b = lum;
+      sourceData[o] = lum;
+      sourceData[o + 1] = lum;
+      sourceData[o + 2] = lum;
+    }
     rawLum[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-    const [tr, tg, tb] = stylizeColor(r, g, b, paintStyle, 4);
+    const [tr, tg, tb] = stylizeColor(r, g, b, paintStyle, 4, isAchromatic);
     targetData[o] = tr;
     targetData[o + 1] = tg;
     targetData[o + 2] = tb;
@@ -140,7 +162,7 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
     }
   }
 
-  return { w, h, sourceData, targetData, gradMag, tangentAngle };
+  return { w, h, isAchromatic, sourceData, targetData, gradMag, tangentAngle };
 }
 
 function sampleRegionAverage(
@@ -453,7 +475,7 @@ export function buildPainterlyTimeline(params: {
   let lastY = 0.5;
 
   // Live offscreen painted canvas simulator used for true residual-error planning across Stages 2..5
-  const simCanvas = createWovenCanvasTexture(w, h, paintStyle);
+  const simCanvas = createWovenCanvasTexture(w, h, paintStyle, field.isAchromatic);
   const simCtx = simCanvas.getContext('2d', { willReadFrequently: true })!;
 
   const commitStrokes = (
@@ -517,7 +539,7 @@ export function buildPainterlyTimeline(params: {
         const idx = py * w + px;
 
         const [rawR, rawG, rawB] = sampleRegionAverage(sourceData, w, h, nx, ny, width1);
-        const rgb = stylizeColor(rawR, rawG, rawB, paintStyle, 1);
+        const rgb = stylizeColor(rawR, rawG, rawB, paintStyle, 1, field.isAchromatic);
 
         const mag = field.gradMag[idx];
         const distBg = Math.hypot(rawR - cornerRgb[0], rawG - cornerRgb[1], rawB - cornerRgb[2]) / 441;
@@ -632,17 +654,17 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 44 : isUltra ? 78 : 60,
-      maxStrokes: isFast ? 210 : isUltra ? 880 : 520,
-      widthNorm: 0.0056,
-      lenNorm: 0.016,
-      alpha: paintStyle === 'watercolor' ? 0.84 : 0.96,
+      baseGridShortSide: isFast ? 44 : isUltra ? 82 : 62,
+      maxStrokes: isFast ? 220 : isUltra ? 960 : 580,
+      widthNorm: 0.0054,
+      lenNorm: 0.0155,
+      alpha: paintStyle === 'watercolor' ? 0.85 : 0.96,
       maxColorDrift: 26,
-      minAvgErr: 10,
-      minMaxErr: 18,
-      seedColorWeight: 0.85,
+      minAvgErr: 8,
+      minMaxErr: 14,
+      seedColorWeight: 0.86,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0052,
+      durPerStroke: 0.0050,
       pauseMul: 0.0,
       detailPct: 92,
       emitPause: false,
@@ -651,17 +673,17 @@ export function buildPainterlyTimeline(params: {
     {
       stageIndex: 5,
       stageName: 'Acabado Fiel',
-      baseGridShortSide: isFast ? 56 : isUltra ? 104 : 80,
-      maxStrokes: isFast ? 180 : isUltra ? 960 : 550,
-      widthNorm: 0.0036,
-      lenNorm: 0.0105,
-      alpha: paintStyle === 'watercolor' ? 0.88 : 0.98,
-      maxColorDrift: 22,
-      minAvgErr: 8,
-      minMaxErr: 15,
-      seedColorWeight: 0.90,
+      baseGridShortSide: isFast ? 58 : isUltra ? 108 : 84,
+      maxStrokes: isFast ? 210 : isUltra ? 1150 : 680,
+      widthNorm: 0.0034,
+      lenNorm: 0.010,
+      alpha: paintStyle === 'watercolor' ? 0.90 : 0.98,
+      maxColorDrift: 20,
+      minAvgErr: 6,
+      minMaxErr: 11,
+      seedColorWeight: 0.92,
       enforceCanvasImprovement: true,
-      durPerStroke: 0.0048,
+      durPerStroke: 0.0045,
       pauseMul: 0.36,
       detailPct: 100,
       emitPause: true,
@@ -807,6 +829,7 @@ export function buildPainterlyTimeline(params: {
     introHoldSec,
     finalHoldSec,
     totalDurationSec: t + finalHoldSec,
+    isAchromatic: field.isAchromatic,
   };
 }
 
@@ -875,20 +898,27 @@ export function retimePainterlyTimeline(
     introHoldSec,
     finalHoldSec,
     totalDurationSec: t + finalHoldSec,
+    isAchromatic: plan.isAchromatic,
   };
 }
 
-export function createWovenCanvasTexture(w: number, h: number, style: PaintStyle): HTMLCanvasElement {
+export function createWovenCanvasTexture(
+  w: number,
+  h: number,
+  style: PaintStyle,
+  isAchromatic = false,
+): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
 
-  ctx.fillStyle = style === 'charcoal_sketch' ? '#f4efe4' : '#f7f5f0';
+  ctx.fillStyle = style === 'charcoal_sketch' ? '#f4efe4' : isAchromatic ? '#f6f6f7' : '#f7f5f0';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle cotton/linen canvas weave lines
-  ctx.strokeStyle = 'rgba(130, 120, 105, 0.055)';
+  ctx.strokeStyle =
+    isAchromatic && style !== 'charcoal_sketch' ? 'rgba(128, 128, 132, 0.045)' : 'rgba(130, 120, 105, 0.055)';
   ctx.lineWidth = 1;
   const step = 4;
   ctx.beginPath();
@@ -912,7 +942,10 @@ export function createWovenCanvasTexture(w: number, h: number, style: PaintStyle
     Math.max(w, h) * 0.75,
   );
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(90, 75, 58, 0.08)');
+  vig.addColorStop(
+    1,
+    isAchromatic && style !== 'charcoal_sketch' ? 'rgba(72, 72, 76, 0.06)' : 'rgba(90, 75, 58, 0.08)',
+  );
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 
@@ -963,7 +996,7 @@ export function drawBrushStrokeSegment(
     const shadowAlpha = s.stageIndex === 4 ? s.alpha * 0.07 : s.alpha * 0.16;
     const off = s.stageIndex === 4 ? 0.65 : 1.3;
     ctx.globalAlpha = shadowAlpha;
-    ctx.strokeStyle = 'rgba(20, 15, 10, 0.7)';
+    ctx.strokeStyle = 'rgba(18, 18, 20, 0.7)';
     ctx.lineWidth = strokeW * 1.03;
     ctx.beginPath();
     ctx.moveTo(px0 + off, py0 + off * 1.25);
@@ -1012,9 +1045,9 @@ export class IncrementalPaintRenderer {
   private committedCount = 0;
   private paintStyle: PaintStyle;
 
-  constructor(w: number, h: number, paintStyle: PaintStyle) {
+  constructor(w: number, h: number, paintStyle: PaintStyle, isAchromatic = false) {
     this.paintStyle = paintStyle;
-    this.blankTemplate = createWovenCanvasTexture(w, h, paintStyle);
+    this.blankTemplate = createWovenCanvasTexture(w, h, paintStyle, isAchromatic);
 
     this.committedCanvas = document.createElement('canvas');
     this.committedCanvas.width = w;
@@ -1033,9 +1066,9 @@ export class IncrementalPaintRenderer {
     this.committedCount = 0;
   }
 
-  public reset(w: number, h: number, paintStyle: PaintStyle): void {
+  public reset(w: number, h: number, paintStyle: PaintStyle, isAchromatic = false): void {
     this.paintStyle = paintStyle;
-    this.blankTemplate = createWovenCanvasTexture(w, h, paintStyle);
+    this.blankTemplate = createWovenCanvasTexture(w, h, paintStyle, isAchromatic);
     this.committedCanvas.width = w;
     this.committedCanvas.height = h;
     this.compositeCanvas.width = w;

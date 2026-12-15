@@ -260,11 +260,11 @@ export class PixelCutScene3D {
     this.camera.position.set(0.0, 9.2, 8.2);
     this.camera.lookAt(0, -0.2, 0);
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight(0xfff8eb, 0x3b4d2b, 0.85);
+    // Neutral balanced studio + daylight lighting so grayscale/neutral blocks render true to preview
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4048, 0.9);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff5e4, 2.0);
+    const sun = new THREE.DirectionalLight(0xfffdf9, 1.92);
     sun.position.set(4.2, 7.5, 4.5);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
@@ -631,6 +631,7 @@ export class PixelCutScene3D {
             this.cachedColors[cOff],
             this.cachedColors[cOff + 1],
             this.cachedColors[cOff + 2],
+            THREE.SRGBColorSpace,
           );
           this.instancedPixels.setColorAt(idx, this.colorObj);
           idx++;

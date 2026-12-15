@@ -253,14 +253,14 @@ export class PixelCutStudioEngine {
 
   public setViewTab(tab: StageTab): void {
     if (!this.rawSource) return;
-    if (tab === 'simulation' && (!this.hasGenerated || this.needsRegenerate)) {
-      this.generateSimulation();
-      return;
-    }
+    if (tab === 'simulation' && !this.hasGenerated) return;
     this.activeViewTab = tab;
-    if (tab !== 'simulation' && this.playing) {
-      this.playing = false;
-      silenceLiveAudio();
+    if (tab !== 'simulation') {
+      this.compareOriginal = tab === 'preview' ? this.compareOriginal : false;
+      if (this.playing) {
+        this.playing = false;
+        silenceLiveAudio();
+      }
     }
     this.renderCurrentFrame();
     this.emit();
@@ -614,12 +614,8 @@ export class PixelCutStudioEngine {
   }
 
   public play(): void {
-    if (!this.rawSource) return;
+    if (!this.rawSource || !this.hasGenerated) return;
     unlockLiveAudio();
-    if (!this.hasGenerated || this.needsRegenerate) {
-      this.generateSimulation();
-      return;
-    }
     if (this.activeViewTab !== 'simulation') {
       this.activeViewTab = 'simulation';
     }

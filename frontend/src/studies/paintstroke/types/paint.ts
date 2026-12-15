@@ -57,6 +57,7 @@ export interface PaintTimelinePlan {
   introHoldSec: number;
   finalHoldSec: number;
   totalDurationSec: number;
+  isAchromatic?: boolean;
 }
 
 export interface BrushPose3D {

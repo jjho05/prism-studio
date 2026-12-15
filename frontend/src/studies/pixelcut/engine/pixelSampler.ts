@@ -1,3 +1,5 @@
+import { analyzeRgbaChroma, neutralizeRgbaInPlace } from '../../../shared/colorNeutrality';
+
 export interface SampledImage {
   width: number;
   height: number;
@@ -14,6 +16,10 @@ export function prepareAdaptedSampledImage(sourceCanvas: HTMLCanvasElement): Sam
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(sourceCanvas, 0, 0, w, h);
   const imgData = ctx.getImageData(0, 0, w, h);
+  if (analyzeRgbaChroma(imgData.data, null, 2000).isAchromatic) {
+    neutralizeRgbaInPlace(imgData.data);
+    ctx.putImageData(imgData, 0, 0);
+  }
 
   return {
     width: w,

@@ -128,7 +128,7 @@ export class PaintStrokeScene3D {
   private canvasTexW = 0;
   private canvasTexH = 0;
   private revealPlane: THREE.Mesh;
-  private revealMat: THREE.MeshBasicMaterial;
+  private revealMat: THREE.MeshStandardMaterial;
 
   private brush: THREE.Group;
   private bristleTipMat: THREE.MeshStandardMaterial;
@@ -181,11 +181,11 @@ export class PaintStrokeScene3D {
     this.camera.position.set(0.0, 0.35, 8.8);
     this.camera.lookAt(0, -0.05, 0);
 
-    // Warm studio key + soft ambient fill
-    const hemi = new THREE.HemisphereLight(0xfffaf2, 0x2b2622, 0.95);
+    // Neutral balanced studio lighting so painted artwork + monochrome inputs stay accurate
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x303238, 0.95);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e0, 1.75);
+    const key = new THREE.DirectionalLight(0xfffdf9, 1.72);
     key.position.set(3.8, 5.5, 6.2);
     key.castShadow = true;
     key.shadow.mapSize.width = 2048;
@@ -298,8 +298,13 @@ export class PaintStrokeScene3D {
     this.canvasBox.receiveShadow = true;
     this.easelTiltGroup.add(this.canvasBox);
 
-    // Optional HD photo reveal overlay
-    this.revealMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
+    // Optional HD photo reveal overlay matched in lighting response to canvasFrontMat
+    this.revealMat = new THREE.MeshStandardMaterial({
+      transparent: true,
+      opacity: 0,
+      roughness: 0.78,
+      metalness: 0.01,
+    });
     this.revealPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.revealMat);
     this.revealPlane.position.z = 0.043;
     this.easelTiltGroup.add(this.revealPlane);

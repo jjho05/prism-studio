@@ -56,7 +56,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn btn-icon-label"
-            disabled={isBusy || noImage}
+            disabled={isBusy || !snapshot.hasGenerated}
             onClick={() => engine.togglePlay()}
           >
             {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}

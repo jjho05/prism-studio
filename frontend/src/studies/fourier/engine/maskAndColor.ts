@@ -1,4 +1,5 @@
 import type { BgMode, CustomBgSeed, RenderMode } from '../types/fourier';
+import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
 
 export interface ForegroundMaskOutput {
   fgMask: Uint8Array;
@@ -374,6 +375,7 @@ export interface ColorLayerResult {
   posterImageData: ImageData;
   regionCode: Int32Array | Uint8Array;
   palette: Array<[number, number, number]>;
+  isAchromatic: boolean;
 }
 
 /**
@@ -390,6 +392,7 @@ export function createUniversalColorLayer(
   const out = new ImageData(w, h);
   const dst = out.data;
   const regionCode = new Uint8Array(w * h);
+  const isAchromatic = analyzeRgbaChroma(src, fgMask, 2400).isAchromatic;
 
   if (renderMode === 'silhouette_only') {
     let rSum = 0;
@@ -405,12 +408,14 @@ export function createUniversalColorLayer(
       bSum += src[i4 + 2];
       fgCnt++;
     }
-    if (fgCnt === 0) return { posterImageData: out, regionCode, palette: [] };
-    const avgCol: [number, number, number] = [
-      Math.round(rSum / fgCnt),
-      Math.round(gSum / fgCnt),
-      Math.round(bSum / fgCnt),
-    ];
+    if (fgCnt === 0) return { posterImageData: out, regionCode, palette: [], isAchromatic };
+    const rAvg = Math.round(rSum / fgCnt);
+    const gAvg = Math.round(gSum / fgCnt);
+    const bAvg = Math.round(bSum / fgCnt);
+    const lumAvg = lumaByte(rAvg, gAvg, bAvg);
+    const avgCol: [number, number, number] = isAchromatic
+      ? [lumAvg, lumAvg, lumAvg]
+      : [rAvg, gAvg, bAvg];
     for (let i = 0; i < w * h; i++) {
       if (!fgMask[i]) continue;
       const i4 = i * 4;
@@ -419,7 +424,7 @@ export function createUniversalColorLayer(
       dst[i4 + 2] = avgCol[2];
       dst[i4 + 3] = 255;
     }
-    return { posterImageData: out, regionCode, palette: [avgCol] };
+    return { posterImageData: out, regionCode, palette: [avgCol], isAchromatic };
   }
 
   const samples: Array<[number, number, number]> = [];
@@ -428,7 +433,7 @@ export function createUniversalColorLayer(
     if (fgMask[i]) samples.push([src[i * 4], src[i * 4 + 1], src[i * 4 + 2]]);
   }
   if (samples.length === 0) {
-    return { posterImageData: out, regionCode, palette: [] };
+    return { posterImageData: out, regionCode, palette: [], isAchromatic };
   }
 
   const K = 10;
@@ -712,11 +717,15 @@ export function createUniversalColorLayer(
         tot.bSum += compStats[c].bSum;
       }
       for (const [r, tot] of rootTotals.entries()) {
-        mergedPalette.push([
-          Math.round(tot.rSum / Math.max(1, tot.area)),
-          Math.round(tot.gSum / Math.max(1, tot.area)),
-          Math.round(tot.bSum / Math.max(1, tot.area)),
-        ]);
+        const cr = Math.round(tot.rSum / Math.max(1, tot.area));
+        const cg = Math.round(tot.gSum / Math.max(1, tot.area));
+        const cb = Math.round(tot.bSum / Math.max(1, tot.area));
+        if (isAchromatic) {
+          const lum = lumaByte(cr, cg, cb);
+          mergedPalette.push([lum, lum, lum]);
+        } else {
+          mergedPalette.push([cr, cg, cb]);
+        }
         rootToCode[r] = mergedPalette.length;
       }
 
@@ -730,12 +739,26 @@ export function createUniversalColorLayer(
     }
   }
 
+  if (isAchromatic) {
+    for (let c = 0; c < finalPalette.length; c++) {
+      const lum = lumaByte(finalPalette[c][0], finalPalette[c][1], finalPalette[c][2]);
+      finalPalette[c] = [lum, lum, lum];
+    }
+  }
+
   for (let i = 0; i < w * h; i++) {
     if (!fgMask[i]) continue;
     if (renderMode === 'photo_exact') {
-      dst[i * 4] = src[i * 4];
-      dst[i * 4 + 1] = src[i * 4 + 1];
-      dst[i * 4 + 2] = src[i * 4 + 2];
+      if (isAchromatic) {
+        const lum = lumaByte(src[i * 4], src[i * 4 + 1], src[i * 4 + 2]);
+        dst[i * 4] = lum;
+        dst[i * 4 + 1] = lum;
+        dst[i * 4 + 2] = lum;
+      } else {
+        dst[i * 4] = src[i * 4];
+        dst[i * 4 + 1] = src[i * 4 + 1];
+        dst[i * 4 + 2] = src[i * 4 + 2];
+      }
       dst[i * 4 + 3] = 255;
     } else {
       const col = finalPalette[finalCode[i] - 1] ?? [src[i * 4], src[i * 4 + 1], src[i * 4 + 2]];
@@ -746,5 +769,5 @@ export function createUniversalColorLayer(
     }
   }
 
-  return { posterImageData: out, regionCode: finalCode, palette: finalPalette };
+  return { posterImageData: out, regionCode: finalCode, palette: finalPalette, isAchromatic };
 }

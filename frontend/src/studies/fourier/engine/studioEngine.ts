@@ -15,9 +15,10 @@ import type {
 } from '../types/fourier';
 import { analyzeFourierAudioScore, LiveFourierAudioController, type FourierAudioScore } from './audioSynth';
 import {
+  buildFourierPreviewStage,
   computeFourierStagesAndSpectrumHybrid,
   computeStageTopPad,
-  resolveSegmentStrokeColor,
+  refreshArmsStrokeColors,
 } from './fourierMath';
 import {
   buildParametricPiCanvas,
@@ -96,6 +97,10 @@ export class FourierStudioEngine {
   private customBgSeeds: CustomBgSeed[] = [];
   private cachedExtraction: ExtractionResult | null = null;
   private lastImgSignature = '';
+  private previewStage: FourierStage | null = null;
+  private previewGeomSig = '';
+  private previewColorSig = '';
+  private previewStageTimer: number | null = null;
   private extractSeq = 0;
   private generateSeq = 0;
   private loadSeq = 0;
@@ -294,6 +299,10 @@ export class FourierStudioEngine {
   }
 
   unmount(): void {
+    if (this.previewStageTimer !== null) {
+      window.clearTimeout(this.previewStageTimer);
+      this.previewStageTimer = null;
+    }
     this.abortExportRequested = true;
     this.loadSeq++;
     this.generateSeq++;
@@ -594,6 +603,8 @@ export class FourierStudioEngine {
       this.getActiveStrokeColorPref(),
       this.config.fillAlpha / 100,
       this.config.strokeWidth / 10,
+      this.previewStage,
+      this.config.bridgeStyle,
     );
   }
 
@@ -701,7 +712,7 @@ export class FourierStudioEngine {
     if (mySeq !== this.extractSeq) return null;
 
     const smoothed = applyBilateralSmoothingFast(rawImgData, maskOut.fgMask, pw, ph, smoothLevel);
-    const { posterImageData, regionCode, palette } = createUniversalColorLayer(
+    const { posterImageData, regionCode, palette, isAchromatic } = createUniversalColorLayer(
       smoothed,
       maskOut.fgMask,
       pw,
@@ -736,6 +747,16 @@ export class FourierStudioEngine {
     posterCanvas.height = ph;
     posterCanvas.getContext('2d')!.putImageData(posterImageData, 0, 0);
 
+    let hasMaskCut = bgMode !== 'keep' || this.customBgSeeds.length > 0;
+    if (!hasMaskCut) {
+      for (let i = 0; i < maskOut.fgMask.length; i++) {
+        if (!maskOut.fgMask[i]) {
+          hasMaskCut = true;
+          break;
+        }
+      }
+    }
+
     this.maskSource = maskOut.source;
     this.cachedExtraction = {
       pw,
@@ -745,8 +766,12 @@ export class FourierStudioEngine {
       filledShapes: shapeData.filledShapes,
       polylines,
       maskSource: maskOut.source,
+      fgMask: maskOut.fgMask,
+      isAchromatic,
+      hasMaskCut,
     };
     this.lastImgSignature = imgSig;
+    this.refreshPreviewStageSync();
 
     const shapeCnt = shapeData.filledShapes.length;
     const trCount = polylines.length;
@@ -762,26 +787,71 @@ export class FourierStudioEngine {
     return this.cachedExtraction;
   }
 
+  private refreshPreviewStageSync(): void {
+    const ext = this.cachedExtraction;
+    if (!ext) {
+      this.previewStage = null;
+      this.previewGeomSig = '';
+      this.previewColorSig = '';
+      return;
+    }
+    const { traceMode, maxArms, harmonicsPct, renderMode, canvasBg, fillAlpha } = this.config;
+    const colorPref = this.getActiveStrokeColorPref();
+    const geomSig = `${this.lastImgSignature}|${traceMode}|${maxArms}|${harmonicsPct}|${renderMode}`;
+    const colorSig = `${colorPref}|${canvasBg}|${fillAlpha}`;
+
+    if (this.previewStage && this.previewGeomSig === geomSig) {
+      if (this.previewColorSig !== colorSig) {
+        refreshArmsStrokeColors(
+          this.previewStage.arms,
+          colorPref,
+          renderMode,
+          canvasBg,
+          fillAlpha / 100,
+        );
+        this.previewColorSig = colorSig;
+      }
+      return;
+    }
+
+    this.previewStage = buildFourierPreviewStage(ext.polylines, {
+      traceMode,
+      numArms: maxArms,
+      harmonicsRatio: harmonicsPct / 100,
+      colorPref,
+      renderMode,
+      canvasBg,
+      fillAlpha: fillAlpha / 100,
+      filledShapes: ext.filledShapes,
+    });
+    this.previewGeomSig = geomSig;
+    this.previewColorSig = colorSig;
+  }
+
+  private schedulePreviewStageSync(immediate = false): void {
+    if (this.previewStageTimer !== null) {
+      window.clearTimeout(this.previewStageTimer);
+      this.previewStageTimer = null;
+    }
+    this.previewStageTimer = window.setTimeout(() => {
+      this.previewStageTimer = null;
+      this.refreshPreviewStageSync();
+      this.renderCurrentFrameImmediate();
+    }, immediate ? 0 : 42);
+  }
+
   private refreshSimulationStrokeColors(): void {
     if (!this.hasGenerated || this.timelineStages.length === 0) return;
     const colorPref = this.getActiveStrokeColorPref();
     const fillAlpha = this.config.fillAlpha / 100;
     for (let s = 0; s < this.timelineStages.length; s++) {
-      const arms = this.timelineStages[s].arms;
-      for (let a = 0; a < arms.length; a++) {
-        const pts = arms[a].exactPoints;
-        for (let i = 0; i < pts.length; i++) {
-          if (pts[i].segMeta) {
-            pts[i].color = resolveSegmentStrokeColor(
-              pts[i].segMeta!,
-              colorPref,
-              this.config.renderMode,
-              this.config.canvasBg,
-              fillAlpha,
-            );
-          }
-        }
-      }
+      refreshArmsStrokeColors(
+        this.timelineStages[s].arms,
+        colorPref,
+        this.config.renderMode,
+        this.config.canvasBg,
+        fillAlpha,
+      );
     }
   }
 
@@ -861,6 +931,7 @@ export class FourierStudioEngine {
 
     if (extractionChanged) {
       this.lastImgSignature = '';
+      this.previewGeomSig = '';
       if (this.source) {
         if (prev.bgMode !== next.bgMode || prev.bgTol !== next.bgTol) {
           this.activeViewTab = 'mask';
@@ -872,6 +943,15 @@ export class FourierStudioEngine {
         }
         void this.ensureExtractionAndMaskPreview(true);
       }
+    } else if (
+      (prev.traceMode !== next.traceMode ||
+        prev.maxArms !== next.maxArms ||
+        prev.harmonicsPct !== next.harmonicsPct) &&
+      this.cachedExtraction
+    ) {
+      this.schedulePreviewStageSync(false);
+    } else if (strokeStyleChanged && this.previewStage) {
+      this.refreshPreviewStageSync();
     }
 
     if (strokeStyleChanged && this.hasGenerated) {
@@ -1001,6 +1081,13 @@ export class FourierStudioEngine {
     this.customBgSeeds = [];
     this.cachedExtraction = null;
     this.lastImgSignature = '';
+    this.previewStage = null;
+    this.previewGeomSig = '';
+    this.previewColorSig = '';
+    if (this.previewStageTimer !== null) {
+      window.clearTimeout(this.previewStageTimer);
+      this.previewStageTimer = null;
+    }
     this.lastLayout = null;
     this.lastMaskViewLayout = null;
     this.compareOriginal = false;
@@ -1050,6 +1137,13 @@ export class FourierStudioEngine {
     this.customBgSeeds = [];
     this.cachedExtraction = null;
     this.lastImgSignature = '';
+    this.previewStage = null;
+    this.previewGeomSig = '';
+    this.previewColorSig = '';
+    if (this.previewStageTimer !== null) {
+      window.clearTimeout(this.previewStageTimer);
+      this.previewStageTimer = null;
+    }
     this.lastLayout = null;
     this.lastMaskViewLayout = null;
     this.compareOriginal = false;
