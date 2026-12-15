@@ -32,10 +32,16 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   onExportVideoInstead,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const isBusyRef = useRef(isBusy);
+  const onCancelRef = useRef(onCancel);
+  isBusyRef.current = isBusy;
+  onCancelRef.current = onCancel;
+  const isOpen = Boolean(pending);
 
   useEffect(() => {
-    if (!pending) return undefined;
-    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!isOpen) return undefined;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const getFocusable = (): HTMLElement[] => {
       if (!dialogRef.current) return [];
@@ -47,9 +53,13 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isBusy) {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        onCancel();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        if (!isBusyRef.current) {
+          onCancelRef.current();
+        }
         return;
       }
       if (e.key === 'Tab') {
@@ -70,14 +80,20 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
+    // Capture phase ensures Escape closes the confirmation modal before background fullscreen handlers
+    window.addEventListener('keydown', onKeyDown, true);
+    const firstBtn = getFocusable()[0];
+    firstBtn?.focus();
+
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      if (prevFocus && document.contains(prevFocus)) {
-        prevFocus.focus();
+      window.removeEventListener('keydown', onKeyDown, true);
+      const prev = prevFocusRef.current;
+      prevFocusRef.current = null;
+      if (prev && document.contains(prev)) {
+        prev.focus();
       }
     };
-  }, [pending, isBusy, onCancel]);
+  }, [isOpen]);
 
   if (!pending) return null;
 

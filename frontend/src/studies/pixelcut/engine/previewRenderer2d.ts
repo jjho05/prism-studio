@@ -1,5 +1,17 @@
+import { getPreviewRectInCanvas } from '../../../shared/imageFraming';
+import type { ResolvedTheme } from '../../../shared/theme';
 import type { BlockMaterial, StudioConfig } from '../types/pixelcut';
 import type { ProcessedImageResult } from './imageProcessor';
+
+function isLightHex(hex: string): boolean {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return false;
+  const v = parseInt(m[1], 16);
+  const r = (v >> 16) & 255;
+  const g = (v >> 8) & 255;
+  const b = v & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+}
 
 export interface PreviewBlockRect {
   x: number;
@@ -26,10 +38,9 @@ function getOrBuildPixelCutFinalCanvas(
   preparedCanvas: HTMLCanvasElement,
   maxPixelsTarget: number,
   material: BlockMaterial,
-  revealFinalPhoto: boolean,
 ): { canvas: HTMLCanvasElement; cols: number; rows: number } {
   const { cols, rows } = getFinalGridDimensions(maxPixelsTarget);
-  const key = `${cols}x${rows}|${material}|${revealFinalPhoto ? 1 : 0}`;
+  const key = `${cols}x${rows}|${material}`;
   const cached = pixelPreviewCache.get(preparedCanvas);
   if (cached && cached.key === key) {
     return { canvas: cached.canvas, cols: cached.cols, rows: cached.rows };
@@ -42,12 +53,6 @@ function getOrBuildPixelCutFinalCanvas(
   out.width = outW;
   out.height = outH;
   const ctx = out.getContext('2d')!;
-
-  if (revealFinalPhoto) {
-    ctx.drawImage(preparedCanvas, 0, 0, outW, outH);
-    pixelPreviewCache.set(preparedCanvas, { key, canvas: out, cols, rows });
-    return { canvas: out, cols, rows };
-  }
 
   // Exact cell-by-cell color averaging matching PixelCut's final 3D slab mosaic
   const sw = preparedCanvas.width;
@@ -137,23 +142,7 @@ export function getPreviewBlockRect(
   blockW: number,
   blockH: number,
 ): PreviewBlockRect {
-  const maxW = canvasW * 0.82;
-  const maxH = canvasH * 0.72;
-  const ratio = Math.max(0.32, Math.min(3.5, blockW / Math.max(1, blockH)));
-
-  let w = maxW;
-  let h = w / ratio;
-  if (h > maxH) {
-    h = maxH;
-    w = h * ratio;
-  }
-
-  return {
-    x: Math.round((canvasW - w) * 0.5),
-    y: Math.round((canvasH - h) * 0.5),
-    w: Math.round(w),
-    h: Math.round(h),
-  };
+  return getPreviewRectInCanvas(canvasW, canvasH, blockW, blockH, 0.82, 0.72);
 }
 
 export function renderOriginalOrPreviewFrame(params: {
@@ -162,30 +151,35 @@ export function renderOriginalOrPreviewFrame(params: {
   mode: 'original' | 'preview';
   compareSplit: boolean;
   config: StudioConfig;
+  resolvedTheme?: ResolvedTheme;
 }): void {
-  const { targetCanvas, processed, mode, compareSplit, config } = params;
+  const { targetCanvas, processed, mode, compareSplit, config, resolvedTheme = 'dark' } = params;
   const ctx = targetCanvas.getContext('2d');
   if (!ctx) return;
 
   const w = targetCanvas.width;
   const h = targetCanvas.height;
 
-  ctx.fillStyle = config.sceneBgColor !== 'auto' ? config.sceneBgColor : '#0e1015';
+  const defaultBg = resolvedTheme === 'light' ? '#eef2f7' : '#0e1015';
+  const stageBg = config.sceneBgColor !== 'auto' ? config.sceneBgColor : defaultBg;
+  const isLightBackdrop = config.sceneBgColor !== 'auto' ? isLightHex(config.sceneBgColor) : resolvedTheme === 'light';
+
+  ctx.fillStyle = stageBg;
   ctx.fillRect(0, 0, w, h);
 
   const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.45, Math.max(w, h) * 0.7);
-  grad.addColorStop(0, 'rgba(77, 178, 255, 0.09)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
+  grad.addColorStop(0, isLightBackdrop ? 'rgba(38, 142, 245, 0.08)' : 'rgba(77, 178, 255, 0.09)');
+  grad.addColorStop(1, isLightBackdrop ? 'rgba(15, 23, 42, 0.06)' : 'rgba(0, 0, 0, 0.25)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
   const rect = getPreviewBlockRect(w, h, processed.width, processed.height);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowColor = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = 24;
   ctx.shadowOffsetY = 10;
-  ctx.fillStyle = '#181b22';
+  ctx.fillStyle = isLightBackdrop ? '#ffffff' : '#181b22';
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   ctx.restore();
 
@@ -195,7 +189,6 @@ export function renderOriginalOrPreviewFrame(params: {
           processed.preparedCanvas,
           config.maxPixelsTarget,
           config.material,
-          config.revealFinalPhoto,
         )
       : null;
 
@@ -220,39 +213,44 @@ export function renderOriginalOrPreviewFrame(params: {
     ctx.drawImage(finalResult.canvas, rect.x, rect.y, rect.w, rect.h);
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(rect.x + half, rect.y);
     ctx.lineTo(rect.x + half, rect.y + rect.h);
     ctx.stroke();
 
-    ctx.font = '700 12px Inter, sans-serif';
+    const tagFont = Math.max(12, Math.round(Math.min(w, h) * 0.017));
+    const tagH = Math.max(24, Math.round(tagFont * 1.9));
+    ctx.font = `700 ${tagFont}px Inter, sans-serif`;
+    const leftW = Math.round(ctx.measureText('Original').width + 20);
+    const rightTxt = `PixelCut ${finalResult.cols}×${finalResult.rows}`;
+    const rightW = Math.round(ctx.measureText(rightTxt).width + 22);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.fillRect(rect.x + 8, rect.y + 8, 68, 22);
-    ctx.fillRect(rect.x + rect.w - 118, rect.y + 8, 110, 22);
+    ctx.fillRect(rect.x + 8, rect.y + 8, leftW, tagH);
+    ctx.fillRect(rect.x + rect.w - rightW - 8, rect.y + 8, rightW, tagH);
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Original', rect.x + 42, rect.y + 19);
-    ctx.fillText(`PixelCut ${finalResult.cols}×${finalResult.rows}`, rect.x + rect.w - 63, rect.y + 19);
+    ctx.fillText('Original', rect.x + 8 + leftW / 2, rect.y + 8 + tagH / 2);
+    ctx.fillText(rightTxt, rect.x + rect.w - rightW / 2 - 8, rect.y + 8 + tagH / 2);
   }
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.25)';
   ctx.lineWidth = 2;
   ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
   ctx.restore();
 
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(241, 245, 249, 0.82)';
-  const capSize = Math.max(12, Math.round(w * 0.024));
+  ctx.fillStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.84)' : 'rgba(241, 245, 249, 0.84)';
+  const capSize = Math.max(12, Math.round(w * 0.022));
   ctx.font = `600 ${capSize}px Inter, sans-serif`;
   const ratioTxt = `${processed.slabWidth.toFixed(1)}×${processed.slabDepth.toFixed(1)}`;
   const caption =
     mode === 'original'
       ? `Original encuadrada · Bloque ${ratioTxt}`
       : `Resultado final (${finalResult!.cols}×${finalResult!.rows} · ${finalResult!.cols * finalResult!.rows} px) · Bloque ${ratioTxt}`;
-  ctx.fillText(caption, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)));
+  ctx.fillText(caption, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)), w * 0.92);
   ctx.restore();
 }

@@ -25,7 +25,7 @@ function makeCanvasSource(name: string, draw: (ctx: CanvasRenderingContext2D, w:
     name,
     width: w,
     height: h,
-    originType: 'parametric',
+    originType: 'preset',
   };
 }
 

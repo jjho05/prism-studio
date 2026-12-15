@@ -35,16 +35,23 @@ export function isNoFillRenderMode(mode: RenderMode): boolean {
   return mode === 'vectors_only' || mode === 'silhouette_only';
 }
 
-/** Calcula el margen superior reservado para el banner de fórmula o etapa sin invadir la figura. */
+/** Calcula el margen superior reservado para el banner de fórmula, título opcional o etapa sin invadir la figura. */
 export function computeStageTopPad(
   logicalW: number,
   logicalH: number,
   revealMode: string,
   showFormula: boolean,
+  hasTopText = false,
 ): number {
+  const isTallPortrait = logicalH / Math.max(1, logicalW) >= 1.25;
   if (showFormula) {
-    const isTallPortrait = logicalH / Math.max(1, logicalW) >= 1.25;
-    return logicalH * (isTallPortrait ? 0.215 : 0.275);
+    if (hasTopText) {
+      return logicalH * (isTallPortrait ? 0.24 : 0.34);
+    }
+    return logicalH * (isTallPortrait ? 0.185 : 0.245);
+  }
+  if (hasTopText) {
+    return logicalH * (isTallPortrait ? 0.17 : 0.22);
   }
   if (revealMode === 'progressive') {
     return logicalH * 0.105;

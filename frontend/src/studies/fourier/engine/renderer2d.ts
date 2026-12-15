@@ -376,6 +376,13 @@ function stampStageStepToTargets(
       linesCtx.beginPath();
       linesCtx.moveTo(startX, startY);
       linesCtx.lineTo(pCurr.x, pCurr.y);
+      // Close final loop sample cleanly back to first point when pen stays down
+      if (step === stage.steps - 1 && pts.length > 2 && pts[0].penDown) {
+        const dClose = Math.hypot(pts[0].x - pCurr.x, pts[0].y - pCurr.y);
+        if (dClose > 0.25 && dClose <= jumpThresh) {
+          linesCtx.lineTo(pts[0].x, pts[0].y);
+        }
+      }
       linesCtx.stroke();
     } else if (pCurr.isBridge && bridgeStyle !== 'hidden') {
       if (pCurr.color === 'none') continue;
@@ -792,8 +799,18 @@ function drawCompletedFourierShapesTo(
   bufH: number,
   scale: number,
 ): void {
+  if (isNoFillRenderMode(renderMode) || fillAlpha <= 0) return;
   const vectorShapes = stage && stage.vectorShapes ? stage.vectorShapes : null;
-  if (!vectorShapes || vectorShapes.length === 0 || isNoFillRenderMode(renderMode) || fillAlpha <= 0) return;
+  if (!vectorShapes || vectorShapes.length === 0) {
+    if (stage?.isFinal && stageLocalProg > 0.12) {
+      const fade = Math.min(1, (stageLocalProg - 0.12) / 0.25);
+      targetCtx.save();
+      targetCtx.globalAlpha = fillAlpha * fade;
+      targetCtx.drawImage(sharpCanvas, 0, 0);
+      targetCtx.restore();
+    }
+    return;
+  }
   const arms = stage!.arms;
 
   if (renderMode === 'photo_exact') {
@@ -1070,21 +1087,22 @@ function drawFourierTextOverlaysTo(
   const titleLines = (topText || '').split('\n').filter((l) => l.trim().length > 0);
   if (titleLines.length > 0) {
     ctx.save();
-    const fontSize = Math.round(66 * s);
+    const isPortrait = h / Math.max(1, w) >= 1.25;
+    const fontSize = Math.round((isPortrait ? 56 : 50) * s);
     ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4, Math.round(13 * s));
+    ctx.lineWidth = Math.max(4, Math.round(12 * s));
     ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.9)';
     ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
-    const isPortrait = h / Math.max(1, w) >= 1.25;
-    const startY = showFormula ? (isPortrait ? h * 0.205 : h * 0.275) : h * 0.115;
-    const lh = fontSize * 1.12;
+    const startY = showFormula ? (isPortrait ? h * 0.165 : h * 0.242) : isPortrait ? h * 0.08 : h * 0.085;
+    const lh = fontSize * 1.1;
+    const maxW = w * 0.88;
     titleLines.forEach((line, i) => {
       const y = startY + i * lh;
-      ctx.strokeText(line, w / 2, y);
-      ctx.fillText(line, w / 2, y);
+      ctx.strokeText(line, w / 2, y, maxW);
+      ctx.fillText(line, w / 2, y, maxW);
     });
     ctx.restore();
   }
@@ -1100,8 +1118,8 @@ function drawFourierTextOverlaysTo(
     ctx.lineWidth = Math.max(2, Math.round(6 * s));
     ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.78)';
     ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.88)';
-    ctx.strokeText(wm, w / 2, h * 0.94);
-    ctx.fillText(wm, w / 2, h * 0.94);
+    ctx.strokeText(wm, w / 2, h * 0.955, w * 0.88);
+    ctx.fillText(wm, w / 2, h * 0.955, w * 0.88);
     ctx.restore();
   }
 }

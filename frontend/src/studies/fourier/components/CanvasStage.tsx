@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FullscreenIcon } from '../../../shared/brandIcons';
+import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
 import { isLightCanvasBg } from '../engine/renderer2d';
 
@@ -14,7 +15,6 @@ interface CanvasStageProps {
   onCanvasClick: (clientX: number, clientY: number) => void;
   onUndoBgSeed: () => void;
   onClearBgSeeds: () => void;
-  onCompareOriginalChange: (active: boolean) => void;
   onToggleCompareOriginal: () => void;
   onStartParametricPi: () => void;
   onReturnManualMode: () => void;
@@ -40,92 +40,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onCanvasClick,
   onUndoBgSeed,
   onClearBgSeeds,
-  onCompareOriginalChange,
   onToggleCompareOriginal,
   onStartParametricPi,
   onReturnManualMode,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [isPanning, setIsPanning] = useState(false);
   const [showOriginPip, setShowOriginPip] = useState(true);
-
-  const dragStateRef = useRef<{
-    active: boolean;
-    capturing: boolean;
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originPanX: number;
-    originPanY: number;
-    moved: boolean;
-  }>({
-    active: false,
-    capturing: false,
-    pointerId: -1,
-    startX: 0,
-    startY: 0,
-    originPanX: 0,
-    originPanY: 0,
-    moved: false,
-  });
 
   useEffect(() => {
     onMountCanvas(canvasRef.current, hostRef.current);
     return () => onMountCanvas(null, null);
   }, [onMountCanvas]);
-
-  const resetViewport = useCallback(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
-
-  useEffect(() => {
-    resetViewport();
-  }, [snapshot.sourceSeq, resetViewport]);
-
-  const stepZoom = useCallback((factor: number) => {
-    setZoom((prev) => {
-      const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((prev * factor).toFixed(3))));
-      if (Math.abs(next - 1) < 0.03) return 1;
-      return next;
-    });
-  }, []);
-
-  // Zoom suave hacia el cursor
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cx = rect.width / 2;
-      const cy = rect.height / 2;
-      const mx = e.clientX - rect.left - cx;
-      const my = e.clientY - rect.top - cy;
-
-      const intensity = e.ctrlKey ? 0.009 : 0.0018;
-      const delta = -e.deltaY * intensity;
-      const factor = Math.exp(delta);
-
-      setZoom((prevZoom) => {
-        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prevZoom * factor));
-        const ratio = nextZoom / prevZoom;
-        setPan((prevPan) => ({
-          x: mx - (mx - prevPan.x) * ratio,
-          y: my - (my - prevPan.y) * ratio,
-        }));
-        return nextZoom;
-      });
-    };
-
-    el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
 
   const isBusy = snapshot.isGenerating || snapshot.isRecording;
   const isWaveMode = snapshot.activeViewTab === 'waves';
@@ -145,78 +71,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         ? { w: 1, h: 1 }
         : { w: 9, h: 16 };
 
-  const allowTouchPan = zoom > 1.02;
-
-  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    if (
-      target.closest('button') ||
-      target.closest('.mask-tools-pill') ||
-      target.closest('.workspace-zoom-hud') ||
-      target.closest('.workspace-origin-pip') ||
-      target.closest('.stage-fullscreen-bar')
-    ) {
-      return;
-    }
-    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
-
-    const shouldCapture = e.pointerType === 'mouse' || zoom > 1.02;
-    dragStateRef.current = {
-      active: true,
-      capturing: shouldCapture,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originPanX: pan.x,
-      originPanY: pan.y,
-      moved: false,
-    };
-    if (shouldCapture) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-  };
-
-  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const st = dragStateRef.current;
-    if (!st.active || st.pointerId !== e.pointerId) return;
-
-    const dx = e.clientX - st.startX;
-    const dy = e.clientY - st.startY;
-    if (!st.moved && Math.hypot(dx, dy) > 6) {
-      st.moved = true;
-      if (st.capturing) setIsPanning(true);
-    }
-    if (st.capturing && st.moved) {
-      setPan({
-        x: st.originPanX + dx,
-        y: st.originPanY + dy,
-      });
-    }
-  };
-
-  const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const st = dragStateRef.current;
-    if (!st.active || st.pointerId !== e.pointerId) return;
-
-    const wasMoved = st.moved;
-    const wasCapturing = st.capturing;
-    st.active = false;
-    st.capturing = false;
-    st.pointerId = -1;
-    setIsPanning(false);
-
-    if (wasCapturing) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // ignore
-      }
-    }
-
-    if (!wasMoved && (e.button === 0 || e.pointerType !== 'mouse') && showMaskTools) {
-      onCanvasClick(e.clientX, e.clientY);
-    }
-  };
+  const {
+    zoom,
+    pan,
+    isPanning,
+    allowTouchPan,
+    resetViewport,
+    stepZoom,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+    handleDoubleClick,
+  } = useStageViewportGestures({
+    hostRef,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
+    resetKey: snapshot.sourceSeq,
+    clickEnabled: showMaskTools,
+    onClickCanvas: onCanvasClick,
+  });
 
   const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
   const workspaceStyle: React.CSSProperties = {
@@ -239,7 +113,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             ].map((tab) => {
               const tabDisabled =
                 isBusy ||
-                (tab.id !== 'original' && !snapshot.hasImage) ||
+                !snapshot.hasImage ||
                 (tab.id === 'simulation' && !snapshot.hasGenerated);
               const isTabActive = !isWaveMode && snapshot.activeViewTab === tab.id;
               return (
@@ -364,15 +238,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           isPanning ? 'is-panning' : ''
         } ${showMaskTools && !isPanning ? 'is-eyedropper-ready' : ''}`}
         style={workspaceStyle}
-        onPointerDown={handleViewportPointerDown}
-        onPointerMove={handleViewportPointerMove}
-        onPointerUp={handleViewportPointerUp}
-        onPointerCancel={handleViewportPointerUp}
-        onDoubleClick={(e) => {
-          const target = e.target as HTMLElement;
-          if (target.closest('button') || target.closest('.workspace-zoom-hud')) return;
-          resetViewport();
-        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onDoubleClick={handleDoubleClick}
       >
         <div
           id="canvasFrame"
@@ -394,7 +264,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <div id="emptyOverlay" className="stage-overlay workspace-empty-state">
             <h2 className="overlay-title">Espacio de trabajo Fourier</h2>
             <p className="overlay-desc">
-              Arrastra una imagen aquí, pégala con Ctrl+V, selecciónala o prueba la curva π al instante.
+              Arrastra una imagen aquí, pégala con Cmd/Ctrl+V, selecciónala o prueba la curva π al instante.
             </p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <button
@@ -458,12 +328,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 type="button"
                 className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
                 onClick={onToggleCompareOriginal}
-                onPointerDown={(e) => {
-                  if (e.shiftKey) {
-                    e.preventDefault();
-                    onCompareOriginalChange(true);
-                  }
-                }}
               >
                 {snapshot.compareOriginal ? 'Vista individual' : 'Comparar lado a lado'}
               </button>
@@ -486,13 +350,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </button>
             </div>
             {showOriginPip && (
-              <div className="origin-pip-frame">
+              <button
+                type="button"
+                className="origin-pip-frame"
+                title="Abrir vista previa y ajuste de fondo"
+                aria-label="Abrir vista previa y ajuste de fondo"
+                onClick={() => onViewTabChange('mask')}
+              >
                 <img
                   src={snapshot.sourceThumbUrl}
                   alt={`Original: ${snapshot.imageName}`}
                   draggable={false}
                 />
-              </div>
+              </button>
             )}
           </div>
         )}

@@ -1,3 +1,4 @@
+import { unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { LoadedImageSource } from '../types/fourier';
 import { fetchImageViaBackend } from './apiBridge';
 
@@ -23,8 +24,11 @@ export function verifyReadablePixels(img: HTMLImageElement, label = 'imagen'): H
     throw new Error('No se pudo inicializar contexto 2D temporal.');
   }
   ctx.drawImage(img, 0, 0, w, h);
-  // Forces security check on cross-origin tainted canvases
-  ctx.getImageData(0, 0, 1, 1);
+  try {
+    ctx.getImageData(0, 0, 1, 1);
+  } catch {
+    throw new Error(`El servidor de ${label} no permite lectura de píxeles (CORS).`);
+  }
   return canvas;
 }
 
@@ -40,32 +44,7 @@ export function loadImageElement(src: string, crossOrigin?: string): Promise<HTM
   });
 }
 
-export function unwrapClientImageUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return trimmed;
-  try {
-    const parsed = new URL(trimmed);
-    const host = parsed.hostname.toLowerCase();
-    if (host.includes('google.') && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
-      const candidate =
-        parsed.searchParams.get('imgurl') ||
-        parsed.searchParams.get('url') ||
-        parsed.searchParams.get('q');
-      if (candidate) return candidate;
-    }
-    if (host.includes('bing.com') && parsed.pathname.includes('/images/')) {
-      const mediaUrl = parsed.searchParams.get('mediaurl');
-      if (mediaUrl) return mediaUrl;
-    }
-    if (host.includes('duckduckgo.com') && parsed.searchParams.has('uddg')) {
-      const target = parsed.searchParams.get('uddg');
-      if (target) return target;
-    }
-  } catch {
-    // Not a standard absolute URL; return as-is
-  }
-  return trimmed;
-}
+export { unwrapClientImageUrl };
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i;
 
@@ -227,7 +206,7 @@ export async function loadImageFromRemoteUrl(
       };
     } catch {
       throw new Error(
-        'El servidor de ese enlace bloquea acceso CORS desde el navegador sin backend local. Inicia Fourier Studio con Python o copia/pega la imagen (Cmd/Ctrl + V).',
+        'El servidor de ese enlace bloquea acceso CORS desde el navegador. Descarga la imagen o cópiala y pégala con Cmd/Ctrl + V.',
       );
     }
   }

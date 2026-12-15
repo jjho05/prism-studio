@@ -1,3 +1,4 @@
+import { cloneSourceToCanvas } from '../../../shared/dropHelper';
 import type {
   ArmSnapshot,
   BackendHealth,
@@ -12,7 +13,6 @@ import type {
   StudioStatusSnapshot,
   VideoFormat,
 } from '../types/fourier';
-import { probeBackendHealth } from './apiBridge';
 import { analyzeFourierAudioScore, LiveFourierAudioController, type FourierAudioScore } from './audioSynth';
 import {
   computeFourierStagesAndSpectrumHybrid,
@@ -78,14 +78,20 @@ export class FourierStudioEngine {
 
   private backendHealth: BackendHealth = {
     available: false,
-    checking: true,
+    checking: false,
     mode: 'browser_only',
     version: '3.0.0',
     cNativeLoaded: false,
     cNativeLib: '',
   };
 
+  private onPageHideBound = () => {
+    this.isPlaying = false;
+    this.liveAudio.silence();
+  };
+
   private source: LoadedImageSource | null = null;
+  private activePresetId: string | null = null;
   private sourceThumbUrl = '';
   private customBgSeeds: CustomBgSeed[] = [];
   private cachedExtraction: ExtractionResult | null = null;
@@ -138,13 +144,6 @@ export class FourierStudioEngine {
 
   constructor(initialConfig: StudioConfig) {
     this.config = { ...initialConfig };
-    this.initBackendProbe();
-  }
-
-  private async initBackendProbe(): Promise<void> {
-    const health = await probeBackendHealth();
-    this.backendHealth = health;
-    this.emitSnapshot();
   }
 
   subscribe(fn: SnapshotListener): () => void {
@@ -175,6 +174,7 @@ export class FourierStudioEngine {
   getSnapshot(): StudioStatusSnapshot {
     return {
       sourceSeq: this.sourceSeq,
+      activePresetId: this.activePresetId,
       hasImage: Boolean(this.source),
       isParametricSource: Boolean(this.source && this.source.originType === 'parametric'),
       imageName: this.source ? this.source.name : 'Sin imagen',
@@ -219,25 +219,49 @@ export class FourierStudioEngine {
       this.resizeObserver = null;
     }
 
-    if (canvas && hostEl && typeof ResizeObserver !== 'undefined') {
+    if (!canvas || !hostEl) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      window.removeEventListener('pagehide', this.onPageHideBound);
+      window.removeEventListener('beforeunload', this.onPageHideBound);
+      return;
+    }
+
+    window.addEventListener('pagehide', this.onPageHideBound);
+    window.addEventListener('beforeunload', this.onPageHideBound);
+
+    if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
         if (!this.isRecording) this.syncLiveCanvasDimensions(true);
       });
       this.resizeObserver.observe(hostEl);
     }
 
+    if (this.activeViewTab === 'waves') {
+      this.isWavePlaying = true;
+    }
     this.syncLiveCanvasDimensions(this.hasGenerated);
     this.renderCurrentFrameImmediate();
-    if (canvas) {
-      this.startLoop();
-    }
+    this.startLoop();
   }
 
-  /** Pauses RAF/audio and detaches canvas when switching away without losing loaded session. */
+  /** Pauses RAF/audio/active exports and detaches canvas cleanly when switching away without losing loaded session. */
   suspend(): void {
+    this.abortExportRequested = true;
     this.isPlaying = false;
     this.isWavePlaying = false;
     this.liveAudio.silence();
+    window.removeEventListener('pagehide', this.onPageHideBound);
+    window.removeEventListener('beforeunload', this.onPageHideBound);
+    if (this.fallbackMediaRecorder && this.fallbackMediaRecorder.state === 'recording') {
+      try {
+        this.fallbackMediaRecorder.stop();
+      } catch {
+        // ignore
+      }
+    }
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -254,21 +278,12 @@ export class FourierStudioEngine {
 
   exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } | null {
     if (!this.source) return null;
-    const c = document.createElement('canvas');
-    c.width = this.source.canvas.width;
-    c.height = this.source.canvas.height;
-    const ctx = c.getContext('2d');
-    if (ctx) ctx.drawImage(this.source.canvas, 0, 0);
-    return { canvas: c, name: this.source.name };
+    return { canvas: cloneSourceToCanvas(this.source.canvas), name: this.source.name };
   }
 
   importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
     if (this.isGenerating || this.isRecording) return;
-    const copy = document.createElement('canvas');
-    copy.width = canvas.width;
-    copy.height = canvas.height;
-    const ctx = copy.getContext('2d');
-    if (ctx) ctx.drawImage(canvas, 0, 0);
+    const copy = cloneSourceToCanvas(canvas);
     this.applyLoadedSource({
       canvas: copy,
       name,
@@ -378,6 +393,10 @@ export class FourierStudioEngine {
     this.lastFrameTime = performance.now();
 
     const tick = (now: number) => {
+      if (!this.liveCanvas || !this.liveCtx) {
+        this.rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
       this.lastFrameTime = now;
 
@@ -395,28 +414,28 @@ export class FourierStudioEngine {
           this.wavePhaseRad += dt * 1.85 * speed;
           this.waveElapsedSec += dt * speed;
         }
-        if (this.liveCtx && this.liveCanvas) {
-          renderFourierWavesFrame({
-            targetCtx: this.liveCtx,
-            bufW: this.liveCanvas.width,
-            bufH: this.liveCanvas.height,
-            logicalW: this.logicalWidth,
-            logicalH: this.logicalHeight,
-            scale: this.previewScale,
-            canvasBg: this.config.canvasBg,
-            signalType: this.config.waveSignal,
-            layoutMode: this.config.waveLayout,
-            maxHarmonics: this.config.waveMaxHarmonics,
-            autoIterate: this.config.waveAutoIterate,
-            showComponents: this.config.waveShowComponents,
-            showFormula: this.config.showFormula,
-            strokeWidthPx: this.config.strokeWidth / 10,
-            circleAlpha01: this.config.circleAlpha / 100,
-            phaseRad: this.wavePhaseRad,
-            elapsedSec: this.waveElapsedSec,
-            imageArms: this.finalArms,
-          });
-        }
+        renderFourierWavesFrame({
+          targetCtx: this.liveCtx,
+          bufW: this.liveCanvas.width,
+          bufH: this.liveCanvas.height,
+          logicalW: this.logicalWidth,
+          logicalH: this.logicalHeight,
+          scale: this.previewScale,
+          canvasBg: this.config.canvasBg,
+          signalType: this.config.waveSignal,
+          layoutMode: this.config.waveLayout,
+          maxHarmonics: this.config.waveMaxHarmonics,
+          autoIterate: this.config.waveAutoIterate,
+          showComponents: this.config.waveShowComponents,
+          showFormula: this.config.showFormula,
+          topText: this.config.topText,
+          watermark: this.config.watermark,
+          strokeWidthPx: this.config.strokeWidth / 10,
+          circleAlpha01: this.config.circleAlpha / 100,
+          phaseRad: this.wavePhaseRad,
+          elapsedSec: this.waveElapsedSec,
+          imageArms: this.finalArms,
+        });
         this.rafId = requestAnimationFrame(tick);
         return;
       }
@@ -452,6 +471,9 @@ export class FourierStudioEngine {
           } else {
             this.animProgress = 1.0;
             this.isPlaying = false;
+            if (this.fallbackMediaRecorder && this.fallbackMediaRecorder.state === 'recording') {
+              this.fallbackMediaRecorder.stop();
+            }
             this.emitSnapshot();
           }
         } else {
@@ -459,10 +481,13 @@ export class FourierStudioEngine {
           if (this.animProgress >= 1.0) {
             this.animProgress = 1.0;
             if (this.config.loopPlayback && !this.fallbackMediaRecorder) {
-              this.loopHoldRemainingSec = 1.6;
+              this.loopHoldRemainingSec = 0.65;
               this.liveAudio.silence();
             } else {
               this.isPlaying = false;
+              if (this.fallbackMediaRecorder && this.fallbackMediaRecorder.state === 'recording') {
+                this.fallbackMediaRecorder.stop();
+              }
               this.emitSnapshot();
             }
           }
@@ -521,6 +546,8 @@ export class FourierStudioEngine {
           canvasBg: this.config.canvasBg,
           showGhost: this.config.showRefGhost,
           showFormula: this.config.showFormula,
+          topText: this.config.topText,
+          watermark: this.config.watermark,
           stageInfo: resolved,
           fallbackArms: this.finalArms,
           energyPct: this.parsevalEnergyPct,
@@ -591,6 +618,8 @@ export class FourierStudioEngine {
           autoIterate: this.config.waveAutoIterate,
           showComponents: this.config.waveShowComponents,
           showFormula: this.config.showFormula,
+          topText: this.config.topText,
+          watermark: this.config.watermark,
           strokeWidthPx: this.config.strokeWidth / 10,
           circleAlpha01: this.config.circleAlpha / 100,
           phaseRad: this.wavePhaseRad,
@@ -786,7 +815,20 @@ export class FourierStudioEngine {
   }
 
   updateConfig(partial: Partial<StudioConfig>): void {
-    if (this.isGenerating || this.isRecording) return;
+    if (this.isGenerating || this.isRecording) {
+      if (!('canvasBg' in partial || 'canvasBgPref' in partial)) return;
+      const safeThemeUpdate: Partial<StudioConfig> = {};
+      if ('canvasBg' in partial && partial.canvasBg) safeThemeUpdate.canvasBg = partial.canvasBg;
+      if ('canvasBgPref' in partial && partial.canvasBgPref) {
+        safeThemeUpdate.canvasBgPref = partial.canvasBgPref;
+      }
+      this.config = { ...this.config, ...safeThemeUpdate };
+      if (!this.hasGenerated) {
+        this.renderCurrentFrameImmediate();
+      }
+      this.emitSnapshot();
+      return;
+    }
     const prev = this.config;
     const next = { ...prev, ...partial };
     this.config = next;
@@ -865,7 +907,12 @@ export class FourierStudioEngine {
     this.syncLiveCanvasDimensions(false);
     this.emitSnapshot();
     if (this.hasGenerated && this.source) {
-      void this.generateSimulation(false);
+      const keepTab = this.activeViewTab;
+      void this.generateSimulation(false).then(() => {
+        if (keepTab !== 'simulation') {
+          this.setViewTab(keepTab);
+        }
+      });
     }
   }
 
@@ -949,6 +996,7 @@ export class FourierStudioEngine {
     this.generateSeq++;
     this.extractSeq++;
     this.source = null;
+    this.activePresetId = null;
     this.sourceThumbUrl = '';
     this.customBgSeeds = [];
     this.cachedExtraction = null;
@@ -961,6 +1009,9 @@ export class FourierStudioEngine {
     this.needsRegenerate = true;
     this.isGenerating = false;
     this.activeViewTab = 'mask';
+    if (this.config.waveSignal === 'image_signal') {
+      this.config.waveSignal = 'square';
+    }
     this.timelineStages = [];
     this.finalArms = [];
     this.spectrumStats = null;
@@ -994,6 +1045,7 @@ export class FourierStudioEngine {
     this.extractSeq++;
     this.isGenerating = false;
     this.source = src;
+    this.activePresetId = null;
     this.sourceThumbUrl = this.buildSourceThumbDataUrl(src);
     this.customBgSeeds = [];
     this.cachedExtraction = null;
@@ -1074,9 +1126,7 @@ export class FourierStudioEngine {
     }
     const myLoad = ++this.loadSeq;
     try {
-      this.urlFeedback = this.backendHealth.available
-        ? 'Descargando imagen sin CORS vía servidor Python...'
-        : 'Intentando cargar enlace directo...';
+      this.urlFeedback = 'Cargando imagen desde enlace…';
       this.urlFeedbackError = false;
       this.emitSnapshot();
 
@@ -1109,6 +1159,8 @@ export class FourierStudioEngine {
     this.loadSeq++;
     const src = preset.buildSource();
     this.applyLoadedSource(src);
+    this.activePresetId = presetId;
+    this.emitSnapshot();
     void this.generateSimulation(true);
   }
 
@@ -1157,9 +1209,6 @@ export class FourierStudioEngine {
         ny: relY,
         rgb: [col[0], col[1], col[2]],
       });
-      if (this.config.bgMode === 'keep') {
-        this.config.bgMode = 'remove';
-      }
       // Invalidar firma sin borrar el fotograma previo evita parpadeos y preserva clics rápidos en el lienzo
       this.lastImgSignature = '';
       if (this.hasGenerated) this.needsRegenerate = true;
@@ -1216,14 +1265,18 @@ export class FourierStudioEngine {
       this.logicalHeight = dims.height;
       this.syncLiveCanvasDimensions(false);
 
+      const hasTitle = Boolean(this.config.topText.trim());
+      const hasWatermark = Boolean(this.config.watermark.trim());
       const topPad = computeStageTopPad(
         this.logicalWidth,
         this.logicalHeight,
         this.config.revealMode,
         this.config.showFormula,
+        hasTitle,
       );
+      const bottomPad = this.logicalHeight * (hasWatermark ? 0.085 : 0.05);
       const availW = this.logicalWidth * 0.88;
-      const availH = this.logicalHeight - topPad - this.logicalHeight * 0.05;
+      const availH = this.logicalHeight - topPad - bottomPad;
       const toScale = Math.min(availW / ext.pw, availH / ext.ph);
       const offX = (this.logicalWidth - ext.pw * toScale) / 2;
       const offY = topPad + (availH - ext.ph * toScale) / 2;
@@ -1254,6 +1307,16 @@ export class FourierStudioEngine {
       });
 
       if (myGen !== this.generateSeq) return;
+
+      if (built.stages.length === 0) {
+        this.timelineStages = [];
+        this.finalArms = [];
+        this.hasGenerated = false;
+        this.isPlaying = false;
+        this.activeViewTab = 'mask';
+        this.reportNotice('No se detectaron contornos visibles con los ajustes actuales; ajusta el recorte o la tolerancia.', true);
+        return;
+      }
 
       this.timelineStages = built.stages;
       this.finalArms = built.finalArms;
@@ -1321,6 +1384,9 @@ export class FourierStudioEngine {
     if (!this.hasGenerated || this.timelineStages.length === 0) return;
     if (this.animProgress >= 0.999) {
       this.resetAnimation(true);
+      if (this.config.soundEnabled) {
+        this.liveAudio.ensureReady();
+      }
       return;
     }
     this.isPlaying = !this.isPlaying;
@@ -1494,7 +1560,7 @@ export class FourierStudioEngine {
       });
       triggerBlobDownload(res.blob, res.filename);
       this.hasExportedCurrent = true;
-      this.urlFeedback = `Video .${format} generado (${this.logicalWidth}×${this.logicalHeight} @ ${res.fps}fps) en ${res.elapsedSec.toFixed(2)}s.`;
+      this.urlFeedback = `Video .${res.actualFormat.toUpperCase()} generado (${this.logicalWidth}×${this.logicalHeight} @ ${res.fps}fps) en ${res.elapsedSec.toFixed(2)}s.`;
       this.urlFeedbackError = false;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Formato no soportado';

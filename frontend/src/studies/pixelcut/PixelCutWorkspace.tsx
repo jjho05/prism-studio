@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../../shared/dropHelper';
+import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
 import { useStageFullscreen } from '../../shared/useStageFullscreen';
@@ -46,13 +47,21 @@ export const PIXELCUT_INITIAL_CONFIG: StudioConfig = {
 
 interface PixelCutWorkspaceProps {
   engine: PixelCutStudioEngine;
+  resolvedTheme?: ResolvedTheme;
 }
 
-export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) => {
+export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
+  engine,
+  resolvedTheme = 'dark',
+}) => {
   const [config, setConfig] = useState<StudioConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<StudioSnapshot>(() => engine.getSnapshot());
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
   const stageColumnRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    engine.setResolvedTheme(resolvedTheme);
+  }, [engine, resolvedTheme]);
+
   const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageColumnRef);
 
   useEffect(() => {
@@ -70,6 +79,10 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
       engine.suspend();
     };
   }, [engine]);
+
+  useEffect(() => {
+    engine.setResolvedTheme(resolvedTheme);
+  }, [engine, resolvedTheme]);
 
   const {
     pendingAction,
@@ -108,6 +121,10 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
     [engine, requestAction],
   );
 
+  useEffect(() => {
+    engine.setResolvedTheme(resolvedTheme);
+  }, [engine, resolvedTheme]);
+
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
     enabled: true,
     onFile: onDropFile,
@@ -139,6 +156,18 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
     });
   }, [engine, requestAction, snapshot.exporting]);
 
+  const showEngineFeedback =
+    Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
+  const toastMessage = dropError || (showEngineFeedback ? snapshot.urlFeedback : '');
+  const toastIsError = Boolean(dropError) || (showEngineFeedback && snapshot.urlFeedbackError);
+
+  const dismissToast = useCallback(() => {
+    clearDropError();
+    if (showEngineFeedback) {
+      engine.reportNotice('', false);
+    }
+  }, [clearDropError, engine, showEngineFeedback]);
+
   return (
     <div className="study-workspace study-3d study-pixelcut">
       <div className="studio-shell">
@@ -150,12 +179,25 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
             </div>
           </div>
         )}
-        {dropError && (
-          <div className="drop-error-toast" role="alert" onClick={clearDropError}>
-            <span>{dropError}</span>
-            <span className="drop-error-toast-close" aria-hidden="true">
+        {toastMessage && (
+          <div
+            className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
+            role="status"
+            aria-live="polite"
+            onClick={dismissToast}
+          >
+            <span>{toastMessage}</span>
+            <button
+              type="button"
+              className="drop-error-toast-close"
+              aria-label="Cerrar notificación"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissToast();
+              }}
+            >
               <CloseIcon size={13} />
-            </span>
+            </button>
           </div>
         )}
 
@@ -210,6 +252,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({ engine }) 
             engine={engine}
             aspect={config.aspect}
             snapshot={snapshot}
+            resolvedTheme={resolvedTheme}
             isFullscreen={isFullscreen}
             onToggleFullscreen={toggleFullscreen}
             onStartPreset={(id) => {

@@ -64,9 +64,22 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
         setMenuOpen(false);
       }
     };
+    const onDocKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onDocKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onDocKey);
+    };
   }, [menuOpen]);
+
+  const submitUrl = () => {
+    const clean = urlInput.trim();
+    if (!clean || isBusy) return;
+    onLoadUrl(clean);
+  };
 
   return (
     <section className="macos-section">
@@ -80,6 +93,8 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             type="button"
             className={`macos-icon-btn ${menuOpen ? 'is-active' : ''}`}
             aria-label="Más opciones de entrada"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
             title="Más opciones"
             disabled={isBusy}
             onClick={() => setMenuOpen((v) => !v)}
@@ -150,6 +165,16 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
       {!hasImage ? (
         <div
           className={`macos-dropzone ${isDragOver ? 'is-dragover' : ''}`}
+          role="button"
+          tabIndex={isBusy ? -1 : 0}
+          aria-label="Cargar imagen haciendo clic, arrastrando o pegando"
+          onKeyDown={(e) => {
+            if (isBusy) return;
+            if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
           onClick={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest('button') || isBusy) return;
@@ -234,12 +259,13 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
         </div>
       )}
 
-      <div className={`macos-url-drawer ${showUrlBar || urlFeedbackError ? 'is-visible' : ''}`}>
+      <div className={`macos-url-drawer ${showUrlBar ? 'is-visible' : ''}`}>
         <div className="macos-url-bar">
           <input
             id={urlInputId}
             type="url"
             className="macos-input"
+            aria-label="Enlace URL de imagen"
             placeholder="https://ejemplo.com/imagen.png"
             value={urlInput}
             disabled={isBusy}
@@ -247,8 +273,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && urlInput.trim()) {
                 e.preventDefault();
-                onLoadUrl(urlInput);
-                setShowUrlBar(false);
+                submitUrl();
               }
             }}
           />
@@ -256,10 +281,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             type="button"
             className="macos-btn"
             disabled={isBusy || !urlInput.trim()}
-            onClick={() => {
-              onLoadUrl(urlInput);
-              setShowUrlBar(false);
-            }}
+            onClick={submitUrl}
           >
             Importar
           </button>

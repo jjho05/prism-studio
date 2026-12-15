@@ -37,6 +37,7 @@ export interface BrushStroke {
   colorHex: string;
   startTime: number;
   endTime: number;
+  baseDur?: number;
 }
 
 export interface StagePauseWindow {
@@ -46,6 +47,8 @@ export interface StagePauseWindow {
   endTime: number;
   strokesCompleted: number;
   detailPct: number;
+  pauseMul?: number;
+  isFinalPause?: boolean;
 }
 
 export interface PaintTimelinePlan {

@@ -99,8 +99,10 @@ export function evaluateKnifePose(
     if (timeSec >= c.startTime && timeSec < c.endTime) {
       const p = (timeSec - c.startTime) / Math.max(0.001, c.endTime - c.startTime);
       const curr = getCutKeyPoses(c, slabWidth, slabDepth);
+      const hasPauseBefore =
+        i > 0 && plan.pauses.some((pw) => Math.abs(pw.endTime - c.startTime) < 0.02);
       const fromPose =
-        i === 0 || c.isRoundStart
+        i === 0 || (c.isRoundStart && hasPauseBefore)
           ? { ...restBase, rotY: curr.rotY }
           : getCutKeyPoses(plan.cuts[i - 1], slabWidth, slabDepth).liftEnd;
 

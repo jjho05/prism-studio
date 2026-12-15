@@ -16,7 +16,7 @@
   overflow: hidden;
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
-  background: #000000;
+  background: var(--ws-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -38,7 +38,7 @@
 
 @media (max-width: 960px) {
   .study-3d .stage-viewport {
-    background-color: #050508;
+    background-color: var(--ws-bg);
     border-radius: 0;
   }
 }

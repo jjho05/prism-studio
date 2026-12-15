@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HubLanding } from './components/HubLanding';
 import { SuiteNavbar } from './components/SuiteNavbar';
 import type { RouteView, SharedSourcePayload, StudyId } from './config/brand';
-import { syncBrowserBrandForRoute } from './shared/brandIcons';
+import { CloseIcon, syncBrowserBrandForRoute } from './shared/brandIcons';
+import { ConfirmReplaceModal } from './shared/ConfirmReplaceModal';
 import {
   loadInitialThemePref,
   persistThemePref,
@@ -41,13 +42,25 @@ function getInitialRoute(): RouteView {
   return 'hub';
 }
 
+interface PendingCrossHandoff {
+  targetStudy: StudyId;
+  targetImageName: string;
+  targetSubjectNoun: string;
+  payload: SharedSourcePayload;
+}
+
 export const App: React.FC = () => {
   const [route, setRouteState] = useState<RouteView>(getInitialRoute);
   const [themePref, setThemePref] = useState<ThemePreference>(loadInitialThemePref);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(themePref));
+  const resolvedThemeRef = useRef<ResolvedTheme>(resolvedTheme);
+  resolvedThemeRef.current = resolvedTheme;
 
   const [stagedImage, setStagedImage] = useState<SharedSourcePayload | null>(null);
   const [stagedThumbUrl, setStagedThumbUrl] = useState('');
+  const [suiteNotice, setSuiteNotice] = useState<string | null>(null);
+  const [pendingHandoff, setPendingHandoff] = useState<PendingCrossHandoff | null>(null);
+  const [handoffBusy, setHandoffBusy] = useState(false);
 
   // Independent studio engines, created lazily on first open and preserved across switches
   const fourierRef = useRef<FourierStudioEngine | null>(null);
@@ -60,27 +73,50 @@ export const App: React.FC = () => {
     paintstroke: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
+  const [activeBusy, setActiveBusy] = useState(false);
+  const activeBusyRef = useRef(false);
+  activeBusyRef.current = activeBusy;
+
+  // Sync URL hash cleanly on first mount when restored from localStorage
+  useEffect(() => {
+    try {
+      const currentHash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+      if (route !== 'hub' && currentHash !== route) {
+        window.history.replaceState(null, '', `#${route}`);
+      }
+    } catch {
+      // ignore history errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setRoute = useCallback((next: RouteView) => {
+    if (activeBusyRef.current && next !== route) {
+      setSuiteNotice('Espera a que termine la generación o exportación actual antes de cambiar de laboratorio.');
+      return;
+    }
     setRouteState(next);
+    setSuiteNotice(null);
     try {
       localStorage.setItem(ROUTE_STORAGE_KEY, next);
       const nextHash = next === 'hub' ? '' : `#${next}`;
       if (window.location.hash !== nextHash) {
-        window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search);
+        window.history.pushState(null, '', nextHash || window.location.pathname + window.location.search);
       }
     } catch {
       // ignore
     }
-  }, []);
+  }, [route]);
 
   useEffect(() => {
     const onHashChange = () => {
       const h = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
-      if (VALID_ROUTES.has(h)) {
-        setRouteState(h);
-      } else if (!window.location.hash) {
-        setRouteState('hub');
+      const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
+      setRouteState(target);
+      try {
+        localStorage.setItem(ROUTE_STORAGE_KEY, target);
+      } catch {
+        // ignore
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -89,10 +125,10 @@ export const App: React.FC = () => {
 
   const getOrCreateFourier = useCallback((): FourierStudioEngine => {
     if (!fourierRef.current) {
-      fourierRef.current = new FourierStudioEngine(buildFourierInitialConfig(resolvedTheme));
+      fourierRef.current = new FourierStudioEngine(buildFourierInitialConfig(resolvedThemeRef.current));
     }
     return fourierRef.current;
-  }, [resolvedTheme]);
+  }, []);
 
   const getOrCreatePixelCut = useCallback((): PixelCutStudioEngine => {
     if (!pixelcutRef.current) {
@@ -140,7 +176,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sync active sessions indicator + navbar "Enviar imagen" state after route transitions
+  // Sync active sessions indicator + navbar state across route changes
   useEffect(() => {
     setSessionActiveMap({
       fourier: Boolean(fourierRef.current),
@@ -149,21 +185,37 @@ export const App: React.FC = () => {
     });
     if (route === 'hub') {
       setActiveHasImage(false);
+      setActiveBusy(false);
       return;
     }
     if (route === 'fourier') {
       const eng = getOrCreateFourier();
-      setActiveHasImage(eng.getSnapshot().hasImage);
-      return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
+      const s = eng.getSnapshot();
+      setActiveHasImage(s.hasImage);
+      setActiveBusy(s.isGenerating || s.isRecording);
+      return eng.subscribe((snap) => {
+        setActiveHasImage(snap.hasImage);
+        setActiveBusy(snap.isGenerating || snap.isRecording);
+      });
     }
     if (route === 'pixelcut') {
       const eng = getOrCreatePixelCut();
-      setActiveHasImage(eng.getSnapshot().hasImage);
-      return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
+      const s = eng.getSnapshot();
+      setActiveHasImage(s.hasImage);
+      setActiveBusy(s.exporting);
+      return eng.subscribe((snap) => {
+        setActiveHasImage(snap.hasImage);
+        setActiveBusy(snap.exporting);
+      });
     }
     const eng = getOrCreatePaintStroke();
-    setActiveHasImage(eng.getSnapshot().hasImage);
-    return eng.subscribe((snap) => setActiveHasImage(snap.hasImage));
+    const s = eng.getSnapshot();
+    setActiveHasImage(s.hasImage);
+    setActiveBusy(s.exporting);
+    return eng.subscribe((snap) => {
+      setActiveHasImage(snap.hasImage);
+      setActiveBusy(snap.exporting);
+    });
   }, [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {
@@ -185,21 +237,85 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const openStudyWithOptionalImage = useCallback(
-    (studyId: StudyId, payload: SharedSourcePayload | null) => {
+  const executeStudyOpenWithImage = useCallback(
+    (studyId: StudyId, payload: SharedSourcePayload) => {
       if (studyId === 'fourier') {
         const eng = getOrCreateFourier();
-        if (payload) eng.importExternalCanvas(payload.canvas, payload.name);
+        eng.importExternalCanvas(payload.canvas, payload.name);
       } else if (studyId === 'pixelcut') {
         const eng = getOrCreatePixelCut();
-        if (payload) eng.importExternalCanvas(payload.canvas, payload.name);
+        eng.importExternalCanvas(payload.canvas, payload.name);
       } else {
         const eng = getOrCreatePaintStroke();
-        if (payload) eng.importExternalCanvas(payload.canvas, payload.name);
+        eng.importExternalCanvas(payload.canvas, payload.name);
       }
       setRoute(studyId);
     },
     [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
+  );
+
+  const openStudyWithOptionalImage = useCallback(
+    (studyId: StudyId, payload: SharedSourcePayload | null) => {
+      if (activeBusyRef.current) {
+        setSuiteNotice('Espera a que termine la operación actual antes de enviar o cambiar de laboratorio.');
+        return;
+      }
+      if (!payload) {
+        setRoute(studyId);
+        return;
+      }
+
+      // Check whether destination study already has an unexported generated session
+      if (studyId === 'fourier' && fourierRef.current) {
+        const snap = fourierRef.current.getSnapshot();
+        if (snap.isGenerating || snap.isRecording) {
+          setSuiteNotice('Fourier Studio está ocupado en este momento.');
+          return;
+        }
+        if (snap.hasGenerated && !snap.hasExportedCurrent) {
+          setPendingHandoff({
+            targetStudy: 'fourier',
+            targetImageName: snap.imageName || 'Simulación Fourier',
+            targetSubjectNoun: 'simulación',
+            payload,
+          });
+          return;
+        }
+      } else if (studyId === 'pixelcut' && pixelcutRef.current) {
+        const snap = pixelcutRef.current.getSnapshot();
+        if (snap.exporting) {
+          setSuiteNotice('PixelCut 3D está exportando en este momento.');
+          return;
+        }
+        if (snap.hasGenerated && !snap.hasExportedCurrent) {
+          setPendingHandoff({
+            targetStudy: 'pixelcut',
+            targetImageName: snap.imageName || 'Simulación 3D',
+            targetSubjectNoun: 'simulación 3D',
+            payload,
+          });
+          return;
+        }
+      } else if (studyId === 'paintstroke' && paintRef.current) {
+        const snap = paintRef.current.getSnapshot();
+        if (snap.exporting) {
+          setSuiteNotice('PaintStroke 3D está exportando en este momento.');
+          return;
+        }
+        if (snap.hasGenerated && !snap.hasExportedCurrent) {
+          setPendingHandoff({
+            targetStudy: 'paintstroke',
+            targetImageName: snap.imageName || 'Pintura 3D',
+            targetSubjectNoun: 'pintura 3D',
+            payload,
+          });
+          return;
+        }
+      }
+
+      executeStudyOpenWithImage(studyId, payload);
+    },
+    [executeStudyOpenWithImage, setRoute],
   );
 
   const handleOpenFromHub = useCallback(
@@ -211,6 +327,10 @@ export const App: React.FC = () => {
 
   const handleSendCurrentImageTo = useCallback(
     (targetStudy: StudyId) => {
+      if (activeBusyRef.current) {
+        setSuiteNotice('Espera a que termine la exportación o generación actual.');
+        return;
+      }
       let exported: SharedSourcePayload | null = null;
       if (route === 'fourier' && fourierRef.current) {
         exported = fourierRef.current.exportCurrentImageCanvas();
@@ -225,17 +345,44 @@ export const App: React.FC = () => {
     [openStudyWithOptionalImage, route],
   );
 
+  const exportTargetPng = async (study: StudyId): Promise<boolean> => {
+    if (study === 'fourier' && fourierRef.current) return fourierRef.current.exportPng();
+    if (study === 'pixelcut' && pixelcutRef.current) return pixelcutRef.current.exportPng();
+    if (study === 'paintstroke' && paintRef.current) return paintRef.current.exportPng();
+    return false;
+  };
+
+  const exportTargetVideo = async (study: StudyId): Promise<void> => {
+    if (study === 'fourier' && fourierRef.current) {
+      await fourierRef.current.startOrAbortVideoExport('mp4');
+    } else if (study === 'pixelcut' && pixelcutRef.current) {
+      await pixelcutRef.current.exportVideo('mp4');
+    } else if (study === 'paintstroke' && paintRef.current) {
+      await paintRef.current.exportVideo('mp4');
+    }
+  };
+
   return (
     <div className="app-root">
       <SuiteNavbar
         activeRoute={route}
         onSelectRoute={setRoute}
         activeStudyHasImage={activeHasImage}
+        activeStudyBusy={activeBusy}
         onSendCurrentImageTo={handleSendCurrentImageTo}
         sessionActiveMap={sessionActiveMap}
         themePref={themePref}
         onThemeChange={setThemePref}
       />
+
+      {suiteNotice && (
+        <div className="drop-error-toast" role="alert" onClick={() => setSuiteNotice(null)}>
+          <span>{suiteNotice}</span>
+          <span className="drop-error-toast-close" aria-hidden="true">
+            <CloseIcon size={13} />
+          </span>
+        </div>
+      )}
 
       <main className="suite-main">
         <div key={route} className="suite-view-stage">
@@ -258,13 +405,63 @@ export const App: React.FC = () => {
             <FourierWorkspace engine={getOrCreateFourier()} resolvedTheme={resolvedTheme} />
           )}
 
-          {route === 'pixelcut' && <PixelCutWorkspace engine={getOrCreatePixelCut()} />}
+          {route === 'pixelcut' && (
+            <PixelCutWorkspace engine={getOrCreatePixelCut()} resolvedTheme={resolvedTheme} />
+          )}
 
           {route === 'paintstroke' && (
-            <PaintStrokeWorkspace engine={getOrCreatePaintStroke()} />
+            <PaintStrokeWorkspace engine={getOrCreatePaintStroke()} resolvedTheme={resolvedTheme} />
           )}
         </div>
       </main>
+
+      <ConfirmReplaceModal
+        pending={
+          pendingHandoff
+            ? {
+                kind: 'replace',
+                label: pendingHandoff.payload.name || 'la nueva imagen',
+                execute: () => executeStudyOpenWithImage(pendingHandoff.targetStudy, pendingHandoff.payload),
+              }
+            : null
+        }
+        currentImageName={pendingHandoff?.targetImageName ?? ''}
+        videoFormat="mp4"
+        subjectNoun={pendingHandoff?.targetSubjectNoun ?? 'simulación'}
+        isBusy={handoffBusy}
+        onCancel={() => {
+          if (!handoffBusy) setPendingHandoff(null);
+        }}
+        onDiscardAndContinue={() => {
+          if (!pendingHandoff) return;
+          const cur = pendingHandoff;
+          setPendingHandoff(null);
+          executeStudyOpenWithImage(cur.targetStudy, cur.payload);
+        }}
+        onSavePngAndContinue={async () => {
+          if (!pendingHandoff || handoffBusy) return;
+          const cur = pendingHandoff;
+          setHandoffBusy(true);
+          try {
+            setRoute(cur.targetStudy);
+            await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+            await exportTargetPng(cur.targetStudy);
+            setPendingHandoff(null);
+            executeStudyOpenWithImage(cur.targetStudy, cur.payload);
+          } finally {
+            setHandoffBusy(false);
+          }
+        }}
+        onExportVideoInstead={() => {
+          if (!pendingHandoff || handoffBusy) return;
+          const cur = pendingHandoff;
+          setPendingHandoff(null);
+          setRoute(cur.targetStudy);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            void exportTargetVideo(cur.targetStudy);
+          }));
+        }}
+      />
     </div>
   );
 };

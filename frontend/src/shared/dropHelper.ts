@@ -1,5 +1,32 @@
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i;
 
+export function unwrapClientImageUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('google.') && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
+      const candidate =
+        parsed.searchParams.get('imgurl') ||
+        parsed.searchParams.get('url') ||
+        parsed.searchParams.get('q');
+      if (candidate) return candidate;
+    }
+    if (host.includes('bing.com') && parsed.pathname.includes('/images/')) {
+      const mediaUrl = parsed.searchParams.get('mediaurl');
+      if (mediaUrl) return mediaUrl;
+    }
+    if (host.includes('duckduckgo.com') && parsed.searchParams.has('uddg')) {
+      const target = parsed.searchParams.get('uddg');
+      if (target) return target;
+    }
+  } catch {
+    // Return malformed/data URL as-is
+  }
+  return trimmed;
+}
+
 export function isSupportedImageFile(file: File | null | undefined): file is File {
   if (!file) return false;
   if (file.type && file.type.startsWith('image/')) return true;
@@ -32,7 +59,7 @@ export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const imgEl = doc.querySelector('img[src]') as HTMLImageElement | null;
     const src = imgEl?.getAttribute('src')?.trim();
-    if (src) return { url: src };
+    if (src) return { url: unwrapClientImageUrl(src) };
   }
 
   const uriList = dt.getData('text/uri-list');
@@ -41,12 +68,12 @@ export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l && !l.startsWith('#'));
-    if (line) return { url: line };
+    if (line) return { url: unwrapClientImageUrl(line) };
   }
 
   const plain = dt.getData('text/plain')?.trim();
   if (plain && (/^https?:\/\//i.test(plain) || /^data:image\//i.test(plain))) {
-    return { url: plain };
+    return { url: unwrapClientImageUrl(plain) };
   }
 
   return {};
@@ -68,8 +95,8 @@ export function cloneSourceToCanvas(source: HTMLCanvasElement | HTMLImageElement
 }
 
 export async function readClipboardImageOrUrl(params: {
-  onBlob: (blob: Blob, mimeType: string) => void;
-  onUrl?: (url: string) => void;
+  onBlob: (blob: Blob, mimeType: string) => Promise<void> | void;
+  onUrl?: (url: string) => Promise<void> | void;
   onError: (msg: string) => void;
 }): Promise<void> {
   const { onBlob, onUrl, onError } = params;
@@ -83,19 +110,19 @@ export async function readClipboardImageOrUrl(params: {
       const imgType = item.types.find((t) => t.startsWith('image/'));
       if (imgType) {
         const blob = await item.getType(imgType);
-        onBlob(blob, imgType);
+        await onBlob(blob, imgType);
         return;
       }
     }
     if (onUrl && navigator.clipboard.readText) {
       const clipText = (await navigator.clipboard.readText()).trim();
       if (/^(https?:\/\/|data:image\/)/i.test(clipText)) {
-        onUrl(clipText);
+        await onUrl(unwrapClientImageUrl(clipText));
         return;
       }
     }
     onError('No se encontró ninguna imagen ni enlace válido en el portapapeles.');
   } catch {
-    onError('El navegador bloqueó el botón Pegar. Presiona Cmd/Ctrl + V directo sobre la ventana.');
+    onError('El navegador bloqueó el botón Pegar o no se pudo cargar el elemento. Prueba Cmd/Ctrl + V directo.');
   }
 }

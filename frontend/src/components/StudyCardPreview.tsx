@@ -235,6 +235,16 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
 
     let rafId = 0;
     let startMs: number | null = null;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    let isVisible = true;
+    const logicalW = 680;
+    const logicalH = 380;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = logicalW * dpr;
+    canvas.height = logicalH * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const drawFourierDemo = (tSec: number, w: number, h: number) => {
       ctx.fillStyle = isLight ? '#f0f2f7' : '#06080e';
@@ -649,19 +659,49 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       );
     };
 
-    const render = (now: number) => {
-      if (startMs === null) startMs = now;
-      const tSec = Math.max(0, (now - startMs) / 1000);
-      const w = canvas.width;
-      const h = canvas.height;
-      if (studyId === 'fourier') drawFourierDemo(tSec, w, h);
-      else if (studyId === 'pixelcut') drawPixelCutDemo(tSec, w, h);
-      else drawPaintStrokeDemo(tSec, w, h);
-      rafId = requestAnimationFrame(render);
+    const drawAt = (tSec: number) => {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (studyId === 'fourier') drawFourierDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'pixelcut') drawPixelCutDemo(tSec, logicalW, logicalH);
+      else drawPaintStrokeDemo(tSec, logicalW, logicalH);
+      ctx.restore();
     };
 
+    const render = (now: number) => {
+      if (startMs === null) startMs = now;
+      const tSec = reduceMotion ? 4.2 : Math.max(0, (now - startMs) / 1000);
+      drawAt(tSec);
+      if (!reduceMotion && isVisible) {
+        rafId = requestAnimationFrame(render);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          const vis = entries.some((e) => e.isIntersecting);
+          isVisible = vis;
+          if (vis && !reduceMotion && rafId === 0) {
+            rafId = requestAnimationFrame(render);
+          } else if (!vis && rafId !== 0) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { threshold: 0.05 },
+      );
+      io.observe(canvas);
+    }
+
     rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      io?.disconnect();
+    };
   }, [isLight, studyId]);
 
   return (

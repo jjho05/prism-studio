@@ -167,7 +167,7 @@ export interface LoadedImageSource {
   name: string;
   width: number;
   height: number;
-  originType: 'file' | 'url' | 'clipboard' | 'parametric';
+  originType: 'file' | 'url' | 'clipboard' | 'parametric' | 'preset';
   sourceUrl?: string;
 }
 
@@ -259,6 +259,7 @@ export interface BatchComputeResponse {
 
 export interface StudioStatusSnapshot {
   sourceSeq: number;
+  activePresetId: string | null;
   hasImage: boolean;
   isParametricSource: boolean;
   imageName: string;

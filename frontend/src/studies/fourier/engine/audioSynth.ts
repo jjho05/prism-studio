@@ -340,7 +340,10 @@ export class LiveFourierAudioController {
   silence(): void {
     if (!this.ctx || !this.droneNodes) return;
     const now = this.ctx.currentTime;
-    this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.04);
+    this.droneNodes.droneGain.gain.cancelScheduledValues(now);
+    this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.025);
+    this.droneNodes.master.gain.cancelScheduledValues(now);
+    this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
   }
 
   dispose(): void {
@@ -380,7 +383,8 @@ export class LiveFourierAudioController {
     if (!ctx || !this.droneNodes) return;
     const schedule = () => {
       if (!this.ctx || !this.droneNodes || this.ctx !== ctx) return;
-      const vol = Math.max(0.18, soundVolPct / 100);
+      const vol = soundVolPct <= 0 ? 0 : Math.max(0.18, soundVolPct / 100);
+      if (vol <= 0) return;
       const now = ctx.currentTime;
       const profile = getSoundPresetProfile(preset);
       this.droneNodes.master.gain.setTargetAtTime(vol, now, 0.02);

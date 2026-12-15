@@ -27,7 +27,7 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
       const matches = Boolean(containerRef.current && activeEl === containerRef.current);
       setIsNativeFullscreen(matches);
       if (!matches) {
-        // Also ensure no stale fallback lock if user pressed ESC inside native fullscreen
+        setIsFallbackFullscreen(false);
       }
     };
 
@@ -42,7 +42,7 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
   useEffect(() => {
     if (!isFallbackFullscreen) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         attemptSeqRef.current++;
         setIsFallbackFullscreen(false);
       }

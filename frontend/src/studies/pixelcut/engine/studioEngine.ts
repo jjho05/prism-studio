@@ -7,8 +7,10 @@ import type {
   TimelinePlan,
   VideoFormat,
 } from '../types/pixelcut';
-import { closeLiveAudio, triggerLiveCutSound, triggerLiveRevealSound, unlockLiveAudio } from './audioSynth';
-import { cloneSourceToCanvas } from '../../../shared/dropHelper';
+import { closeLiveAudio, silenceLiveAudio, triggerLiveCutSound, triggerLiveRevealSound, unlockLiveAudio } from './audioSynth';
+import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
+import type { ResolvedTheme } from '../../../shared/theme';
+import { triggerBlobDownload } from '../../../shared/videoExportCore';
 import {
   buildAdaptedBlockImage,
   computeAutoCenterTransform,
@@ -57,11 +59,17 @@ export class PixelCutStudioEngine {
   private revealSoundPlayed = false;
 
   private exporting = false;
+  private abortExportRequested = false;
   private exportProgress = 0;
   private exportMessage = '';
+  private resolvedTheme: ResolvedTheme = 'dark';
+  private dragAccumX = 0;
+  private dragAccumY = 0;
   private disposed = false;
   private onPageHideBound = () => {
     this.playing = false;
+    this.abortExportRequested = true;
+    silenceLiveAudio();
     this.detachDisplayCanvas();
     closeLiveAudio();
   };
@@ -104,6 +112,9 @@ export class PixelCutStudioEngine {
     if (!this.scene3d) {
       this.scene3d = new PixelCutScene3D(canvas.width, canvas.height);
     }
+    this.scene3d.setOnContextRestored(() => {
+      this.renderCurrentFrame();
+    });
     window.addEventListener('pagehide', this.onPageHideBound);
     window.addEventListener('beforeunload', this.onPageHideBound);
     this.scene3d.setSize(canvas.width, canvas.height, this.config.aspect);
@@ -131,8 +142,19 @@ export class PixelCutStudioEngine {
   }
 
   public suspend(): void {
+    this.abortExportRequested = true;
+    silenceLiveAudio();
     this.detachDisplayCanvas();
     closeLiveAudio();
+    this.emit();
+  }
+
+  public setResolvedTheme(theme: ResolvedTheme): void {
+    if (this.resolvedTheme === theme) return;
+    this.resolvedTheme = theme;
+    if (this.activeViewTab !== 'simulation') {
+      this.renderCurrentFrame();
+    }
     this.emit();
   }
 
@@ -166,6 +188,7 @@ export class PixelCutStudioEngine {
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
     this.revealSoundPlayed = false;
+    silenceLiveAudio();
     this.activeViewTab = 'preview';
     this.urlFeedback = '';
     this.urlFeedbackError = false;
@@ -208,6 +231,7 @@ export class PixelCutStudioEngine {
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
     this.revealSoundPlayed = false;
+    silenceLiveAudio();
     this.activeViewTab = 'preview';
     this.urlFeedback = '';
     this.urlFeedbackError = false;
@@ -229,11 +253,15 @@ export class PixelCutStudioEngine {
 
   public setViewTab(tab: StageTab): void {
     if (!this.rawSource) return;
-    if (tab === 'simulation' && !this.hasGenerated) {
+    if (tab === 'simulation' && (!this.hasGenerated || this.needsRegenerate)) {
       this.generateSimulation();
       return;
     }
     this.activeViewTab = tab;
+    if (tab !== 'simulation' && this.playing) {
+      this.playing = false;
+      silenceLiveAudio();
+    }
     this.renderCurrentFrame();
     this.emit();
   }
@@ -250,6 +278,7 @@ export class PixelCutStudioEngine {
   }
 
   public updateConfig(patch: Partial<StudioConfig>): void {
+    if (this.exporting) return;
     const prevSpeed = this.config.cutSpeed;
     const prevPxTarget = this.config.maxPixelsTarget;
     const prevPause = this.config.roundPauseSec;
@@ -283,12 +312,20 @@ export class PixelCutStudioEngine {
       );
       this.currentTime = ratio * this.plan.totalDurationSec;
       this.syncSoundTrackersToTime(this.currentTime);
+      if (this.hasGenerated) {
+        this.hasExportedCurrent = false;
+      }
+    }
+
+    if (patch.soundEnabled === false) {
+      silenceLiveAudio();
     }
 
     if (imageSettingChanged && this.rawSource) {
       this.processed = this.computeProcessed();
       if (this.hasGenerated) {
         this.needsRegenerate = true;
+        this.hasExportedCurrent = false;
       }
     }
 
@@ -320,10 +357,43 @@ export class PixelCutStudioEngine {
     this.updateConfig({ bgFillColor: balanced });
   }
 
-  public nudgeImageOffset(deltaXNorm: number, deltaYNorm: number): void {
-    const nextX = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetX + deltaXNorm * 100)));
-    const nextY = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetY + deltaYNorm * 100)));
-    this.updateConfig({ imageOffsetX: nextX, imageOffsetY: nextY });
+  public endImageOffsetDrag(): void {
+    this.dragAccumX = 0;
+    this.dragAccumY = 0;
+  }
+
+  public nudgeImageOffsetFromDrag(
+    dxCss: number,
+    dyCss: number,
+    canvasCssW: number,
+    canvasCssH: number,
+  ): void {
+    if (!this.processed || !this.displayCanvas || canvasCssW <= 0 || canvasCssH <= 0) return;
+    const blockRect = getPreviewBlockRect(
+      this.displayCanvas.width,
+      this.displayCanvas.height,
+      this.processed.width,
+      this.processed.height,
+    );
+    const blockCssW = (blockRect.w / Math.max(1, this.displayCanvas.width)) * canvasCssW;
+    const blockCssH = (blockRect.h / Math.max(1, this.displayCanvas.height)) * canvasCssH;
+    if (blockCssW <= 0 || blockCssH <= 0) return;
+
+    this.dragAccumX += (dxCss / blockCssW) * 100;
+    this.dragAccumY += (dyCss / blockCssH) * 100;
+
+    const stepX = Math.trunc(this.dragAccumX);
+    const stepY = Math.trunc(this.dragAccumY);
+    if (stepX === 0 && stepY === 0) return;
+
+    this.dragAccumX -= stepX;
+    this.dragAccumY -= stepY;
+
+    const nextX = Math.max(-50, Math.min(50, this.config.imageOffsetX + stepX));
+    const nextY = Math.max(-50, Math.min(50, this.config.imageOffsetY + stepY));
+    if (nextX !== this.config.imageOffsetX || nextY !== this.config.imageOffsetY) {
+      this.updateConfig({ imageOffsetX: nextX, imageOffsetY: nextY });
+    }
   }
 
   public handlePreviewCanvasClick(clientX: number, clientY: number): void {
@@ -353,7 +423,10 @@ export class PixelCutStudioEngine {
 
     this.customBgSeeds.push({ nx, ny, rgb: [px[0], px[1], px[2]] });
     this.processed = this.computeProcessed();
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.renderCurrentFrame();
     this.emit();
   }
@@ -377,11 +450,13 @@ export class PixelCutStudioEngine {
   }
 
   public loadPreset(presetId: string): void {
+    if (this.exporting) return;
     const preset = BUILTIN_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     this.loadSeq++;
     this.sourceSeq++;
-    this.rawSource = preset.renderToCanvas();
+    const rendered = preset.renderToCanvas();
+    this.rawSource = rendered;
     this.imageName = `${preset.label} (Preset)`;
     this.customBgSeeds = [];
     this.sampledImage = null;
@@ -390,6 +465,7 @@ export class PixelCutStudioEngine {
     this.urlFeedback = '';
     this.urlFeedbackError = false;
     this.scene3d?.clearSourceTexture();
+    const balancedBg = detectBalancedBlockColor(rendered);
     this.config = {
       ...this.config,
       topText: preset.topText,
@@ -399,6 +475,7 @@ export class PixelCutStudioEngine {
       imageZoom: 1,
       imageOffsetX: 0,
       imageOffsetY: 0,
+      bgFillColor: balancedBg,
     };
     this.processed = this.computeProcessed();
     this.generateSimulation();
@@ -424,7 +501,7 @@ export class PixelCutStudioEngine {
 
   public async loadImageUrl(url: string): Promise<void> {
     if (this.exporting) return;
-    const clean = url.trim();
+    const clean = unwrapClientImageUrl(url.trim());
     if (!clean) {
       this.reportNotice('Pega un enlace de imagen válido antes de cargar.', true);
       return;
@@ -452,7 +529,7 @@ export class PixelCutStudioEngine {
           // Fall through to unified CORS error notice below
         }
       }
-      const msg = 'No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Ctrl+V).';
+      const msg = 'No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Cmd/Ctrl+V).';
       if (myLoad === this.loadSeq) {
         this.reportNotice(msg, true);
       }
@@ -512,6 +589,7 @@ export class PixelCutStudioEngine {
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
     this.revealSoundPlayed = false;
+    silenceLiveAudio();
     this.activeViewTab = 'preview';
     this.urlFeedback = '';
     this.urlFeedbackError = false;
@@ -538,7 +616,7 @@ export class PixelCutStudioEngine {
   public play(): void {
     if (!this.rawSource) return;
     unlockLiveAudio();
-    if (!this.hasGenerated) {
+    if (!this.hasGenerated || this.needsRegenerate) {
       this.generateSimulation();
       return;
     }
@@ -557,6 +635,7 @@ export class PixelCutStudioEngine {
 
   public pause(): void {
     this.playing = false;
+    silenceLiveAudio();
     this.emit();
   }
 
@@ -621,6 +700,7 @@ export class PixelCutStudioEngine {
       this.reportNotice('Carga una imagen antes de exportar PNG.', true);
       return false;
     }
+    this.renderCurrentFrame();
     const url = this.displayCanvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
@@ -641,6 +721,16 @@ export class PixelCutStudioEngine {
     this.revealSoundPlayed = ev.phase === 'reveal';
   }
 
+  public startOrAbortVideoExport(format: VideoFormat): Promise<void> {
+    if (this.exporting) {
+      this.abortExportRequested = true;
+      this.exportMessage = 'Cancelando exportación…';
+      this.emit();
+      return Promise.resolve();
+    }
+    return this.exportVideo(format);
+  }
+
   public async exportVideo(format: VideoFormat): Promise<void> {
     if (this.exporting || !this.processed) return;
     if (!this.hasGenerated || this.needsRegenerate || !this.sampledImage) {
@@ -654,13 +744,15 @@ export class PixelCutStudioEngine {
 
     const wasPlaying = this.playing;
     this.playing = false;
+    silenceLiveAudio();
     this.exporting = true;
+    this.abortExportRequested = false;
     this.exportProgress = 0;
     this.exportMessage = 'Iniciando exportación...';
     this.emit();
 
     try {
-      const { blob, filename } = await exportPixelCutVideo({
+      const { blob, filename, actualFormat } = await exportPixelCutVideo({
         config: this.config,
         plan: this.plan,
         sampledImage: this.sampledImage,
@@ -668,6 +760,7 @@ export class PixelCutStudioEngine {
         slabDepth: this.activeSlabDepth,
         format,
         fps: 30,
+        shouldAbort: () => this.abortExportRequested,
         onProgress: (pct, msg) => {
           this.exportProgress = pct;
           this.exportMessage = msg;
@@ -675,24 +768,20 @@ export class PixelCutStudioEngine {
         },
       });
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      triggerBlobDownload(blob, filename);
       this.hasExportedCurrent = true;
-      this.urlFeedback = `Video .${format} guardado en Descargas.`;
+      this.urlFeedback = `Video .${actualFormat.toUpperCase()} guardado en Descargas.`;
       this.urlFeedbackError = false;
     } catch (err) {
-      this.reportNotice(
-        `Error al exportar video: ${err instanceof Error ? err.message : 'Formato no soportado'}`,
-        true,
-      );
+      const msg = err instanceof Error ? err.message : 'Formato no soportado';
+      if (msg.toLowerCase().includes('cancel')) {
+        this.reportNotice('Exportación de video cancelada.', false);
+      } else {
+        this.reportNotice(`Error al exportar video: ${msg}`, true);
+      }
     } finally {
       this.exporting = false;
+      this.abortExportRequested = false;
       this.playing = wasPlaying;
       this.lastRafMs = performance.now();
       this.emit();
@@ -773,9 +862,20 @@ export class PixelCutStudioEngine {
 
         const ev = evaluateTimelineAt(this.plan, this.currentTime, this.activeSlabWidth, this.activeSlabDepth);
         if (this.config.soundEnabled) {
-          if (ev.activeCut && ev.cutProgress >= 0.34 && ev.activeCut.cutNumber > this.lastCutSoundIndex) {
-            this.lastCutSoundIndex = ev.activeCut.cutNumber;
-            triggerLiveCutSound(this.config.soundPreset, this.config.soundVol, ev.activeCut.cutNumber);
+          let triggeredThisFrame = 0;
+          for (let i = 0; i < this.plan.cuts.length; i++) {
+            const cut = this.plan.cuts[i];
+            if (cut.cutNumber <= this.lastCutSoundIndex) continue;
+            const triggerAt = cut.startTime + (cut.endTime - cut.startTime) * 0.34;
+            if (this.currentTime >= triggerAt) {
+              this.lastCutSoundIndex = cut.cutNumber;
+              if (triggeredThisFrame < 2) {
+                triggerLiveCutSound(this.config.soundPreset, this.config.soundVol, cut.cutNumber);
+                triggeredThisFrame++;
+              }
+            } else {
+              break;
+            }
           }
           if (ev.phase === 'reveal' && !this.revealSoundPlayed) {
             this.revealSoundPlayed = true;
@@ -812,6 +912,7 @@ export class PixelCutStudioEngine {
           mode: this.activeViewTab,
           compareSplit: this.activeViewTab === 'preview' && this.compareOriginal,
           config: this.config,
+          resolvedTheme: this.resolvedTheme,
         });
         return;
       }

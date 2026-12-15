@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { drawScene3dTextOverlay } from '../../../shared/overlay3d';
+import { disposeSceneAndRenderer } from '../../../shared/threeDispose';
 import type {
   BrushPose3D,
   CanvasAspect,
+  PaintStyle,
   SceneEnvironment,
   StudioConfig,
   TimelinePhase,
@@ -135,13 +138,25 @@ export class PaintStrokeScene3D {
   private easelWoodMat: THREE.MeshStandardMaterial;
 
   private currentEnvKey = '';
+  private currentAspect: CanvasAspect = '9:16';
+  private lastWorldW = 3.2;
+  private lastWorldH = 3.2;
+  private lastTexRevision = -1;
   private contextLost = false;
+  private onRestoreRenderCallback?: () => void;
   private onContextLostBound = (e: Event) => {
     e.preventDefault();
     this.contextLost = true;
   };
   private onContextRestoredBound = () => {
     this.contextLost = false;
+    this.woodTex.needsUpdate = true;
+    this.wallTex.needsUpdate = true;
+    if (this.revealMat.map) this.revealMat.map.needsUpdate = true;
+    if (this.canvasTex) this.canvasTex.needsUpdate = true;
+    this.lastTexRevision = -1;
+    this.currentEnvKey = '';
+    this.onRestoreRenderCallback?.();
   };
 
   constructor(width = 1080, height = 1920) {
@@ -304,28 +319,68 @@ export class PaintStrokeScene3D {
     return this.contextLost;
   }
 
-  public setSize(width: number, height: number, aspect: CanvasAspect): void {
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
+  public setOnContextRestored(cb?: () => void): void {
+    this.onRestoreRenderCallback = cb;
+  }
+
+  private updateCameraFraming(aspect: CanvasAspect, worldW: number, worldH: number): void {
+    this.currentAspect = aspect;
+    this.lastWorldW = worldW;
+    this.lastWorldH = worldH;
+
+    const sizeBoost = Math.max(
+      1,
+      worldH / 2.85,
+      worldW / (aspect === '9:16' ? 3.4 : 4.2),
+    );
+
     if (aspect === '9:16') {
       this.camera.fov = 42;
-      this.camera.position.set(0.0, 0.25, 9.35);
+      this.camera.position.set(0.0, 0.25, 9.4 * sizeBoost);
       this.camera.lookAt(0, -0.08, 0);
     } else if (aspect === '1:1') {
-      this.camera.fov = 40;
-      this.camera.position.set(0.0, 0.2, 7.2);
+      this.camera.fov = 42;
+      this.camera.position.set(0.0, 0.22, 8.4 * sizeBoost);
       this.camera.lookAt(0, -0.08, 0);
     } else {
-      this.camera.fov = 38;
-      this.camera.position.set(0.0, 0.15, 6.4);
+      this.camera.fov = 42;
+      this.camera.position.set(0.0, 0.18, 7.8 * sizeBoost);
       this.camera.lookAt(0, -0.05, 0);
     }
     this.camera.updateProjectionMatrix();
   }
 
-  public setRevealPhotoSource(sourceCanvas: HTMLCanvasElement): void {
+  public setSize(width: number, height: number, aspect: CanvasAspect): void {
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    this.updateCameraFraming(aspect, this.lastWorldW, this.lastWorldH);
+  }
+
+  public setRevealPhotoSource(sourceCanvas: HTMLCanvasElement, paintStyle?: PaintStyle): void {
     if (this.revealMat.map) this.revealMat.map.dispose();
-    const tex = new THREE.CanvasTexture(sourceCanvas);
+
+    let texSource = sourceCanvas;
+    if (paintStyle === 'charcoal_sketch') {
+      const mono = document.createElement('canvas');
+      mono.width = sourceCanvas.width;
+      mono.height = sourceCanvas.height;
+      const mCtx = mono.getContext('2d');
+      if (mCtx) {
+        mCtx.drawImage(sourceCanvas, 0, 0);
+        const img = mCtx.getImageData(0, 0, mono.width, mono.height);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+          d[i] = Math.round(32 + lum * 212);
+          d[i + 1] = Math.round(28 + lum * 207);
+          d[i + 2] = Math.round(24 + lum * 198);
+        }
+        mCtx.putImageData(img, 0, 0);
+        texSource = mono;
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(texSource);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.revealMat.map = tex;
     this.revealMat.needsUpdate = true;
@@ -347,7 +402,7 @@ export class PaintStrokeScene3D {
     }
   }
 
-  private updatePaintTexture(paintCanvas: HTMLCanvasElement): void {
+  private updatePaintTexture(paintCanvas: HTMLCanvasElement, revision?: number): void {
     if (
       !this.canvasTex ||
       this.canvasTex.image !== paintCanvas ||
@@ -366,8 +421,10 @@ export class PaintStrokeScene3D {
       this.canvasTexH = paintCanvas.height;
       this.canvasFrontMat.map = this.canvasTex;
       this.canvasFrontMat.needsUpdate = true;
-    } else {
+      if (revision !== undefined) this.lastTexRevision = revision;
+    } else if (revision === undefined || revision !== this.lastTexRevision) {
       this.canvasTex.needsUpdate = true;
+      if (revision !== undefined) this.lastTexRevision = revision;
     }
   }
 
@@ -421,12 +478,20 @@ export class PaintStrokeScene3D {
     revealProgress: number;
     phase: TimelinePhase;
     brushPose: BrushPose3D;
+    texRevision?: number;
   }): void {
     if (this.contextLost) return;
     const dom = this.renderer.domElement;
     if (dom.width <= 0 || dom.height <= 0) return;
 
-    const { config, paintCanvas, canvasWorldW, canvasWorldH, revealProgress, phase, brushPose } = params;
+    const { config, paintCanvas, canvasWorldW, canvasWorldH, revealProgress, phase, brushPose, texRevision } = params;
+
+    if (
+      Math.abs(canvasWorldW - this.lastWorldW) > 0.005 ||
+      Math.abs(canvasWorldH - this.lastWorldH) > 0.005
+    ) {
+      this.updateCameraFraming(this.currentAspect, canvasWorldW, canvasWorldH);
+    }
 
     this.applyEnvironment(config.environment, config.sceneBgColor, config.easelColor);
 
@@ -445,7 +510,7 @@ export class PaintStrokeScene3D {
     this.legLeftMesh.position.set(-trayW * 0.27, trayY - 1.55, -0.12);
     this.legRightMesh.position.set(trayW * 0.27, trayY - 1.55, -0.12);
 
-    this.updatePaintTexture(paintCanvas);
+    this.updatePaintTexture(paintCanvas, texRevision);
 
     if (config.revealFinalPhoto && phase === 'reveal') {
       this.revealMat.opacity = Math.min(1, Math.max(0, revealProgress));
@@ -469,18 +534,14 @@ export class PaintStrokeScene3D {
     try {
       this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound, false);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestoredBound, false);
-      this.woodTex.dispose();
-      this.wallTex.dispose();
-      if (this.canvasTex) this.canvasTex.dispose();
       this.canvasTex = null;
       this.canvasTexW = 0;
       this.canvasTexH = 0;
-      if (this.revealMat.map) this.revealMat.map.dispose();
-      this.revealMat.dispose();
-      this.revealPlane.geometry.dispose();
-      this.canvasBox.geometry.dispose();
-      this.canvasFrontMat.dispose();
-      this.renderer.dispose();
+      disposeSceneAndRenderer({
+        scene: this.scene,
+        renderer: this.renderer,
+        sharedTextures: [this.woodTex, this.wallTex],
+      });
     } catch {
       // ignore teardown errors
     }
@@ -519,98 +580,20 @@ export function compositePaintSceneWithOverlay(params: {
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(webglCanvas, 0, 0, w, h);
 
-  const scale = Math.min(w, h) / 1080;
+  const isRevealHeadline = phase === 'reveal' && config.revealFinalPhoto && revealProgress > 0.6;
+  const headlineText = isRevealHeadline
+    ? 'REVEALED!'
+    : phase === 'pause' || phase === 'reveal'
+      ? `${detailPct}% · ${stageName.toUpperCase()}`
+      : `${detailPct}% PAINTED`;
 
-  // Top Title ("CAN YOU GUESS THE PAINTING?")
-  const lines = (config.topText || '').split('\n').filter((l) => l.trim().length > 0);
-  if (lines.length > 0) {
-    ctx.save();
-    const fontSize = Math.round(70 * scale);
-    ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4, Math.round(14 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 16 * scale;
-    ctx.shadowOffsetY = 4 * scale;
-
-    const startY = h * 0.13;
-    const lineHeight = fontSize * 1.12;
-    lines.forEach((line, i) => {
-      const y = startY + i * lineHeight;
-      ctx.strokeText(line, w / 2, y);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(line, w / 2, y);
-    });
-    ctx.restore();
-  }
-
-  // Bottom Counters ("145 STROKES" / "72% DETAIL")
-  if (config.showCounters) {
-    ctx.save();
-    const popScale = 1 + milestonePop * 0.14;
-    const strokesY = h * 0.74;
-    const detailY = strokesY + Math.round(62 * scale);
-
-    ctx.translate(w / 2, (strokesY + detailY) * 0.5);
-    ctx.scale(popScale, popScale);
-    ctx.translate(-w / 2, -(strokesY + detailY) * 0.5);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 12 * scale;
-    ctx.shadowOffsetY = 3 * scale;
-
-    const stFont = Math.round(42 * scale);
-    ctx.font = `900 ${stFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.lineWidth = Math.max(3, Math.round(10 * scale));
-    const stText = `${currentStrokes} ${currentStrokes === 1 ? 'STROKE' : 'STROKES'}`;
-    ctx.strokeText(stText, w / 2, strokesY);
-    ctx.fillStyle = milestonePop > 0.25 ? '#fef08a' : '#ffffff';
-    ctx.fillText(stText, w / 2, strokesY);
-
-    const dtFont = Math.round(56 * scale);
-    ctx.font = `900 ${dtFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.lineWidth = Math.max(4, Math.round(12 * scale));
-    const dtText =
-      phase === 'reveal' && config.revealFinalPhoto && revealProgress > 0.6
-        ? 'REVEALED!'
-        : phase === 'pause' || phase === 'reveal'
-          ? `${detailPct}% · ${stageName.toUpperCase()}`
-          : `${detailPct}% PAINTED`;
-    ctx.strokeText(dtText, w / 2, detailY);
-    ctx.fillStyle =
-      phase === 'reveal'
-        ? '#fde047'
-        : milestonePop > 0.25
-          ? '#fef08a'
-          : '#ffffff';
-    ctx.fillText(dtText, w / 2, detailY);
-    ctx.restore();
-  }
-
-  // Crisp Outlined Watermark
-  if (config.watermark.trim().length > 0) {
-    ctx.save();
-    const wmText = config.watermark.trim();
-    const wmFont = Math.round(32 * scale);
-    ctx.font = `800 ${wmFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(2, Math.round(6 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 10 * scale;
-    ctx.shadowOffsetY = 2 * scale;
-    ctx.strokeText(wmText, w / 2, h * 0.87);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.fillText(wmText, w / 2, h * 0.87);
-    ctx.restore();
-  }
+  drawScene3dTextOverlay(ctx, w, h, {
+    topText: config.topText,
+    showCounters: config.showCounters,
+    eyebrowText: `${currentStrokes} ${currentStrokes === 1 ? 'STROKE' : 'STROKES'}`,
+    headlineText,
+    highlightHeadline: phase === 'reveal',
+    watermark: config.watermark,
+    milestonePop,
+  });
 }

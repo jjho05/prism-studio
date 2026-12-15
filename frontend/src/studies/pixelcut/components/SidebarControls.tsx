@@ -171,7 +171,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           </div>
 
-          {config.bgMode !== 'keep' && (
+          {(config.bgMode !== 'keep' || snapshot.customBgSeedCount > 0) && (
             <div className="macos-slider-group">
               <div className="macos-slider-head">
                 <span>Tolerancia de recorte</span>
@@ -235,7 +235,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     onClick={() => onUpdateConfig({ bgFillColor: hex })}
                   />
                 ))}
-                <label className="macos-custom-color" title="Color personalizado">
+                <label
+                  className={`macos-custom-color ${
+                    !BG_SWATCHES.includes(config.bgFillColor.toLowerCase()) ? 'is-selected' : ''
+                  }`}
+                  style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                  title="Color personalizado"
+                >
                   <input
                     type="color"
                     disabled={isBusy}
@@ -244,7 +250,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   />
                 </label>
                 {config.blockBgStyle === 'gradient' && (
-                  <label className="macos-custom-color" title="Segundo color del degradado">
+                  <label
+                    className="macos-custom-color is-selected"
+                    style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                    title="Segundo color del degradado"
+                  >
+                    <span
+                      className="macos-custom-color-dot"
+                      style={{ backgroundColor: config.bgFillColor2 }}
+                    />
                     <input
                       type="color"
                       disabled={isBusy}
@@ -469,7 +483,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             disabled={isBusy}
             value={config.topText}
             onChange={(e) => onUpdateConfig({ topText: e.target.value })}
-            placeholder="CAN YOU GUESS\nWHAT THIS IS?"
+            placeholder={`CAN YOU GUESS\nWHAT THIS IS?`}
           />
 
           <input
@@ -506,14 +520,26 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <div className="macos-inline-color-ctrl">
                       <button
                         type="button"
+                        disabled={isBusy}
                         className={`macos-btn macos-btn-xs ${config.sceneBgColor === 'auto' ? 'is-active' : ''}`}
                         onClick={() => onUpdateConfig({ sceneBgColor: 'auto' })}
                       >
                         Auto
                       </button>
-                      <label className="macos-custom-color" title="Color fondo 3D">
+                      <label
+                        className={`macos-custom-color ${config.sceneBgColor !== 'auto' ? 'is-selected' : ''}`}
+                        style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                        title="Color fondo 3D"
+                      >
+                        {config.sceneBgColor !== 'auto' && (
+                          <span
+                            className="macos-custom-color-dot"
+                            style={{ backgroundColor: config.sceneBgColor }}
+                          />
+                        )}
                         <input
                           type="color"
+                          disabled={isBusy}
                           value={config.sceneBgColor === 'auto' ? '#151822' : config.sceneBgColor}
                           onChange={(e) => onUpdateConfig({ sceneBgColor: e.target.value })}
                         />
@@ -527,14 +553,26 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <div className="macos-inline-color-ctrl">
                       <button
                         type="button"
+                        disabled={isBusy}
                         className={`macos-btn macos-btn-xs ${config.tableColor === 'auto' ? 'is-active' : ''}`}
                         onClick={() => onUpdateConfig({ tableColor: 'auto' })}
                       >
                         Auto
                       </button>
-                      <label className="macos-custom-color" title="Color de mesa">
+                      <label
+                        className={`macos-custom-color ${config.tableColor !== 'auto' ? 'is-selected' : ''}`}
+                        style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                        title="Color de mesa"
+                      >
+                        {config.tableColor !== 'auto' && (
+                          <span
+                            className="macos-custom-color-dot"
+                            style={{ backgroundColor: config.tableColor }}
+                          />
+                        )}
                         <input
                           type="color"
+                          disabled={isBusy}
                           value={config.tableColor === 'auto' ? '#c8a986' : config.tableColor}
                           onChange={(e) => onUpdateConfig({ tableColor: e.target.value })}
                         />
@@ -666,7 +704,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <button
                       type="button"
                       className="macos-btn macos-btn-xs"
-                      disabled={!config.soundEnabled}
+                      disabled={isBusy || !config.soundEnabled}
                       onClick={onTestRevealSound}
                       title="Escuchar efecto final de revelación"
                     >

@@ -824,6 +824,32 @@
   cursor: pointer;
 }
 
+.study-workspace .macos-custom-color-dot {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.study-workspace .macos-custom-color:focus-within,
+.study-workspace .macos-switch:focus-within,
+.study-workspace .macos-range:focus-visible,
+.study-workspace .macos-btn:focus-visible,
+.study-workspace .macos-seg-btn:focus-visible,
+.study-workspace .macos-cta-btn:focus-visible,
+.study-workspace .macos-disclosure-btn:focus-visible,
+.study-workspace .macos-dropzone:focus-visible,
+.study-workspace .macos-icon-btn:focus-visible,
+.study-workspace .macos-swatch:focus-visible,
+.study-workspace .zoom-hud-btn:focus-visible,
+.study-workspace .zoom-hud-reset:focus-visible,
+.study-workspace .transport-bar .btn:focus-visible,
+.study-workspace .origin-pip-frame:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .study-workspace .macos-swatch.is-selected,
 .study-workspace .macos-custom-color.is-selected {
   box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--accent);
@@ -1659,8 +1685,8 @@
 
   .study-workspace .macos-hud-pill {
     left: 8px;
-    bottom: 8px;
-    max-width: calc(100% - 134px);
+    bottom: 46px;
+    max-width: calc(100% - 16px);
     padding: 4px 8px;
     font-size: 10.5px;
     gap: 4px;
@@ -1711,6 +1737,7 @@
   .study-workspace .transport-bar .transport-group:last-child {
     order: 3;
     flex: 1 1 100%;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 5px;
   }
@@ -1776,8 +1803,14 @@
 .study-3d .stage-column.is-stage-fullscreen .stage-viewport,
 .study-3d .stage-column:fullscreen .stage-viewport,
 .study-3d .stage-column:-webkit-full-screen .stage-viewport {
-  background: #050508 !important;
+  background: var(--ws-bg) !important;
   background-image: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-workspace .record-dot.is-recording {
+    animation: none !important;
+  }
 }
 
 .study-workspace .stage-column.is-stage-fullscreen .canvas-frame,

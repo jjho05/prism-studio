@@ -179,6 +179,18 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
     });
   }, [engine, requestAction, snapshot.isGenerating, snapshot.isRecording]);
 
+  const showEngineFeedback =
+    Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
+  const toastMessage = dropError || (showEngineFeedback ? snapshot.urlFeedback : '');
+  const toastIsError = Boolean(dropError) || (showEngineFeedback && snapshot.urlFeedbackError);
+
+  const dismissToast = useCallback(() => {
+    clearDropError();
+    if (showEngineFeedback) {
+      engine.reportNotice('', false);
+    }
+  }, [clearDropError, engine, showEngineFeedback]);
+
   return (
     <div className="study-workspace study-fourier">
       <div className="studio-shell">
@@ -190,12 +202,25 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             </div>
           </div>
         )}
-        {dropError && (
-          <div className="drop-error-toast" role="alert" onClick={clearDropError}>
-            <span>{dropError}</span>
-            <span className="drop-error-toast-close" aria-hidden="true">
+        {toastMessage && (
+          <div
+            className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
+            role="status"
+            aria-live="polite"
+            onClick={dismissToast}
+          >
+            <span>{toastMessage}</span>
+            <button
+              type="button"
+              className="drop-error-toast-close"
+              aria-label="Cerrar notificación"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissToast();
+              }}
+            >
               <CloseIcon size={13} />
-            </span>
+            </button>
           </div>
         )}
 
@@ -256,7 +281,6 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             onCanvasClick={(x, y) => engine.handleCanvasClick(x, y)}
             onUndoBgSeed={() => engine.undoLastBgSeed()}
             onClearBgSeeds={() => engine.clearAllBgSeeds()}
-            onCompareOriginalChange={(active) => engine.setCompareOriginal(active)}
             onToggleCompareOriginal={() => engine.toggleCompareOriginal()}
             onStartParametricPi={() =>
               requestAction({
@@ -265,7 +289,17 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
                 execute: () => engine.loadParametricTest(),
               })
             }
-            onReturnManualMode={() => engine.returnToManualImageMode()}
+            onReturnManualMode={() => {
+              if (snapshot.isParametricSource) {
+                requestAction({
+                  kind: 'clear',
+                  label: '',
+                  execute: () => engine.returnToManualImageMode(),
+                });
+                return;
+              }
+              engine.returnToManualImageMode();
+            }}
           />
 
           <TransportBar

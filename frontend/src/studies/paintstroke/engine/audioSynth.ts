@@ -1,10 +1,11 @@
 import type { PaintTimelinePlan, SoundPreset } from '../types/paint';
 
 let sharedCtx: AudioContext | null = null;
+let sharedGain: GainNode | null = null;
 let sharedMaster: DynamicsCompressorNode | null = null;
-let noiseBuffer: AudioBuffer | null = null;
+const contextNoiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-function ensureLiveAudio(): { ctx: AudioContext; master: AudioNode } | null {
+function ensureLiveAudio(): { ctx: AudioContext; gain: GainNode; master: AudioNode } | null {
   if (typeof window === 'undefined') return null;
   if (!sharedCtx) {
     const Ctor =
@@ -16,11 +17,26 @@ function ensureLiveAudio(): { ctx: AudioContext; master: AudioNode } | null {
     sharedMaster.threshold.setValueAtTime(-12, 0);
     sharedMaster.ratio.setValueAtTime(5, 0);
     sharedMaster.connect(sharedCtx.destination);
+    sharedGain = sharedCtx.createGain();
+    sharedGain.gain.setValueAtTime(1, 0);
+    sharedGain.connect(sharedMaster);
   }
   if (sharedCtx.state === 'suspended') {
     sharedCtx.resume().catch(() => {});
   }
-  return { ctx: sharedCtx, master: sharedMaster || sharedCtx.destination };
+  if (!sharedGain) return null;
+  return { ctx: sharedCtx, gain: sharedGain, master: sharedGain };
+}
+
+export function silenceLiveAudio(): void {
+  try {
+    if (sharedCtx && sharedGain && sharedCtx.state === 'running') {
+      sharedGain.gain.cancelScheduledValues(sharedCtx.currentTime);
+      sharedGain.gain.setTargetAtTime(0, sharedCtx.currentTime, 0.015);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export function unlockLiveAudio(): void {
@@ -40,12 +56,14 @@ export function closeLiveAudio(): void {
     // ignore
   } finally {
     sharedCtx = null;
+    sharedGain = null;
     sharedMaster = null;
   }
 }
 
 function getOrCreateNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+  const existing = contextNoiseBuffers.get(ctx);
+  if (existing) return existing;
   const len = Math.floor(ctx.sampleRate * 0.45);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const ch = buf.getChannelData(0);
@@ -58,7 +76,7 @@ function getOrCreateNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
     b2 = 0.950 * b2 + white * 0.048;
     ch[i] = (b0 + b1 + b2 + white * 0.18) * 1.4;
   }
-  if (ctx === sharedCtx) noiseBuffer = buf;
+  contextNoiseBuffers.set(ctx, buf);
   return buf;
 }
 
@@ -160,6 +178,8 @@ export function triggerLiveBrushSound(
   try {
     const audio = ensureLiveAudio();
     if (!audio || volumePct <= 0 || audio.ctx.state !== 'running') return;
+    audio.gain.gain.cancelScheduledValues(audio.ctx.currentTime);
+    audio.gain.gain.setValueAtTime(1, audio.ctx.currentTime);
     const vol = Math.min(1, Math.max(0, volumePct / 100));
     const jitter = 0.90 + ((strokeIndex * 19) % 20) * 0.01;
     scheduleBrushStrokeAt(audio.ctx, audio.master, audio.ctx.currentTime, durSec, preset, vol, jitter);
@@ -172,6 +192,8 @@ export function triggerLiveFinalChime(volumePct: number): void {
   try {
     const audio = ensureLiveAudio();
     if (!audio || volumePct <= 0 || audio.ctx.state !== 'running') return;
+    audio.gain.gain.cancelScheduledValues(audio.ctx.currentTime);
+    audio.gain.gain.setValueAtTime(1, audio.ctx.currentTime);
     const vol = Math.min(1, Math.max(0, volumePct / 100));
     scheduleFinalChimeAt(audio.ctx, audio.master, audio.ctx.currentTime, vol);
   } catch {
@@ -206,9 +228,9 @@ export async function renderBrushAudioTrackOffline(
     }
 
     const lastStroke = plan.strokes[plan.strokes.length - 1];
-    const lastPause = plan.pauses[plan.pauses.length - 1];
-    const revealAt = lastPause && lastPause.endTime > lastStroke.endTime ? lastPause.endTime : lastStroke?.endTime;
-    if (revealAt !== undefined) {
+    if (lastStroke) {
+      const lastPause = plan.pauses[plan.pauses.length - 1];
+      const revealAt = lastPause && lastPause.endTime > lastStroke.endTime ? lastPause.endTime : lastStroke.endTime;
       scheduleFinalChimeAt(offline, comp, revealAt + 0.04, vol);
     }
   }

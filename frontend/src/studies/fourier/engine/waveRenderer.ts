@@ -22,6 +22,8 @@ export interface WaveRenderOptions {
   autoIterate: boolean;
   showComponents: boolean;
   showFormula: boolean;
+  topText?: string;
+  watermark?: string;
   strokeWidthPx: number;
   circleAlpha01: number;
   phaseRad: number;
@@ -533,9 +535,32 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
     topOffset = by + cardH + 18;
   }
 
+  const titleLines = (opts.topText || '').split('\n').filter((l) => l.trim().length > 0);
+  if (titleLines.length > 0) {
+    const titleSize = Math.round(Math.min(logicalW, logicalH) * 0.036);
+    targetCtx.save();
+    targetCtx.font = `900 ${titleSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+    targetCtx.textAlign = 'center';
+    targetCtx.textBaseline = 'middle';
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineWidth = Math.max(3, Math.round(titleSize * 0.2));
+    targetCtx.strokeStyle = pal.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(0,0,0,0.88)';
+    targetCtx.fillStyle = pal.fg;
+    const lh = titleSize * 1.12;
+    const baseTitleY = topOffset + titleSize * 0.52;
+    titleLines.forEach((line, idx) => {
+      targetCtx.strokeText(line, logicalW / 2, baseTitleY + idx * lh, logicalW * 0.88);
+      targetCtx.fillText(line, logicalW / 2, baseTitleY + idx * lh, logicalW * 0.88);
+    });
+    targetCtx.restore();
+    topOffset = baseTitleY + titleLines.length * lh + 10;
+  }
+
+  const wm = (opts.watermark || '').trim();
+  const bottomReserve = wm ? 38 : 24;
   const padX = logicalW * 0.035;
   const availW = logicalW - padX * 2;
-  const availH = logicalH - topOffset - 24;
+  const availH = logicalH - topOffset - bottomReserve;
   const isPortrait = logicalH > logicalW * 1.15;
 
   if (layoutMode === 'grid_iterations') {
@@ -660,6 +685,17 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
       });
       targetCtx.restore();
     }
+  }
+
+  if (wm) {
+    targetCtx.save();
+    const wmSize = Math.max(15, Math.round(Math.min(logicalW, logicalH) * 0.02));
+    targetCtx.font = `700 ${wmSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+    targetCtx.textAlign = 'center';
+    targetCtx.textBaseline = 'middle';
+    targetCtx.fillStyle = pal.muted;
+    targetCtx.fillText(wm, logicalW / 2, logicalH - 18, logicalW * 0.88);
+    targetCtx.restore();
   }
 
   targetCtx.restore();

@@ -6,7 +6,11 @@ import {
   type StudyId,
 } from '../config/brand';
 import { CloseIcon, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
-import { cloneSourceToCanvas } from '../shared/dropHelper';
+import {
+  cloneSourceToCanvas,
+  readClipboardImageOrUrl,
+  unwrapClientImageUrl,
+} from '../shared/dropHelper';
 import type { ResolvedTheme } from '../shared/theme';
 import { useGlobalImageDrop } from '../shared/useGlobalImageDrop';
 import { PrismAmbientCanvas } from './PrismAmbientCanvas';
@@ -121,7 +125,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   onOpenStudy,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const studiesRef = useRef<HTMLElement | null>(null);
+  const studiesRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [urlVal, setUrlVal] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
@@ -131,7 +135,15 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
         if (crossOrigin) el.crossOrigin = 'anonymous';
-        el.onload = () => resolve(el);
+        el.onload = () => {
+          const w = el.naturalWidth || el.width;
+          const h = el.naturalHeight || el.height;
+          if (!w || !h) {
+            reject(new Error('La imagen no tiene dimensiones válidas.'));
+            return;
+          }
+          resolve(el);
+        };
         el.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
         el.src = src;
       });
@@ -154,7 +166,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
   const handleUrl = useCallback(
     async (raw: string) => {
-      const clean = raw.trim();
+      const clean = unwrapClientImageUrl(raw.trim());
       if (!clean) return;
       const isDataUrl = /^data:image\//i.test(clean);
       const label = isDataUrl
@@ -164,38 +176,21 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         await loadSrcAsCanvas(clean, label, !isDataUrl);
       } catch {
         if (!isDataUrl && /^https?:\/\//i.test(clean)) {
-          const resp = await fetch(clean, { mode: 'cors' });
-          if (!resp.ok) throw new Error('Error al descargar URL.');
-          const blob = await resp.blob();
-          await handleFile(new File([blob], label, { type: blob.type || 'image/png' }));
-          return;
+          try {
+            const resp = await fetch(clean, { mode: 'cors' });
+            if (!resp.ok) throw new Error('Error al descargar URL.');
+            const blob = await resp.blob();
+            await handleFile(new File([blob], label, { type: blob.type || 'image/png' }));
+            return;
+          } catch {
+            // Fall through to readable CORS error
+          }
         }
-        throw new Error('URL bloqueada por CORS.');
+        throw new Error('URL bloqueada por CORS o inválida; descarga la foto o pégala con Cmd/Ctrl+V.');
       }
     },
     [handleFile, loadSrcAsCanvas],
   );
-
-  const handlePasteButton = useCallback(async () => {
-    if (!navigator.clipboard?.read) {
-      setDropError('Tu navegador restringe el botón Pegar: usa Cmd/Ctrl+V directo sobre la página.');
-      return;
-    }
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imgType = item.types.find((t) => t.startsWith('image/'));
-        if (imgType) {
-          const blob = await item.getType(imgType);
-          await handleFile(new File([blob], 'pegado.png', { type: imgType }));
-          return;
-        }
-      }
-      setDropError('No hay ninguna imagen en el portapapeles.');
-    } catch {
-      setDropError('Usa Cmd/Ctrl+V directo para pegar tu imagen.');
-    }
-  }, [handleFile]);
 
   const { isDraggingOver, dropError, clearDropError, setDropError } = useGlobalImageDrop({
     enabled: true,
@@ -203,6 +198,44 @@ export const HubLanding: React.FC<HubLandingProps> = ({
     onUrl: handleUrl,
     ignoreUrlInputId: 'hubImageUrlInput',
   });
+
+  const handleFileSafe = useCallback(
+    (file: File) => {
+      setDropError(null);
+      void handleFile(file).catch((err) => {
+        setDropError(err instanceof Error ? err.message : 'No se pudo leer esa imagen.');
+      });
+    },
+    [handleFile, setDropError],
+  );
+
+  const handleUrlSafe = useCallback(
+    (raw: string) => {
+      if (!raw.trim()) return;
+      setDropError(null);
+      void handleUrl(raw)
+        .then(() => {
+          setUrlVal('');
+          setShowUrlBar(false);
+        })
+        .catch((err) => {
+          setDropError(err instanceof Error ? err.message : 'No se pudo cargar ese enlace.');
+        });
+    },
+    [handleUrl, setDropError],
+  );
+
+  const handlePasteButton = useCallback(() => {
+    setDropError(null);
+    void readClipboardImageOrUrl({
+      onBlob: async (blob, mime) => {
+        const ext = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
+        await handleFile(new File([blob], `pegado.${ext}`, { type: mime || 'image/png' }));
+      },
+      onUrl: (url) => handleUrl(url),
+      onError: (msg) => setDropError(msg),
+    });
+  }, [handleFile, handleUrl, setDropError]);
 
   const scrollToStudies = () => {
     studiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -298,7 +331,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void handleFile(f);
+                if (f) handleFileSafe(f);
                 e.target.value = '';
               }}
             />
@@ -316,7 +349,10 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
                   }}
                 >
                   <strong>Arrastra o pega una imagen</strong>
@@ -335,7 +371,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     </svg>
                     <span>Archivo</span>
                   </button>
-                  <button type="button" className="hub-mini-btn" onClick={() => void handlePasteButton()}>
+                  <button type="button" className="hub-mini-btn" onClick={handlePasteButton}>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="8" y="2" width="8" height="4" rx="1" />
                       <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -359,6 +395,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     <input
                       id="hubImageUrlInput"
                       type="url"
+                      aria-label="Enlace URL de imagen"
                       className="hub-url-input"
                       placeholder="https://ejemplo.com/imagen.png"
                       value={urlVal}
@@ -366,18 +403,15 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && urlVal.trim()) {
                           e.preventDefault();
-                          void handleUrl(urlVal);
-                          setShowUrlBar(false);
+                          handleUrlSafe(urlVal);
                         }
                       }}
                     />
                     <button
                       type="button"
                       className="hub-mini-btn is-accent"
-                      onClick={() => {
-                        void handleUrl(urlVal);
-                        setShowUrlBar(false);
-                      }}
+                      disabled={!urlVal.trim()}
+                      onClick={() => handleUrlSafe(urlVal)}
                     >
                       Cargar
                     </button>
@@ -426,12 +460,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         </div>
 
         {/* Section 01: Estudios Disponibles */}
-        <div id="hub-studies" className="hub-section-bar">
+        <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
           <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES</span>
           <span className="hub-hud-muted">SELECCIONA UN LABORATORIO</span>
         </div>
 
-        <section ref={studiesRef} className="hub-cards-grid" aria-label="Estudios disponibles">
+        <section className="hub-cards-grid" aria-label="Estudios disponibles">
           {STUDY_CATALOG.map((study) => {
             const hasSession = sessionActiveMap[study.id];
             const caps = STUDY_CAPABILITIES[study.id];

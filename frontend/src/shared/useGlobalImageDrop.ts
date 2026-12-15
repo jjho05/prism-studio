@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
-import { extractDroppedImage } from './dropHelper';
+import { useEffect, useRef, useState } from 'react';
+import { extractDroppedImage, unwrapClientImageUrl } from './dropHelper';
+
+function hasSupportedDragPayload(dt: DataTransfer | null): boolean {
+  if (!dt) return false;
+  const types = Array.from(dt.types || []);
+  return types.some((t) => t === 'Files' || t === 'text/uri-list' || t === 'text/html');
+}
 
 export function useGlobalImageDrop(params: {
   enabled?: boolean;
@@ -12,12 +18,20 @@ export function useGlobalImageDrop(params: {
   clearDropError: () => void;
   setDropError: (msg: string | null) => void;
 } {
-  const { enabled = true, onFile, onUrl, ignoreUrlInputId } = params;
+  const { enabled = true, onFile, onUrl } = params;
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
 
+  const onFileRef = useRef(onFile);
+  const onUrlRef = useRef(onUrl);
+  onFileRef.current = onFile;
+  onUrlRef.current = onUrl;
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setIsDraggingOver(false);
+      return undefined;
+    }
 
     const onPaste = (e: ClipboardEvent) => {
       const dt = e.clipboardData;
@@ -29,7 +43,7 @@ export function useGlobalImageDrop(params: {
           if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(file.name)) {
             e.preventDefault();
             setDropError(null);
-            Promise.resolve(onFile(file)).catch(() => {
+            Promise.resolve(onFileRef.current(file)).catch(() => {
               setDropError('No se pudo leer la imagen del portapapeles.');
             });
             return;
@@ -45,7 +59,7 @@ export function useGlobalImageDrop(params: {
             if (file) {
               e.preventDefault();
               setDropError(null);
-              Promise.resolve(onFile(file)).catch(() => {
+              Promise.resolve(onFileRef.current(file)).catch(() => {
                 setDropError('No se pudo leer la imagen del portapapeles.');
               });
               return;
@@ -54,15 +68,14 @@ export function useGlobalImageDrop(params: {
         }
       }
 
-      // 3. URL or <img src="..."> from clipboard (do not hijack normal typing inside inputs)
-      if (onUrl) {
+      // 3. URL or <img src="..."> from clipboard (never hijack typing inside inputs/textareas)
+      if (onUrlRef.current) {
         const activeEl = document.activeElement as HTMLElement | null;
         const isTextInput =
           activeEl &&
           (activeEl.tagName === 'INPUT' ||
             activeEl.tagName === 'TEXTAREA' ||
-            activeEl.isContentEditable ||
-            (ignoreUrlInputId && activeEl.id === ignoreUrlInputId));
+            activeEl.isContentEditable);
         if (isTextInput) return;
 
         const html = dt.getData('text/html');
@@ -72,7 +85,7 @@ export function useGlobalImageDrop(params: {
           if (imgSrc && /^(https?:\/\/|data:image\/)/i.test(imgSrc)) {
             e.preventDefault();
             setDropError(null);
-            Promise.resolve(onUrl(imgSrc)).catch(() => {
+            Promise.resolve(onUrlRef.current(unwrapClientImageUrl(imgSrc))).catch(() => {
               setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
             });
             return;
@@ -83,7 +96,7 @@ export function useGlobalImageDrop(params: {
         if (txt && /^(https?:\/\/|data:image\/)/i.test(txt)) {
           e.preventDefault();
           setDropError(null);
-          Promise.resolve(onUrl(txt)).catch(() => {
+          Promise.resolve(onUrlRef.current(unwrapClientImageUrl(txt))).catch(() => {
             setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
           });
         }
@@ -92,44 +105,55 @@ export function useGlobalImageDrop(params: {
 
     let dragCounter = 0;
 
+    const resetDrag = () => {
+      dragCounter = 0;
+      setIsDraggingOver(false);
+    };
+
     const onDragEnter = (e: DragEvent) => {
-      if (!e.dataTransfer) return;
+      if (!hasSupportedDragPayload(e.dataTransfer)) return;
       e.preventDefault();
       dragCounter++;
       setIsDraggingOver(true);
     };
 
     const onDragOver = (e: DragEvent) => {
+      if (!hasSupportedDragPayload(e.dataTransfer)) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
       setIsDraggingOver(true);
     };
 
     const onDragLeave = (e: DragEvent) => {
+      if (!hasSupportedDragPayload(e.dataTransfer) && dragCounter === 0) return;
       e.preventDefault();
       dragCounter = Math.max(0, dragCounter - 1);
-      if (dragCounter === 0 || e.relatedTarget === null) {
-        dragCounter = 0;
+      if (dragCounter === 0) {
         setIsDraggingOver(false);
       }
     };
 
     const onDrop = (e: DragEvent) => {
+      const dt = e.dataTransfer;
+      if (!hasSupportedDragPayload(dt) && dragCounter === 0) return;
       e.preventDefault();
-      dragCounter = 0;
-      setIsDraggingOver(false);
+      resetDrag();
       setDropError(null);
-      const { file, url } = extractDroppedImage(e.dataTransfer);
+      const { file, url } = extractDroppedImage(dt);
       if (file) {
-        Promise.resolve(onFile(file)).catch(() => {
+        Promise.resolve(onFileRef.current(file)).catch(() => {
           setDropError('No se pudo leer esa imagen.');
         });
         return;
       }
-      if (url && onUrl) {
-        Promise.resolve(onUrl(url)).catch(() => {
-          setDropError('El enlace bloquea CORS; descarga la foto o pégala con Ctrl+V.');
+      if (url && onUrlRef.current) {
+        Promise.resolve(onUrlRef.current(url)).catch(() => {
+          setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
         });
+        return;
+      }
+      if (dt?.files && dt.files.length > 0) {
+        setDropError('Formato no compatible. Suelta una imagen PNG, JPG, WebP o SVG.');
       }
     };
 
@@ -138,14 +162,18 @@ export function useGlobalImageDrop(params: {
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
+    window.addEventListener('dragend', resetDrag);
+    window.addEventListener('blur', resetDrag);
     return () => {
       window.removeEventListener('paste', onPaste);
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
+      window.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('blur', resetDrag);
     };
-  }, [enabled, ignoreUrlInputId, onFile, onUrl]);
+  }, [enabled]);
 
   return {
     isDraggingOver,

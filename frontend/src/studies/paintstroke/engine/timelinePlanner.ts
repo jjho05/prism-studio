@@ -256,6 +256,29 @@ export function evaluatePaintTimelineAt(
 
   // Final completed artwork hold
   const lastStroke = plan.strokes[plan.strokes.length - 1];
+  if (!lastStroke) {
+    return {
+      phase: 'reveal',
+      completedCount: 0,
+      activeStroke: null,
+      strokeDrawProgress: 0,
+      currentStageName: 'Obra terminada',
+      detailPct: 100,
+      revealProgress: 1,
+      milestonePop: 0,
+      brushPose: {
+        x: offPos.x,
+        y: offPos.y,
+        z: offPos.z,
+        tiltX: offPos.tiltX,
+        tiltZ: offPos.tiltZ,
+        spinY: 0,
+        bristleColor: [90, 100, 110],
+        visible: false,
+        touchingCanvas: false,
+      },
+    };
+  }
   const lastPause = plan.pauses[plan.pauses.length - 1];
   const hadPauseAtEnd = Boolean(lastPause && lastPause.endTime > lastStroke.endTime);
   const revealStart = hadPauseAtEnd ? lastPause!.endTime : lastStroke.endTime;

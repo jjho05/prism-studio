@@ -787,6 +787,16 @@ body,
   font-family: var(--font-mono);
 }
 
+.hub-url-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.hub-mini-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .hub-section-bar {
   display: flex;
   align-items: center;
@@ -795,6 +805,7 @@ body,
   padding: 12px 24px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-card);
+  scroll-margin-top: 96px;
 }
 
 /* 1px Hairline-Joined Studio Grid */
@@ -1233,11 +1244,11 @@ body,
 
 /* Fullscreen rules live in studio-common.css after mobile breakpoints so specificity always wins */
 
-/* Global drop & error overlays shared across Hub + all studies */
+/* Global drop & error overlays shared across Hub + all studies (must sit above fullscreen z-index 9999) */
 .global-drop-overlay {
   position: fixed;
   inset: 0;
-  z-index: 999;
+  z-index: 10030;
   background: rgba(7, 7, 10, 0.78);
   backdrop-filter: blur(6px);
   display: flex;
@@ -1273,17 +1284,23 @@ body,
   top: 56px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1000;
+  z-index: 10040;
   background: rgba(220, 38, 38, 0.96);
   color: #fff;
   padding: 8px 14px;
   border-radius: 8px;
   font-size: 12px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
+  max-width: min(92vw, 520px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.drop-error-toast.is-success {
+  background: rgba(16, 128, 72, 0.96);
 }
 
 .drop-error-toast-close {
@@ -1297,7 +1314,7 @@ body,
 .confirm-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1050;
+  z-index: 10050;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1373,6 +1390,33 @@ body,
   color: var(--text-primary);
   background: var(--bg-input);
   border-color: var(--border-subtle);
+}
+
+.confirm-close-x:disabled,
+.confirm-video-btn:disabled,
+.confirm-modal-actions .macos-cta-btn:disabled,
+.confirm-modal-secondary-row .macos-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.suite-brand-btn:focus-visible,
+.suite-study-tab:focus-visible,
+.suite-send-btn:focus-visible,
+.suite-send-item:focus-visible,
+.suite-theme-btn:focus-visible,
+.hub-hero-btn-primary:focus-visible,
+.hub-hero-btn-ghost:focus-visible,
+.hub-drop-trigger:focus-visible,
+.hub-mini-btn:focus-visible,
+.hub-card-cta:focus-visible,
+.hub-card-secondary:focus-visible,
+.confirm-close-x:focus-visible,
+.confirm-video-btn:focus-visible,
+.confirm-modal-actions .macos-cta-btn:focus-visible,
+.confirm-modal-secondary-row .macos-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .confirm-modal-desc {
@@ -1549,6 +1593,16 @@ body,
   }
   .suite-send-btn span {
     display: none;
+  }
+  .drop-error-toast {
+    top: 102px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suite-view-stage,
+  .hub-marquee-track {
+    animation: none !important;
   }
 }
 

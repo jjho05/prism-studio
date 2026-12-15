@@ -486,6 +486,7 @@ export function buildPainterlyTimeline(params: {
         colorHex: rgbToHex(c.rgb[0], c.rgb[1], c.rgb[2]),
         startTime: t,
         endTime: t + dur,
+        baseDur: durPerStroke,
       };
       allStrokes.push(stroke);
       drawBrushStrokeSegment(simCtx, stroke, w, h, 1, paintStyle);
@@ -561,6 +562,8 @@ export function buildPainterlyTimeline(params: {
           endTime: t + pauseDur,
           strokesCompleted: strokeCounter,
           detailPct: 10,
+          pauseMul: 1.05,
+          isFinalPause: false,
         });
         t += pauseDur;
       }
@@ -790,6 +793,8 @@ export function buildPainterlyTimeline(params: {
           endTime: t + pauseDur,
           strokesCompleted: strokeCounter,
           detailPct: spec.detailPct,
+          pauseMul: spec.pauseMul,
+          isFinalPause: isFinalEndPause,
         });
         t += pauseDur;
       }
@@ -799,6 +804,74 @@ export function buildPainterlyTimeline(params: {
   return {
     strokes: allStrokes,
     pauses,
+    introHoldSec,
+    finalHoldSec,
+    totalDurationSec: t + finalHoldSec,
+  };
+}
+
+/**
+ * Recomputes timestamps cleanly on speed or stage pause edits without rebuilding strokes.
+ */
+export function retimePainterlyTimeline(
+  plan: PaintTimelinePlan,
+  paintSpeed: number,
+  stagePauseSec: number,
+): PaintTimelinePlan {
+  const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
+  const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
+  const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
+  const finalHoldSec = plan.finalHoldSec;
+
+  const pauseMap = new Map<number, { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }>();
+  for (const pw of plan.pauses) {
+    pauseMap.set(pw.strokesCompleted, {
+      stageIndex: pw.stageIndex,
+      stageName: pw.stageName,
+      detailPct: pw.detailPct,
+      pauseMul: pw.pauseMul ?? (pw.stageIndex === 1 ? 1.05 : pw.stageIndex === 2 ? 1.0 : pw.stageIndex === 3 ? 0.95 : pw.stageIndex === 4 ? 0.85 : 0.36),
+      isFinalPause: Boolean(pw.isFinalPause),
+    });
+  }
+
+  let t = introHoldSec;
+  const retimedStrokes: typeof plan.strokes = [];
+  const retimedPauses: typeof plan.pauses = [];
+
+  for (let i = 0; i < plan.strokes.length; i++) {
+    const s = plan.strokes[i];
+    const dur = (s.baseDur ?? 0.01) / speed;
+    retimedStrokes.push({
+      ...s,
+      startTime: t,
+      endTime: t + dur,
+    });
+    t += dur;
+
+    const pInfo = pauseMap.get(i + 1);
+    if (pInfo) {
+      const pauseDur = pInfo.isFinalPause
+        ? Math.max(0.55, pauseBase * 0.45)
+        : pauseBase * pInfo.pauseMul;
+      if (pauseDur > 0.02) {
+        retimedPauses.push({
+          stageIndex: pInfo.stageIndex,
+          stageName: pInfo.stageName,
+          startTime: t,
+          endTime: t + pauseDur,
+          strokesCompleted: i + 1,
+          detailPct: pInfo.detailPct,
+          pauseMul: pInfo.pauseMul,
+          isFinalPause: pInfo.isFinalPause,
+        });
+        t += pauseDur;
+      }
+    }
+  }
+
+  return {
+    strokes: retimedStrokes,
+    pauses: retimedPauses,
     introHoldSec,
     finalHoldSec,
     totalDurationSec: t + finalHoldSec,
@@ -955,6 +1028,11 @@ export class IncrementalPaintRenderer {
     this.compositeCtx = this.compositeCanvas.getContext('2d')!;
   }
 
+  public clearSnapshots(): void {
+    this.stageSnapshots.clear();
+    this.committedCount = 0;
+  }
+
   public reset(w: number, h: number, paintStyle: PaintStyle): void {
     this.paintStyle = paintStyle;
     this.blankTemplate = createWovenCanvasTexture(w, h, paintStyle);
@@ -999,7 +1077,11 @@ export class IncrementalPaintRenderer {
     for (let i = this.committedCount; i < targetCommitted; i++) {
       const s = strokes[i];
       drawBrushStrokeSegment(this.committedCtx, s, w, h, 1, this.paintStyle);
-      if ((s.isStageEnd || (i + 1) % 350 === 0) && !this.stageSnapshots.has(i + 1)) {
+      if (s.isStageEnd && !this.stageSnapshots.has(i + 1)) {
+        if (this.stageSnapshots.size >= 6) {
+          const oldestKey = this.stageSnapshots.keys().next().value;
+          if (oldestKey !== undefined) this.stageSnapshots.delete(oldestKey);
+        }
         this.stageSnapshots.set(i + 1, this.committedCtx.getImageData(0, 0, w, h));
       }
     }

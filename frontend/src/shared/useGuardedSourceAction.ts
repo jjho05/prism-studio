@@ -8,6 +8,7 @@ export function useGuardedSourceAction(params: {
   onBusyNotice: (msg: string) => void;
   onExportPng: () => Promise<boolean> | boolean;
   onExportVideo: () => Promise<void> | void;
+  onErrorNotice?: (err: unknown) => void;
 }) {
   const {
     hasGenerated,
@@ -16,30 +17,56 @@ export function useGuardedSourceAction(params: {
     onBusyNotice,
     onExportPng,
     onExportVideo,
+    onErrorNotice,
   } = params;
 
   const [pendingAction, setPendingAction] = useState<PendingSourceAction | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  // Keep latest live flags inside refs so window drop/paste callbacks never use stale closures
-  const flagsRef = useRef({ hasGenerated, hasExportedCurrent, isBusy });
-  flagsRef.current = { hasGenerated, hasExportedCurrent, isBusy };
+  // Store latest flags and callbacks in refs so drop/paste listeners stay stable across 60fps playback ticks
+  const latestRef = useRef({
+    hasGenerated,
+    hasExportedCurrent,
+    isBusy,
+    onBusyNotice,
+    onExportPng,
+    onExportVideo,
+    onErrorNotice,
+  });
+  latestRef.current = {
+    hasGenerated,
+    hasExportedCurrent,
+    isBusy,
+    onBusyNotice,
+    onExportPng,
+    onExportVideo,
+    onErrorNotice,
+  };
 
-  const requestAction = useCallback(
-    (action: PendingSourceAction) => {
-      const cur = flagsRef.current;
-      if (cur.isBusy) {
-        onBusyNotice('Espera a que termine la operación actual antes de cambiar de imagen.');
-        return;
-      }
-      if (cur.hasGenerated && !cur.hasExportedCurrent) {
-        setPendingAction(action);
-        return;
-      }
-      void action.execute();
-    },
-    [onBusyNotice],
-  );
+  const reportError = (err: unknown) => {
+    const cb = latestRef.current.onErrorNotice;
+    if (cb) {
+      cb(err);
+    } else {
+      const msg = err instanceof Error ? err.message : 'No se pudo completar la carga de imagen.';
+      latestRef.current.onBusyNotice(msg);
+    }
+  };
+
+  const requestAction = useCallback((action: PendingSourceAction): Promise<void> => {
+    const cur = latestRef.current;
+    if (cur.isBusy) {
+      cur.onBusyNotice('Espera a que termine la operación actual antes de cambiar de imagen.');
+      return Promise.resolve();
+    }
+    if (cur.hasGenerated && !cur.hasExportedCurrent) {
+      setPendingAction(action);
+      return Promise.resolve();
+    }
+    return Promise.resolve(action.execute()).catch((err) => {
+      reportError(err);
+    });
+  }, []);
 
   const handleCancel = useCallback(() => {
     if (!confirmBusy) setPendingAction(null);
@@ -52,6 +79,8 @@ export function useGuardedSourceAction(params: {
     setPendingAction(null);
     try {
       await act.execute();
+    } catch (err) {
+      reportError(err);
     } finally {
       setConfirmBusy(false);
     }
@@ -62,21 +91,26 @@ export function useGuardedSourceAction(params: {
     const act = pendingAction;
     setConfirmBusy(true);
     try {
-      const ok = await onExportPng();
-      setPendingAction(null);
-      if (ok) {
-        await act.execute();
+      const ok = await latestRef.current.onExportPng();
+      if (!ok) {
+        return;
       }
+      setPendingAction(null);
+      await act.execute();
+    } catch (err) {
+      reportError(err);
     } finally {
       setConfirmBusy(false);
     }
-  }, [confirmBusy, onExportPng, pendingAction]);
+  }, [confirmBusy, pendingAction]);
 
   const handleExportVideoInstead = useCallback(() => {
     if (confirmBusy) return;
     setPendingAction(null);
-    void onExportVideo();
-  }, [confirmBusy, onExportVideo]);
+    Promise.resolve(latestRef.current.onExportVideo()).catch((err) => {
+      reportError(err);
+    });
+  }, [confirmBusy]);
 
   return {
     pendingAction,

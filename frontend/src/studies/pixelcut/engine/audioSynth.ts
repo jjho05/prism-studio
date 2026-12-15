@@ -1,10 +1,11 @@
 import type { SoundPreset, TimelinePlan } from '../types/pixelcut';
 
 let sharedCtx: AudioContext | null = null;
+let sharedGain: GainNode | null = null;
 let sharedMaster: DynamicsCompressorNode | null = null;
-let noiseBuffer: AudioBuffer | null = null;
+const contextNoiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-function ensureLiveAudio(): { ctx: AudioContext; master: AudioNode } | null {
+function ensureLiveAudio(): { ctx: AudioContext; gain: GainNode; master: AudioNode } | null {
   if (typeof window === 'undefined') return null;
   if (!sharedCtx) {
     const Ctor =
@@ -16,11 +17,26 @@ function ensureLiveAudio(): { ctx: AudioContext; master: AudioNode } | null {
     sharedMaster.threshold.setValueAtTime(-10, 0);
     sharedMaster.ratio.setValueAtTime(5, 0);
     sharedMaster.connect(sharedCtx.destination);
+    sharedGain = sharedCtx.createGain();
+    sharedGain.gain.setValueAtTime(1, 0);
+    sharedGain.connect(sharedMaster);
   }
   if (sharedCtx.state === 'suspended') {
     sharedCtx.resume().catch(() => {});
   }
-  return { ctx: sharedCtx, master: sharedMaster || sharedCtx.destination };
+  if (!sharedGain) return null;
+  return { ctx: sharedCtx, gain: sharedGain, master: sharedGain };
+}
+
+export function silenceLiveAudio(): void {
+  try {
+    if (sharedCtx && sharedGain && sharedCtx.state === 'running') {
+      sharedGain.gain.cancelScheduledValues(sharedCtx.currentTime);
+      sharedGain.gain.setTargetAtTime(0, sharedCtx.currentTime, 0.015);
+    }
+  } catch {
+    // ignore mute errors
+  }
 }
 
 export function unlockLiveAudio(): void {
@@ -40,21 +56,21 @@ export function closeLiveAudio(): void {
     // ignore teardown errors
   } finally {
     sharedCtx = null;
+    sharedGain = null;
     sharedMaster = null;
   }
 }
 
 function getOrCreateNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+  const existing = contextNoiseBuffers.get(ctx);
+  if (existing) return existing;
   const len = Math.floor(ctx.sampleRate * 0.4);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const ch = buf.getChannelData(0);
   for (let i = 0; i < len; i++) {
     ch[i] = Math.random() * 2 - 1;
   }
-  if (ctx === sharedCtx) {
-    noiseBuffer = buf;
-  }
+  contextNoiseBuffers.set(ctx, buf);
   return buf;
 }
 
@@ -194,6 +210,8 @@ export function triggerLiveCutSound(preset: SoundPreset, volumePct: number, cutI
   try {
     const audio = ensureLiveAudio();
     if (!audio || volumePct <= 0 || audio.ctx.state !== 'running') return;
+    audio.gain.gain.cancelScheduledValues(audio.ctx.currentTime);
+    audio.gain.gain.setValueAtTime(1, audio.ctx.currentTime);
     const vol = Math.min(1, Math.max(0, volumePct / 100));
     const jitter = 0.92 + ((cutIndex * 17) % 16) * 0.01;
     scheduleCutAt(audio.ctx, audio.master, audio.ctx.currentTime, preset, vol, jitter);
@@ -206,6 +224,8 @@ export function triggerLiveRevealSound(volumePct: number): void {
   try {
     const audio = ensureLiveAudio();
     if (!audio || volumePct <= 0 || audio.ctx.state !== 'running') return;
+    audio.gain.gain.cancelScheduledValues(audio.ctx.currentTime);
+    audio.gain.gain.setValueAtTime(1, audio.ctx.currentTime);
     const vol = Math.min(1, Math.max(0, volumePct / 100));
     scheduleRevealAt(audio.ctx, audio.master, audio.ctx.currentTime, vol);
   } catch {

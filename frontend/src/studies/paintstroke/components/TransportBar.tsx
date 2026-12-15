@@ -65,7 +65,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn btn-icon-label"
-            disabled={isBusy || noImage}
+            disabled={isBusy || !snapshot.hasGenerated}
             title="Reiniciar desde lienzo en blanco"
             aria-label="Reiniciar desde lienzo en blanco"
             onClick={() => engine.restart()}
@@ -148,12 +148,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn btn-tiktok"
-            disabled={isBusy || noImage}
-            onClick={() => void engine.exportVideo(videoFormat)}
+            disabled={noImage}
+            title={snapshot.exporting ? 'Clic para cancelar la exportación' : undefined}
+            onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
           >
             <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
             <span>
-              {snapshot.exporting ? `${snapshot.exportProgress}%` : `Generar ${videoFormat.toUpperCase()}`}
+              {snapshot.exporting
+                ? `Cancelar (${snapshot.exportProgress}%)`
+                : `Generar ${videoFormat.toUpperCase()}`}
             </span>
           </button>
           {onToggleFullscreen && (

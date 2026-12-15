@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { drawScene3dTextOverlay } from '../../../shared/overlay3d';
+import { disposeSceneAndRenderer } from '../../../shared/threeDispose';
 import type {
   BlockMaterial,
   CanvasAspect,
@@ -209,15 +211,31 @@ export class PixelCutScene3D {
 
   private cachedGridKey = '';
   private cachedColors: Float32Array | null = null;
+  private lastCutKey = '';
+  private instancedPixelsInitialized = false;
+  private currentAspect: CanvasAspect = '9:16';
+  private lastSlabWidth = 3.2;
+  private lastSlabDepth = 3.2;
   private currentEnvKey = '';
   private currentMaterial: BlockMaterial | null = null;
   private contextLost = false;
+  private onRestoreRenderCallback?: () => void;
   private onContextLostBound = (e: Event) => {
     e.preventDefault();
     this.contextLost = true;
   };
   private onContextRestoredBound = () => {
     this.contextLost = false;
+    this.woodTex.needsUpdate = true;
+    this.grassTex.needsUpdate = true;
+    if (this.revealMat.map) {
+      this.revealMat.map.needsUpdate = true;
+    }
+    this.cachedGridKey = '';
+    this.lastCutKey = '';
+    this.instancedPixelsInitialized = false;
+    this.currentEnvKey = '';
+    this.onRestoreRenderCallback?.();
   };
 
   constructor(width = 540, height = 960) {
@@ -360,24 +378,41 @@ export class PixelCutScene3D {
     return this.renderer.domElement;
   }
 
-  public setSize(width: number, height: number, aspect: CanvasAspect): void {
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    // Frame entire wooden table + legs + grass + potted plants comfortably inside the shot
+  public setOnContextRestored(cb?: () => void): void {
+    this.onRestoreRenderCallback = cb;
+  }
+
+  private updateCameraFraming(aspect: CanvasAspect, slabWidth: number, slabDepth: number): void {
+    this.currentAspect = aspect;
+    this.lastSlabWidth = slabWidth;
+    this.lastSlabDepth = slabDepth;
+
+    const sizeBoost = Math.max(
+      1,
+      slabDepth / 2.85,
+      slabWidth / (aspect === '9:16' ? 3.55 : 4.4),
+    );
+
     if (aspect === '9:16') {
       this.camera.fov = 44;
-      this.camera.position.set(0.0, 9.2, 8.2);
+      this.camera.position.set(0.0, 9.2 * sizeBoost, 8.2 * sizeBoost);
       this.camera.lookAt(0, -0.2, 0);
     } else if (aspect === '1:1') {
-      this.camera.fov = 40;
-      this.camera.position.set(0.0, 7.2, 6.2);
+      this.camera.fov = 42;
+      this.camera.position.set(0.0, 8.4 * sizeBoost, 7.2 * sizeBoost);
       this.camera.lookAt(0, -0.1, 0);
     } else {
-      this.camera.fov = 38;
-      this.camera.position.set(0.0, 6.4, 5.6);
+      this.camera.fov = 42;
+      this.camera.position.set(0.0, 7.8 * sizeBoost, 6.8 * sizeBoost);
       this.camera.lookAt(0, -0.1, 0);
     }
     this.camera.updateProjectionMatrix();
+  }
+
+  public setSize(width: number, height: number, aspect: CanvasAspect): void {
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    this.updateCameraFraming(aspect, this.lastSlabWidth, this.lastSlabDepth);
   }
 
   public setSourceTexture(sourceCanvas: HTMLCanvasElement): void {
@@ -527,6 +562,13 @@ export class PixelCutScene3D {
     );
     this.applyBlockMaterial(config.material);
 
+    if (
+      Math.abs(slabWidth - this.lastSlabWidth) > 0.005 ||
+      Math.abs(slabDepth - this.lastSlabDepth) > 0.005
+    ) {
+      this.updateCameraFraming(this.currentAspect, slabWidth, slabDepth);
+    }
+
     // Resize table + legs smoothly around slab proportions
     const tableW = Math.max(4.4, slabWidth + 1.35);
     const tableD = Math.max(3.6, slabDepth + 1.05);
@@ -540,12 +582,14 @@ export class PixelCutScene3D {
     for (let i = 0; i < this.tableLegs.length; i++) {
       this.tableLegs[i].position.set(legPositions[i][0], -0.88, legPositions[i][1]);
     }
+    const plantPushZ = Math.min(0, -(tableD * 0.5 + 0.55) + 2.35);
+    this.plantsGroup.position.set(0, 0, plantPushZ);
     this.revealPlane.scale.set(slabWidth, slabDepth, 1);
 
     const cols = xEdges.length - 1;
     const rows = zEdges.length - 1;
 
-    // Update instanced pixel grid if edges changed
+    // Update instanced pixel grid if edges or geometry changed
     const gridKey = `${cols}x${rows}:${xEdges.length}:${zEdges.length}:${sampledImage.width}x${sampledImage.height}`;
     if (this.cachedGridKey !== gridKey || !this.cachedColors) {
       this.cachedColors = sampleGridByEdges(sampledImage, xEdges, zEdges);
@@ -553,51 +597,57 @@ export class PixelCutScene3D {
     }
 
     const total = Math.min(MAX_INSTANCES, cols * rows);
-    this.instancedPixels.count = total;
+    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${xEdges.join(',')}|${zEdges.join(',')}|${gridKey}`;
 
-    const minCell = Math.min(slabWidth / cols, slabDepth / rows);
-    const tFine = Math.min(1, Math.max(cols, rows) / 64);
-    const gapRatio = 0.055 + 0.135 * tFine;
-    const gap = Math.min(0.036, minCell * gapRatio);
+    if (cutKey !== this.lastCutKey || !this.instancedPixelsInitialized) {
+      this.instancedPixels.count = total;
 
-    let idx = 0;
-    for (let r = 0; r < rows; r++) {
-      const z0 = (zEdges[r] - 0.5) * slabDepth;
-      const z1 = (zEdges[r + 1] - 0.5) * slabDepth;
-      const zCenter = (z0 + z1) * 0.5;
-      const d = Math.max(0.002, (z1 - z0) - (rows > 1 ? gap : 0));
+      const minCell = Math.min(slabWidth / cols, slabDepth / rows);
+      const tFine = Math.min(1, Math.max(cols, rows) / 64);
+      const gapRatio = 0.055 + 0.135 * tFine;
+      const gap = Math.min(0.036, minCell * gapRatio);
 
-      for (let c = 0; c < cols; c++) {
-        if (idx >= total) break;
-        const x0 = (xEdges[c] - 0.5) * slabWidth;
-        const x1 = (xEdges[c + 1] - 0.5) * slabWidth;
-        const xCenter = (x0 + x1) * 0.5;
-        const w = Math.max(0.002, (x1 - x0) - (cols > 1 ? gap : 0));
+      let idx = 0;
+      for (let r = 0; r < rows; r++) {
+        const z0 = (zEdges[r] - 0.5) * slabDepth;
+        const z1 = (zEdges[r + 1] - 0.5) * slabDepth;
+        const zCenter = (z0 + z1) * 0.5;
+        const d = Math.max(0.002, (z1 - z0) - (rows > 1 ? gap : 0));
 
-        this.dummy.position.set(xCenter, SLAB_HEIGHT / 2, zCenter);
-        this.dummy.scale.set(w, SLAB_HEIGHT, d);
-        this.dummy.updateMatrix();
-        this.instancedPixels.setMatrixAt(idx, this.dummy.matrix);
+        for (let c = 0; c < cols; c++) {
+          if (idx >= total) break;
+          const x0 = (xEdges[c] - 0.5) * slabWidth;
+          const x1 = (xEdges[c + 1] - 0.5) * slabWidth;
+          const xCenter = (x0 + x1) * 0.5;
+          const w = Math.max(0.002, (x1 - x0) - (cols > 1 ? gap : 0));
 
-        const cOff = idx * 3;
-        this.colorObj.setRGB(
-          this.cachedColors[cOff],
-          this.cachedColors[cOff + 1],
-          this.cachedColors[cOff + 2],
-        );
-        this.instancedPixels.setColorAt(idx, this.colorObj);
-        idx++;
+          this.dummy.position.set(xCenter, SLAB_HEIGHT / 2, zCenter);
+          this.dummy.scale.set(w, SLAB_HEIGHT, d);
+          this.dummy.updateMatrix();
+          this.instancedPixels.setMatrixAt(idx, this.dummy.matrix);
+
+          const cOff = idx * 3;
+          this.colorObj.setRGB(
+            this.cachedColors[cOff],
+            this.cachedColors[cOff + 1],
+            this.cachedColors[cOff + 2],
+          );
+          this.instancedPixels.setColorAt(idx, this.colorObj);
+          idx++;
+        }
       }
-    }
-    this.instancedPixels.instanceMatrix.needsUpdate = true;
-    if (this.instancedPixels.instanceColor) {
-      this.instancedPixels.instanceColor.needsUpdate = true;
+      this.instancedPixels.instanceMatrix.needsUpdate = true;
+      if (this.instancedPixels.instanceColor) {
+        this.instancedPixels.instanceColor.needsUpdate = true;
+      }
+      this.lastCutKey = cutKey;
+      this.instancedPixelsInitialized = true;
     }
 
-    // Subtle squash bounce right when knife slices through
+    // Subtle squash bounce once the blade slices through block bottom
     let squashY = 1.0;
-    if (activeCut && cutProgress > 0.35 && cutProgress < 0.7) {
-      const t = (cutProgress - 0.35) / 0.35;
+    if (activeCut && cutProgress > 0.44 && cutProgress < 0.72) {
+      const t = (cutProgress - 0.44) / 0.28;
       squashY = 1.0 - Math.sin(t * Math.PI) * 0.04;
     }
     this.slabGroup.scale.set(1, squashY, 1);
@@ -630,14 +680,11 @@ export class PixelCutScene3D {
     try {
       this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound, false);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestoredBound, false);
-      this.woodTex.dispose();
-      this.grassTex.dispose();
-      if (this.revealMat.map) this.revealMat.map.dispose();
-      this.revealMat.dispose();
-      this.revealPlane.geometry.dispose();
-      this.pixelMat.dispose();
-      this.instancedPixels.geometry.dispose();
-      this.renderer.dispose();
+      disposeSceneAndRenderer({
+        scene: this.scene,
+        renderer: this.renderer,
+        sharedTextures: [this.woodTex, this.grassTex],
+      });
     } catch {
       // ignore teardown errors on window close
     }
@@ -665,7 +712,7 @@ export function compositeSceneWithOverlay(params: {
     milestonePop = 0,
   } = params;
   const ctx = targetCanvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx || webglCanvas.width <= 0 || webglCanvas.height <= 0) return;
 
   const w = targetCanvas.width;
   const h = targetCanvas.height;
@@ -673,96 +720,16 @@ export function compositeSceneWithOverlay(params: {
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(webglCanvas, 0, 0, w, h);
 
-  const scale = Math.min(w, h) / 1080;
-
-  // Top Title ("CAN YOU GUESS WHAT THIS IS?")
-  const lines = (config.topText || '').split('\n').filter((l) => l.trim().length > 0);
-  if (lines.length > 0) {
-    ctx.save();
-    const fontSize = Math.round(72 * scale);
-    ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4, Math.round(14 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 16 * scale;
-    ctx.shadowOffsetY = 4 * scale;
-
-    const startY = h * 0.16;
-    const lineHeight = fontSize * 1.12;
-    lines.forEach((line, i) => {
-      const y = startY + i * lineHeight;
-      ctx.strokeText(line, w / 2, y);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(line, w / 2, y);
-    });
-    ctx.restore();
-  }
-
-  // Bottom Counters ("15 CUTS" / "72 PIXELS") with pop highlight on round pauses
-  if (config.showCounters) {
-    ctx.save();
-    const popScale = 1 + milestonePop * 0.14;
-    const cutsY = h * 0.72;
-    const pxY = cutsY + Math.round(64 * scale);
-
-    ctx.translate(w / 2, (cutsY + pxY) * 0.5);
-    ctx.scale(popScale, popScale);
-    ctx.translate(-w / 2, -(cutsY + pxY) * 0.5);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 12 * scale;
-    ctx.shadowOffsetY = 3 * scale;
-
-    const cutsFont = Math.round(44 * scale);
-    ctx.font = `900 ${cutsFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.lineWidth = Math.max(3, Math.round(10 * scale));
-    const cutsText = `${currentCuts} ${currentCuts === 1 ? 'CUT' : 'CUTS'}`;
-    ctx.strokeText(cutsText, w / 2, cutsY);
-    ctx.fillStyle = milestonePop > 0.25 ? '#fef08a' : '#ffffff';
-    ctx.fillText(cutsText, w / 2, cutsY);
-
-    const pxFont = Math.round(64 * scale);
-    ctx.font = `900 ${pxFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.lineWidth = Math.max(4, Math.round(13 * scale));
-    const pxText =
-      phase === 'reveal' && config.revealFinalPhoto && revealProgress > 0.6
-        ? 'REVEALED!'
-        : `${currentPixels.toLocaleString()} ${currentPixels === 1 ? 'PIXEL' : 'PIXELS'}`;
-    ctx.strokeText(pxText, w / 2, pxY);
-    ctx.fillStyle =
-      phase === 'reveal' && revealProgress > 0.6
-        ? '#fde047'
-        : milestonePop > 0.25
-          ? '#fef08a'
-          : '#ffffff';
-    ctx.fillText(pxText, w / 2, pxY);
-    ctx.restore();
-  }
-
-  // Optional Watermark (crisp outline + shadow so it reads cleanly over grass/flowers/bright backgrounds)
-  if (config.watermark.trim().length > 0) {
-    ctx.save();
-    const wmText = config.watermark.trim();
-    const wmFont = Math.round(32 * scale);
-    ctx.font = `800 ${wmFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(2, Math.round(6 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 10 * scale;
-    ctx.shadowOffsetY = 2 * scale;
-    ctx.strokeText(wmText, w / 2, h * 0.86);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.fillText(wmText, w / 2, h * 0.86);
-    ctx.restore();
-  }
+  const isRevealHeadline = phase === 'reveal' && config.revealFinalPhoto && revealProgress > 0.6;
+  drawScene3dTextOverlay(ctx, w, h, {
+    topText: config.topText,
+    showCounters: config.showCounters,
+    eyebrowText: `${currentCuts} ${currentCuts === 1 ? 'CUT' : 'CUTS'}`,
+    headlineText: isRevealHeadline
+      ? 'REVEALED!'
+      : `${currentPixels.toLocaleString()} ${currentPixels === 1 ? 'PIXEL' : 'PIXELS'}`,
+    highlightHeadline: isRevealHeadline,
+    watermark: config.watermark,
+    milestonePop,
+  });
 }

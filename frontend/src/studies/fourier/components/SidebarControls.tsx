@@ -409,6 +409,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           urlFeedback={snapshot.urlFeedback}
           urlFeedbackError={snapshot.urlFeedbackError}
           presets={FOURIER_PRESETS.map((p) => ({ id: p.id, label: p.label }))}
+          activePresetId={snapshot.activePresetId ?? undefined}
           onLoadFile={onLoadFile}
           onLoadUrl={onLoadUrl}
           onPasteClipboard={onPasteClipboardClick}
@@ -553,9 +554,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 id="rngMaxArms"
                 type="range"
                 className="macos-range"
-                style={rangeFillStyle(config.maxArms, 2, 28)}
+                style={rangeFillStyle(config.maxArms, 2, 48)}
                 min={2}
-                max={28}
+                max={48}
                 step={1}
                 value={config.maxArms}
                 disabled={isBusy}
@@ -637,9 +638,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 id="rngStrokeW"
                 type="range"
                 className="macos-range"
-                style={rangeFillStyle(config.strokeWidth, 8, 45)}
-                min={8}
-                max={45}
+                style={rangeFillStyle(config.strokeWidth, 6, 60)}
+                min={6}
+                max={60}
                 step={1}
                 value={config.strokeWidth}
                 disabled={isBusy}
@@ -675,7 +676,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       value={config.revealMode}
                       onChange={(e) => onUpdateConfig({ revealMode: e.target.value as RevealMode })}
                     >
-                      <option value="progressive">Progresiva (5 etapas)</option>
+                      <option value="progressive">Progresiva (2–5 etapas)</option>
                       <option value="simultaneous">Directa (100%)</option>
                     </select>
                   </div>
@@ -747,8 +748,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               id="rngEdgeDetail"
               type="range"
               className="macos-range"
-              style={rangeFillStyle(config.edgeDetail, 0, 100)}
-              min={0}
+              style={rangeFillStyle(config.edgeDetail, 10, 100)}
+              min={10}
               max={100}
               step={1}
               value={config.edgeDetail}
@@ -766,8 +767,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               id="rngHarmonics"
               type="range"
               className="macos-range"
-              style={rangeFillStyle(config.harmonicsPct, 5, 100)}
-              min={5}
+              style={rangeFillStyle(config.harmonicsPct, 1, 100)}
+              min={1}
               max={100}
               step={1}
               value={config.harmonicsPct}
@@ -780,7 +781,11 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             id="btnGenerate"
             type="button"
             className={`macos-cta-btn ${
-              snapshot.hasGenerated && !snapshot.needsRegenerate ? 'is-synced' : 'is-primary'
+              snapshot.hasGenerated && snapshot.needsRegenerate
+                ? 'is-dirty'
+                : snapshot.hasGenerated
+                  ? 'is-synced'
+                  : 'is-primary'
             }`}
             disabled={!snapshot.hasImage || isBusy}
             onClick={onGenerate}
@@ -862,9 +867,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     id="rngSpeed"
                     type="range"
                     className="macos-range"
-                    style={rangeFillStyle(config.speed, 2, 30)}
-                    min={2}
-                    max={30}
+                    style={rangeFillStyle(config.speed, 3, 40)}
+                    min={3}
+                    max={40}
                     step={1}
                     value={config.speed}
                     disabled={isBusy}
@@ -915,7 +920,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       Limpiar
                     </button>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                  <div className="macos-chip-row">
                     {[
                       { label: 'General', top: 'CAN YOU GUESS\nWHAT THIS IS?' },
                       { label: 'Fourier', top: 'FOURIER SERIES\nREVEAL' },
@@ -933,9 +938,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     ))}
                   </div>
                   <textarea
-                    className="macos-input"
+                    className="macos-textarea"
                     rows={2}
-                    style={{ resize: 'vertical', minHeight: '42px', fontFamily: 'inherit' }}
                     placeholder="Título opcional arriba..."
                     disabled={isBusy}
                     value={config.topText}
@@ -958,7 +962,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       id="btnTestSound"
                       type="button"
                       className="macos-btn macos-btn-xs"
-                      disabled={!config.soundEnabled}
+                      disabled={isBusy || !config.soundEnabled}
                       onClick={onTestSound}
                     >
                       Probar
