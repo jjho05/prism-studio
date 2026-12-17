@@ -12,7 +12,7 @@ type AstNode =
   | { kind: 'var'; name: string }
   | { kind: 'unary'; op: '-' | '+' | '!'; arg: AstNode }
   | { kind: 'bin'; op: '+' | '-' | '*' | '/' | '^' | '!='; left: AstNode; right: AstNode }
-  | { kind: 'cmpChain'; ops: Array<'<' | '<=' | '>' | '>=' | '=='>; terms: AstNode[] }
+  | { kind: 'cmpChain'; ops: Array<'<' | '<=' | '>' | '>=' | '==' | '!='>; terms: AstNode[] }
   | { kind: 'call'; name: string; args: AstNode[] }
   | { kind: 'piecewise'; pairs: Array<{ cond: AstNode | null; expr: AstNode; spanId: number }> };
 
@@ -131,7 +131,16 @@ function tokenize(input: string): Token[] {
     // Numbers (integers, decimals, scientific notation like 1e-4)
     if (/[0-9]/.test(ch) || (ch === '.' && i + 1 < n && /[0-9]/.test(input[i + 1]))) {
       const start = i;
-      while (i < n && /[0-9.]/.test(input[i])) i++;
+      let seenDot = false;
+      while (i < n && /[0-9.]/.test(input[i])) {
+        if (input[i] === '.') {
+          if (seenDot) {
+            throw new Error(`Número decimal inválido cerca de "${input.slice(start, i + 1)}".`);
+          }
+          seenDot = true;
+        }
+        i++;
+      }
       if (i < n && (input[i] === 'e' || input[i] === 'E')) {
         const expPos = i;
         i++;
@@ -222,15 +231,15 @@ class ExprParser {
 
   private parseComparison(depth: number): AstNode {
     const first = this.parseAddSub(depth);
-    const ops: Array<'<' | '<=' | '>' | '>=' | '=='> = [];
+    const ops: Array<'<' | '<=' | '>' | '>=' | '==' | '!='> = [];
     const terms: AstNode[] = [first];
 
     while (true) {
       const tok = this.peek();
       if (!tok) break;
-      if (tok.kind === 'cmp' && tok.value !== '!=') {
+      if (tok.kind === 'cmp') {
         this.consume();
-        ops.push(tok.value as '<' | '<=' | '>' | '>=' | '==');
+        ops.push(tok.value as '<' | '<=' | '>' | '>=' | '==' | '!=');
         terms.push(this.parseAddSub(depth));
       } else if (tok.kind === 'assign') {
         this.consume();
@@ -396,8 +405,10 @@ class ExprParser {
 
 function posMod(a: number, b: number): number {
   if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return NaN;
-  const r = a % b;
-  return r < 0 ? r + Math.abs(b) : r;
+  let r = a - b * Math.floor(a / b);
+  if (b > 0 && (r >= b || r < 0)) r = 0;
+  else if (b < 0 && (r <= b || r > 0)) r = 0;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 function evalBuiltin(name: string, args: number[]): number {
@@ -407,9 +418,18 @@ function evalBuiltin(name: string, args: number[]): number {
     case 'sin': return Math.sin(a);
     case 'cos': return Math.cos(a);
     case 'tan': return Math.tan(a);
-    case 'sec': return 1 / Math.cos(a);
-    case 'csc': return 1 / Math.sin(a);
-    case 'cot': return 1 / Math.tan(a);
+    case 'sec': {
+      const c = Math.cos(a);
+      return Math.abs(c) < 1e-10 ? NaN : 1 / c;
+    }
+    case 'csc': {
+      const s = Math.sin(a);
+      return Math.abs(s) < 1e-10 ? NaN : 1 / s;
+    }
+    case 'cot': {
+      const t = Math.tan(a);
+      return Math.abs(t) < 1e-10 ? NaN : 1 / t;
+    }
     case 'asin': return Math.asin(a);
     case 'acos': return Math.acos(a);
     case 'atan': return args.length >= 2 ? Math.atan2(a, args[1]) : Math.atan(a);
@@ -599,6 +619,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
             op === '<=' ? prev <= next :
             op === '>' ? prev > next :
             op === '>=' ? prev >= next :
+            op === '!=' ? Math.abs(prev - next) >= 1e-9 :
             Math.abs(prev - next) < 1e-9;
           if (!ok) return 0;
           prev = next;

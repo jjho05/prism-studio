@@ -26,7 +26,8 @@ export async function exportSoundFuncVideo(params: {
   } = params;
   const { width, height } = getExportResolution(config.aspect);
   const rawDur = model.getDurationSec();
-  const playDuration = Math.max(2, rawDur / Math.max(0.25, config.playbackSpeed));
+  const speed = Math.max(0.25, config.playbackSpeed);
+  const playDuration = Math.max(0.5, rawDur / speed);
   const holdEndSec = 0.65;
   const totalExportSec = playDuration + holdEndSec;
   const totalFrames = Math.max(1, Math.ceil(totalExportSec * fps));
@@ -39,6 +40,14 @@ export async function exportSoundFuncVideo(params: {
     throw new Error('No se pudo crear el lienzo para exportar el video.');
   }
 
+  const hasFormulaAudio = model.kind === 'formula' && config.soundVol > 0;
+  const hasSynthScoreAudio = model.kind === 'score' && config.audioMixMode !== 'original' && config.soundVol > 0;
+  const hasOrigAudio =
+    model.kind === 'score' &&
+    originalBuffer !== null &&
+    config.audioMixMode !== 'synth' &&
+    config.originalVol > 0;
+
   onProgress(2, 'Preparando renderizado matemático 1080p...');
 
   return exportEncodedVideoPipeline({
@@ -49,11 +58,11 @@ export async function exportSoundFuncVideo(params: {
     format,
     canvas: renderCanvas,
     filenamePrefix: `soundfunc_${config.aspect.replace(':', 'x')}`,
-    audioEnabled: config.soundEnabled && (config.soundVol > 0 || (originalBuffer !== null && config.originalVol > 0)),
+    audioEnabled: config.soundEnabled && (hasFormulaAudio || hasSynthScoreAudio || hasOrigAudio),
     shouldAbort,
     onProgress,
     renderFrame: (_frameIdx, tSec) => {
-      const clampedT = Math.min(rawDur, tSec * Math.max(0.25, config.playbackSpeed));
+      const clampedT = Math.min(rawDur, tSec * speed);
       renderSoundFuncFrame({
         ctx,
         width,
@@ -74,7 +83,8 @@ export async function exportSoundFuncVideo(params: {
         originalVol: config.originalVol,
         originalBuffer,
         clipStartSec: config.clipStartSec,
-        durationSec: totalExportSec,
+        durationSec: playDuration,
+        totalAudioSec: totalExportSec,
         sampleRate: 48000,
       }),
   });

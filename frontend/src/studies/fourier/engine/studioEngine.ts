@@ -239,7 +239,7 @@ export class FourierStudioEngine {
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
-        if (!this.isRecording) this.syncLiveCanvasDimensions(true);
+        if (!this.isRecording && !this.isGenerating) this.syncLiveCanvasDimensions(true);
       });
       this.resizeObserver.observe(hostEl);
     }
@@ -254,17 +254,31 @@ export class FourierStudioEngine {
 
   /** Pauses RAF/audio/active exports and detaches canvas cleanly when switching away without losing loaded session. */
   suspend(): void {
+    if (this.previewStageTimer !== null) {
+      window.clearTimeout(this.previewStageTimer);
+      this.previewStageTimer = null;
+    }
     this.abortExportRequested = true;
+    this.loadSeq++;
+    this.generateSeq++;
+    this.extractSeq++;
     this.isPlaying = false;
     this.isWavePlaying = false;
-    this.liveAudio.silence();
+    this.liveAudio.dispose();
     window.removeEventListener('pagehide', this.onPageHideBound);
     window.removeEventListener('beforeunload', this.onPageHideBound);
-    if (this.fallbackMediaRecorder && this.fallbackMediaRecorder.state === 'recording') {
-      try {
-        this.fallbackMediaRecorder.stop();
-      } catch {
-        // ignore
+    if (this.fallbackMediaRecorder) {
+      const rec = this.fallbackMediaRecorder;
+      this.fallbackMediaRecorder = null;
+      rec.ondataavailable = null;
+      rec.onerror = null;
+      rec.onstop = null;
+      if (rec.state === 'recording') {
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
       }
     }
     if (this.rafId) {
@@ -928,6 +942,18 @@ export class FourierStudioEngine {
     if (structureChanged && this.hasGenerated) {
       this.needsRegenerate = true;
     }
+    if (
+      this.hasGenerated &&
+      (structureChanged ||
+        strokeStyleChanged ||
+        prev.showFormula !== next.showFormula ||
+        prev.topText !== next.topText ||
+        prev.watermark !== next.watermark ||
+        prev.revealMode !== next.revealMode ||
+        prev.speed !== next.speed)
+    ) {
+      this.hasExportedCurrent = false;
+    }
 
     if (extractionChanged) {
       this.lastImgSignature = '';
@@ -983,6 +1009,9 @@ export class FourierStudioEngine {
     if (this.isGenerating || this.isRecording) return;
     if (this.currentAspect === aspect) return;
     this.currentAspect = aspect;
+    if (this.hasGenerated) {
+      this.hasExportedCurrent = false;
+    }
     this.lastMaskViewLayout = null;
     this.syncLiveCanvasDimensions(false);
     this.emitSnapshot();
@@ -1243,6 +1272,8 @@ export class FourierStudioEngine {
     this.loadSeq++;
     const src = buildParametricPiCanvas();
     this.applyLoadedSource(src);
+    this.activePresetId = 'pi';
+    this.emitSnapshot();
     void this.generateSimulation(true);
   }
 
@@ -1265,7 +1296,8 @@ export class FourierStudioEngine {
       return;
     }
     if (!this.source) {
-      this.activeViewTab = 'original';
+      this.isWavePlaying = false;
+      this.activeViewTab = 'mask';
       this.compareOriginal = false;
       this.drawIdleCanvas();
       this.emitSnapshot();
@@ -1305,7 +1337,10 @@ export class FourierStudioEngine {
       });
       // Invalidar firma sin borrar el fotograma previo evita parpadeos y preserva clics rápidos en el lienzo
       this.lastImgSignature = '';
-      if (this.hasGenerated) this.needsRegenerate = true;
+      if (this.hasGenerated) {
+        this.needsRegenerate = true;
+        this.hasExportedCurrent = false;
+      }
       this.emitSnapshot();
       void this.ensureExtractionAndMaskPreview(true);
     }
@@ -1315,7 +1350,10 @@ export class FourierStudioEngine {
     if (this.customBgSeeds.length === 0) return;
     this.customBgSeeds.pop();
     this.lastImgSignature = '';
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.emitSnapshot();
     void this.ensureExtractionAndMaskPreview(true);
   }
@@ -1324,7 +1362,10 @@ export class FourierStudioEngine {
     if (this.customBgSeeds.length === 0) return;
     this.customBgSeeds = [];
     this.lastImgSignature = '';
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.emitSnapshot();
     void this.ensureExtractionAndMaskPreview(true);
   }

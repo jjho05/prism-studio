@@ -163,6 +163,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             <button
               type="button"
               className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
+              aria-pressed={isFullscreen}
               title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
               aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
               onClick={onToggleFullscreen}

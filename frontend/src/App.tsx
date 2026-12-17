@@ -120,9 +120,18 @@ export const App: React.FC = () => {
     const onHashChange = () => {
       const h = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
+      if (activeBusyRef.current) {
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {
+          // ignore
+        }
+        return;
+      }
       setRouteState(target);
       try {
         sessionStorage.setItem(ROUTE_STORAGE_KEY, target);
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch {
         // ignore
       }
@@ -476,9 +485,14 @@ export const App: React.FC = () => {
           const cur = pendingHandoff;
           setHandoffBusy(true);
           try {
-            setRoute(cur.targetStudy);
-            await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-            await exportTargetPng(cur.targetStudy);
+            if (route !== cur.targetStudy) {
+              setRoute(cur.targetStudy);
+              await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+            }
+            const ok = await exportTargetPng(cur.targetStudy);
+            if (!ok) {
+              return;
+            }
             setPendingHandoff(null);
             executeStudyOpenWithImage(cur.targetStudy, cur.payload);
           } finally {

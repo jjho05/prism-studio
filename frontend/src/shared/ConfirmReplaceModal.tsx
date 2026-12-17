@@ -64,7 +64,10 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
       }
       if (e.key === 'Tab') {
         const focusables = getFocusable();
-        if (focusables.length === 0) return;
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
         const active = document.activeElement;
@@ -82,8 +85,9 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
 
     // Capture phase ensures Escape closes the confirmation modal before background fullscreen handlers
     window.addEventListener('keydown', onKeyDown, true);
-    const firstBtn = getFocusable()[0];
-    firstBtn?.focus();
+    const focusables = getFocusable();
+    const primaryBtn = dialogRef.current?.querySelector<HTMLElement>('[data-primary-confirm="true"]');
+    (primaryBtn && !primaryBtn.hasAttribute('disabled') ? primaryBtn : focusables[0])?.focus();
 
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
@@ -98,6 +102,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   if (!pending) return null;
 
   const isClear = pending.kind === 'clear';
+  const isImageSubject = subjectNoun === 'imagen';
   const title = isClear ? `¿Quitar la ${subjectNoun} actual?` : `¿Reemplazar la ${subjectNoun} actual?`;
 
   return (
@@ -141,9 +146,13 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         </div>
 
         <p id="confirmReplaceDesc" className="confirm-modal-desc">
-          Ya generaste la {subjectNoun} de <strong>{currentImageName || 'la imagen actual'}</strong> y aún no has guardado PNG ni video.{' '}
+          Ya generaste la {subjectNoun} de <strong>{currentImageName || (isImageSubject ? 'la imagen actual' : 'la pista actual')}</strong> y aún no has guardado PNG ni video.{' '}
           {isClear ? (
-            <>Si quitas la foto volverás al lienzo vacío y se perderá este resultado.</>
+            isImageSubject ? (
+              <>Si quitas la foto volverás al lienzo vacío y se perderá este resultado.</>
+            ) : (
+              <>Si quitas esta {subjectNoun} volverás al estado vacío y se perderá este resultado.</>
+            )
           ) : (
             <>
               Si cargas <strong>{pending.label}</strong>, la {subjectNoun} anterior se reemplazará.
@@ -154,12 +163,13 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         <div className="confirm-modal-actions">
           <button
             type="button"
+            data-primary-confirm="true"
             className="macos-cta-btn is-primary"
             autoFocus
             disabled={isBusy}
             onClick={onSavePngAndContinue}
           >
-            {isClear ? 'Guardar PNG y quitar foto' : 'Guardar PNG y continuar'}
+            {isClear ? (isImageSubject ? 'Guardar PNG y quitar foto' : 'Guardar PNG y quitar') : 'Guardar PNG y continuar'}
           </button>
 
           <button

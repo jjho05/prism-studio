@@ -22,6 +22,7 @@ import { renderSoundFuncFrame } from './renderer2d';
 import {
   LiveScoreAudioController,
   renderSoundFuncAudioOffline,
+  silenceSoundFuncLiveAudio,
   synthesizeFreeFormulaAudioBuffer,
   unlockSoundFuncLiveAudio,
 } from './synthEngine';
@@ -85,13 +86,16 @@ export class SoundFuncStudioEngine {
   private formulaError: string | null = null;
 
   private youtubeApiAvailable: boolean | null = null;
+  private ytInfoAvailable: boolean | null = null;
   private ytLoading = false;
   private analyzing = false;
   private ytVideoTitle = '';
   private ytVideoDurationSec = 0;
+  private analyzedClipStartSec = 0;
 
   private isTabCapturing = false;
   private tabCaptureSec = 0;
+  private tabCaptureSeq = 0;
   private tabRecorder: MediaRecorder | null = null;
   private tabStream: MediaStream | null = null;
   private tabTimerId: number | null = null;
@@ -224,11 +228,12 @@ export class SoundFuncStudioEngine {
       return;
     }
     try {
+      const speed = Math.max(0.25, this.config.playbackSpeed);
       this.formulaAudioBuffer = synthesizeFreeFormulaAudioBuffer({
         model: this.model,
         timbre: this.config.synthTimbre,
         volumePct: this.config.soundVol,
-        durationSec: this.model.getDurationSec(),
+        durationSec: this.model.getDurationSec() / speed,
         sampleRate: 48000,
       });
     } catch {
@@ -281,10 +286,13 @@ export class SoundFuncStudioEngine {
     if (
       this.mode === 'formula' &&
       ((patch.synthTimbre !== undefined && patch.synthTimbre !== prev.synthTimbre) ||
-        (patch.soundVol !== undefined && patch.soundVol !== prev.soundVol))
+        (patch.soundVol !== undefined && patch.soundVol !== prev.soundVol) ||
+        (patch.playbackSpeed !== undefined && patch.playbackSpeed !== prev.playbackSpeed))
     ) {
       this.rebuildFormulaAudioBuffer();
       if (this.playing) this.syncStreamAudioAtCurrentTime();
+    } else if (patch.playbackSpeed !== undefined && this.playing) {
+      this.syncStreamAudioAtCurrentTime();
     }
 
     if (
@@ -303,16 +311,12 @@ export class SoundFuncStudioEngine {
       }
     }
 
-    if (patch.playbackSpeed !== undefined && this.playing) {
-      this.syncStreamAudioAtCurrentTime();
-    }
-
     this.emit();
     this.renderNow();
   }
 
-  async checkYoutubeApi(): Promise<void> {
-    if (this.youtubeApiAvailable !== null) return;
+  async checkYoutubeApi(force = false): Promise<void> {
+    if (!force && this.youtubeApiAvailable === true) return;
     const ctrl = new AbortController();
     const tid = window.setTimeout(() => ctrl.abort(), 1400);
     try {
@@ -320,12 +324,15 @@ export class SoundFuncStudioEngine {
       const ct = resp.headers.get('content-type') || '';
       if (!resp.ok || !ct.includes('application/json')) {
         this.youtubeApiAvailable = false;
+        this.ytInfoAvailable = false;
       } else {
-        const data = (await resp.json()) as { ok?: boolean };
+        const data = (await resp.json()) as { ok?: boolean; ytDlp?: boolean };
         this.youtubeApiAvailable = Boolean(data.ok);
+        this.ytInfoAvailable = Boolean(data.ytDlp ?? data.ok);
       }
     } catch {
       this.youtubeApiAvailable = false;
+      this.ytInfoAvailable = false;
     } finally {
       window.clearTimeout(tid);
       this.emit();
@@ -544,9 +551,10 @@ export class SoundFuncStudioEngine {
 
     const clipStart = alreadySliced ? 0 : Math.min(Math.max(0, this.config.clipStartSec), Math.max(0, audioBuf.duration - 2));
     const clipDur = Math.min(this.config.clipDurationSec, Math.max(4, audioBuf.duration - clipStart));
+    this.analyzedClipStartSec = clipStart;
 
     if (alreadySliced) {
-      this.config = { ...this.config, clipStartSec: 0, clipDurationSec: Math.round(clipDur) };
+      this.config = { ...this.config, clipDurationSec: Math.round(clipDur) };
     }
 
     const { score, detectedBpm } = analyzeAudioBufferToScore({
@@ -600,8 +608,12 @@ export class SoundFuncStudioEngine {
     window.setTimeout(() => {
       try {
         if (!this.rawAudioBuffer) return;
-        const start = this.sourceKind === 'youtube' ? 0 : Math.min(this.config.clipStartSec, Math.max(0, this.rawAudioBuffer.duration - 2));
+        const start =
+          this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture'
+            ? 0
+            : Math.min(this.config.clipStartSec, Math.max(0, this.rawAudioBuffer.duration - 2));
         const dur = Math.min(this.config.clipDurationSec, Math.max(4, this.rawAudioBuffer.duration - start));
+        this.analyzedClipStartSec = start;
         const { score, detectedBpm } = analyzeAudioBufferToScore({
           audioBuffer: this.rawAudioBuffer,
           sourceKind: this.sourceKind,
@@ -632,10 +644,10 @@ export class SoundFuncStudioEngine {
       this.reportNotice('Pega un enlace válido de YouTube.', true);
       return;
     }
-    await this.checkYoutubeApi();
-    if (!this.youtubeApiAvailable) {
+    await this.checkYoutubeApi(true);
+    if (!this.ytInfoAvailable) {
       this.reportNotice(
-        'Para consultar o descargar links de YouTube directo abre Prism Studio en local con python3 iniciar.py (o localhost:5198). En navegador puro puedes usar "Capturar pestaña" o arrastrar MP3/MP4.',
+        'Para consultar links de YouTube directo abre Prism Studio en local con python3 iniciar.py. En navegador puro usa "Capturar pestaña" o arrastra MP3/MP4.',
         true,
       );
       return;
@@ -682,7 +694,7 @@ export class SoundFuncStudioEngine {
       return;
     }
     unlockSoundFuncLiveAudio();
-    await this.checkYoutubeApi();
+    await this.checkYoutubeApi(true);
     if (!this.youtubeApiAvailable) {
       this.reportNotice(
         'Extractor YouTube no disponible en este servidor estático. Ábrelo localmente con iniciar.py o usa Capturar pestaña.',
@@ -691,6 +703,10 @@ export class SoundFuncStudioEngine {
       return;
     }
 
+    if (trimmed !== this.config.ytUrl) {
+      this.ytVideoTitle = '';
+      this.ytVideoDurationSec = 0;
+    }
     this.ytLoading = true;
     this.analyzing = true;
     this.config = { ...this.config, ytUrl: trimmed };
@@ -753,10 +769,11 @@ export class SoundFuncStudioEngine {
           autoGainControl: false,
         },
       });
+      this.tabStream = stream;
 
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
-        stream.getTracks().forEach((t) => t.stop());
+        this.cleanupTabStream();
         this.reportNotice(
           'No se compartió audio. Al elegir la pestaña de YouTube activa la casilla "Compartir audio de la pestaña".',
           true,
@@ -764,6 +781,7 @@ export class SoundFuncStudioEngine {
         return;
       }
 
+      const captureToken = ++this.tabCaptureSeq;
       const audioOnlyStream = new MediaStream(audioTracks);
       const recorder = new MediaRecorder(audioOnlyStream);
       const chunks: BlobPart[] = [];
@@ -772,8 +790,16 @@ export class SoundFuncStudioEngine {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
 
+      recorder.onerror = () => {
+        this.cleanupTabStream();
+        if (captureToken === this.tabCaptureSeq) {
+          this.reportNotice('Error capturando el audio de la pestaña.', true);
+        }
+      };
+
       recorder.onstop = async () => {
         this.cleanupTabStream();
+        if (captureToken !== this.tabCaptureSeq) return;
         if (chunks.length === 0) {
           this.reportNotice('No se grabó audio suficiente de la pestaña.', true);
           return;
@@ -785,9 +811,12 @@ export class SoundFuncStudioEngine {
         try {
           const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
           const ab = await blob.arrayBuffer();
+          if (captureToken !== this.tabCaptureSeq) return;
           const decoded = await this.decodeArrayBuffer(ab);
+          if (captureToken !== this.tabCaptureSeq) return;
           this.ingestDecodedAudioBuffer(decoded, 'tab_capture', 'Captura de pestaña (YouTube)', true);
         } catch (err) {
+          if (captureToken !== this.tabCaptureSeq) return;
           this.analyzing = false;
           this.feedback = err instanceof Error ? err.message : 'Error decodificando captura.';
           this.feedbackError = true;
@@ -799,7 +828,6 @@ export class SoundFuncStudioEngine {
         if (this.isTabCapturing) this.stopTabCapture();
       };
 
-      this.tabStream = stream;
       this.tabRecorder = recorder;
       this.isTabCapturing = true;
       this.tabCaptureSec = 0;
@@ -997,10 +1025,11 @@ export class SoundFuncStudioEngine {
 
     if (this.mode === 'formula') {
       if (!this.formulaAudioBuffer) this.rebuildFormulaAudioBuffer();
+      const speed = Math.max(0.25, this.config.playbackSpeed);
       this.audioCtrl.startPreRenderedStream({
         buffer: this.formulaAudioBuffer,
-        offsetSec: this.currentTime,
-        playbackRate: this.config.playbackSpeed,
+        offsetSec: this.currentTime / speed,
+        playbackRate: 1.0,
         gainNorm: 1.0,
       });
       return;
@@ -1016,7 +1045,8 @@ export class SoundFuncStudioEngine {
       return;
     }
 
-    const clipStart = this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec;
+    const clipStart =
+      this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.analyzedClipStartSec;
     const gain = (this.config.originalVol / 100) * (this.config.audioMixMode === 'blend' ? 0.52 : 0.92);
     this.audioCtrl.startPreRenderedStream({
       buffer: this.rawAudioBuffer,
@@ -1024,6 +1054,11 @@ export class SoundFuncStudioEngine {
       playbackRate: this.config.playbackSpeed,
       gainNorm: gain,
     });
+  }
+
+  testTimbre(): void {
+    unlockSoundFuncLiveAudio();
+    this.audioCtrl.previewTimbreDemo(this.config.synthTimbre, this.config.soundVol);
   }
 
   private startPlayback(): void {
@@ -1118,35 +1153,46 @@ export class SoundFuncStudioEngine {
     const ctx = out.getContext('2d');
     if (!ctx) return false;
 
+    const snapTimeSec = this.currentTime > 0.02 ? this.currentTime : this.model.getDurationSec();
     renderSoundFuncFrame({
       ctx,
       width: out.width,
       height: out.height,
       model: this.model,
       config: this.config,
-      currentTimeSec: this.currentTime,
+      currentTimeSec: snapTimeSec,
       resolvedAppTheme: this.resolvedTheme,
     });
 
     const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
-    if (!blob) return false;
+    if (!blob) {
+      this.reportNotice('No se pudo generar la imagen PNG.', true);
+      return false;
+    }
     triggerBlobDownload(blob, `soundfunc_${this.config.aspect.replace(':', 'x')}.png`);
     this.hasExportedCurrent = true;
+    this.feedback = 'Imagen PNG guardada en Descargas.';
+    this.feedbackError = false;
     this.emit();
     return true;
   }
 
   async exportWav(): Promise<void> {
-    if (!this.model || this.exporting) return;
-    this.feedback = 'Renderizando loop de audio WAV (48 kHz)...';
+    if (!this.model || this.exporting || this.analyzing) return;
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.exporting = true;
+    this.exportProgress = 45;
+    this.exportMessage = 'Renderizando loop de audio WAV (48 kHz)...';
+    this.feedback = '';
     this.feedbackError = false;
     this.emit();
 
     try {
       const clipStart =
-        this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec;
+        this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.analyzedClipStartSec;
       const playDuration = Math.max(
-        1,
+        0.5,
         this.model.getDurationSec() / Math.max(0.25, this.config.playbackSpeed),
       );
       const audioBuf = await renderSoundFuncAudioOffline({
@@ -1159,6 +1205,7 @@ export class SoundFuncStudioEngine {
         originalBuffer: this.rawAudioBuffer,
         clipStartSec: clipStart,
         durationSec: playDuration,
+        totalAudioSec: playDuration,
         sampleRate: 48000,
       });
       const wavBlob = encodeAudioBufferToWavBlob(audioBuf);
@@ -1170,6 +1217,9 @@ export class SoundFuncStudioEngine {
       this.feedback = err instanceof Error ? err.message : 'Error generando archivo WAV.';
       this.feedbackError = true;
     } finally {
+      this.exporting = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
       this.emit();
     }
   }
@@ -1197,7 +1247,8 @@ export class SoundFuncStudioEngine {
     try {
       const clipAdjustedConfig: SoundFuncConfig = {
         ...this.config,
-        clipStartSec: this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec,
+        clipStartSec:
+          this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.analyzedClipStartSec,
       };
       const result = await exportSoundFuncVideo({
         model: this.model,
@@ -1219,7 +1270,10 @@ export class SoundFuncStudioEngine {
       this.feedbackError = false;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error exportando video.';
-      if (!msg.includes('cancelada')) {
+      if (msg.toLowerCase().includes('cancel')) {
+        this.feedback = 'Exportación de video cancelada.';
+        this.feedbackError = false;
+      } else {
         this.feedback = msg;
         this.feedbackError = true;
       }
@@ -1234,9 +1288,12 @@ export class SoundFuncStudioEngine {
   }
 
   suspend(): void {
+    this.exportAborted = true;
+    this.tabCaptureSeq++;
     this.stopPlaybackLoop();
-    this.stopTabCapture();
+    this.cleanupTabStream();
     this.audioCtrl.stopAll();
+    silenceSoundFuncLiveAudio();
     this.emit();
   }
 }

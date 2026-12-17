@@ -2,6 +2,7 @@ import type { SoundPreset, TimelinePlan } from '../types/pixelcut';
 
 let sharedCtx: AudioContext | null = null;
 let sharedGain: GainNode | null = null;
+let sharedSessionBus: GainNode | null = null;
 let sharedMaster: DynamicsCompressorNode | null = null;
 const contextNoiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -20,19 +21,39 @@ function ensureLiveAudio(): { ctx: AudioContext; gain: GainNode; master: AudioNo
     sharedGain = sharedCtx.createGain();
     sharedGain.gain.setValueAtTime(1, 0);
     sharedGain.connect(sharedMaster);
+    sharedSessionBus = sharedCtx.createGain();
+    sharedSessionBus.gain.setValueAtTime(1, 0);
+    sharedSessionBus.connect(sharedGain);
+  } else if (!sharedSessionBus && sharedGain) {
+    sharedSessionBus = sharedCtx.createGain();
+    sharedSessionBus.gain.setValueAtTime(1, 0);
+    sharedSessionBus.connect(sharedGain);
   }
   if (sharedCtx.state === 'suspended') {
     sharedCtx.resume().catch(() => {});
   }
-  if (!sharedGain) return null;
-  return { ctx: sharedCtx, gain: sharedGain, master: sharedGain };
+  if (!sharedGain || !sharedSessionBus) return null;
+  return { ctx: sharedCtx, gain: sharedGain, master: sharedSessionBus };
 }
 
 export function silenceLiveAudio(): void {
   try {
-    if (sharedCtx && sharedGain && sharedCtx.state === 'running') {
+    if (sharedCtx && sharedGain) {
       sharedGain.gain.cancelScheduledValues(sharedCtx.currentTime);
       sharedGain.gain.setTargetAtTime(0, sharedCtx.currentTime, 0.015);
+    }
+    if (sharedSessionBus) {
+      try {
+        sharedSessionBus.disconnect();
+      } catch {
+        // ignore
+      }
+      sharedSessionBus = null;
+    }
+    if (sharedCtx && sharedGain) {
+      sharedSessionBus = sharedCtx.createGain();
+      sharedSessionBus.gain.setValueAtTime(1, 0);
+      sharedSessionBus.connect(sharedGain);
     }
   } catch {
     // ignore mute errors
@@ -49,6 +70,14 @@ export function unlockLiveAudio(): void {
 
 export function closeLiveAudio(): void {
   try {
+    if (sharedSessionBus) {
+      try {
+        sharedSessionBus.disconnect();
+      } catch {
+        // ignore
+      }
+      sharedSessionBus = null;
+    }
     if (sharedCtx && sharedCtx.state !== 'closed') {
       sharedCtx.close().catch(() => {});
     }
@@ -57,6 +86,7 @@ export function closeLiveAudio(): void {
   } finally {
     sharedCtx = null;
     sharedGain = null;
+    sharedSessionBus = null;
     sharedMaster = null;
   }
 }

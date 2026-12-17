@@ -130,7 +130,7 @@ export function computeTimelineSchedule(
   const safeSpeed = Math.max(0.15, speed);
   if (!timelineStages || timelineStages.length === 0) {
     return {
-      totalDurationSec: Math.max(3.0, Math.min(55.0, 15.5 / safeSpeed)) + 1.0,
+      totalDurationSec: 0,
       entries: [],
     };
   }

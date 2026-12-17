@@ -106,6 +106,7 @@ export interface StudioConfig {
 
 export interface StudioSnapshot {
   sourceSeq: number;
+  activePresetId: string | null;
   hasImage: boolean;
   activeViewTab: StageTab;
   previewTool: PreviewTool;

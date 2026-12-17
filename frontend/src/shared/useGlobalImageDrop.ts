@@ -18,7 +18,7 @@ export function useGlobalImageDrop(params: {
   clearDropError: () => void;
   setDropError: (msg: string | null) => void;
 } {
-  const { enabled = true, onFile, onUrl } = params;
+  const { enabled = true, onFile, onUrl, ignoreUrlInputId } = params;
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
 
@@ -71,11 +71,13 @@ export function useGlobalImageDrop(params: {
       // 3. URL or <img src="..."> from clipboard (never hijack typing inside inputs/textareas)
       if (onUrlRef.current) {
         const activeEl = document.activeElement as HTMLElement | null;
+        const isIgnoredInput = Boolean(ignoreUrlInputId && activeEl?.id === ignoreUrlInputId);
         const isTextInput =
           activeEl &&
           (activeEl.tagName === 'INPUT' ||
             activeEl.tagName === 'TEXTAREA' ||
-            activeEl.isContentEditable);
+            activeEl.isContentEditable ||
+            isIgnoredInput);
         if (isTextInput) return;
 
         const html = dt.getData('text/html');
@@ -173,7 +175,7 @@ export function useGlobalImageDrop(params: {
       window.removeEventListener('dragend', resetDrag);
       window.removeEventListener('blur', resetDrag);
     };
-  }, [enabled]);
+  }, [enabled, ignoreUrlInputId]);
 
   return {
     isDraggingOver,

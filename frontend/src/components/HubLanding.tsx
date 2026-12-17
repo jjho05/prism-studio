@@ -257,7 +257,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         <div className="global-drop-overlay" aria-hidden="true">
           <div className="global-drop-box">
             <strong>Suelta tu imagen en {STUDIO_BRAND.name}</strong>
-            <span>Prepárala aquí para abrirla directo en cualquier estudio</span>
+            <span>Prepárala aquí para abrirla directo en los estudios de imagen</span>
           </div>
         </div>
       )}
@@ -352,7 +352,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   }}
                 >
                   <strong>Arrastra o pega una imagen</strong>
-                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 3 labs</span>
+                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 3 estudios de imagen</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button

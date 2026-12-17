@@ -81,10 +81,6 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
     };
   }, [engine]);
 
-  useEffect(() => {
-    engine.setResolvedTheme(resolvedTheme);
-  }, [engine, resolvedTheme]);
-
   const {
     pendingAction,
     confirmBusy,
@@ -121,10 +117,6 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
       }),
     [engine, requestAction],
   );
-
-  useEffect(() => {
-    engine.setResolvedTheme(resolvedTheme);
-  }, [engine, resolvedTheme]);
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
     enabled: true,

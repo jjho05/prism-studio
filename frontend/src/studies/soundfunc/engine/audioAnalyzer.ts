@@ -313,8 +313,8 @@ export function analyzeAudioBufferToScore(params: {
   melodyBand = applyBiquad(melodyBand, makeLowpass(fs, 2150));
 
   const stepSec = 60 / (bpm * stepsPerBeat);
-  const rawSteps = Math.round(durationSec / stepSec);
-  const totalSteps = Math.max(16, Math.min(80, Math.round(rawSteps / 8) * 8));
+  const maxFittingSteps = Math.max(8, Math.floor(durationSec / stepSec / 8) * 8);
+  const totalSteps = Math.max(16, Math.min(80, maxFittingSteps));
 
   // Normalize global RMS so gate works identically on quiet & loud masters
   let globalSq = 0;

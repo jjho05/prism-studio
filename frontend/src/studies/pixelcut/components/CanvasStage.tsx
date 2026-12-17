@@ -125,6 +125,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   key={tab.id}
                   type="button"
                   role="tab"
+                  aria-selected={snapshot.activeViewTab === tab.id}
                   disabled={tabDisabled}
                   title={
                     tab.id === 'simulation' && !snapshot.hasGenerated
@@ -146,6 +147,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 key={opt.id}
                 type="button"
                 disabled={snapshot.exporting}
+                aria-pressed={aspect === opt.id}
                 title={opt.title}
                 className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
                 onClick={() => engine.updateConfig({ aspect: opt.id })}
@@ -158,6 +160,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           {snapshot.hasImage && snapshot.activeViewTab === 'preview' && (
             <button
               type="button"
+              disabled={snapshot.exporting}
+              aria-pressed={snapshot.compareOriginal}
+              title="Alternar comparativa lado a lado con la imagen original"
               className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
               onClick={() => engine.toggleCompareOriginal()}
             >
@@ -248,7 +253,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             } as React.CSSProperties
           }
         >
-          <canvas ref={canvasRef} width={540} height={960} />
+          <canvas ref={canvasRef} width={1080} height={1920} />
         </div>
 
         {!snapshot.hasImage && (

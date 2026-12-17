@@ -161,72 +161,87 @@ function drawFormulaSheet(params: {
   palette: ThemePalette;
 }): void {
   const { ctx, lines, evalState, centerX, topY, maxWidth, maxHeight, baseFontPx, palette } = params;
-  const lineSpacing = baseFontPx * 1.44;
   const fontStack = `"Cambria Math", "STIX Two Math", "Georgia", "Times New Roman", serif`;
 
+  const layoutAtFontSize = (fontPx: number) => {
+    ctx.font = `${fontPx}px ${fontStack}`;
+    const lineSpacing = fontPx * 1.42;
+    const padX = fontPx * 0.14;
+    const activeGap = fontPx * 0.04;
+    const activeExtraW = padX * 2 + activeGap;
+    const visualRows: MeasuredChunk[][] = [];
+
+    for (const line of lines) {
+      const subParts: Array<{ text: string; active: boolean }> = [];
+      for (const tok of line.tokens) {
+        const isAct = tok.isActive(evalState);
+        if (tok.text.length <= 24) {
+          subParts.push({ text: tok.text, active: isAct });
+        } else {
+          const splitPieces = tok.text.split(/(?<=, )|(?<= [+\-*/=] )/);
+          for (const p of splitPieces) {
+            if (p) subParts.push({ text: p, active: isAct });
+          }
+        }
+      }
+
+      let currentRow: MeasuredChunk[] = [];
+      let currentRowW = 0;
+
+      for (const part of subParts) {
+        const w = ctx.measureText(part.text).width;
+        const padExtra = part.active ? activeExtraW : 0;
+        if (currentRow.length > 0 && currentRowW + w + padExtra > maxWidth) {
+          visualRows.push(currentRow);
+          currentRow = [];
+          currentRowW = 0;
+        }
+        currentRow.push({ text: part.text, active: part.active, width: w });
+        currentRowW += w + padExtra;
+      }
+      if (currentRow.length > 0) {
+        visualRows.push(currentRow);
+      }
+    }
+
+    return { visualRows, lineSpacing, padX, activeGap, activeExtraW };
+  };
+
   ctx.save();
-  ctx.font = `${baseFontPx}px ${fontStack}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
-  const visualRows: MeasuredChunk[][] = [];
-
-  for (const line of lines) {
-    const subParts: Array<{ text: string; active: boolean }> = [];
-    for (const tok of line.tokens) {
-      const isAct = tok.isActive(evalState);
-      if (isAct || tok.text.length <= 26) {
-        subParts.push({ text: tok.text, active: isAct });
-      } else {
-        const splitPieces = tok.text.split(/(?<=, )/);
-        for (const p of splitPieces) {
-          if (p) subParts.push({ text: p, active: false });
-        }
-      }
-    }
-
-    let currentRow: MeasuredChunk[] = [];
-    let currentRowW = 0;
-
-    for (const part of subParts) {
-      const w = ctx.measureText(part.text).width;
-      const padExtra = part.active ? baseFontPx * 0.28 : 0;
-      if (currentRow.length > 0 && currentRowW + w + padExtra > maxWidth) {
-        visualRows.push(currentRow);
-        currentRow = [];
-        currentRowW = 0;
-      }
-      currentRow.push({ text: part.text, active: part.active, width: w });
-      currentRowW += w + padExtra;
-    }
-    if (currentRow.length > 0) {
-      visualRows.push(currentRow);
-    }
+  let fontPx = baseFontPx;
+  let layout = layoutAtFontSize(fontPx);
+  const minFontPx = Math.max(9.5, baseFontPx * 0.68);
+  while (layout.visualRows.length * layout.lineSpacing > maxHeight && fontPx > minFontPx) {
+    fontPx = Math.max(minFontPx, fontPx * 0.88);
+    layout = layoutAtFontSize(fontPx);
+    if (fontPx <= minFontPx) break;
   }
 
-  const maxVisibleRows = Math.max(4, Math.floor(maxHeight / lineSpacing));
-  const drawnRows = visualRows.slice(0, maxVisibleRows);
+  const maxVisibleRows = Math.max(3, Math.floor(maxHeight / layout.lineSpacing));
+  const drawnRows = layout.visualRows.slice(0, maxVisibleRows);
 
   drawnRows.forEach((row, rIdx) => {
-    const rowY = topY + rIdx * lineSpacing + lineSpacing * 0.45;
+    const rowY = topY + rIdx * layout.lineSpacing + layout.lineSpacing * 0.45;
     let totalW = 0;
     for (const seg of row) {
-      totalW += seg.width + (seg.active ? baseFontPx * 0.24 : 0);
+      totalW += seg.width + (seg.active ? layout.activeExtraW : 0);
     }
     let cursorX = centerX - totalW * 0.5;
 
     for (const seg of row) {
       if (seg.active) {
-        const padX = baseFontPx * 0.14;
-        const boxW = seg.width + padX * 2;
-        const boxH = baseFontPx * 1.18;
+        const boxW = seg.width + layout.padX * 2;
+        const boxH = fontPx * 1.18;
         ctx.fillStyle = palette.highlightBg;
-        roundRectPath(ctx, cursorX, rowY - boxH * 0.5, boxW, boxH, baseFontPx * 0.18);
+        roundRectPath(ctx, cursorX, rowY - boxH * 0.5, boxW, boxH, fontPx * 0.18);
         ctx.fill();
 
         ctx.fillStyle = palette.highlightText;
-        ctx.fillText(seg.text, cursorX + padX, rowY);
-        cursorX += boxW + baseFontPx * 0.04;
+        ctx.fillText(seg.text, cursorX + layout.padX, rowY);
+        cursorX += boxW + layout.activeGap;
       } else {
         ctx.fillStyle = palette.formulaInk;
         ctx.fillText(seg.text, cursorX, rowY);

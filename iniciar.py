@@ -6,6 +6,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import math
 import os
 import shutil
 import socket
@@ -180,8 +181,14 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         try:
             body = self._read_json_body()
             url = validate_youtube_url(str(body.get("url", "")))
-            start_sec = max(0.0, min(36000.0, float(body.get("startSec", 0) or 0)))
-            duration_sec = max(4.0, min(35.0, float(body.get("durationSec", 16) or 16)))
+            raw_start = float(body.get("startSec", 0) or 0)
+            raw_dur = float(body.get("durationSec", 16) or 16)
+            if not math.isfinite(raw_start):
+                raw_start = 0.0
+            if not math.isfinite(raw_dur):
+                raw_dur = 16.0
+            start_sec = max(0.0, min(36000.0, raw_start))
+            duration_sec = max(4.0, min(35.0, raw_dur))
             end_sec = start_sec + duration_sec
             section_arg = f"*{format_section_ts(start_sec)}-{format_section_ts(end_sec)}"
 
@@ -192,6 +199,7 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                     yt_dlp,
                     "--no-playlist",
                     "--no-warnings",
+                    "--force-keyframes-at-cuts",
                     "--ffmpeg-location",
                     str(Path(ffmpeg).parent),
                     "-f",
@@ -204,7 +212,14 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                     url,
                 ]
                 proc = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=75, check=False)
-                downloaded = sorted(p for p in tmp_path.glob("src.*") if p.is_file() and not p.name.endswith(".part"))
+                downloaded = sorted(
+                    p
+                    for p in tmp_path.glob("src.*")
+                    if p.is_file()
+                    and not p.name.endswith(".part")
+                    and not p.name.endswith(".ytdl")
+                    and ".temp." not in p.name
+                )
 
                 if proc.returncode != 0 or not downloaded:
                     err_lines = (proc.stderr or "").strip().splitlines()
@@ -243,6 +258,8 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(wav_bytes)
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except subprocess.TimeoutExpired:
             self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado descargando el fragmento."})
         except ValueError as exc:

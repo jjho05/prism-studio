@@ -186,6 +186,7 @@ export function parseMidiBufferToScore(params: {
       } else if (kind === 0xc0 || kind === 0xd0) {
         reader.readU8();
       } else {
+        reader.skip(trackEnd - reader.offset);
         break;
       }
     }
@@ -270,7 +271,7 @@ export function parseMidiBufferToScore(params: {
   const mergedBass: BassSpan[] = [];
   for (const sp of bassSpans) {
     const prev = mergedBass[mergedBass.length - 1];
-    if (prev && sp.startStep - prev.startStep < 2 && prev.midi === sp.midi) {
+    if (prev && sp.startStep === prev.endStep && prev.midi === sp.midi) {
       prev.endStep = sp.endStep;
     } else {
       mergedBass.push({ ...sp });

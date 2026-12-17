@@ -739,6 +739,8 @@ export function buildAdaptedSurfaceImage(params: {
   const prepCtx = prepCanvas.getContext('2d', { willReadFrequently: true })!;
 
   if (params.blockBgStyle === 'blur') {
+    prepCtx.fillStyle = params.bgFillColor;
+    prepCtx.fillRect(0, 0, w, h);
     drawMirroredBlurBackdrop(prepCtx, params.source, sw, sh, w, h);
   } else if (params.blockBgStyle === 'gradient') {
     const grad = prepCtx.createLinearGradient(0, 0, w, h);

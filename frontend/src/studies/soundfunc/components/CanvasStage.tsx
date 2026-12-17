@@ -107,6 +107,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   key={tab.id}
                   type="button"
                   role="tab"
+                  aria-selected={snapshot.activeViewTab === tab.id}
                   disabled={snapshot.exporting || !snapshot.hasTrack || editorLocked}
                   title={editorLocked ? 'Modo Fórmula Libre usa ecuaciones matemáticas directas' : undefined}
                   className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
@@ -124,6 +125,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 key={opt.id}
                 type="button"
                 disabled={snapshot.exporting}
+                aria-pressed={aspect === opt.id}
                 title={opt.title}
                 className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
                 onClick={() => engine.updateConfig({ aspect: opt.id })}
@@ -151,8 +153,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         data-touch-pan={allowTouchPan && !showEditor ? 'true' : 'false'}
         style={workspaceStyle}
         className={`stage-viewport workspace-canvas-area ${isLightWorkspace ? 'is-light-ws' : 'is-dark-ws'} ${
-          isPanning && !showEditor ? 'is-panning' : ''
-        }`}
+          showEditor ? 'is-editor-mode' : ''
+        } ${isPanning && !showEditor ? 'is-panning' : ''}`}
         onPointerDown={showEditor ? undefined : handlePointerDown}
         onPointerMove={showEditor ? undefined : handlePointerMove}
         onPointerUp={showEditor ? undefined : handlePointerUp}
@@ -184,7 +186,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!snapshot.hasTrack && (
           <div className="stage-overlay workspace-empty-state">
-            <h2 className="overlay-title">Estudio SoundFunc</h2>
+            <h2 className="overlay-title">Espacio de trabajo SoundFunc</h2>
             <p className="overlay-desc">
               Convierte canciones de YouTube, audios MP3/WAV, archivos MIDI o presets en funciones matemáticas que suenan y se iluminan en tiempo real.
             </p>

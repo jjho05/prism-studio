@@ -80,10 +80,6 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
     };
   }, [engine]);
 
-  useEffect(() => {
-    engine.setResolvedTheme(resolvedTheme);
-  }, [engine, resolvedTheme]);
-
   const {
     pendingAction,
     confirmBusy,
@@ -120,10 +116,6 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
       }),
     [engine, requestAction],
   );
-
-  useEffect(() => {
-    engine.setResolvedTheme(resolvedTheme);
-  }, [engine, resolvedTheme]);
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
     enabled: true,

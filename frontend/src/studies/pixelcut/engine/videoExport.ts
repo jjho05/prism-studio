@@ -67,6 +67,9 @@ export async function exportPixelCutVideo(params: {
           phase: ev.phase,
           knifePose: ev.knifePose,
         });
+        if (exportScene.isContextLost()) {
+          throw new Error('Se perdió el contexto WebGL durante la exportación de video.');
+        }
         compositeSceneWithOverlay({
           targetCanvas: compositeCanvas,
           webglCanvas: exportScene.getDomCanvas(),

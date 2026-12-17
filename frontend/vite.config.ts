@@ -29,6 +29,8 @@ function findBinary(name: string): string | null {
   for (const dir of [...pathDirs, ...EXTRA_BIN_DIRS]) {
     const candidate = path.join(dir, name);
     try {
+      const st = fs.statSync(candidate);
+      if (!st.isFile()) continue;
       fs.accessSync(candidate, fs.constants.X_OK);
       return candidate;
     } catch {
@@ -36,6 +38,23 @@ function findBinary(name: string): string | null {
     }
   }
   return null;
+}
+
+function extractCleanExecError(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const rec = err as { stderr?: unknown; killed?: boolean; signal?: string; message?: unknown };
+    if (rec.killed || rec.signal === 'SIGTERM') {
+      return 'Operación cancelada o tiempo de espera agotado.';
+    }
+    if (typeof rec.stderr === 'string' && rec.stderr.trim()) {
+      const lines = rec.stderr.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length > 0) return lines[lines.length - 1];
+    }
+    if (typeof rec.message === 'string' && rec.message.trim()) {
+      return rec.message.replace(/^Command failed:\s*[^\n]+\n?/i, '').trim() || fallback;
+    }
+  }
+  return fallback;
 }
 
 function validateYoutubeUrl(rawUrl: string): string {
@@ -115,24 +134,34 @@ function rootToAppHtmlPlugin(): Plugin {
             sendJson(res, 503, { ok: false, error: 'No se encontró yt-dlp en este equipo.' });
             return;
           }
+          const reqAbort = new AbortController();
+          res.on('close', () => {
+            if (!res.writableEnded) reqAbort.abort();
+          });
           try {
             const body = await readJsonBody(req);
             const url = validateYoutubeUrl(String(body.url || ''));
             const { stdout } = await execFileAsync(
               ytDlp,
               ['--dump-single-json', '--no-playlist', '--no-warnings', '--', url],
-              { timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
+              { timeout: 30000, maxBuffer: 8 * 1024 * 1024, signal: reqAbort.signal },
             );
             const info = JSON.parse(stdout) as Record<string, unknown>;
-            sendJson(res, 200, {
-              ok: true,
-              title: String(info.title || 'YouTube Audio'),
-              duration: Number(info.duration || 0),
-              uploader: String(info.uploader || info.channel || ''),
-            });
+            if (!res.writableEnded) {
+              sendJson(res, 200, {
+                ok: true,
+                title: String(info.title || 'YouTube Audio'),
+                duration: Number(info.duration || 0),
+                uploader: String(info.uploader || info.channel || ''),
+              });
+            }
           } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Error consultando YouTube.';
-            sendJson(res, 422, { ok: false, error: msg });
+            if (!res.writableEnded) {
+              sendJson(res, 422, {
+                ok: false,
+                error: extractCleanExecError(err, 'Error consultando YouTube.'),
+              });
+            }
           }
           return;
         }
@@ -147,12 +176,18 @@ function rootToAppHtmlPlugin(): Plugin {
             });
             return;
           }
+          const reqAbort = new AbortController();
+          res.on('close', () => {
+            if (!res.writableEnded) reqAbort.abort();
+          });
           const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism_yt_'));
           try {
             const body = await readJsonBody(req);
             const url = validateYoutubeUrl(String(body.url || ''));
-            const startSec = Math.max(0, Math.min(36000, Number(body.startSec || 0)));
-            const durationSec = Math.max(4, Math.min(35, Number(body.durationSec || 16)));
+            const rawStart = Number(body.startSec ?? 0);
+            const rawDur = Number(body.durationSec ?? 16);
+            const startSec = Number.isFinite(rawStart) ? Math.max(0, Math.min(36000, rawStart)) : 0;
+            const durationSec = Number.isFinite(rawDur) ? Math.max(4, Math.min(35, rawDur)) : 16;
             const sectionArg = `*${formatSectionTs(startSec)}-${formatSectionTs(startSec + durationSec)}`;
             const outTpl = path.join(tmpDir, 'src.%(ext)s');
 
@@ -161,6 +196,7 @@ function rootToAppHtmlPlugin(): Plugin {
               [
                 '--no-playlist',
                 '--no-warnings',
+                '--force-keyframes-at-cuts',
                 '--ffmpeg-location',
                 path.dirname(ffmpeg),
                 '-f',
@@ -172,15 +208,23 @@ function rootToAppHtmlPlugin(): Plugin {
                 '--',
                 url,
               ],
-              { timeout: 75000, maxBuffer: 4 * 1024 * 1024 },
+              { timeout: 75000, maxBuffer: 4 * 1024 * 1024, signal: reqAbort.signal },
             );
 
             const files = fs
               .readdirSync(tmpDir)
-              .filter((f) => f.startsWith('src.') && !f.endsWith('.part'))
+              .filter(
+                (f) =>
+                  f.startsWith('src.') &&
+                  !f.endsWith('.part') &&
+                  !f.endsWith('.ytdl') &&
+                  !f.includes('.temp.'),
+              )
               .sort();
             if (files.length === 0) {
-              sendJson(res, 422, { ok: false, error: 'No se pudo descargar el fragmento de audio.' });
+              if (!res.writableEnded) {
+                sendJson(res, 422, { ok: false, error: 'No se pudo descargar el fragmento de audio.' });
+              }
               return;
             }
 
@@ -204,19 +248,23 @@ function rootToAppHtmlPlugin(): Plugin {
                 'pcm_s16le',
                 wavPath,
               ],
-              { timeout: 35000 },
+              { timeout: 35000, signal: reqAbort.signal },
             );
 
             const wavBytes = fs.readFileSync(wavPath);
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'audio/wav');
-            res.setHeader('Content-Length', String(wavBytes.length));
-            res.setHeader('Cache-Control', 'no-store');
-            res.end(wavBytes);
+            if (!res.writableEnded) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'audio/wav');
+              res.setHeader('Content-Length', String(wavBytes.length));
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(wavBytes);
+            }
           } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Error descargando audio de YouTube.';
-            if (!res.headersSent) {
-              sendJson(res, 422, { ok: false, error: msg });
+            if (!res.headersSent && !res.writableEnded) {
+              sendJson(res, 422, {
+                ok: false,
+                error: extractCleanExecError(err, 'Error descargando audio de YouTube.'),
+              });
             }
           } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });

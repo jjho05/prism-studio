@@ -31,7 +31,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
 
   useEffect(() => {
     if (!sendOpen) return undefined;
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (sendWrapRef.current && !sendWrapRef.current.contains(e.target as Node)) {
         setSendOpen(false);
       }
@@ -39,10 +39,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSendOpen(false);
     };
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [sendOpen]);

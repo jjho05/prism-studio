@@ -760,6 +760,8 @@
   border-radius: 0;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2269,23 +2271,174 @@
   resize: vertical;
 }
 
-.sf-formula-error {
+/* =========================================================
+   Shared Utility, Cursor, Contrast, Piano Roll & Responsive Fixes
+   ========================================================= */
+
+.study-workspace .macos-caption {
+  margin: 0;
   font-size: 11px;
-  line-height: 1.35;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: rgba(239, 68, 68, 0.14);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.36);
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
-:root[data-theme="light"] .sf-formula-error {
-  color: #b91c1c;
+.study-workspace .macos-preset-row .macos-btn-xs.is-accent {
+  background: var(--seg-cell-active);
+  color: var(--text-primary);
+  border-color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-.sf-formula-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
+.study-workspace .macos-btn.is-warning {
+  background: #f59e0b;
+  color: #111827;
+  border-color: #d97706;
+  font-weight: 600;
+}
+
+.study-workspace .macos-btn.is-warning:hover:not(:disabled) {
+  background: #fbbf24;
+  border-color: #f59e0b;
+}
+
+.study-workspace .stage-viewport {
+  cursor: grab;
+}
+
+.study-workspace .stage-viewport.is-panning,
+.study-workspace .stage-viewport.is-panning * {
+  cursor: grabbing !important;
+}
+
+.study-workspace .stage-viewport.is-editor-mode {
+  cursor: default;
+}
+
+/* Respect custom workspace canvas background contrast for overlays & zoom HUD */
+.study-workspace .stage-viewport.is-light-ws .workspace-loading-state,
+.study-workspace .stage-viewport.is-light-ws .workspace-empty-state {
+  color: #0f172a;
+}
+
+.study-workspace .stage-viewport.is-light-ws .workspace-loading-state .overlay-title,
+.study-workspace .stage-viewport.is-light-ws .workspace-empty-state .overlay-title {
+  color: #0f172a;
+}
+
+.study-workspace .stage-viewport.is-light-ws .workspace-loading-state .overlay-desc,
+.study-workspace .stage-viewport.is-light-ws .workspace-empty-state .overlay-desc {
+  color: #475569;
+}
+
+.study-workspace .stage-viewport.is-dark-ws .workspace-loading-state,
+.study-workspace .stage-viewport.is-dark-ws .workspace-empty-state {
+  color: #f8fafc;
+}
+
+.study-workspace .stage-viewport.is-dark-ws .workspace-loading-state .overlay-title,
+.study-workspace .stage-viewport.is-dark-ws .workspace-empty-state .overlay-title {
+  color: #f8fafc;
+}
+
+.study-workspace .stage-viewport.is-dark-ws .workspace-loading-state .overlay-desc,
+.study-workspace .stage-viewport.is-dark-ws .workspace-empty-state .overlay-desc {
+  color: #94a3b8;
+}
+
+.study-workspace .zoom-hud-btn.is-active,
+.study-workspace .zoom-fs-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.study-workspace .zoom-hud-reset {
+  border-radius: 0;
+}
+
+.study-workspace .workspace-zoom-hud > :last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.study-workspace .macos-range-compact {
+  display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.study-workspace .macos-range-compact .macos-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Piano Roll layout & mobile/fullscreen responsiveness */
+.study-workspace .stage-viewport.is-editor-mode {
+  touch-action: pan-x pan-y;
+}
+
+.sf-pianoroll-wrap {
+  max-height: calc(100% - 20px);
+}
+
+.sf-pianoroll-scroll {
+  flex: 1 1 auto;
+  min-height: 150px;
+}
+
+.study-workspace.is-stage-fullscreen .sf-pianoroll-wrap {
+  width: min(1240px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+}
+
+.study-workspace.is-stage-fullscreen .sf-pianoroll-scroll {
+  max-height: none;
+}
+
+html:has(.is-stage-fullscreen),
+body:has(.is-stage-fullscreen) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+@media (max-width: 960px) {
+  /* Keep 16:9 canvas aspect intact without horizontal stretching on short landscape screens */
+  .study-workspace .stage-viewport[data-aspect='16:9']:not(.is-editor-mode) {
+    max-height: 58dvh;
+  }
+
+  .study-workspace .stage-viewport[data-aspect='16:9']:not(.is-editor-mode) .canvas-frame {
+    width: min(100%, calc(58dvh * 16 / 9));
+    height: auto;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  /* When SoundFunc Piano Roll or empty overlay is active on 16:9 mobile, give proper room */
+  .study-workspace .stage-viewport.is-editor-mode {
+    aspect-ratio: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: clamp(320px, 56dvh, 480px);
+    max-height: 76dvh !important;
+    padding: 10px 8px;
+  }
+
+  .study-workspace .stage-viewport.is-editor-mode .sf-pianoroll-wrap {
+    width: 100%;
+    max-height: 100%;
+    min-height: 290px;
+  }
+
+  .study-workspace .stage-viewport.is-editor-mode .sf-pianoroll-scroll {
+    min-height: 155px;
+    max-height: 36dvh;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .study-workspace .stage-viewport[data-aspect='16:9']:has(.workspace-empty-state) {
+    aspect-ratio: auto;
+    min-height: 260px;
+  }
 }

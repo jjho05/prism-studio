@@ -68,7 +68,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   const [openAudioAdv, setOpenAudioAdv] = useState(false);
 
   const isBusy = snapshot.exporting;
-  const activePreset = BUILTIN_PRESETS.find((p) => snapshot.imageName.startsWith(p.label));
+  const activePreset = snapshot.activePresetId
+    ? BUILTIN_PRESETS.find((p) => p.id === snapshot.activePresetId)
+    : undefined;
   const summaryMeta = snapshot.hasImage
     ? `${snapshot.sourceAspectLabel} · Lienzo ${snapshot.canvasWorldW.toFixed(1)}×${snapshot.canvasWorldH.toFixed(1)}`
     : 'Esperando imagen';
@@ -238,16 +240,21 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
                   title="Color personalizado"
                 >
+                  <span
+                    className="macos-custom-color-dot"
+                    style={{ backgroundColor: config.bgFillColor }}
+                  />
                   <input
                     type="color"
                     disabled={isBusy}
+                    aria-label="Color de fondo personalizado"
                     value={config.bgFillColor}
                     onChange={(e) => onUpdateConfig({ bgFillColor: e.target.value })}
                   />
                 </label>
                 {config.blockBgStyle === 'gradient' && (
                   <label
-                    className="macos-custom-color is-selected"
+                    className="macos-custom-color"
                     style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
                     title="Segundo color del degradado"
                   >
@@ -258,6 +265,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <input
                       type="color"
                       disabled={isBusy}
+                      aria-label="Segundo color del degradado"
                       value={config.bgFillColor2}
                       onChange={(e) => onUpdateConfig({ bgFillColor2: e.target.value })}
                     />
@@ -414,18 +422,20 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onChange={(cameraZoom) => onUpdateConfig({ cameraZoom })}
           />
 
-          <label className="macos-toggle-row">
-            <span>Mostrar contador (STROKES / %)</span>
-            <span className="macos-switch">
-              <input
-                type="checkbox"
-                disabled={isBusy}
-                checked={config.showCounters}
-                onChange={(e) => onUpdateConfig({ showCounters: e.target.checked })}
-              />
-              <span className="macos-switch-track" />
-            </span>
-          </label>
+          <div className="macos-toggle-group">
+            <label className="macos-toggle-row">
+              <span>Mostrar contador (STROKES / %)</span>
+              <span className="macos-switch">
+                <input
+                  type="checkbox"
+                  disabled={isBusy}
+                  checked={config.showCounters}
+                  onChange={(e) => onUpdateConfig({ showCounters: e.target.checked })}
+                />
+                <span className="macos-switch-track" />
+              </span>
+            </label>
+          </div>
 
           <div className="macos-chip-row">
             {TITLE_PRESETS.map((tp) => (
@@ -442,7 +452,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
 
           <textarea
+            id="inpPsTopText"
             className="macos-textarea"
+            aria-label="Texto superior de la pintura"
             disabled={isBusy}
             value={config.topText}
             onChange={(e) => onUpdateConfig({ topText: e.target.value })}
@@ -450,8 +462,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           />
 
           <input
+            id="inpPsWatermark"
             type="text"
             className="macos-input"
+            aria-label="Marca de agua de la pintura"
             disabled={isBusy}
             value={config.watermark}
             onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
@@ -695,7 +709,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </div>
                   <div className="macos-select-wrap">
                     <select
+                      id="selPsSoundPreset"
                       className="macos-select"
+                      aria-label="Sonido de pincel"
                       value={config.soundPreset}
                       disabled={isBusy || !config.soundEnabled}
                       onChange={(e) => onUpdateConfig({ soundPreset: e.target.value as SoundPreset })}

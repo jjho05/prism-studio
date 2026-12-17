@@ -13,6 +13,7 @@ export function midiToHz(midi: number): number {
 let sharedCtx: AudioContext | null = null;
 let sharedMaster: DynamicsCompressorNode | null = null;
 let sharedOutGain: GainNode | null = null;
+let sharedVoiceBus: GainNode | null = null;
 const contextNoiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 function ensureLiveCtx(): { ctx: AudioContext; dest: AudioNode } | null {
@@ -31,12 +32,39 @@ function ensureLiveCtx(): { ctx: AudioContext; dest: AudioNode } | null {
     sharedOutGain = sharedCtx.createGain();
     sharedOutGain.gain.setValueAtTime(0.95, 0);
     sharedOutGain.connect(sharedMaster);
+    sharedVoiceBus = sharedCtx.createGain();
+    sharedVoiceBus.gain.setValueAtTime(1, 0);
+    sharedVoiceBus.connect(sharedOutGain);
+  } else if (!sharedVoiceBus && sharedOutGain) {
+    sharedVoiceBus = sharedCtx.createGain();
+    sharedVoiceBus.gain.setValueAtTime(1, 0);
+    sharedVoiceBus.connect(sharedOutGain);
   }
   if (sharedCtx.state === 'suspended') {
     sharedCtx.resume().catch(() => {});
   }
-  if (!sharedOutGain) return null;
-  return { ctx: sharedCtx, dest: sharedOutGain };
+  if (!sharedVoiceBus) return null;
+  return { ctx: sharedCtx, dest: sharedVoiceBus };
+}
+
+export function silenceSoundFuncLiveAudio(): void {
+  try {
+    if (sharedVoiceBus) {
+      try {
+        sharedVoiceBus.disconnect();
+      } catch {
+        // ignore
+      }
+      sharedVoiceBus = null;
+    }
+    if (sharedCtx && sharedOutGain) {
+      sharedVoiceBus = sharedCtx.createGain();
+      sharedVoiceBus.gain.setValueAtTime(1, sharedCtx.currentTime);
+      sharedVoiceBus.connect(sharedOutGain);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export function unlockSoundFuncLiveAudio(): void {
@@ -342,8 +370,8 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
   sampleRate?: number;
 }): AudioBuffer {
   const { model, timbre, volumePct, sampleRate = 48000 } = params;
-  const dur = Math.max(2, params.durationSec ?? model.getDurationSec());
-  const numFrames = Math.max(sampleRate, Math.ceil(dur * sampleRate));
+  const dur = Math.max(0.5, params.durationSec ?? model.getDurationSec());
+  const numFrames = Math.max(Math.round(sampleRate * 0.5), Math.ceil(dur * sampleRate));
   const Ctor =
     typeof OfflineAudioContext !== 'undefined'
       ? OfflineAudioContext
@@ -378,6 +406,9 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
   let target1 = 0;
   let target2 = 0;
 
+  const fadeOutSamples = Math.min(Math.round(sampleRate * 0.014), Math.floor(numFrames * 0.1));
+  const fadeOutStart = numFrames - fadeOutSamples;
+
   for (let i = 0; i < numFrames; i++) {
     if (i % stride === 0) {
       const u = i / numFrames;
@@ -410,9 +441,10 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
     const w1 = env1 > 0.0005 ? env1 * sampleWaveByTimbre(phase1, timbre) * 0.42 : 0;
     const w2 = env2 > 0.0005 ? env2 * Math.sin(phase2) * 0.34 : 0;
 
-    // Gentle stereo spread (-0.25 -> +0.25 pan sweep across X)
+    // Gentle stereo spread (-0.25 -> +0.25 pan sweep across X) + click-free loop fade-out
     const pan = ((i / numFrames) - 0.5) * 0.36;
-    const mono = Math.tanh((w1 + w2) * vol * 1.15);
+    const edgeFade = i >= fadeOutStart ? Math.max(0, (numFrames - 1 - i) / Math.max(1, fadeOutSamples)) : 1;
+    const mono = Math.tanh((w1 + w2) * vol * 1.15) * edgeFade;
     chL[i] = mono * (1 - Math.max(0, pan));
     chR[i] = mono * (1 + Math.min(0, pan));
   }
@@ -442,6 +474,7 @@ export class LiveScoreAudioController {
 
   stopAll(): void {
     this.stopBufferStream();
+    silenceSoundFuncLiveAudio();
     this.lastTriggeredStep = -1;
     this.lastTriggeredBassIdx = -1;
   }
@@ -452,19 +485,34 @@ export class LiveScoreAudioController {
   }
 
   private stopBufferStream(): void {
-    try {
-      this.streamSrcNode?.stop();
-    } catch {
-      // ignore
-    }
-    try {
-      this.streamSrcNode?.disconnect();
-      this.streamGainNode?.disconnect();
-    } catch {
-      // ignore
-    }
+    const oldSrc = this.streamSrcNode;
+    const oldGain = this.streamGainNode;
     this.streamSrcNode = null;
     this.streamGainNode = null;
+    if (!oldSrc && !oldGain) return;
+    try {
+      if (oldGain && sharedCtx && sharedCtx.state === 'running') {
+        const now = sharedCtx.currentTime;
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+        oldGain.gain.linearRampToValueAtTime(0, now + 0.012);
+        oldSrc?.stop(now + 0.016);
+        window.setTimeout(() => {
+          try {
+            oldSrc?.disconnect();
+            oldGain.disconnect();
+          } catch {
+            // ignore
+          }
+        }, 30);
+        return;
+      }
+      oldSrc?.stop();
+      oldSrc?.disconnect();
+      oldGain?.disconnect();
+    } catch {
+      // ignore
+    }
   }
 
   startPreRenderedStream(params: {
@@ -486,10 +534,12 @@ export class LiveScoreAudioController {
     src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(2.5, playbackRate)), audio.ctx.currentTime);
 
     const g = audio.ctx.createGain();
-    g.gain.setValueAtTime(gainNorm, audio.ctx.currentTime);
+    const now = audio.ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gainNorm, now + 0.012);
     src.connect(g);
     g.connect(audio.dest);
-    src.start(audio.ctx.currentTime, Math.max(0, offsetSec));
+    src.start(now, Math.max(0, offsetSec));
 
     this.streamSrcNode = src;
     this.streamGainNode = g;
@@ -566,6 +616,26 @@ export class LiveScoreAudioController {
       scheduleMelodyVoice(audio.ctx, audio.dest, midi, when, 0.34, timbre, vol);
     }
   }
+
+  previewTimbreDemo(timbre: SynthTimbre, soundVol: number): void {
+    const audio = ensureLiveCtx();
+    if (!audio) return;
+    const play = () => {
+      if (audio.ctx.state !== 'running') return;
+      const vol = soundVol <= 0 ? 0.35 : Math.max(0.18, Math.min(1, soundVol / 100));
+      const when = audio.ctx.currentTime + 0.015;
+      const demoNotes = [65, 69, 72, 77]; // F4-A4-C5-F5 around F3 reference
+      scheduleBassVoice(audio.ctx, audio.dest, 41, when, 0.55, timbre, vol * 0.85);
+      demoNotes.forEach((n, i) => {
+        scheduleMelodyVoice(audio.ctx, audio.dest, n, when + i * 0.08, 0.24, timbre, vol);
+      });
+    };
+    if (audio.ctx.state === 'suspended') {
+      audio.ctx.resume().then(play).catch(() => {});
+    } else {
+      play();
+    }
+  }
 }
 
 export async function renderSoundFuncAudioOffline(params: {
@@ -578,6 +648,7 @@ export async function renderSoundFuncAudioOffline(params: {
   originalBuffer: AudioBuffer | null;
   clipStartSec: number;
   durationSec: number;
+  totalAudioSec?: number;
   sampleRate?: number;
 }): Promise<AudioBuffer> {
   const {
@@ -590,21 +661,33 @@ export async function renderSoundFuncAudioOffline(params: {
     originalBuffer,
     clipStartSec,
     durationSec,
+    totalAudioSec,
     sampleRate = 48000,
   } = params;
 
+  const containerSec = Math.max(durationSec, totalAudioSec ?? durationSec);
+
   if (model.kind === 'formula') {
-    return synthesizeFreeFormulaAudioBuffer({
+    const formulaBuf = synthesizeFreeFormulaAudioBuffer({
       model,
       timbre,
       volumePct: soundVol,
-      durationSec: model.getDurationSec() / Math.max(0.25, playbackSpeed),
+      durationSec,
       sampleRate,
     });
+    if (containerSec <= durationSec + 0.02) {
+      return formulaBuf;
+    }
+    const totalSamples = Math.ceil(containerSec * sampleRate);
+    const padded = new OfflineAudioContext(2, totalSamples, sampleRate).createBuffer(2, totalSamples, sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      padded.getChannelData(ch).set(formulaBuf.getChannelData(ch).subarray(0, totalSamples));
+    }
+    return padded;
   }
 
   const { score, drumMode } = model;
-  const totalSamples = Math.max(sampleRate, Math.ceil((durationSec + 0.15) * sampleRate));
+  const totalSamples = Math.max(Math.round(sampleRate * 0.5), Math.ceil(containerSec * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
 
   const comp = offline.createDynamicsCompressor();
@@ -615,13 +698,18 @@ export async function renderSoundFuncAudioOffline(params: {
   if (originalBuffer && (mixMode === 'original' || mixMode === 'blend')) {
     const origSrc = offline.createBufferSource();
     origSrc.buffer = originalBuffer;
-    origSrc.playbackRate.setValueAtTime(Math.max(0.5, Math.min(2, playbackSpeed)), 0);
+    const rate = Math.max(0.25, Math.min(2.5, playbackSpeed));
+    origSrc.playbackRate.setValueAtTime(rate, 0);
     const g = offline.createGain();
     const baseVol = Math.max(0, Math.min(1, originalVol / 100));
-    g.gain.setValueAtTime(baseVol * (mixMode === 'blend' ? 0.52 : 0.94), 0);
+    const gainTarget = baseVol * (mixMode === 'blend' ? 0.52 : 0.94);
+    g.gain.setValueAtTime(gainTarget, 0);
+    const fadeStart = Math.max(0, durationSec - 0.02);
+    g.gain.setValueAtTime(gainTarget, fadeStart);
+    g.gain.linearRampToValueAtTime(0, durationSec);
     origSrc.connect(g);
     g.connect(comp);
-    origSrc.start(0, Math.max(0, clipStartSec), durationSec * playbackSpeed + 0.05);
+    origSrc.start(0, Math.max(0, clipStartSec), durationSec * rate);
   }
 
   if (mixMode !== 'original' && soundVol > 0) {

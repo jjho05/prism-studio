@@ -53,7 +53,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const playingNow = isWaveView ? snapshot.isWavePlaying : snapshot.isPlaying;
 
   return (
-    <footer className="transport-bar" aria-label="Controles de reproducción y exportación">
+    <>
+      {snapshot.isRecording && (
+        <div className="export-progress-banner">
+          <span>{snapshot.recordText}</span>
+        </div>
+      )}
+
+      <footer className="transport-bar" aria-label="Controles de reproducción y exportación">
       <div className="transport-group">
         <button
           id="btnPlayPause"
@@ -210,16 +217,18 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         {onToggleFullscreen && (
           <button
             type="button"
-            className="btn btn-icon-label"
+            className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
             aria-pressed={isFullscreen}
             title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
             aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
             onClick={onToggleFullscreen}
           >
             <FullscreenIcon active={isFullscreen} size={13} />
+            {isFullscreen && <span>Salir</span>}
           </button>
         )}
       </div>
     </footer>
+    </>
   );
 };

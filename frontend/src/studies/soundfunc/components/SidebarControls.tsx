@@ -33,6 +33,7 @@ interface SidebarControlsProps {
   onToggleTabCapture: () => void;
   onReanalyze: () => void;
   onClearSource: () => void;
+  onTestTimbre: () => void;
 }
 
 const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
@@ -60,6 +61,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onToggleTabCapture,
   onReanalyze,
   onClearSource,
+  onTestTimbre,
 }) => {
   const [inputMode, setInputMode] = useState<'audio' | 'formula'>('audio');
   const [showYtDrawer, setShowYtDrawer] = useState(false);
@@ -241,7 +243,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               className={`macos-seg-btn ${inputMode === 'audio' ? 'is-active' : ''}`}
               onClick={() => setInputMode('audio')}
             >
-              Audio / YouTube / MIDI
+              Audio / MIDI / YT
             </button>
             <button
               type="button"
@@ -502,6 +504,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </div>
 
               <textarea
+                id="inpSfFormula"
+                aria-label="Ecuaciones matemáticas en modo Fórmula Libre"
                 className="macos-textarea sf-formula-editor"
                 rows={5}
                 spellCheck={false}
@@ -589,16 +593,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <span className="macos-meta-label">{config.aspect}</span>
           </div>
 
-          <textarea
-            className="macos-textarea"
-            rows={2}
-            disabled={isBusy}
-            placeholder="math functions you can hear"
-            value={config.topTitle}
-            onChange={(e) => onUpdateConfig({ topTitle: e.target.value })}
-          />
-
-          <div className="macos-preset-row">
+          <div className="macos-chip-row">
             {TITLE_CHIPS.map((chip) => (
               <button
                 key={chip.label}
@@ -611,6 +606,17 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </button>
             ))}
           </div>
+
+          <textarea
+            id="inpSfTopTitle"
+            aria-label="Título superior del gráfico"
+            className="macos-textarea"
+            rows={2}
+            disabled={isBusy}
+            placeholder="math functions you can hear"
+            value={config.topTitle}
+            onChange={(e) => onUpdateConfig({ topTitle: e.target.value })}
+          />
 
           <div className="macos-prop-row">
             <span className="macos-prop-label">Tema gráfica</span>
@@ -660,6 +666,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <StudioCameraZoomSlider
             value={config.cameraZoom}
+            label="Zoom de gráfica"
+            ariaLabel="Zoom del plano cartesiano"
+            max={1.6}
             disabled={isBusy}
             onChange={(val) => onUpdateConfig({ cameraZoom: val })}
           />
@@ -741,20 +750,31 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-prop-row">
             <label htmlFor="selSfTimbre" className="macos-prop-label">Timbre</label>
-            <div className="macos-select-wrap">
-              <select
-                id="selSfTimbre"
-                className="macos-select"
-                disabled={isBusy}
-                value={config.synthTimbre}
-                onChange={(e) => onUpdateConfig({ synthTimbre: e.target.value as SynthTimbre })}
+            <div style={{ display: 'flex', gap: '6px', flex: 1, minWidth: 0 }}>
+              <div className="macos-select-wrap" style={{ flex: 1, minWidth: 0 }}>
+                <select
+                  id="selSfTimbre"
+                  className="macos-select"
+                  disabled={isBusy || !config.soundEnabled}
+                  value={config.synthTimbre}
+                  onChange={(e) => onUpdateConfig({ synthTimbre: e.target.value as SynthTimbre })}
+                >
+                  <option value="dreamy">Dreamy Synth (Viral)</option>
+                  <option value="epiano">Electric Piano suave</option>
+                  <option value="celesta">Celesta / Caja musical</option>
+                  <option value="chiptune">Chip 8-Bit</option>
+                  <option value="desmos">Desmos Audio Trace</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                className="macos-btn macos-btn-xs"
+                disabled={isBusy || !config.soundEnabled}
+                onClick={onTestTimbre}
+                title="Escuchar muestra del timbre"
               >
-                <option value="dreamy">Dreamy Synth (Viral)</option>
-                <option value="epiano">Electric Piano suave</option>
-                <option value="celesta">Celesta / Caja musical</option>
-                <option value="chiptune">Chip 8-Bit</option>
-                <option value="desmos">Desmos Audio Trace</option>
-              </select>
+                Probar
+              </button>
             </div>
           </div>
 
@@ -772,7 +792,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <button
                     key={d.id}
                     type="button"
-                    disabled={isBusy}
+                    disabled={isBusy || !config.soundEnabled}
                     className={`macos-seg-btn ${config.drumMode === d.id ? 'is-active' : ''}`}
                     onClick={() => onUpdateConfig({ drumMode: d.id })}
                   >
@@ -797,7 +817,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <button
                     key={m.id}
                     type="button"
-                    disabled={isBusy}
+                    disabled={isBusy || !config.soundEnabled}
                     className={`macos-seg-btn ${config.audioMixMode === m.id ? 'is-active' : ''}`}
                     onClick={() => onUpdateConfig({ audioMixMode: m.id })}
                   >
@@ -842,6 +862,27 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               value={config.soundVol}
               onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
             />
+
+            {snapshot.hasAudioBuffer && config.audioMixMode !== 'synth' && (
+              <>
+                <div className="macos-audio-head" style={{ marginTop: 8 }}>
+                  <span className="macos-prop-label">Nivel original</span>
+                  <span className="macos-val-text">{config.originalVol}%</span>
+                </div>
+                <input
+                  type="range"
+                  className="macos-range"
+                  style={rangeFillStyle(config.originalVol, 0, 100)}
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={isBusy || !config.soundEnabled}
+                  value={config.originalVol}
+                  aria-label="Volumen de la pista original"
+                  onChange={(e) => onUpdateConfig({ originalVol: parseInt(e.target.value, 10) })}
+                />
+              </>
+            )}
           </div>
 
           {(snapshot.hasAudioBuffer || snapshot.sourceKind === 'midi') && (
@@ -957,7 +998,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
                   <div className="macos-prop-row">
                     <label htmlFor="inpSfBpm" className="macos-prop-label">BPM (0=Auto)</label>
-                    <div style={{ display: 'flex', gap: '4px' }}>
+                    <div className="macos-range-compact">
                       <input
                         id="inpSfBpm"
                         type="number"

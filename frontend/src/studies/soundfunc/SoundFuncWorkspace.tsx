@@ -62,7 +62,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
   } = useGuardedSourceAction({
     hasGenerated: snapshot.hasTrack,
     hasExportedCurrent: snapshot.hasExportedCurrent,
-    isBusy: snapshot.exporting,
+    isBusy: snapshot.exporting || snapshot.analyzing || snapshot.ytLoading,
     onBusyNotice: (msg) => engine.reportNotice(msg, true),
     onExportPng: () => engine.exportPng(),
     onExportVideo: () => engine.exportVideo(videoFormat),
@@ -115,7 +115,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
   }, [engine]);
 
   return (
-    <div className="study-workspace study-3d study-soundfunc">
+    <div className="study-workspace study-soundfunc">
       <div className="studio-shell">
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
@@ -206,6 +206,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
               execute: () => engine.clearSource(),
             })
           }
+          onTestTimbre={() => engine.testTimbre()}
         />
 
         <main
@@ -254,7 +255,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
           currentImageName={snapshot.trackName}
           videoFormat={videoFormat}
           subjectNoun="secuencia musical"
-          isBusy={confirmBusy}
+          isBusy={confirmBusy || snapshot.exporting || snapshot.analyzing || snapshot.ytLoading}
           onCancel={handleCancel}
           onDiscardAndContinue={handleDiscardAndContinue}
           onSavePngAndContinue={handleSavePngAndContinue}

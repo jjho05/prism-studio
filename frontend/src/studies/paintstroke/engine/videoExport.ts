@@ -39,6 +39,7 @@ export async function exportPaintStrokeVideo(params: {
       sourceCanvas.width,
       sourceCanvas.height,
       config.paintStyle,
+      Boolean(plan.isAchromatic),
     );
 
     const compositeCanvas = document.createElement('canvas');
@@ -77,6 +78,9 @@ export async function exportPaintStrokeVideo(params: {
           brushPose: ev.brushPose,
           texRevision: texRev,
         });
+        if (exportScene.isContextLost()) {
+          throw new Error('Se perdió el contexto WebGL durante la exportación de video.');
+        }
         compositePaintSceneWithOverlay({
           targetCanvas: compositeCanvas,
           webglCanvas: exportScene.getDomCanvas(),

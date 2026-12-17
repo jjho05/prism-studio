@@ -85,7 +85,7 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D · SoundFunc`,
+  hub: `${STUDIO_BRAND.name} — Fourier Studio · PixelCut 3D · PaintStroke 3D · SoundFunc`,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,

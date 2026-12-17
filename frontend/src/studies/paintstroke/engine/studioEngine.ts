@@ -38,6 +38,7 @@ import { exportPaintStrokeVideo } from './videoExport';
 export class PaintStrokeStudioEngine {
   private config: StudioConfig;
   private rawSource: HTMLCanvasElement | HTMLImageElement | null = null;
+  private activePresetId: string | null = null;
   private customBgSeeds: CustomBgSeed[] = [];
   private processed: ProcessedImageResult | null = null;
   private activeSourceCanvas: HTMLCanvasElement | null = null;
@@ -85,10 +86,7 @@ export class PaintStrokeStudioEngine {
 
   private onPageHideBound = () => {
     this.playing = false;
-    this.abortExportRequested = true;
     silenceLiveAudio();
-    this.detachDisplayCanvas();
-    closeLiveAudio();
   };
 
   private listeners = new Set<(snap: StudioSnapshot) => void>();
@@ -174,6 +172,7 @@ export class PaintStrokeStudioEngine {
 
   public suspend(): void {
     this.abortExportRequested = true;
+    this.loadSeq++;
     silenceLiveAudio();
     this.previewPaintCache = null;
     this.paintRenderer?.clearSnapshots();
@@ -213,10 +212,12 @@ export class PaintStrokeStudioEngine {
   }
 
   public clearSource(): void {
+    if (this.exporting) return;
     this.clearPreviewTimer();
     this.loadSeq++;
     this.sourceSeq++;
     this.rawSource = null;
+    this.activePresetId = null;
     this.processed = null;
     this.activeSourceCanvas = null;
     this.plan = null;
@@ -242,11 +243,13 @@ export class PaintStrokeStudioEngine {
   }
 
   public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
+    if (this.exporting) return;
     this.clearPreviewTimer();
     this.loadSeq++;
     this.sourceSeq++;
     const copy = trimTransparentOuterPadding(cloneSourceToCanvas(canvas));
     this.rawSource = copy;
+    this.activePresetId = null;
     this.imageName = name;
     this.customBgSeeds = [];
     this.activeSourceCanvas = null;
@@ -345,7 +348,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public setViewTab(tab: StageTab): void {
-    if (!this.rawSource) return;
+    if (this.exporting || !this.rawSource) return;
     if (tab === 'simulation' && !this.hasGenerated) return;
     this.activeViewTab = tab;
     if (tab !== 'simulation') {
@@ -368,6 +371,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public toggleCompareOriginal(): void {
+    if (this.exporting) return;
     this.compareOriginal = !this.compareOriginal;
     this.renderCurrentFrame();
     this.emit();
@@ -404,6 +408,7 @@ export class PaintStrokeStudioEngine {
       imageSettingChanged ||
       styleOrDetailChanged ||
       timingChanged ||
+      (patch.aspect !== undefined && patch.aspect !== prevAspect) ||
       (patch.environment !== undefined && patch.environment !== this.config.environment) ||
       (patch.sceneBgColor !== undefined && patch.sceneBgColor !== this.config.sceneBgColor) ||
       (patch.easelColor !== undefined && patch.easelColor !== this.config.easelColor) ||
@@ -415,11 +420,10 @@ export class PaintStrokeStudioEngine {
 
     this.config = { ...this.config, ...patch };
 
-    if (styleOrDetailChanged) {
-      if (this.hasGenerated) {
-        this.needsRegenerate = true;
-      }
-    } else if (timingChanged) {
+    if (styleOrDetailChanged && this.hasGenerated) {
+      this.needsRegenerate = true;
+    }
+    if (timingChanged) {
       this.retimePlanKeepRatio();
     }
 
@@ -512,7 +516,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public handlePreviewCanvasClick(clientX: number, clientY: number): void {
-    if (!this.processed || this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
+    if (this.exporting || !this.processed || this.activeViewTab !== 'preview' || this.previewTool !== 'eyedropper' || !this.displayCanvas) return;
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -549,7 +553,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public undoBgSeed(): void {
-    if (this.customBgSeeds.length === 0) return;
+    if (this.exporting || this.customBgSeeds.length === 0) return;
     this.customBgSeeds.pop();
     this.processed = this.computeProcessed();
     this.previewPaintCache = null;
@@ -563,7 +567,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public clearBgSeeds(): void {
-    if (this.customBgSeeds.length === 0) return;
+    if (this.exporting || this.customBgSeeds.length === 0) return;
     this.customBgSeeds = [];
     this.processed = this.computeProcessed();
     this.previewPaintCache = null;
@@ -585,6 +589,7 @@ export class PaintStrokeStudioEngine {
     this.sourceSeq++;
     const rendered = preset.renderToCanvas();
     this.rawSource = rendered;
+    this.activePresetId = preset.id;
     this.imageName = `${preset.label} (Preset)`;
     this.customBgSeeds = [];
     this.activeSourceCanvas = null;
@@ -621,10 +626,8 @@ export class PaintStrokeStudioEngine {
     try {
       await this.loadImageElementFromSrc(url, file.name, false, myLoad);
     } catch (err) {
-      if (myLoad === this.loadSeq) {
-        this.reportNotice(err instanceof Error ? err.message : 'No se pudo cargar esa imagen.', true);
-      }
-      throw err;
+      if (myLoad !== this.loadSeq) return;
+      this.reportNotice(err instanceof Error ? err.message : 'No se pudo cargar esa imagen.', true);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -644,11 +647,14 @@ export class PaintStrokeStudioEngine {
       this.reportNotice('Cargando imagen desde enlace…', false);
       await this.loadImageElementFromSrc(clean, label, !isDataUrl, myLoad);
     } catch {
+      if (myLoad !== this.loadSeq) return;
       if (!isDataUrl && /^https?:\/\//i.test(clean)) {
         try {
           const resp = await fetch(clean, { mode: 'cors' });
+          if (myLoad !== this.loadSeq || this.exporting) return;
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const blob = await resp.blob();
+          if (myLoad !== this.loadSeq || this.exporting) return;
           const objUrl = URL.createObjectURL(blob);
           try {
             await this.loadImageElementFromSrc(objUrl, label, false, myLoad);
@@ -657,14 +663,11 @@ export class PaintStrokeStudioEngine {
           }
           return;
         } catch {
-          // Fall through to unified CORS notice below
+          if (myLoad !== this.loadSeq) return;
         }
       }
       const msg = 'No se pudo cargar la imagen desde esa URL (puede bloquear CORS; prueba copiar y pegar con Cmd/Ctrl+V).';
-      if (myLoad === this.loadSeq) {
-        this.reportNotice(msg, true);
-      }
-      throw new Error(msg);
+      this.reportNotice(msg, true);
     }
   }
 
@@ -681,7 +684,7 @@ export class PaintStrokeStudioEngine {
       el.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
       el.src = src;
     });
-    if (expectedLoadSeq !== undefined && expectedLoadSeq !== this.loadSeq) {
+    if ((expectedLoadSeq !== undefined && expectedLoadSeq !== this.loadSeq) || this.exporting) {
       return;
     }
 
@@ -689,6 +692,7 @@ export class PaintStrokeStudioEngine {
     this.sourceSeq++;
     const cleaned = trimTransparentOuterPadding(img);
     this.rawSource = cleaned;
+    this.activePresetId = null;
     this.imageName = name;
     this.customBgSeeds = [];
     this.activeSourceCanvas = null;
@@ -732,7 +736,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public generateSimulation(): void {
-    if (!this.processed) return;
+    if (this.exporting || !this.processed) return;
     this.activeSourceCanvas = this.processed.preparedCanvas;
     this.activeCanvasWorldW = this.processed.canvasWorldW;
     this.activeCanvasWorldH = this.processed.canvasWorldH;
@@ -771,7 +775,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public play(): void {
-    if (!this.rawSource || !this.hasGenerated || !this.plan) return;
+    if (this.exporting || !this.rawSource || !this.hasGenerated || !this.plan) return;
     unlockLiveAudio();
     if (this.activeViewTab !== 'simulation') {
       this.activeViewTab = 'simulation';
@@ -787,17 +791,20 @@ export class PaintStrokeStudioEngine {
   }
 
   public pause(): void {
+    if (this.exporting) return;
     this.playing = false;
     silenceLiveAudio();
     this.emit();
   }
 
   public togglePlay(): void {
+    if (this.exporting) return;
     if (this.playing) this.pause();
     else this.play();
   }
 
   public restart(): void {
+    if (this.exporting || !this.rawSource || !this.hasGenerated || !this.plan) return;
     unlockLiveAudio();
     this.currentTime = 0;
     this.syncSoundTrackersToTime(0);
@@ -808,6 +815,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public finishRevealNow(): void {
+    if (this.exporting) return;
     unlockLiveAudio();
     if (!this.hasGenerated || !this.plan || this.plan.strokes.length === 0) return;
     this.activeViewTab = 'simulation';
@@ -828,7 +836,7 @@ export class PaintStrokeStudioEngine {
   }
 
   public seek(timeSec: number): void {
-    if (!this.plan) return;
+    if (this.exporting || !this.rawSource || !this.hasGenerated || !this.plan) return;
     this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, timeSec));
     this.syncSoundTrackersToTime(this.currentTime);
     this.renderCurrentFrame();
@@ -850,12 +858,33 @@ export class PaintStrokeStudioEngine {
   }
 
   public exportPng(): boolean {
-    if (!this.displayCanvas || !this.rawSource) {
-      this.reportNotice('Carga una imagen antes de exportar PNG.', true);
+    if (this.exporting || !this.displayCanvas || !this.rawSource) {
+      if (!this.rawSource) {
+        this.reportNotice('Carga una imagen antes de exportar PNG.', true);
+      }
+      return false;
+    }
+    const prevTab = this.activeViewTab;
+    const prevCompare = this.compareOriginal;
+    if (this.hasGenerated && (prevTab !== 'simulation' || prevCompare)) {
+      this.activeViewTab = 'simulation';
+      this.compareOriginal = false;
+    } else if (prevCompare) {
+      this.compareOriginal = false;
+    }
+    if (this.activeViewTab === 'simulation' && this.scene3d?.isContextLost()) {
+      this.activeViewTab = prevTab;
+      this.compareOriginal = prevCompare;
+      this.reportNotice('No se pudo exportar PNG porque el visor 3D perdió el contexto gráfico.', true);
       return false;
     }
     this.renderCurrentFrame();
     const url = this.displayCanvas.toDataURL('image/png');
+    if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
+      this.activeViewTab = prevTab;
+      this.compareOriginal = prevCompare;
+      this.renderCurrentFrame();
+    }
     const a = document.createElement('a');
     a.href = url;
     a.download = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
@@ -892,6 +921,7 @@ export class PaintStrokeStudioEngine {
 
   public async exportVideo(format: VideoFormat): Promise<void> {
     if (this.exporting || !this.processed) return;
+    this.clearPreviewTimer();
     if (!this.hasGenerated || this.needsRegenerate || !this.plan || !this.activeSourceCanvas) {
       this.activeSourceCanvas = this.processed.preparedCanvas;
       this.activeCanvasWorldW = this.processed.canvasWorldW;
@@ -908,17 +938,21 @@ export class PaintStrokeStudioEngine {
           this.activeSourceCanvas.width,
           this.activeSourceCanvas.height,
           this.config.paintStyle,
+          Boolean(this.plan.isAchromatic),
         );
       } else {
         this.paintRenderer.reset(
           this.activeSourceCanvas.width,
           this.activeSourceCanvas.height,
           this.config.paintStyle,
+          Boolean(this.plan.isAchromatic),
         );
       }
       this.scene3d?.setRevealPhotoSource(this.activeSourceCanvas, this.config.paintStyle);
+      this.currentTime = Math.min(this.currentTime, this.plan.totalDurationSec);
       this.hasGenerated = true;
       this.needsRegenerate = false;
+      this.renderCurrentFrame();
     }
     if (!this.plan || !this.activeSourceCanvas) return;
 
@@ -962,7 +996,11 @@ export class PaintStrokeStudioEngine {
     } finally {
       this.exporting = false;
       this.abortExportRequested = false;
-      this.playing = wasPlaying;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      if (!this.disposed) {
+        this.playing = wasPlaying;
+      }
       this.lastRafMs = performance.now();
       this.emit();
     }
@@ -978,6 +1016,7 @@ export class PaintStrokeStudioEngine {
         : null;
     return {
       sourceSeq: this.sourceSeq,
+      activePresetId: this.activePresetId,
       hasImage: hasImg,
       activeViewTab: this.activeViewTab,
       previewTool: this.previewTool,

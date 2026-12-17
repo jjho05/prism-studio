@@ -84,8 +84,18 @@ export function useStageViewportGestures(params: {
       const prev = zoomRef.current;
       let next = Math.max(minZoom, Math.min(maxZoom, Number((prev * factor).toFixed(3))));
       if (Math.abs(next - 1) < 0.03) next = 1;
+      const ratio = prev > 0 ? next / prev : 1;
+      const nextPan =
+        next === 1
+          ? { x: 0, y: 0 }
+          : {
+              x: Number((panRef.current.x * ratio).toFixed(2)),
+              y: Number((panRef.current.y * ratio).toFixed(2)),
+            };
       zoomRef.current = next;
+      panRef.current = nextPan;
       setZoom(next);
+      setPan(nextPan);
     },
     [maxZoom, minZoom],
   );
@@ -130,7 +140,9 @@ export function useStageViewportGestures(params: {
         target.closest('.mask-tools-pill') ||
         target.closest('.workspace-zoom-hud') ||
         target.closest('.workspace-origin-pip') ||
-        target.closest('.stage-fullscreen-bar'),
+        target.closest('.workspace-empty-state') ||
+        target.closest('.workspace-loading-state') ||
+        target.closest('.sf-pianoroll-wrap'),
     );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

@@ -283,6 +283,7 @@ export class LiveFourierAudioController {
   private lastSlot = -1;
   private lastStageIdx = -1;
   private completionChimeDone = false;
+  private previewActiveUntilMs = 0;
 
   resetTrack(hasStages: boolean): void {
     this.lastSlot = -1;
@@ -342,8 +343,10 @@ export class LiveFourierAudioController {
     const now = this.ctx.currentTime;
     this.droneNodes.droneGain.gain.cancelScheduledValues(now);
     this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.025);
-    this.droneNodes.master.gain.cancelScheduledValues(now);
-    this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
+    if (performance.now() >= this.previewActiveUntilMs) {
+      this.droneNodes.master.gain.cancelScheduledValues(now);
+      this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
+    }
   }
 
   dispose(): void {
@@ -381,6 +384,7 @@ export class LiveFourierAudioController {
   playPreviewChime(preset: SoundPreset = 'tiktok_crystal', soundVolPct = 65): void {
     const ctx = this.ensureReady();
     if (!ctx || !this.droneNodes) return;
+    this.previewActiveUntilMs = performance.now() + 950;
     const schedule = () => {
       if (!this.ctx || !this.droneNodes || this.ctx !== ctx) return;
       const vol = soundVolPct <= 0 ? 0 : Math.max(0.18, soundVolPct / 100);

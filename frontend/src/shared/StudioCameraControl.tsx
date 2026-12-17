@@ -30,12 +30,20 @@ export function applyPerspectiveCameraFraming(
 interface StudioCameraZoomSliderProps {
   value: number;
   disabled?: boolean;
+  label?: string;
+  ariaLabel?: string;
+  min?: number;
+  max?: number;
   onChange: (nextZoom: number) => void;
 }
 
 export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
   value,
   disabled = false,
+  label = 'Cámara 3D (zoom)',
+  ariaLabel = 'Zoom de cámara 3D (alejar o acercar)',
+  min = 0.65,
+  max = 1.5,
   onChange,
 }) => {
   const safeZoom = Number.isFinite(value) ? value : 1.0;
@@ -44,7 +52,7 @@ export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
   return (
     <div className="macos-slider-group">
       <div className="macos-slider-head">
-        <span>Cámara 3D (zoom)</span>
+        <span>{label}</span>
         <span className="macos-val-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span>{safeZoom.toFixed(2)}×</span>
           {isModified && (
@@ -64,13 +72,13 @@ export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
       <input
         type="range"
         className="macos-range"
-        style={rangeFillStyle(safeZoom, 0.65, 1.5)}
-        min={0.65}
-        max={1.5}
+        style={rangeFillStyle(safeZoom, min, max)}
+        min={min}
+        max={max}
         step={0.05}
         disabled={disabled}
         value={safeZoom}
-        aria-label="Zoom de cámara 3D (alejar o acercar)"
+        aria-label={ariaLabel}
         onChange={(e) => onChange(parseFloat(e.target.value))}
       />
     </div>

@@ -1244,6 +1244,8 @@ export class IncrementalPaintRenderer {
   public clearSnapshots(): void {
     this.stageSnapshots.clear();
     this.committedCount = 0;
+    this.committedCtx.setTransform(1, 0, 0, 1, 0, 0);
+    this.committedCtx.drawImage(this.blankTemplate, 0, 0);
   }
 
   public reset(w: number, h: number, paintStyle: PaintStyle, isAchromatic = false): void {
