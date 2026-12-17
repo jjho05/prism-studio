@@ -26,9 +26,14 @@ import {
   PIXELCUT_INITIAL_CONFIG,
   PixelCutWorkspace,
 } from './studies/pixelcut/PixelCutWorkspace';
+import {
+  SOUNDFUNC_INITIAL_CONFIG,
+  SoundFuncStudioEngine,
+} from './studies/soundfunc/engine/studioEngine';
+import { SoundFuncWorkspace } from './studies/soundfunc/SoundFuncWorkspace';
 
 const ROUTE_STORAGE_KEY = 'prismStudioRoute';
-const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke']);
+const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke', 'soundfunc']);
 
 function getInitialRoute(): RouteView {
   try {
@@ -66,11 +71,13 @@ export const App: React.FC = () => {
   const fourierRef = useRef<FourierStudioEngine | null>(null);
   const pixelcutRef = useRef<PixelCutStudioEngine | null>(null);
   const paintRef = useRef<PaintStrokeStudioEngine | null>(null);
+  const soundfuncRef = useRef<SoundFuncStudioEngine | null>(null);
 
   const [sessionActiveMap, setSessionActiveMap] = useState<Record<StudyId, boolean>>({
     fourier: false,
     pixelcut: false,
     paintstroke: false,
+    soundfunc: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -144,6 +151,13 @@ export const App: React.FC = () => {
     return paintRef.current;
   }, []);
 
+  const getOrCreateSoundFunc = useCallback((): SoundFuncStudioEngine => {
+    if (!soundfuncRef.current) {
+      soundfuncRef.current = new SoundFuncStudioEngine(SOUNDFUNC_INITIAL_CONFIG);
+    }
+    return soundfuncRef.current;
+  }, []);
+
   // Theme sync across document + media query
   useEffect(() => {
     const apply = () => {
@@ -173,6 +187,7 @@ export const App: React.FC = () => {
       fourierRef.current?.unmount();
       pixelcutRef.current?.suspend();
       paintRef.current?.suspend();
+      soundfuncRef.current?.suspend();
     };
   }, []);
 
@@ -182,6 +197,7 @@ export const App: React.FC = () => {
       fourier: Boolean(fourierRef.current),
       pixelcut: Boolean(pixelcutRef.current),
       paintstroke: Boolean(paintRef.current),
+      soundfunc: Boolean(soundfuncRef.current),
     });
     if (route === 'hub') {
       setActiveHasImage(false);
@@ -208,6 +224,16 @@ export const App: React.FC = () => {
         setActiveBusy(snap.exporting);
       });
     }
+    if (route === 'soundfunc') {
+      const eng = getOrCreateSoundFunc();
+      const s = eng.getSnapshot();
+      setActiveHasImage(false);
+      setActiveBusy(s.exporting || s.analyzing || s.ytLoading);
+      return eng.subscribe((snap) => {
+        setActiveHasImage(false);
+        setActiveBusy(snap.exporting || snap.analyzing || snap.ytLoading);
+      });
+    }
     const eng = getOrCreatePaintStroke();
     const s = eng.getSnapshot();
     setActiveHasImage(s.hasImage);
@@ -216,7 +242,7 @@ export const App: React.FC = () => {
       setActiveHasImage(snap.hasImage);
       setActiveBusy(snap.exporting);
     });
-  }, [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, route]);
+  }, [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {
     setStagedImage(payload);
@@ -245,9 +271,12 @@ export const App: React.FC = () => {
       } else if (studyId === 'pixelcut') {
         const eng = getOrCreatePixelCut();
         eng.importExternalCanvas(payload.canvas, payload.name);
-      } else {
+      } else if (studyId === 'paintstroke') {
         const eng = getOrCreatePaintStroke();
         eng.importExternalCanvas(payload.canvas, payload.name);
+      } else {
+        setRoute('soundfunc');
+        return;
       }
       setRoute(studyId);
     },
@@ -410,6 +439,10 @@ export const App: React.FC = () => {
 
           {route === 'paintstroke' && (
             <PaintStrokeWorkspace engine={getOrCreatePaintStroke()} resolvedTheme={resolvedTheme} />
+          )}
+
+          {route === 'soundfunc' && (
+            <SoundFuncWorkspace engine={getOrCreateSoundFunc()} resolvedTheme={resolvedTheme} />
           )}
         </div>
       </main>

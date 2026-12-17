@@ -659,12 +659,198 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       );
     };
 
+    const drawSoundFuncDemo = (tSec: number, w: number, h: number) => {
+      const bg = isLight ? '#f2f2ef' : '#0d1317';
+      const ink = isLight ? '#18181b' : '#ecfdf5';
+      const bassInk = isLight ? '#18181b' : '#34d399';
+      const axis = isLight ? 'rgba(24,24,27,0.72)' : 'rgba(203,213,225,0.6)';
+      const grid = isLight ? 'rgba(15,23,42,0.06)' : 'rgba(52,211,153,0.07)';
+      const pillBg = isLight ? '#18181b' : '#10b981';
+      const pillText = isLight ? '#fafaf9' : '#04120d';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle gridlines
+      ctx.strokeStyle = grid;
+      ctx.lineWidth = 1;
+      for (let gx = 40; gx < w; gx += 42) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, h);
+        ctx.stroke();
+      }
+      for (let gy = 30; gy < h; gy += 36) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      }
+
+      // Header
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = ink;
+      ctx.font = '700 14px Geist, Inter, sans-serif';
+      ctx.fillText('math functions you can hear', w * 0.5, 11);
+      ctx.fillStyle = isLight ? '#52525b' : '#94a3b8';
+      ctx.font = '600 10.5px Geist Mono, monospace';
+      ctx.fillText('93.9 BPM', w * 0.5, 29);
+
+      const plotTop = 44;
+      const plotBottom = h - 54;
+      const ox = w * 0.5;
+      const oy = (plotTop + plotBottom) * 0.52;
+
+      // Cartesian axes
+      ctx.strokeStyle = axis;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(22, oy);
+      ctx.lineTo(w - 22, oy);
+      ctx.moveTo(ox, plotBottom);
+      ctx.lineTo(ox, plotTop + 4);
+      ctx.stroke();
+
+      // Animated progress cycle (0..1)
+      const prog = ((tSec * 0.19) % 1.0 + 1.0) % 1.0;
+      const totalNotes = 12;
+      const curNoteF = prog * totalNotes;
+      const curNoteIdx = Math.min(totalNotes - 1, Math.floor(curNoteF));
+      const vFrac = curNoteF - curNoteIdx;
+      const pattern = [9, 13, 16, 9, 13, 16, 9, 13, 18, 9, 13, 16];
+      const bassPattern = [14, 14, 14, 19, 19, 19, 17, 17, 17, 12, 12, 12];
+
+      const mapStepX = (s: number) => w * 0.12 + (s / totalNotes) * (w * 0.76);
+      const mapMelY = (code: number) => oy - 12 - (code / 20) * (oy - plotTop - 16);
+      const mapBasY = (code: number) => oy + 12 + (code / 22) * (plotBottom - oy - 18);
+
+      // Draw melody plucks progressively
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i <= curNoteIdx; i++) {
+        const endV = i < curNoteIdx ? 0.8 : Math.min(0.8, vFrac);
+        const x0 = mapStepX(i);
+        const x1 = mapStepX(i + endV);
+        const baseY = mapMelY(pattern[i]);
+        ctx.beginPath();
+        for (let k = 0; k <= 10; k++) {
+          const u = (k / 10) * endV;
+          const px = x0 + (x1 - x0) * (k / 10);
+          const py = baseY - 12 * Math.exp(-12 * u);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // Draw bass sweep
+      ctx.strokeStyle = bassInk;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let bassStarted = false;
+      for (let s = 0; s <= curNoteF; s += 0.08) {
+        const bi = Math.min(totalNotes - 1, Math.floor(s));
+        const localT = (s % 3) * 0.8;
+        const px = mapStepX(s);
+        const targetY = mapBasY(bassPattern[bi]);
+        const py = targetY - (targetY - oy + 6) * Math.exp(-7 * localT);
+        if (!bassStarted) {
+          ctx.moveTo(px, py);
+          bassStarted = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+
+      // Glowing dots at active playhead
+      const dotX = mapStepX(curNoteF);
+      const dotMelY = mapMelY(pattern[curNoteIdx]) - 12 * Math.exp(-12 * vFrac);
+      const localBT = (curNoteF % 3) * 0.8;
+      const tBasY = mapBasY(bassPattern[curNoteIdx]);
+      const dotBasY = tBasY - (tBasY - oy + 6) * Math.exp(-7 * localBT);
+
+      const drawDot = (dx: number, dy: number) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 7, 0, Math.PI * 2);
+        ctx.fillStyle = isLight ? 'rgba(24,24,27,0.2)' : 'rgba(52,211,153,0.28)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(dx, dy, 3, 0, Math.PI * 2);
+        ctx.fillStyle = isLight ? '#18181b' : '#34d399';
+        ctx.fill();
+      };
+      if (vFrac < 0.81) drawDot(dotX, dotMelY);
+      drawDot(dotX, dotBasY);
+
+      // Bottom formula preview bar with active inverted block
+      ctx.font = '10.5px "Georgia", serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const fY1 = h - 34;
+      const fY2 = h - 16;
+      const seg1 = 'y = piecewise(v < 0.81, ';
+      const seg2 = 'M(k) - 0.858 + 1.1·exp(-18v)';
+      const w1 = ctx.measureText(seg1).width;
+      const w2 = ctx.measureText(seg2).width;
+      const startX1 = w * 0.5 - (w1 + w2) * 0.5;
+      ctx.fillStyle = ink;
+      ctx.fillText(seg1, startX1, fY1);
+      if (vFrac < 0.81) {
+        ctx.fillStyle = pillBg;
+        ctx.fillRect(startX1 + w1 - 2, fY1 - 7.5, w2 + 4, 15);
+        ctx.fillStyle = pillText;
+      }
+      ctx.fillText(seg2, startX1 + w1, fY1);
+
+      const mPre = 'M(i) = piecewise(i < 8, ';
+      const cA = '91316091316';
+      const mMid = ', ';
+      const cB = '1809131609';
+      const mEnd = ')';
+      const mwPre = ctx.measureText(mPre).width;
+      const mwA = ctx.measureText(cA).width;
+      const mwMid = ctx.measureText(mMid).width;
+      const mwB = ctx.measureText(cB).width;
+      const mwTotal = mwPre + mwA + mwMid + mwB + ctx.measureText(mEnd).width;
+      let mx = w * 0.5 - mwTotal * 0.5;
+      ctx.fillStyle = ink;
+      ctx.fillText(mPre, mx, fY2);
+      mx += mwPre;
+      if (curNoteIdx < 8) {
+        ctx.fillStyle = pillBg;
+        ctx.fillRect(mx - 2, fY2 - 7, mwA + 4, 14);
+        ctx.fillStyle = pillText;
+      } else {
+        ctx.fillStyle = ink;
+      }
+      ctx.fillText(cA, mx, fY2);
+      mx += mwA;
+      ctx.fillStyle = ink;
+      ctx.fillText(mMid, mx, fY2);
+      mx += mwMid;
+      if (curNoteIdx >= 8) {
+        ctx.fillStyle = pillBg;
+        ctx.fillRect(mx - 2, fY2 - 7, mwB + 4, 14);
+        ctx.fillStyle = pillText;
+      } else {
+        ctx.fillStyle = ink;
+      }
+      ctx.fillText(cB, mx, fY2);
+      mx += mwB;
+      ctx.fillStyle = ink;
+      ctx.fillText(mEnd, mx, fY2);
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (studyId === 'fourier') drawFourierDemo(tSec, logicalW, logicalH);
       else if (studyId === 'pixelcut') drawPixelCutDemo(tSec, logicalW, logicalH);
-      else drawPaintStrokeDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'paintstroke') drawPaintStrokeDemo(tSec, logicalW, logicalH);
+      else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };
 

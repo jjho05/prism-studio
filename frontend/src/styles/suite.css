@@ -199,8 +199,9 @@ body,
   background: linear-gradient(
     90deg,
     #4db2ff 0%,
-    #ff3b47 33.33%,
-    #f97316 66.66%,
+    #ff3b47 25%,
+    #f97316 50%,
+    #10b981 75%,
     #4db2ff 100%
   );
   background-size: 200% 100%;
@@ -254,8 +255,8 @@ body,
 .suite-switcher {
   justify-self: center;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: clamp(440px, 40vw, 520px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: clamp(510px, 50vw, 650px);
   max-width: 100%;
   align-items: stretch;
   gap: 1px;
@@ -868,10 +869,10 @@ body,
   scroll-margin-top: 96px;
 }
 
-/* 1px Hairline-Joined Studio Grid */
+/* 1px Hairline-Joined Studio Grid (2×2 symmetric layout for 4 labs) */
 .hub-cards-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   background: var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
@@ -1627,7 +1628,8 @@ body,
   .suite-main,
   .suite-view-stage,
   .study-fourier,
-  .study-3d {
+  .study-3d,
+  .study-workspace {
     height: auto !important;
     min-height: 0;
     overflow: visible !important;
@@ -1654,7 +1656,7 @@ body,
     justify-self: stretch;
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     order: 3;
   }
   .suite-study-tab {

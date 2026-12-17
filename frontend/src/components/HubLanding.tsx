@@ -30,22 +30,24 @@ const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   fourier: ['FFT 2D · Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
   pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
   paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
+  soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
 };
 
 const STUDY_INDEX: Record<StudyId, string> = {
   fourier: '01',
   pixelcut: '02',
   paintstroke: '03',
+  soundfunc: '04',
 };
 
 const MARQUEE_ITEMS: ReadonlyArray<string> = [
   'FOURIER FFT 2D',
   'PIXELCUT 2ⁿ CORTES',
   'PAINTSTROKE ÓLEO 3D',
+  'SOUNDFUNC · AUDIO A FÓRMULAS',
   'EXPORTACIÓN MP4 H.264',
   'QUICKTIME MOV & WEBM',
-  'AUDIO ASMR SINTETIZADO',
-  'RECORTE POR CUENTAGOTAS',
+  'PIANO ROLL & YOUTUBE DSP',
   'PROCESAMIENTO 100% LOCAL',
 ];
 
@@ -53,25 +55,25 @@ const PIPELINE_STEPS: ReadonlyArray<{ step: string; title: string; desc: string;
   {
     step: '01',
     title: 'Ingesta universal',
-    desc: 'Carga cualquier archivo local, arrastra directo desde el navegador, importa por enlace o pega una captura con Cmd/Ctrl+V.',
-    tag: 'PNG · JPG · WEBP · SVG',
+    desc: 'Carga imágenes (PNG/SVG), pega con Cmd/Ctrl+V o ingresa música vía MP3, MIDI, captura de pestaña y YouTube en local.',
+    tag: 'IMG · MP3 · MIDI · YT',
   },
   {
     step: '02',
-    title: 'Encuadre y recorte',
-    desc: 'Adapta la proporción del lienzo o bloque, centra al sujeto automáticamente y elimina fondos con el cuentagotas en Vista previa.',
-    tag: 'MODO ORIGINAL / PREVIEW',
+    title: 'Encuadre y análisis',
+    desc: 'Adapta proporciones o recorta fragmentos musicales con detector automático de BPM, escala y cuentagotas.',
+    tag: 'VISTA PREVIA / DSP',
   },
   {
     step: '03',
     title: 'Síntesis en vivo',
-    desc: 'Descomposición armónica en Fourier, cortes exponenciales con cuchillo 3D en PixelCut o pinceladas por capas en PaintStroke.',
-    tag: 'WEBGL + CANVAS 2D',
+    desc: 'Epiciclos de Fourier, cortes 3D en PixelCut, pinceladas en PaintStroke o ecuaciones sonoras en SoundFunc.',
+    tag: 'WEBGL + AUDIO + 2D',
   },
   {
     step: '04',
     title: 'Salida multiformato',
-    desc: 'Ajusta audio ASMR, velocidad o bucle y exporta sin compresión de servidor en 1080p MP4, MOV, WebM o captura PNG.',
+    desc: 'Ajusta velocidad, timbre o bucle y exporta sin compresión de servidor en 1080p MP4, MOV, WebM o PNG.',
     tag: '1080P · AUDIO SYNC',
   },
 ];
@@ -276,13 +278,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           <div className="hub-hero-left">
             <div className="hub-hero-top">
               <h1 className="hub-title">
-                Una imagen, tres{' '}
+                Imagen y sonido en cuatro{' '}
                 <em>simulaciones.</em>
               </h1>
               <p className="hub-subtitle">
-                Transforma cualquier imagen en trazos armónicos de Fourier, bloques cortados en 3D
-                o pintura sobre caballete. Sesiones independientes y renderizado 100% en tu
-                navegador.
+                Transforma imágenes en epiciclos de Fourier, bloques 3D cortados y óleo sobre
+                caballete, o convierte canciones y YouTube en funciones matemáticas sonoras.
               </p>
 
               <div className="hub-hero-actions">
@@ -304,7 +305,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
             <dl className="hub-meta-strip">
               <div className="hub-meta-cell">
-                <dt>03</dt>
+                <dt>04</dt>
                 <dd>Motores independientes</dd>
               </div>
               <div className="hub-meta-cell">
@@ -511,7 +512,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 </div>
 
                 <div className="hub-card-footer">
-                  {stagedImage ? (
+                  {stagedImage && study.inputKind === 'image' ? (
                     <div className="hub-card-dual-actions">
                       <button
                         type="button"

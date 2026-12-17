@@ -41,7 +41,23 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       </svg>
     );
   }
-  // Hub / Optical Prism brand mark — faceted prism refracting into 3 spectral beams
+  if (id === 'soundfunc') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M3 14.5h18" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
+        <path d="M9.5 4v16" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
+        <path
+          d="M3.5 14.5C5.2 6.8 6.8 7 8 10.5c1.1 3.2 2.4 7 4 7s2.8-9.5 4.3-9.5c1.3 0 2.3 3.5 4.2 3.5"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="16.3" cy="8" r="2" fill="currentColor" />
+      </svg>
+    );
+  }
+  // Hub / Optical Prism brand mark — faceted prism refracting into 4 spectral beams
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M2 12.5L7.6 10.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
@@ -52,25 +68,28 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
         strokeLinejoin="round"
       />
       <path d="M12.2 3.2V21" stroke="currentColor" strokeWidth="1.3" opacity="0.45" />
-      <path d="M16.2 10.8L22 7.8" stroke="#4db2ff" strokeWidth="1.75" strokeLinecap="round" />
-      <path d="M17.2 13.2L22.2 13.2" stroke="#ff3b47" strokeWidth="1.75" strokeLinecap="round" />
-      <path d="M18.1 15.6L22 18.4" stroke="#f97316" strokeWidth="1.75" strokeLinecap="round" />
+      <path d="M16 9.8L22 6.8" stroke="#4db2ff" strokeWidth="1.65" strokeLinecap="round" />
+      <path d="M16.9 12L22.2 11.4" stroke="#ff3b47" strokeWidth="1.65" strokeLinecap="round" />
+      <path d="M17.6 14.2L22.2 15.2" stroke="#f97316" strokeWidth="1.65" strokeLinecap="round" />
+      <path d="M18.3 16.4L22 19.2" stroke="#10b981" strokeWidth="1.65" strokeLinecap="round" />
     </svg>
   );
 };
 
 const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
-  hub: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111116"/><path d="M3 16.5L10 14" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.75"/><path d="M16 4.5L25.5 24.5L16 27.5L6.5 24.5L16 4.5Z" fill="rgba(255,255,255,0.06)" stroke="#f8fafc" stroke-width="2.1" stroke-linejoin="round"/><path d="M16 4.5V27.5" stroke="#f8fafc" stroke-width="1.5" opacity="0.4"/><path d="M21 14.5L29 10.5" stroke="#4db2ff" stroke-width="2.2" stroke-linecap="round"/><path d="M22.2 17.5L29.5 17.5" stroke="#ff3b47" stroke-width="2.2" stroke-linecap="round"/><path d="M23.4 20.5L29 24.2" stroke="#f97316" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  hub: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111116"/><path d="M3 16.5L10 14" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.75"/><path d="M16 4.5L25.5 24.5L16 27.5L6.5 24.5L16 4.5Z" fill="rgba(255,255,255,0.06)" stroke="#f8fafc" stroke-width="2.1" stroke-linejoin="round"/><path d="M16 4.5V27.5" stroke="#f8fafc" stroke-width="1.5" opacity="0.4"/><path d="M20.5 13L29 8.5" stroke="#4db2ff" stroke-width="2" stroke-linecap="round"/><path d="M21.5 16L29.5 14.8" stroke="#ff3b47" stroke-width="2" stroke-linecap="round"/><path d="M22.5 19L29.5 20.5" stroke="#f97316" stroke-width="2" stroke-linecap="round"/><path d="M23.5 22L29 25.5" stroke="#10b981" stroke-width="2" stroke-linecap="round"/></svg>`,
   fourier: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d1524"/><circle cx="13.5" cy="16" r="8" fill="none" stroke="#4db2ff" stroke-width="2.2"/><circle cx="21" cy="12" r="4" fill="none" stroke="#7dd3fc" stroke-width="2"/><path d="M13.5 16L21 12L26 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="26" cy="16" r="2" fill="#38bdf8"/></svg>`,
   pixelcut: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1b1012"/><rect x="6" y="6" width="8.5" height="8.5" rx="2" fill="none" stroke="#ff3b47" stroke-width="2.2"/><rect x="17.5" y="6" width="8.5" height="8.5" rx="2" fill="none" stroke="#f87171" stroke-width="2.2"/><rect x="6" y="17.5" width="8.5" height="8.5" rx="2" fill="none" stroke="#f87171" stroke-width="2.2"/><rect x="17.5" y="17.5" width="8.5" height="8.5" rx="2" fill="#ff3b47"/></svg>`,
   paintstroke: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1c140d"/><path d="M23 5.5L26.5 9L14 21.5L10.5 18L23 5.5Z" fill="none" stroke="#f97316" stroke-width="2.2" stroke-linejoin="round"/><path d="M10.5 18C7.6 18 6 19.8 5.6 22.3C5.3 23.8 4.4 25 3.6 25.8C6.6 26.3 9.7 25.4 11.4 23.6C12.4 22.6 13.5 21.4 14 20.5" fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  soundfunc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1a14"/><path d="M4 19h24" stroke="#6ee7b7" stroke-width="1.5" opacity="0.35"/><path d="M13 5v22" stroke="#6ee7b7" stroke-width="1.5" opacity="0.35"/><path d="M5 19C7.5 9 9.5 9.5 11.2 14c1.6 4 3.4 9 5.5 9s3.7-12 5.7-12c1.7 0 3 4.5 5.1 4.5" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round"/><circle cx="22.4" cy="11" r="2.5" fill="#34d399"/></svg>`,
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D`,
+  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D · SoundFunc`,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,
+  soundfunc: `SoundFunc — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView): void {
@@ -126,6 +145,7 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   fourier: 'linear-gradient(135deg, #268ef5, #38bdf8)',
   pixelcut: 'linear-gradient(135deg, #dc2626, #ff454f)',
   paintstroke: 'linear-gradient(135deg, #ea580c, #fb923c)',
+  soundfunc: 'linear-gradient(135deg, #059669, #34d399)',
 };
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (

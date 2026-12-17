@@ -47,8 +47,12 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
     };
   }, [sendOpen]);
 
+  const currentStudy = activeRoute === 'hub' ? null : STUDY_CATALOG.find((s) => s.id === activeRoute);
+  const canSendImage = Boolean(currentStudy && currentStudy.inputKind === 'image' && activeStudyHasImage);
   const otherStudies =
-    activeRoute === 'hub' ? [] : STUDY_CATALOG.filter((s) => s.id !== activeRoute);
+    activeRoute === 'hub'
+      ? []
+      : STUDY_CATALOG.filter((s) => s.id !== activeRoute && s.inputKind === 'image');
 
   return (
     <header className="suite-navbar" aria-label="Navegación principal de la suite">
@@ -96,7 +100,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
       </nav>
 
       <div className="suite-nav-right">
-        {activeRoute !== 'hub' && activeStudyHasImage && (
+        {canSendImage && otherStudies.length > 0 && (
           <div className="suite-send-wrap" ref={sendWrapRef}>
             <button
               type="button"

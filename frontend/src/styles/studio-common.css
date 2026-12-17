@@ -26,6 +26,18 @@
   --accent-soft: rgba(234, 88, 12, 0.12);
 }
 
+.study-workspace.study-soundfunc {
+  --accent: #10b981;
+  --accent-strong: #059669;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-soundfunc {
+  --accent: #059669;
+  --accent-strong: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.14);
+}
+
 .study-workspace {
   width: 100%;
   height: 100%;
@@ -653,6 +665,10 @@
 
 .study-workspace.study-paintstroke .macos-cta-btn.is-primary {
   background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+}
+
+.study-workspace.study-soundfunc .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
 }
 
 .study-workspace .macos-cta-btn.is-dirty {
@@ -1924,4 +1940,326 @@
     padding: 6px 8px !important;
     gap: 5px 6px !important;
   }
+}
+
+/* =========================================================
+   SoundFunc Study Specific Controls & Interactive Piano Roll
+   ========================================================= */
+.sf-track-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.sf-track-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sf-track-meta strong {
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-track-meta span {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.sf-source-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+}
+
+.sf-source-box.is-drag-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sf-yt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.sf-yt-info-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-primary);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.sf-yt-info-line strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.sf-yt-info-line span {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.sf-slice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sf-slice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sf-slice-field span {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.sf-inline-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.sf-inline-hint code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* Piano Roll Editor */
+.sf-pianoroll-wrap {
+  position: relative;
+  z-index: 2;
+  width: min(980px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.sf-pianoroll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sf-pianoroll-title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-pianoroll-title-row strong {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.sf-pianoroll-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sf-pianoroll-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.sf-pianoroll-scroll {
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-app);
+  max-height: 360px;
+}
+
+.sf-pianoroll-grid {
+  display: grid;
+  grid-template-columns: 44px repeat(var(--sf-steps, 32), minmax(22px, 1fr));
+  width: max(100%, calc(44px + var(--sf-steps, 32) * 24px));
+}
+
+.sf-pr-corner,
+.sf-pr-step-head,
+.sf-pr-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.sf-pr-corner {
+  position: sticky;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  font-weight: 600;
+}
+
+.sf-pr-step-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 22px;
+  border-top: 0;
+  border-left: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sf-pr-step-head.is-bar {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.sf-pr-step-head.is-current {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.sf-pr-key {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  height: 20px;
+  font-weight: 500;
+}
+
+.sf-pr-key.is-sharp {
+  background: var(--bg-input);
+}
+
+.sf-pr-key.is-c {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.sf-pr-cell {
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.08s ease;
+}
+
+.sf-pr-cell.is-sharp-row {
+  background: rgba(128, 128, 128, 0.06);
+}
+
+.sf-pr-cell.is-beat {
+  border-left: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.sf-pr-cell:hover {
+  background: var(--accent-soft);
+}
+
+.sf-pr-cell.is-now {
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.sf-pr-cell.is-note-on {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.sf-bass-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sf-bass-strip-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sf-bass-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sf-bass-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.sf-bass-nudge {
+  appearance: none;
+  border: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.sf-bass-nudge:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sf-bass-note small {
+  color: var(--text-secondary);
+  font-size: 9.5px;
 }

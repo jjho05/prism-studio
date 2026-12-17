@@ -1,0 +1,247 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CloseIcon } from '../../shared/brandIcons';
+import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
+import type { ResolvedTheme } from '../../shared/theme';
+import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
+import { useStageFullscreen } from '../../shared/useStageFullscreen';
+import { CanvasStage } from './components/CanvasStage';
+import { SidebarControls } from './components/SidebarControls';
+import { TransportBar } from './components/TransportBar';
+import { SOUNDFUNC_PRESETS } from './engine/presets';
+import type { SoundFuncStudioEngine } from './engine/studioEngine';
+import { unlockSoundFuncLiveAudio } from './engine/synthEngine';
+import type { SoundFuncConfig, SoundFuncSnapshot, VideoFormat } from './types/soundfunc';
+
+interface SoundFuncWorkspaceProps {
+  engine: SoundFuncStudioEngine;
+  resolvedTheme?: ResolvedTheme;
+}
+
+export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
+  engine,
+  resolvedTheme = 'dark',
+}) => {
+  const [config, setConfig] = useState<SoundFuncConfig>(() => engine.getConfig());
+  const [snapshot, setSnapshot] = useState<SoundFuncSnapshot>(() => engine.getSnapshot());
+  const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const dragDepthRef = useRef(0);
+  const stageColumnRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    engine.setResolvedTheme(resolvedTheme);
+  }, [engine, resolvedTheme]);
+
+  const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageColumnRef);
+
+  useEffect(() => {
+    const unsub = engine.subscribe((snap) => {
+      setSnapshot(snap);
+      setConfig(engine.getConfig());
+    });
+    void engine.checkYoutubeApi();
+    const onUnlock = () => unlockSoundFuncLiveAudio();
+    window.addEventListener('pointerdown', onUnlock, { once: true });
+    window.addEventListener('keydown', onUnlock, { once: true });
+    return () => {
+      unsub();
+      window.removeEventListener('pointerdown', onUnlock);
+      window.removeEventListener('keydown', onUnlock);
+      engine.suspend();
+    };
+  }, [engine]);
+
+  const {
+    pendingAction,
+    confirmBusy,
+    requestAction,
+    handleCancel,
+    handleDiscardAndContinue,
+    handleSavePngAndContinue,
+    handleExportVideoInstead,
+  } = useGuardedSourceAction({
+    hasGenerated: snapshot.hasTrack,
+    hasExportedCurrent: snapshot.hasExportedCurrent,
+    isBusy: snapshot.exporting,
+    onBusyNotice: (msg) => engine.reportNotice(msg, true),
+    onExportPng: () => engine.exportPng(),
+    onExportVideo: () => engine.exportVideo(videoFormat),
+  });
+
+  // Global audio/MIDI file drag-and-drop
+  useEffect(() => {
+    const onDragEnter = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDraggingOver(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setIsDraggingOver(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingOver(false);
+      const file = e.dataTransfer.files?.[0];
+      if (!file) return;
+      requestAction({
+        kind: 'replace',
+        label: file.name || 'la nueva pista',
+        execute: () => void engine.loadFile(file),
+      });
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [engine, requestAction]);
+
+  const dismissToast = useCallback(() => {
+    engine.reportNotice('', false);
+  }, [engine]);
+
+  return (
+    <div className="study-workspace study-soundfunc">
+      <div className="studio-shell">
+        {isDraggingOver && (
+          <div className="global-drop-overlay" aria-hidden="true">
+            <div className="global-drop-box">
+              <strong>Suelta tu audio o MIDI en SoundFunc</strong>
+              <span>MP3, WAV, M4A, MP4, WebM o archivo MIDI (.mid)</span>
+            </div>
+          </div>
+        )}
+
+        {snapshot.feedback && (
+          <div
+            className={`drop-error-toast ${snapshot.feedbackError ? '' : 'is-success'}`}
+            role="status"
+            aria-live="polite"
+            onClick={dismissToast}
+          >
+            <span>{snapshot.feedback}</span>
+            <button
+              type="button"
+              className="drop-error-toast-close"
+              aria-label="Cerrar notificación"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissToast();
+              }}
+            >
+              <CloseIcon size={13} />
+            </button>
+          </div>
+        )}
+
+        <SidebarControls
+          config={config}
+          snapshot={snapshot}
+          isDragOverGlobal={isDraggingOver}
+          onUpdateConfig={(patch) => engine.updateConfig(patch)}
+          onSelectPreset={(id) => {
+            const p = SOUNDFUNC_PRESETS.find((item) => item.id === id);
+            requestAction({
+              kind: 'replace',
+              label: `preset "${p?.label || id}"`,
+              execute: () => engine.loadPreset(id),
+            });
+          }}
+          onUploadFile={(file) =>
+            requestAction({
+              kind: 'replace',
+              label: file.name || 'la nueva pista',
+              execute: () => void engine.loadFile(file),
+            })
+          }
+          onFetchYoutubeInfo={(url) => void engine.fetchYoutubeInfo(url)}
+          onExtractYoutubeAudio={(url) =>
+            requestAction({
+              kind: 'replace',
+              label: 'el audio de YouTube',
+              execute: () => void engine.loadYoutubeAudio(url),
+            })
+          }
+          onToggleTabCapture={() => {
+            if (snapshot.isTabCapturing) {
+              engine.stopTabCapture();
+              return;
+            }
+            requestAction({
+              kind: 'replace',
+              label: 'la captura de pestaña',
+              execute: () => void engine.startTabCapture(),
+            });
+          }}
+          onReanalyze={() => engine.reanalyzeSource()}
+          onClearSource={() =>
+            requestAction({
+              kind: 'clear',
+              label: '',
+              execute: () => engine.clearSource(),
+            })
+          }
+        />
+
+        <main
+          ref={stageColumnRef}
+          className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}
+        >
+          <CanvasStage
+            engine={engine}
+            aspect={config.aspect}
+            snapshot={snapshot}
+            resolvedTheme={resolvedTheme}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onStartPreset={(id) => {
+              const p = SOUNDFUNC_PRESETS.find((item) => item.id === id);
+              requestAction({
+                kind: 'replace',
+                label: `preset "${p?.label || id}"`,
+                execute: () => engine.loadPreset(id),
+              });
+            }}
+          />
+
+          <TransportBar
+            engine={engine}
+            snapshot={snapshot}
+            soundEnabled={config.soundEnabled}
+            loopPlayback={config.loopPlayback}
+            videoFormat={videoFormat}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onVideoFormatChange={setVideoFormat}
+          />
+        </main>
+
+        <ConfirmReplaceModal
+          pending={pendingAction}
+          currentImageName={snapshot.trackName}
+          videoFormat={videoFormat}
+          subjectNoun="secuencia musical"
+          isBusy={confirmBusy}
+          onCancel={handleCancel}
+          onDiscardAndContinue={handleDiscardAndContinue}
+          onSavePngAndContinue={handleSavePngAndContinue}
+          onExportVideoInstead={handleExportVideoInstead}
+        />
+      </div>
+    </div>
+  );
+};

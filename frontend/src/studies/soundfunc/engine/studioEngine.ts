@@ -1,0 +1,1019 @@
+import type { ResolvedTheme } from '../../../shared/theme';
+import { triggerBlobDownload } from '../../../shared/videoExportCore';
+import type {
+  CompiledFormulaModel,
+  SoundFuncConfig,
+  SoundFuncSnapshot,
+  SoundScore,
+  SourceKind,
+  StageTab,
+  VideoFormat,
+} from '../types/soundfunc';
+import { analyzeAudioBufferToScore } from './audioAnalyzer';
+import { compileSoundScore } from './formulaCompiler';
+import { parseMidiBufferToScore } from './midiParser';
+import { SOUNDFUNC_PRESETS } from './presets';
+import { renderSoundFuncFrame } from './renderer2d';
+import { LiveScoreAudioController, unlockSoundFuncLiveAudio } from './synthEngine';
+import { exportSoundFuncVideo } from './videoExport';
+
+export const SOUNDFUNC_INITIAL_CONFIG: SoundFuncConfig = {
+  topTitle: 'math functions you can hear',
+  showBpm: true,
+  showFormulas: true,
+  showWatermark: true,
+  watermark: '@soundfunc.studio',
+  aspect: '9:16',
+  graphTheme: 'paper',
+  cameraMode: 'overview',
+  cameraZoom: 1.0,
+  synthTimbre: 'dreamy',
+  audioMixMode: 'synth',
+  soundEnabled: true,
+  soundVol: 82,
+  originalVol: 75,
+  loopPlayback: true,
+  playbackSpeed: 1.0,
+  bpmOverride: 0,
+  stepsPerBeat: 2,
+  sensitivity: 58,
+  scaleSnap: true,
+  clipStartSec: 0,
+  clipDurationSec: 16,
+  ytUrl: '',
+};
+
+type Listener = (snap: SoundFuncSnapshot) => void;
+
+export class SoundFuncStudioEngine {
+  private config: SoundFuncConfig;
+  private resolvedTheme: ResolvedTheme = 'dark';
+  private score: SoundScore | null = null;
+  private model: CompiledFormulaModel | null = null;
+
+  private rawAudioBuffer: AudioBuffer | null = null;
+  private rawMidiBuffer: ArrayBuffer | null = null;
+  private sourceKind: SourceKind = 'preset';
+  private trackName = '';
+  private audioDurationTotalSec = 0;
+
+  private activeViewTab: StageTab = 'simulation';
+  private playing = false;
+  private currentTime = 0; // model-time seconds
+  private exporting = false;
+  private exportProgress = 0;
+  private exportMessage = '';
+  private exportAborted = false;
+  private hasExportedCurrent = false;
+  private needsReanalyze = false;
+
+  private youtubeApiAvailable: boolean | null = null;
+  private ytLoading = false;
+  private analyzing = false;
+  private ytVideoTitle = '';
+  private ytVideoDurationSec = 0;
+
+  private isTabCapturing = false;
+  private tabCaptureSec = 0;
+  private tabRecorder: MediaRecorder | null = null;
+  private tabStream: MediaStream | null = null;
+  private tabTimerId: number | null = null;
+
+  private feedback = '';
+  private feedbackError = false;
+
+  private displayCanvas: HTMLCanvasElement | null = null;
+  private displayW = 1080;
+  private displayH = 1920;
+
+  private rafId: number | null = null;
+  private lastTickMs = 0;
+  private readonly audioCtrl = new LiveScoreAudioController();
+  private readonly listeners = new Set<Listener>();
+
+  constructor(initialConfig: SoundFuncConfig) {
+    this.config = { ...initialConfig };
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    for (const fn of this.listeners) fn(snap);
+  }
+
+  getConfig(): SoundFuncConfig {
+    return { ...this.config };
+  }
+
+  getSnapshot(): SoundFuncSnapshot {
+    const dur = this.model ? this.model.getDurationSec() : 0;
+    const curX = this.model ? this.model.timeToX(this.currentTime) : 0;
+    const ev = this.model ? this.model.evalStateAt(curX) : null;
+    const activeBassMidi =
+      ev && ev.bassSpanIndex >= 0 && this.score
+        ? (this.score.bassSpans[ev.bassSpanIndex]?.midi ?? null)
+        : null;
+    const activeMelodyMidi =
+      ev && this.score ? (this.score.melodyMidi[ev.stepIndex] ?? null) : null;
+
+    return {
+      hasTrack: Boolean(this.score && this.model),
+      hasAudioBuffer: Boolean(this.rawAudioBuffer),
+      sourceKind: this.sourceKind,
+      trackName: this.trackName,
+      bpm: this.score?.bpm ?? 0,
+      totalSteps: this.score?.totalSteps ?? 0,
+      stepsPerBeat: this.score?.stepsPerBeat ?? this.config.stepsPerBeat,
+      currentStep: ev?.stepIndex ?? 0,
+      activeMelodyMidi,
+      activeBassMidi,
+      scaleLabel: this.score?.scaleLabel ?? '',
+      audioDurationTotalSec: this.audioDurationTotalSec,
+      activeViewTab: this.activeViewTab,
+      playing: this.playing,
+      currentTime: this.currentTime,
+      duration: dur,
+      exporting: this.exporting,
+      exportProgress: this.exportProgress,
+      exportMessage: this.exportMessage,
+      hasExportedCurrent: this.hasExportedCurrent,
+      needsReanalyze: this.needsReanalyze,
+      youtubeApiAvailable: this.youtubeApiAvailable,
+      ytLoading: this.ytLoading,
+      analyzing: this.analyzing,
+      isTabCapturing: this.isTabCapturing,
+      tabCaptureSec: this.tabCaptureSec,
+      ytVideoTitle: this.ytVideoTitle,
+      ytVideoDurationSec: this.ytVideoDurationSec,
+      feedback: this.feedback,
+      feedbackError: this.feedbackError,
+      score: this.score,
+    };
+  }
+
+  reportNotice(msg: string, isError: boolean): void {
+    this.feedback = msg;
+    this.feedbackError = isError;
+    this.emit();
+  }
+
+  setResolvedTheme(theme: ResolvedTheme): void {
+    if (this.resolvedTheme === theme) return;
+    this.resolvedTheme = theme;
+    this.renderNow();
+  }
+
+  attachDisplayCanvas(canvas: HTMLCanvasElement): void {
+    this.displayCanvas = canvas;
+    this.displayCanvas.width = this.displayW;
+    this.displayCanvas.height = this.displayH;
+    this.renderNow();
+  }
+
+  detachDisplayCanvas(): void {
+    this.displayCanvas = null;
+  }
+
+  resizeDisplayCanvas(w: number, h: number): void {
+    this.displayW = w;
+    this.displayH = h;
+    if (this.displayCanvas) {
+      this.displayCanvas.width = w;
+      this.displayCanvas.height = h;
+    }
+    this.renderNow();
+  }
+
+  setViewTab(tab: StageTab): void {
+    this.activeViewTab = tab;
+    this.emit();
+    this.renderNow();
+  }
+
+  updateConfig(patch: Partial<SoundFuncConfig>): void {
+    if (this.exporting) return;
+    const prev = this.config;
+    this.config = { ...this.config, ...patch };
+
+    const extractionChanged =
+      patch.bpmOverride !== undefined && patch.bpmOverride !== prev.bpmOverride ||
+      patch.stepsPerBeat !== undefined && patch.stepsPerBeat !== prev.stepsPerBeat ||
+      patch.sensitivity !== undefined && patch.sensitivity !== prev.sensitivity ||
+      patch.scaleSnap !== undefined && patch.scaleSnap !== prev.scaleSnap ||
+      patch.clipStartSec !== undefined && patch.clipStartSec !== prev.clipStartSec ||
+      patch.clipDurationSec !== undefined && patch.clipDurationSec !== prev.clipDurationSec;
+
+    if (extractionChanged && (this.rawAudioBuffer || this.rawMidiBuffer)) {
+      this.needsReanalyze = true;
+    }
+
+    if (
+      patch.audioMixMode !== undefined ||
+      patch.originalVol !== undefined ||
+      patch.soundEnabled !== undefined
+    ) {
+      this.audioCtrl.updateOriginalVolume(
+        this.config.audioMixMode,
+        this.config.soundEnabled,
+        this.config.originalVol,
+      );
+      if (this.playing && patch.audioMixMode !== undefined && patch.audioMixMode !== prev.audioMixMode) {
+        this.syncOriginalAudioAtCurrentTime();
+      }
+    }
+
+    if (patch.playbackSpeed !== undefined && this.playing && this.rawAudioBuffer) {
+      this.syncOriginalAudioAtCurrentTime();
+    }
+
+    this.emit();
+    this.renderNow();
+  }
+
+  async checkYoutubeApi(): Promise<void> {
+    if (this.youtubeApiAvailable !== null) return;
+    const ctrl = new AbortController();
+    const tid = window.setTimeout(() => ctrl.abort(), 1400);
+    try {
+      const resp = await fetch('/api/yt-status', { signal: ctrl.signal, cache: 'no-store' });
+      const ct = resp.headers.get('content-type') || '';
+      if (!resp.ok || !ct.includes('application/json')) {
+        this.youtubeApiAvailable = false;
+      } else {
+        const data = (await resp.json()) as { ok?: boolean };
+        this.youtubeApiAvailable = Boolean(data.ok);
+      }
+    } catch {
+      this.youtubeApiAvailable = false;
+    } finally {
+      window.clearTimeout(tid);
+      this.emit();
+    }
+  }
+
+  private applyCompiledScore(score: SoundScore, autoPlay = true): void {
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.score = score;
+    this.model = compileSoundScore(score);
+    this.currentTime = 0;
+    this.hasExportedCurrent = false;
+    this.needsReanalyze = false;
+    this.activeViewTab = 'simulation';
+    this.emit();
+    this.renderNow();
+    if (autoPlay) {
+      this.startPlayback();
+    }
+  }
+
+  loadPreset(id: string): void {
+    const meta = SOUNDFUNC_PRESETS.find((p) => p.id === id) || SOUNDFUNC_PRESETS[0];
+    this.rawAudioBuffer = null;
+    this.rawMidiBuffer = null;
+    this.sourceKind = 'preset';
+    this.trackName = meta.label;
+    this.audioDurationTotalSec = 0;
+    this.ytVideoTitle = '';
+    this.ytVideoDurationSec = 0;
+    this.config = {
+      ...this.config,
+      bpmOverride: 0,
+      audioMixMode: 'synth',
+    };
+    const score = meta.buildScore();
+    this.feedback = '';
+    this.feedbackError = false;
+    this.applyCompiledScore(score, true);
+  }
+
+  async loadFile(file: File): Promise<void> {
+    if (this.exporting) return;
+    unlockSoundFuncLiveAudio();
+    const name = file.name || 'archivo';
+    if (/\.(mid|midi)$/i.test(name)) {
+      await this.loadMidiFile(file);
+      return;
+    }
+    await this.loadAudioOrVideoFile(file);
+  }
+
+  private async loadMidiFile(file: File): Promise<void> {
+    this.analyzing = true;
+    this.feedback = 'Procesando archivo MIDI...';
+    this.feedbackError = false;
+    this.emit();
+
+    try {
+      const buf = await file.arrayBuffer();
+      const { score, totalAudioSec } = parseMidiBufferToScore({
+        buffer: buf,
+        fileName: file.name,
+        stepsPerBeat: this.config.stepsPerBeat,
+        bpmOverride: this.config.bpmOverride,
+        startSec: this.config.clipStartSec,
+        durationSec: this.config.clipDurationSec,
+      });
+      this.rawAudioBuffer = null;
+      this.rawMidiBuffer = buf;
+      this.sourceKind = 'midi';
+      this.trackName = file.name;
+      this.audioDurationTotalSec = totalAudioSec;
+      this.config = { ...this.config, audioMixMode: 'synth' };
+      this.feedback = `MIDI compilado: ${score.totalSteps} pasos a ${score.bpm} BPM`;
+      this.feedbackError = false;
+      this.applyCompiledScore(score, true);
+    } catch (err) {
+      this.feedback = err instanceof Error ? err.message : 'No se pudo leer el archivo MIDI.';
+      this.feedbackError = true;
+    } finally {
+      this.analyzing = false;
+      this.emit();
+    }
+  }
+
+  private async decodeArrayBuffer(buffer: ArrayBuffer): Promise<AudioBuffer> {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) throw new Error('Web Audio API no disponible en este navegador.');
+    const ctx = new Ctor();
+    try {
+      return await ctx.decodeAudioData(buffer.slice(0));
+    } finally {
+      await ctx.close().catch(() => {});
+    }
+  }
+
+  private async loadAudioOrVideoFile(file: File): Promise<void> {
+    this.analyzing = true;
+    this.feedback = `Decodificando y analizando "${file.name}"...`;
+    this.feedbackError = false;
+    this.emit();
+
+    try {
+      const arrBuf = await file.arrayBuffer();
+      const audioBuf = await this.decodeArrayBuffer(arrBuf);
+      this.ingestDecodedAudioBuffer(audioBuf, 'audio', file.name);
+    } catch (err) {
+      this.feedback =
+        err instanceof Error
+          ? `No se pudo decodificar el audio (${err.message}). Usa MP3, WAV, M4A, MP4 o MIDI.`
+          : 'Error decodificando el archivo de audio.';
+      this.feedbackError = true;
+      this.analyzing = false;
+      this.emit();
+    }
+  }
+
+  private ingestDecodedAudioBuffer(
+    audioBuf: AudioBuffer,
+    kind: SourceKind,
+    name: string,
+    alreadySliced = false,
+  ): void {
+    this.rawAudioBuffer = audioBuf;
+    this.rawMidiBuffer = null;
+    this.sourceKind = kind;
+    this.trackName = name;
+    this.audioDurationTotalSec = audioBuf.duration;
+
+    const clipStart = alreadySliced ? 0 : Math.min(Math.max(0, this.config.clipStartSec), Math.max(0, audioBuf.duration - 2));
+    const clipDur = Math.min(this.config.clipDurationSec, Math.max(4, audioBuf.duration - clipStart));
+
+    if (alreadySliced) {
+      this.config = { ...this.config, clipStartSec: 0, clipDurationSec: Math.round(clipDur) };
+    }
+
+    const { score, detectedBpm } = analyzeAudioBufferToScore({
+      audioBuffer: audioBuf,
+      sourceKind: kind,
+      sourceName: name,
+      startSec: clipStart,
+      durationSec: clipDur,
+      stepsPerBeat: this.config.stepsPerBeat,
+      bpmOverride: this.config.bpmOverride,
+      sensitivity: this.config.sensitivity,
+      scaleSnap: this.config.scaleSnap,
+    });
+
+    this.analyzing = false;
+    this.feedback = `Extraído (${detectedBpm} BPM · ${score.scaleLabel}). Puedes afinar notas en Piano Roll o probar Mezcla.`;
+    this.feedbackError = false;
+    this.applyCompiledScore(score, true);
+  }
+
+  reanalyzeSource(): void {
+    if (this.exporting || this.analyzing) return;
+    if (this.rawMidiBuffer) {
+      this.analyzing = true;
+      this.emit();
+      try {
+        const { score } = parseMidiBufferToScore({
+          buffer: this.rawMidiBuffer,
+          fileName: this.trackName || 'track.mid',
+          stepsPerBeat: this.config.stepsPerBeat,
+          bpmOverride: this.config.bpmOverride,
+          startSec: this.config.clipStartSec,
+          durationSec: this.config.clipDurationSec,
+        });
+        this.feedback = `MIDI actualizado (${score.totalSteps} pasos · ${score.bpm} BPM).`;
+        this.feedbackError = false;
+        this.applyCompiledScore(score, true);
+      } catch (err) {
+        this.feedback = err instanceof Error ? err.message : 'Error recalculando MIDI.';
+        this.feedbackError = true;
+      } finally {
+        this.analyzing = false;
+        this.emit();
+      }
+      return;
+    }
+    if (!this.rawAudioBuffer) return;
+
+    this.analyzing = true;
+    this.emit();
+    window.setTimeout(() => {
+      try {
+        if (!this.rawAudioBuffer) return;
+        const start = this.sourceKind === 'youtube' ? 0 : Math.min(this.config.clipStartSec, Math.max(0, this.rawAudioBuffer.duration - 2));
+        const dur = Math.min(this.config.clipDurationSec, Math.max(4, this.rawAudioBuffer.duration - start));
+        const { score, detectedBpm } = analyzeAudioBufferToScore({
+          audioBuffer: this.rawAudioBuffer,
+          sourceKind: this.sourceKind,
+          sourceName: this.trackName,
+          startSec: start,
+          durationSec: dur,
+          stepsPerBeat: this.config.stepsPerBeat,
+          bpmOverride: this.config.bpmOverride,
+          sensitivity: this.config.sensitivity,
+          scaleSnap: this.config.scaleSnap,
+        });
+        this.feedback = `Análisis actualizado (${this.config.bpmOverride > 0 ? this.config.bpmOverride : detectedBpm} BPM · ${score.scaleLabel}).`;
+        this.feedbackError = false;
+        this.applyCompiledScore(score, true);
+      } catch (err) {
+        this.feedback = err instanceof Error ? err.message : 'Error reanalizando audio.';
+        this.feedbackError = true;
+      } finally {
+        this.analyzing = false;
+        this.emit();
+      }
+    }, 16);
+  }
+
+  async fetchYoutubeInfo(url: string): Promise<void> {
+    const trimmed = url.trim();
+    if (!trimmed) {
+      this.reportNotice('Pega un enlace válido de YouTube.', true);
+      return;
+    }
+    await this.checkYoutubeApi();
+    if (!this.youtubeApiAvailable) {
+      this.reportNotice(
+        'Para consultar o descargar links de YouTube directo abre Prism Studio en local con python3 iniciar.py (o localhost:5198). En navegador puro puedes usar "Capturar pestaña" o arrastrar MP3/MP4.',
+        true,
+      );
+      return;
+    }
+
+    this.ytLoading = true;
+    this.feedback = 'Consultando metadatos de YouTube...';
+    this.feedbackError = false;
+    this.emit();
+
+    try {
+      const resp = await fetch('/api/yt-info', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmed }),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        title?: string;
+        duration?: number;
+        error?: string;
+      };
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'No se pudo consultar el video.');
+      }
+      this.ytVideoTitle = data.title || 'YouTube Audio';
+      this.ytVideoDurationSec = Number(data.duration || 0);
+      this.config = { ...this.config, ytUrl: trimmed };
+      this.feedback = `Listo: "${this.ytVideoTitle}" (${Math.round(this.ytVideoDurationSec)}s). Ajusta inicio/duración y extrae.`;
+      this.feedbackError = false;
+    } catch (err) {
+      this.feedback = err instanceof Error ? err.message : 'Error consultando YouTube.';
+      this.feedbackError = true;
+    } finally {
+      this.ytLoading = false;
+      this.emit();
+    }
+  }
+
+  async loadYoutubeAudio(url: string): Promise<void> {
+    const trimmed = url.trim();
+    if (!trimmed) {
+      this.reportNotice('Pega un enlace de YouTube antes de extraer.', true);
+      return;
+    }
+    unlockSoundFuncLiveAudio();
+    await this.checkYoutubeApi();
+    if (!this.youtubeApiAvailable) {
+      this.reportNotice(
+        'Extractor YouTube no disponible en este servidor estático. Ábrelo localmente con iniciar.py o usa Capturar pestaña.',
+        true,
+      );
+      return;
+    }
+
+    this.ytLoading = true;
+    this.analyzing = true;
+    this.config = { ...this.config, ytUrl: trimmed };
+    this.feedback = `Extrayendo tramo de YouTube (${this.config.clipStartSec}s · ${this.config.clipDurationSec}s)...`;
+    this.feedbackError = false;
+    this.emit();
+
+    try {
+      const resp = await fetch('/api/yt-audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: trimmed,
+          startSec: this.config.clipStartSec,
+          durationSec: this.config.clipDurationSec,
+        }),
+      });
+      if (!resp.ok) {
+        let errMsg = 'Error descargando audio de YouTube.';
+        try {
+          const errData = (await resp.json()) as { error?: string };
+          if (errData.error) errMsg = errData.error;
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(errMsg);
+      }
+
+      const wavBuf = await resp.arrayBuffer();
+      const audioBuf = await this.decodeArrayBuffer(wavBuf);
+      const label = this.ytVideoTitle || 'Clip de YouTube';
+      this.ytLoading = false;
+      this.ingestDecodedAudioBuffer(audioBuf, 'youtube', label, true);
+    } catch (err) {
+      this.ytLoading = false;
+      this.analyzing = false;
+      this.feedback = err instanceof Error ? err.message : 'Error extrayendo audio de YouTube.';
+      this.feedbackError = true;
+      this.emit();
+    }
+  }
+
+  async startTabCapture(): Promise<void> {
+    if (this.isTabCapturing) {
+      this.stopTabCapture();
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      this.reportNotice('Tu navegador no soporta captura de audio de pestaña.', true);
+      return;
+    }
+    unlockSoundFuncLiveAudio();
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: 160, height: 90, frameRate: 5 },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      });
+
+      const audioTracks = stream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        stream.getTracks().forEach((t) => t.stop());
+        this.reportNotice(
+          'No se compartió audio. Al elegir la pestaña de YouTube activa la casilla "Compartir audio de la pestaña".',
+          true,
+        );
+        return;
+      }
+
+      // Build an audio-only stream for lightweight recording
+      const audioOnlyStream = new MediaStream(audioTracks);
+      const recorder = new MediaRecorder(audioOnlyStream);
+      const chunks: BlobPart[] = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        this.cleanupTabStream();
+        if (chunks.length === 0) {
+          this.reportNotice('No se grabó audio suficiente de la pestaña.', true);
+          return;
+        }
+        this.analyzing = true;
+        this.feedback = 'Analizando captura de pestaña...';
+        this.feedbackError = false;
+        this.emit();
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          const ab = await blob.arrayBuffer();
+          const decoded = await this.decodeArrayBuffer(ab);
+          this.ingestDecodedAudioBuffer(decoded, 'tab_capture', 'Captura de pestaña (YouTube)', true);
+        } catch (err) {
+          this.analyzing = false;
+          this.feedback = err instanceof Error ? err.message : 'Error decodificando captura.';
+          this.feedbackError = true;
+          this.emit();
+        }
+      };
+
+      audioTracks[0].onended = () => {
+        if (this.isTabCapturing) this.stopTabCapture();
+      };
+
+      this.tabStream = stream;
+      this.tabRecorder = recorder;
+      this.isTabCapturing = true;
+      this.tabCaptureSec = 0;
+      this.feedback = 'Grabando audio de pestaña… pulsa "Detener y analizar" al terminar (máx 24s).';
+      this.feedbackError = false;
+      recorder.start(250);
+
+      this.tabTimerId = window.setInterval(() => {
+        this.tabCaptureSec += 1;
+        this.emit();
+        if (this.tabCaptureSec >= 24) {
+          this.stopTabCapture();
+        }
+      }, 1000);
+      this.emit();
+    } catch (err) {
+      this.cleanupTabStream();
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        this.reportNotice('Captura de pestaña cancelada.', false);
+      } else {
+        this.reportNotice(err instanceof Error ? err.message : 'Error iniciando captura.', true);
+      }
+    }
+  }
+
+  stopTabCapture(): void {
+    try {
+      if (this.tabRecorder && this.tabRecorder.state !== 'inactive') {
+        this.tabRecorder.stop();
+        return;
+      }
+    } catch {
+      // ignore stop errors
+    }
+    this.cleanupTabStream();
+  }
+
+  private cleanupTabStream(): void {
+    if (this.tabTimerId !== null) {
+      window.clearInterval(this.tabTimerId);
+      this.tabTimerId = null;
+    }
+    if (this.tabStream) {
+      this.tabStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      this.tabStream = null;
+    }
+    this.tabRecorder = null;
+    this.isTabCapturing = false;
+    this.tabCaptureSec = 0;
+    this.emit();
+  }
+
+  clearSource(): void {
+    this.stopPlaybackLoop();
+    this.stopTabCapture();
+    this.audioCtrl.stopAll();
+    this.score = null;
+    this.model = null;
+    this.rawAudioBuffer = null;
+    this.rawMidiBuffer = null;
+    this.trackName = '';
+    this.audioDurationTotalSec = 0;
+    this.ytVideoTitle = '';
+    this.ytVideoDurationSec = 0;
+    this.currentTime = 0;
+    this.hasExportedCurrent = false;
+    this.needsReanalyze = false;
+    this.feedback = '';
+    this.feedbackError = false;
+    this.activeViewTab = 'simulation';
+    this.emit();
+    this.renderNow();
+  }
+
+  // Interactive Piano Roll mutations
+  setMelodyStep(stepIndex: number, midi: number | null): void {
+    if (!this.score || stepIndex < 0 || stepIndex >= this.score.totalSteps) return;
+    const nextMelody = [...this.score.melodyMidi];
+    nextMelody[stepIndex] = midi;
+    const valid = nextMelody.filter((n): n is number => n !== null);
+    const baseMidiRef = valid.length > 0 ? Math.max(0, Math.min(...valid) - 6) : this.score.baseMidiRef;
+
+    this.score = {
+      ...this.score,
+      melodyMidi: nextMelody,
+      baseMidiRef,
+    };
+    this.model = compileSoundScore(this.score);
+    this.hasExportedCurrent = false;
+    if (midi !== null) {
+      this.audioCtrl.previewSingleNote(midi, false, this.config.synthTimbre, this.config.soundVol);
+    }
+    this.emit();
+    this.renderNow();
+  }
+
+  shiftBassSpanMidi(spanIdx: number, deltaSemitones: number): void {
+    if (!this.score || spanIdx < 0 || spanIdx >= this.score.bassSpans.length) return;
+    const nextSpans = this.score.bassSpans.map((sp, i) =>
+      i === spanIdx
+        ? { ...sp, midi: Math.max(28, Math.min(58, sp.midi + deltaSemitones)) }
+        : { ...sp },
+    );
+    const maxB = Math.max(...nextSpans.map((s) => s.midi));
+    nextSpans.forEach((s) => {
+      s.code = Math.max(4, Math.min(30, 10 + (maxB - s.midi)));
+    });
+    this.score = { ...this.score, bassSpans: nextSpans };
+    this.model = compileSoundScore(this.score);
+    this.hasExportedCurrent = false;
+    this.audioCtrl.previewSingleNote(
+      nextSpans[spanIdx].midi,
+      true,
+      this.config.synthTimbre,
+      this.config.soundVol,
+    );
+    this.emit();
+    this.renderNow();
+  }
+
+  // Transport controls
+  togglePlay(): void {
+    if (!this.model || this.exporting) return;
+    unlockSoundFuncLiveAudio();
+    if (this.playing) {
+      this.stopPlaybackLoop();
+      this.audioCtrl.stopAll();
+      this.emit();
+    } else {
+      const dur = this.model.getDurationSec();
+      if (this.currentTime >= dur - 0.03) {
+        this.currentTime = 0;
+      }
+      this.startPlayback();
+    }
+  }
+
+  restart(): void {
+    if (!this.model || this.exporting) return;
+    unlockSoundFuncLiveAudio();
+    this.currentTime = 0;
+    this.audioCtrl.resetCursor();
+    this.startPlayback();
+  }
+
+  finishRevealNow(): void {
+    if (!this.model || this.exporting) return;
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.currentTime = this.model.getDurationSec();
+    this.emit();
+    this.renderNow();
+  }
+
+  seek(t: number): void {
+    if (!this.model || this.exporting) return;
+    const dur = this.model.getDurationSec();
+    this.currentTime = Math.max(0, Math.min(dur, t));
+    this.audioCtrl.resetCursor();
+    if (this.playing) {
+      this.syncOriginalAudioAtCurrentTime();
+    }
+    this.emit();
+    this.renderNow();
+  }
+
+  toggleLoop(): void {
+    this.config = { ...this.config, loopPlayback: !this.config.loopPlayback };
+    this.emit();
+  }
+
+  toggleSound(): void {
+    const next = !this.config.soundEnabled;
+    this.config = { ...this.config, soundEnabled: next };
+    if (!next) {
+      this.audioCtrl.stopAll();
+    } else if (this.playing) {
+      this.syncOriginalAudioAtCurrentTime();
+    }
+    this.emit();
+  }
+
+  private syncOriginalAudioAtCurrentTime(): void {
+    const clipStart = this.sourceKind === 'youtube' ? 0 : this.config.clipStartSec;
+    this.audioCtrl.startOriginalTrack({
+      buffer: this.rawAudioBuffer,
+      clipStartSec: clipStart,
+      playbackOffsetSec: this.currentTime,
+      playbackRate: this.config.playbackSpeed,
+      mixMode: this.config.audioMixMode,
+      soundEnabled: this.config.soundEnabled,
+      originalVol: this.config.originalVol,
+    });
+  }
+
+  private startPlayback(): void {
+    if (!this.model) return;
+    this.playing = true;
+    this.lastTickMs = performance.now();
+    this.audioCtrl.resetCursor();
+    this.syncOriginalAudioAtCurrentTime();
+    this.emit();
+
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    const loop = (now: number) => {
+      if (!this.playing || !this.model || !this.score) return;
+      const dtSec = Math.min(0.1, Math.max(0, (now - this.lastTickMs) / 1000));
+      this.lastTickMs = now;
+
+      const dur = this.model.getDurationSec();
+      this.currentTime += dtSec * Math.max(0.25, this.config.playbackSpeed);
+
+      if (this.currentTime >= dur) {
+        if (this.config.loopPlayback) {
+          this.currentTime = 0;
+          this.audioCtrl.resetCursor();
+          this.syncOriginalAudioAtCurrentTime();
+        } else {
+          this.currentTime = dur;
+          this.playing = false;
+          this.audioCtrl.stopAll();
+          this.renderNow();
+          this.emit();
+          return;
+        }
+      }
+
+      this.audioCtrl.tickPlayback({
+        score: this.score,
+        currentTimeSec: this.currentTime,
+        playbackSpeed: this.config.playbackSpeed,
+        timbre: this.config.synthTimbre,
+        mixMode: this.config.audioMixMode,
+        soundEnabled: this.config.soundEnabled,
+        soundVol: this.config.soundVol,
+      });
+
+      this.renderNow();
+      this.emit();
+      this.rafId = requestAnimationFrame(loop);
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  private stopPlaybackLoop(): void {
+    this.playing = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  renderNow(): void {
+    const canvas = this.displayCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    if (!this.model) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    renderSoundFuncFrame({
+      ctx,
+      width: canvas.width,
+      height: canvas.height,
+      model: this.model,
+      config: this.config,
+      currentTimeSec: this.currentTime,
+      resolvedAppTheme: this.resolvedTheme,
+    });
+  }
+
+  async exportPng(): Promise<boolean> {
+    if (!this.model || this.exporting) return false;
+    const out = document.createElement('canvas');
+    const isWide = this.config.aspect === '16:9';
+    const isSquare = this.config.aspect === '1:1';
+    out.width = isWide ? 1920 : 1080;
+    out.height = isWide || isSquare ? 1080 : 1920;
+    const ctx = out.getContext('2d');
+    if (!ctx) return false;
+
+    renderSoundFuncFrame({
+      ctx,
+      width: out.width,
+      height: out.height,
+      model: this.model,
+      config: this.config,
+      currentTimeSec: this.currentTime,
+      resolvedAppTheme: this.resolvedTheme,
+    });
+
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
+    if (!blob) return false;
+    triggerBlobDownload(blob, `soundfunc_${this.config.aspect.replace(':', 'x')}.png`);
+    this.hasExportedCurrent = true;
+    this.emit();
+    return true;
+  }
+
+  async startOrAbortVideoExport(format: VideoFormat): Promise<void> {
+    if (this.exporting) {
+      this.exportAborted = true;
+      this.exportMessage = 'Cancelando exportación...';
+      this.emit();
+      return;
+    }
+    await this.exportVideo(format);
+  }
+
+  async exportVideo(format: VideoFormat): Promise<void> {
+    if (!this.model || this.exporting) return;
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.exporting = true;
+    this.exportAborted = false;
+    this.exportProgress = 0;
+    this.exportMessage = 'Iniciando exportación...';
+    this.emit();
+
+    try {
+      const clipAdjustedConfig: SoundFuncConfig = {
+        ...this.config,
+        clipStartSec: this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec,
+      };
+      const result = await exportSoundFuncVideo({
+        model: this.model,
+        config: clipAdjustedConfig,
+        originalBuffer: this.rawAudioBuffer,
+        resolvedAppTheme: this.resolvedTheme,
+        format,
+        fps: 30,
+        shouldAbort: () => this.exportAborted,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+      triggerBlobDownload(result.blob, result.filename);
+      this.hasExportedCurrent = true;
+      this.feedback = `Video ${result.actualFormat.toUpperCase()} descargado correctamente.`;
+      this.feedbackError = false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error exportando video.';
+      if (!msg.includes('cancelada')) {
+        this.feedback = msg;
+        this.feedbackError = true;
+      }
+    } finally {
+      this.exporting = false;
+      this.exportAborted = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      this.emit();
+      this.renderNow();
+    }
+  }
+
+  suspend(): void {
+    this.stopPlaybackLoop();
+    this.stopTabCapture();
+    this.audioCtrl.stopAll();
+    this.emit();
+  }
+}
