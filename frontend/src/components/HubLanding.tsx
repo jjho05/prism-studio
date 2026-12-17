@@ -475,11 +475,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   <span className="hub-hud-label">
                     {STUDY_INDEX[study.id]} // {study.shortName.toUpperCase()}
                   </span>
-                  {hasSession ? (
-                    <span className="hub-card-session-pill">EN SESIÓN</span>
-                  ) : (
-                    <span className="hub-hud-muted">{study.badge}</span>
-                  )}
+                  <span className="hub-hud-muted">{study.badge}</span>
                 </div>
 
                 <div className="hub-card-preview-wrap">

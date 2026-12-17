@@ -910,17 +910,6 @@ body,
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.hub-card-session-pill {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  padding: 2px 7px;
-  background: var(--success-soft);
-  color: var(--success);
-  border: 1px solid var(--success);
-}
-
 .hub-card-preview-wrap {
   position: relative;
   width: 100%;
