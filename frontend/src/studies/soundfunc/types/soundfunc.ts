@@ -5,7 +5,9 @@ export type SoundFuncTheme = 'auto' | 'paper' | 'dark' | 'slate' | 'cream';
 export type CameraMode = 'scroll' | 'overview';
 export type SynthTimbre = 'dreamy' | 'epiano' | 'celesta' | 'chiptune' | 'desmos';
 export type AudioMixMode = 'synth' | 'blend' | 'original';
-export type SourceKind = 'preset' | 'midi' | 'audio' | 'tab_capture' | 'youtube';
+export type SourceKind = 'preset' | 'midi' | 'audio' | 'tab_capture' | 'youtube' | 'formula';
+export type DrumMode = 'off' | 'groove' | 'drop';
+export type EngineWorkMode = 'score' | 'formula';
 
 export interface BassSpan {
   startStep: number;
@@ -44,6 +46,7 @@ export interface SoundFuncConfig {
   cameraZoom: number;
   synthTimbre: SynthTimbre;
   audioMixMode: AudioMixMode;
+  drumMode: DrumMode;
   soundEnabled: boolean;
   soundVol: number;
   originalVol: number;
@@ -57,6 +60,9 @@ export interface SoundFuncConfig {
   clipStartSec: number;
   clipDurationSec: number;
   ytUrl: string;
+  // Free Formula (Sound Factory mode)
+  freeFormulaCode: string;
+  freeFormulaDurationSec: number;
 }
 
 export interface SoundFuncPresetMeta {
@@ -64,6 +70,14 @@ export interface SoundFuncPresetMeta {
   label: string;
   bpm: number;
   buildScore: () => SoundScore;
+}
+
+export interface FormulaPresetMeta {
+  id: string;
+  label: string;
+  title: string;
+  durationSec: number;
+  code: string;
 }
 
 export interface FormulaToken {
@@ -86,13 +100,16 @@ export interface FormulaEvalState {
   bassSpanIndex: number;
   bassActive: boolean;
   bassCode: number;
+  activeSpanIds?: Set<number>;
 }
 
 export interface CompiledFormulaModel {
+  kind: EngineWorkMode;
   score: SoundScore;
   totalBeats: number;
   halfSpanX: number;
   scaleY: number;
+  drumMode: DrumMode;
   chunks: Array<{
     startStep: number;
     endStep: number;
@@ -102,6 +119,9 @@ export interface CompiledFormulaModel {
   melodyBaseShift: number;
   evalY: (x: number) => number | null;
   evalY2: (x: number) => number | null;
+  evalDrumY?: (x: number) => number | null;
+  evalRawY?: (x: number) => number | null;
+  evalRawY2?: (x: number) => number | null;
   evalStateAt: (x: number) => FormulaEvalState;
   getFormulaLinesAt: (state: FormulaEvalState) => FormulaLine[];
   getStepRangeX: (stepIndex: number) => { xStart: number; xEnd: number };
@@ -112,6 +132,7 @@ export interface CompiledFormulaModel {
 export interface SoundFuncSnapshot {
   hasTrack: boolean;
   hasAudioBuffer: boolean;
+  mode: EngineWorkMode;
   sourceKind: SourceKind;
   trackName: string;
   bpm: number;
@@ -131,6 +152,7 @@ export interface SoundFuncSnapshot {
   exportMessage: string;
   hasExportedCurrent: boolean;
   needsReanalyze: boolean;
+  formulaError: string | null;
   youtubeApiAvailable: boolean | null;
   ytLoading: boolean;
   analyzing: boolean;

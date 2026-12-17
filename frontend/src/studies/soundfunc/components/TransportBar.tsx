@@ -134,6 +134,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           >
             PNG
           </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={isBusy || noTrack}
+            title="Descargar audio loop WAV 48 kHz sin silencio al final"
+            onClick={() => void engine.exportWav()}
+          >
+            WAV
+          </button>
           <select
             className="select-input"
             style={{ width: 'auto' }}

@@ -14,13 +14,12 @@ interface ThemePalette {
   axisLabel: string;
   curveMelody: string;
   curveBass: string;
-  ghostCurve: string;
+  curveDrum: string;
   dotCore: string;
   dotHalo: string;
   titleColor: string;
   bpmColor: string;
   formulaInk: string;
-  formulaMuted: string;
   highlightBg: string;
   highlightText: string;
   watermark: string;
@@ -34,13 +33,12 @@ const PALETTES: Record<Exclude<SoundFuncTheme, 'auto'>, ThemePalette> = {
     axisLabel: '#1f2937',
     curveMelody: '#18181b',
     curveBass: '#18181b',
-    ghostCurve: 'rgba(24, 24, 27, 0.09)',
+    curveDrum: 'rgba(24, 24, 27, 0.82)',
     dotCore: '#111111',
     dotHalo: 'rgba(17, 17, 17, 0.20)',
     titleColor: '#141414',
     bpmColor: '#4b5563',
     formulaInk: '#18181b',
-    formulaMuted: '#52525b',
     highlightBg: '#161618',
     highlightText: '#fafaf9',
     watermark: 'rgba(24, 24, 27, 0.36)',
@@ -52,13 +50,12 @@ const PALETTES: Record<Exclude<SoundFuncTheme, 'auto'>, ThemePalette> = {
     axisLabel: '#3b2817',
     curveMelody: '#1f160e',
     curveBass: '#10b981',
-    ghostCurve: 'rgba(31, 22, 14, 0.08)',
+    curveDrum: 'rgba(31, 22, 14, 0.78)',
     dotCore: '#1f160e',
     dotHalo: 'rgba(16, 185, 129, 0.28)',
     titleColor: '#1c140c',
     bpmColor: '#6d5742',
     formulaInk: '#23180f',
-    formulaMuted: '#78624d',
     highlightBg: '#1c140c',
     highlightText: '#faf3e4',
     watermark: 'rgba(31, 22, 14, 0.34)',
@@ -70,13 +67,12 @@ const PALETTES: Record<Exclude<SoundFuncTheme, 'auto'>, ThemePalette> = {
     axisLabel: '#e2e8f0',
     curveMelody: '#f8fafc',
     curveBass: '#34d399',
-    ghostCurve: 'rgba(248, 250, 252, 0.09)',
+    curveDrum: 'rgba(248, 250, 252, 0.72)',
     dotCore: '#34d399',
     dotHalo: 'rgba(52, 211, 153, 0.28)',
     titleColor: '#f8fafc',
     bpmColor: '#94a3b8',
     formulaInk: '#e2e8f0',
-    formulaMuted: '#94a3b8',
     highlightBg: '#10b981',
     highlightText: '#04120d',
     watermark: 'rgba(226, 232, 240, 0.30)',
@@ -88,13 +84,12 @@ const PALETTES: Record<Exclude<SoundFuncTheme, 'auto'>, ThemePalette> = {
     axisLabel: '#e2e8f0',
     curveMelody: '#7dd3fc',
     curveBass: '#34d399',
-    ghostCurve: 'rgba(125, 211, 252, 0.1)',
+    curveDrum: 'rgba(226, 232, 240, 0.72)',
     dotCore: '#f8fafc',
     dotHalo: 'rgba(56, 189, 248, 0.28)',
     titleColor: '#f1f5f9',
     bpmColor: '#94a3b8',
     formulaInk: '#e2e8f0',
-    formulaMuted: '#94a3b8',
     highlightBg: '#e2e8f0',
     highlightText: '#0f172a',
     watermark: 'rgba(226, 232, 240, 0.30)',
@@ -166,7 +161,7 @@ function drawFormulaSheet(params: {
   palette: ThemePalette;
 }): void {
   const { ctx, lines, evalState, centerX, topY, maxWidth, maxHeight, baseFontPx, palette } = params;
-  const lineSpacing = baseFontPx * 1.46;
+  const lineSpacing = baseFontPx * 1.44;
   const fontStack = `"Cambria Math", "STIX Two Math", "Georgia", "Times New Roman", serif`;
 
   ctx.save();
@@ -174,11 +169,9 @@ function drawFormulaSheet(params: {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
-  // Wrap tokens into visual centered rows
   const visualRows: MeasuredChunk[][] = [];
 
   for (const line of lines) {
-    // Split tokens cleanly at ', ' boundaries so wrapped equations read like Desmos
     const subParts: Array<{ text: string; active: boolean }> = [];
     for (const tok of line.tokens) {
       const isAct = tok.isActive(evalState);
@@ -211,7 +204,6 @@ function drawFormulaSheet(params: {
     }
   }
 
-  // Fit inside maxHeight gracefully
   const maxVisibleRows = Math.max(4, Math.floor(maxHeight / lineSpacing));
   const drawnRows = visualRows.slice(0, maxVisibleRows);
 
@@ -267,7 +259,7 @@ export function renderSoundFuncFrame(params: {
   const isSquare = !isWide && width / height > 0.85;
   const unit = Math.min(width, height);
 
-  // 1. Header zone (Title + BPM)
+  // 1. Header zone
   const topPad = isWide ? height * 0.06 : height * 0.055;
   let cursorY = topPad;
 
@@ -292,7 +284,8 @@ export function renderSoundFuncFrame(params: {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     const effBpm = (score.bpm * Math.max(0.25, config.playbackSpeed)).toFixed(1).replace(/\.0$/, '');
-    ctx.fillText(`${effBpm} BPM`, width * 0.5, cursorY + unit * 0.012);
+    const subReadout = model.kind === 'formula' ? `${effBpm} BPM · x ∈ [-8, 8]` : `${effBpm} BPM`;
+    ctx.fillText(subReadout, width * 0.5, cursorY + unit * 0.012);
     cursorY += bpmPx * 1.65;
   } else {
     cursorY += unit * 0.015;
@@ -317,7 +310,6 @@ export function renderSoundFuncFrame(params: {
   const curX = model.timeToX(currentTimeSec);
   const evalState = model.evalStateAt(curX);
 
-  // Determine Cartesian camera window
   const halfSpan = model.halfSpanX;
   const zoom = Math.max(0.65, Math.min(1.6, config.cameraZoom || 1));
   let xMin: number;
@@ -347,18 +339,15 @@ export function renderSoundFuncFrame(params: {
   const mapY = (yVal: number): number =>
     plotBottom - ((yVal - yMin) / Math.max(0.001, yMax - yMin)) * plotH;
 
-  // Clip inside plot area
   ctx.save();
   ctx.beginPath();
   ctx.rect(plotLeft, plotTop, plotW, plotH);
   ctx.clip();
 
-  // Subtle mathematical gridlines (clean 1-unit ticks)
+  // Mathematical gridlines
   ctx.strokeStyle = palette.grid;
   ctx.lineWidth = Math.max(1, unit * 0.0014);
-  const gxStart = Math.ceil(xMin);
-  const gxEnd = Math.floor(xMax);
-  for (let gx = gxStart; gx <= gxEnd; gx++) {
+  for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
     if (gx === 0) continue;
     const sx = mapX(gx);
     ctx.beginPath();
@@ -366,9 +355,7 @@ export function renderSoundFuncFrame(params: {
     ctx.lineTo(sx, plotBottom);
     ctx.stroke();
   }
-  const gyStart = Math.ceil(yMin);
-  const gyEnd = Math.floor(yMax);
-  for (let gy = gyStart; gy <= gyEnd; gy++) {
+  for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy++) {
     if (gy === 0) continue;
     const sy = mapY(gy);
     ctx.beginPath();
@@ -377,7 +364,7 @@ export function renderSoundFuncFrame(params: {
     ctx.stroke();
   }
 
-  // Main X & Y Cartesian axes + arrows + italic labels
+  // X & Y Cartesian axes + arrowheads
   const originX = mapX(0);
   const originY = mapY(0);
   const axisWidth = Math.max(1.4, unit * 0.0024);
@@ -406,7 +393,6 @@ export function renderSoundFuncFrame(params: {
     ctx.fillText('y', originX - unit * 0.016, plotTop + unit * 0.01);
   }
 
-  // Subtle watermark aligned on axis just like @soundfunc
   if (config.showWatermark && config.watermark.trim()) {
     const wmPx = Math.round(unit * 0.023);
     ctx.font = `500 ${wmPx}px "Inter", system-ui, sans-serif`;
@@ -417,12 +403,14 @@ export function renderSoundFuncFrame(params: {
     ctx.fillText(config.watermark.trim(), plotRight - unit * 0.018, wmY);
   }
 
-  // Plot progressive curves from domain start up to playhead curX
   const drawStart = Math.max(-halfSpan, xMin);
   const drawEnd = Math.min(curX, xMax);
 
   if (drawEnd > drawStart) {
-    const sampleCount = Math.max(900, Math.round(plotW * 2.2), score.totalSteps * 32);
+    const sampleCount =
+      model.kind === 'formula'
+        ? Math.max(3600, Math.round(plotW * 3.5))
+        : Math.max(900, Math.round(plotW * 2.2), score.totalSteps * 32);
     const dx = (drawEnd - drawStart) / sampleCount;
 
     const traceCurve = (
@@ -440,6 +428,7 @@ export function renderSoundFuncFrame(params: {
 
       let inPath = false;
       let prevStep = -9999;
+      let prevYVal = 0;
 
       for (let i = 0; i <= sampleCount; i++) {
         const xVal = drawStart + i * dx;
@@ -448,12 +437,18 @@ export function renderSoundFuncFrame(params: {
           inPath = false;
           continue;
         }
+        // Prevent canvas extreme coordinate artifacts and vertical asymptote cross-lines (e.g. tan(x^3/20))
+        if (inPath && Math.abs(yVal - prevYVal) > 5.2 && ((yVal > 0 && prevYVal < 0) || (yVal < 0 && prevYVal > 0))) {
+          inPath = false;
+        }
         const curStepFloor = Math.floor(score.stepsPerBeat * (xVal + halfSpan));
         if (breakOnStep && inPath && curStepFloor !== prevStep) {
           inPath = false;
         }
+
+        const clampedY = Math.max(yMin - 3.5, Math.min(yMax + 3.5, yVal));
         const sx = mapX(xVal);
-        const sy = mapY(yVal);
+        const sy = mapY(clampedY);
         if (!inPath) {
           ctx.moveTo(sx, sy);
           inPath = true;
@@ -461,6 +456,7 @@ export function renderSoundFuncFrame(params: {
           ctx.lineTo(sx, sy);
         }
         prevStep = curStepFloor;
+        prevYVal = yVal;
       }
 
       ctx.stroke();
@@ -468,14 +464,17 @@ export function renderSoundFuncFrame(params: {
     };
 
     const curveLineW = Math.max(1.8, unit * 0.0033);
-    traceCurve(model.evalY, palette.curveMelody, curveLineW, true);
+    if (model.evalDrumY) {
+      traceCurve(model.evalDrumY, palette.curveDrum, curveLineW * 0.9, true);
+    }
+    traceCurve(model.evalY, palette.curveMelody, curveLineW, model.kind === 'score');
     traceCurve(model.evalY2, palette.curveBass, curveLineW * 0.96, false);
   }
 
-  // Active playhead dots with soft outer halo
   const curSX = mapX(curX);
   const drawTracerDot = (yVal: number | null, active: boolean) => {
     if (yVal === null || !Number.isFinite(yVal)) return;
+    if (Math.abs(yVal) > yMax * 1.45) return;
     const curSY = mapY(yVal);
     if (curSX < plotLeft - 20 || curSX > plotRight + 20) return;
 
@@ -497,8 +496,11 @@ export function renderSoundFuncFrame(params: {
 
   drawTracerDot(model.evalY(curX), evalState.melodyActive);
   drawTracerDot(model.evalY2(curX), evalState.bassActive);
+  if (model.evalDrumY) {
+    drawTracerDot(model.evalDrumY(curX), true);
+  }
 
-  ctx.restore(); // end plot clip
+  ctx.restore();
 
   // 3. Bottom Live Formula Sheet
   if (config.showFormulas) {

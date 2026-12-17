@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { FullscreenIcon } from '../../../shared/brandIcons';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
-import { SOUNDFUNC_PRESETS } from '../engine/presets';
+import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
 import type { SoundFuncStudioEngine } from '../engine/studioEngine';
 import type { CanvasAspect, SoundFuncSnapshot, StageTab } from '../types/soundfunc';
 import { formatMidiNoteName, PianoRollEditor } from './PianoRollEditor';
@@ -15,6 +15,7 @@ interface CanvasStageProps {
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onStartPreset?: (id: string) => void;
+  onStartFormulaPreset?: (id: string) => void;
 }
 
 const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
@@ -37,6 +38,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   isFullscreen,
   onToggleFullscreen,
   onStartPreset,
+  onStartFormulaPreset,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -98,18 +100,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 { id: 'simulation', label: 'Gráfica y Fórmulas' },
                 { id: 'editor', label: 'Piano Roll' },
               ] as Array<{ id: StageTab; label: string }>
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                disabled={snapshot.exporting || !snapshot.hasTrack}
-                className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
-                onClick={() => engine.setViewTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const editorLocked = tab.id === 'editor' && snapshot.mode === 'formula';
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  disabled={snapshot.exporting || !snapshot.hasTrack || editorLocked}
+                  title={editorLocked ? 'Modo Fórmula Libre usa ecuaciones matemáticas directas' : undefined}
+                  className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
+                  onClick={() => engine.setViewTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="macos-seg" role="group" aria-label="Formato del lienzo">
@@ -131,8 +137,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         <div className="stage-stats-row">
           <span className="macos-stage-telemetry">
             {snapshot.hasTrack
-              ? `${snapshot.bpm} BPM · Paso ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
-              : 'Esperando audio o preset'}
+              ? snapshot.mode === 'formula'
+                ? `${snapshot.trackName} · ${snapshot.duration.toFixed(1)}s`
+                : `${snapshot.bpm} BPM · Paso ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
+              : 'Esperando audio, fórmula o preset'}
           </span>
         </div>
       </header>
@@ -192,6 +200,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 }}
               >
                 Probar Dreamy Synth
+              </button>
+              <button
+                type="button"
+                className="macos-btn"
+                onClick={() => {
+                  const fp = FORMULA_PRESETS[0];
+                  if (!fp) return;
+                  if (onStartFormulaPreset) onStartFormulaPreset(fp.id);
+                  else engine.loadFormulaPreset(fp.id);
+                }}
+              >
+                Probar Drop (Fórmula)
               </button>
               <button
                 type="button"

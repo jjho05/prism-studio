@@ -1,4 +1,10 @@
-import type { AudioMixMode, SoundScore, SynthTimbre } from '../types/soundfunc';
+import type {
+  AudioMixMode,
+  CompiledFormulaModel,
+  DrumMode,
+  SoundScore,
+  SynthTimbre,
+} from '../types/soundfunc';
 
 export function midiToHz(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -7,6 +13,7 @@ export function midiToHz(midi: number): number {
 let sharedCtx: AudioContext | null = null;
 let sharedMaster: DynamicsCompressorNode | null = null;
 let sharedOutGain: GainNode | null = null;
+const contextNoiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 function ensureLiveCtx(): { ctx: AudioContext; dest: AudioNode } | null {
   if (typeof window === 'undefined') return null;
@@ -38,6 +45,89 @@ export function unlockSoundFuncLiveAudio(): void {
   } catch {
     // ignore audio unlock errors
   }
+}
+
+function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const cached = contextNoiseBuffers.get(ctx);
+  if (cached) return cached;
+  const len = Math.floor(ctx.sampleRate * 0.25);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  contextNoiseBuffers.set(ctx, buf);
+  return buf;
+}
+
+export function scheduleDrumHit(
+  ctx: BaseAudioContext,
+  dest: AudioNode,
+  kind: 'kick' | 'snare' | 'hihat',
+  when: number,
+  gainAmount: number,
+): void {
+  if (gainAmount <= 0.001) return;
+  if (kind === 'kick') {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145, when);
+    osc.frequency.exponentialRampToValueAtTime(42, when + 0.14);
+    g.gain.setValueAtTime(0.001, when);
+    g.gain.linearRampToValueAtTime(0.38 * gainAmount, when + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, when + 0.22);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(when);
+    osc.stop(when + 0.24);
+    return;
+  }
+
+  if (kind === 'snare') {
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(1200, when);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.001, when);
+    ng.gain.linearRampToValueAtTime(0.22 * gainAmount, when + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.001, when + 0.13);
+    nSrc.connect(hp);
+    hp.connect(ng);
+    ng.connect(dest);
+    nSrc.start(when);
+    nSrc.stop(when + 0.15);
+
+    const body = ctx.createOscillator();
+    const bg = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(195, when);
+    body.frequency.exponentialRampToValueAtTime(98, when + 0.09);
+    bg.gain.setValueAtTime(0.001, when);
+    bg.gain.linearRampToValueAtTime(0.22 * gainAmount, when + 0.003);
+    bg.gain.exponentialRampToValueAtTime(0.001, when + 0.11);
+    body.connect(bg);
+    bg.connect(dest);
+    body.start(when);
+    body.stop(when + 0.12);
+    return;
+  }
+
+  // Crisp hi-hat tick
+  const hSrc = ctx.createBufferSource();
+  hSrc.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'highpass';
+  bp.frequency.setValueAtTime(6200, when);
+  const hg = ctx.createGain();
+  hg.gain.setValueAtTime(0.001, when);
+  hg.gain.linearRampToValueAtTime(0.11 * gainAmount, when + 0.002);
+  hg.gain.exponentialRampToValueAtTime(0.001, when + 0.055);
+  hSrc.connect(bp);
+  bp.connect(hg);
+  hg.connect(dest);
+  hSrc.start(when);
+  hSrc.stop(when + 0.065);
 }
 
 export function scheduleMelodyVoice(
@@ -155,7 +245,6 @@ export function scheduleMelodyVoice(
     return;
   }
 
-  // 'desmos' clean mathematical triangle trace tone
   const osc = ctx.createOscillator();
   osc.type = 'triangle';
   osc.frequency.setValueAtTime(freq, when);
@@ -212,28 +301,147 @@ export function scheduleBassVoice(
   warm.stop(when + tail + 0.08);
 }
 
-export class LiveScoreAudioController {
-  private activeNodes = new Set<{ stop?: (w?: number) => void; disconnect?: () => void }>();
-  private lastTriggeredStep = -1;
-  private lastTriggeredBassIdx = -1;
-  private originalSrcNode: AudioBufferSourceNode | null = null;
-  private originalGainNode: GainNode | null = null;
+/**
+ * Sound Factory / Desmos exact pitch mapping:
+ * y = 0 corresponds to F3 (174.614 Hz), +1/7.79 up increases pitch by 1 semitone.
+ */
+function rawYToHz(rawY: number): number | null {
+  if (!Number.isFinite(rawY)) return null;
+  if (Math.abs(rawY) > 6.5) return null; // cut asymptote / out-of-graph extremes
+  const semitonesAboveF3 = rawY * 7.79;
+  const hz = 174.6141157 * Math.pow(2, semitonesAboveF3 / 12);
+  if (!Number.isFinite(hz) || hz < 46 || hz > 5400) return null;
+  return hz;
+}
 
-  stopAll(): void {
-    this.stopOriginalStream();
-    for (const node of this.activeNodes) {
-      try {
-        node.stop?.();
-      } catch {
-        // ignore already stopped
+function sampleWaveByTimbre(phaseRad: number, timbre: SynthTimbre): number {
+  if (timbre === 'chiptune') {
+    const wrapped = (phaseRad / (Math.PI * 2)) % 1;
+    return wrapped < 0.35 ? 0.55 : -0.55;
+  }
+  if (timbre === 'desmos') {
+    // Soft triangle wave matching crisp math trace sound
+    const p = ((phaseRad / (Math.PI * 2)) % 1 + 1) % 1;
+    return 1 - 4 * Math.abs(Math.round(p - 0.25) - (p - 0.25));
+  }
+  if (timbre === 'epiano' || timbre === 'celesta') {
+    return 0.72 * Math.sin(phaseRad) + 0.22 * Math.sin(phaseRad * 2) + 0.08 * Math.sin(phaseRad * 4);
+  }
+  // 'dreamy' warm blend
+  return 0.65 * Math.sin(phaseRad) + 0.28 * Math.sin(phaseRad * 2) * 0.45 + 0.25 * (1 - 4 * Math.abs(Math.round(((phaseRad / (Math.PI * 2)) % 1) - 0.25) - (((phaseRad / (Math.PI * 2)) % 1))));
+}
+
+/**
+ * Sample-accurate synthesis for Free Formula mode (tan(x^3/20), drum formulas, lasers, sweeps).
+ */
+export function synthesizeFreeFormulaAudioBuffer(params: {
+  model: CompiledFormulaModel;
+  timbre: SynthTimbre;
+  volumePct: number;
+  durationSec?: number;
+  sampleRate?: number;
+}): AudioBuffer {
+  const { model, timbre, volumePct, sampleRate = 48000 } = params;
+  const dur = Math.max(2, params.durationSec ?? model.getDurationSec());
+  const numFrames = Math.max(sampleRate, Math.ceil(dur * sampleRate));
+  const Ctor =
+    typeof OfflineAudioContext !== 'undefined'
+      ? OfflineAudioContext
+      : null;
+
+  const buffer = Ctor
+    ? new Ctor(2, numFrames, sampleRate).createBuffer(2, numFrames, sampleRate)
+    : ensureLiveCtx()!.ctx.createBuffer(2, numFrames, sampleRate);
+
+  const chL = buffer.getChannelData(0);
+  const chR = buffer.getChannelData(1);
+
+  const vol = Math.max(0, Math.min(1, volumePct / 100));
+  if (vol <= 0.001) return buffer;
+
+  const evalPrimary = model.evalRawY || model.evalY;
+  const evalSecondary = model.evalRawY2 || model.evalY2;
+
+  const spanX = model.halfSpanX * 2;
+  const xStart = -model.halfSpanX;
+  const stride = 4; // evaluate math at 12 kHz control rate -> zero lag & crisp drum bursts
+  const dt = 1 / sampleRate;
+  const attackCoef = 1 - Math.exp(-dt / 0.003);
+  const releaseCoef = 1 - Math.exp(-dt / 0.005);
+
+  let phase1 = 0;
+  let phase2 = 0;
+  let env1 = 0;
+  let env2 = 0;
+  let freq1 = 220;
+  let freq2 = 110;
+  let target1 = 0;
+  let target2 = 0;
+
+  for (let i = 0; i < numFrames; i++) {
+    if (i % stride === 0) {
+      const u = i / numFrames;
+      const x = xStart + u * spanX;
+      const r1 = evalPrimary(x);
+      const hz1 = r1 !== null ? rawYToHz(r1) : null;
+      if (hz1 !== null) {
+        freq1 = hz1;
+        target1 = 1;
+      } else {
+        target1 = 0;
       }
-      try {
-        node.disconnect?.();
-      } catch {
-        // ignore disconnect errors
+
+      const r2 = evalSecondary(x);
+      const hz2 = r2 !== null ? rawYToHz(r2) : null;
+      if (hz2 !== null) {
+        freq2 = hz2;
+        target2 = 0.85;
+      } else {
+        target2 = 0;
       }
     }
-    this.activeNodes.clear();
+
+    env1 += (target1 > env1 ? attackCoef : releaseCoef) * (target1 - env1);
+    env2 += (target2 > env2 ? attackCoef : releaseCoef) * (target2 - env2);
+
+    phase1 = (phase1 + Math.PI * 2 * freq1 * dt) % (Math.PI * 2);
+    phase2 = (phase2 + Math.PI * 2 * freq2 * dt) % (Math.PI * 2);
+
+    const w1 = env1 > 0.0005 ? env1 * sampleWaveByTimbre(phase1, timbre) * 0.42 : 0;
+    const w2 = env2 > 0.0005 ? env2 * Math.sin(phase2) * 0.34 : 0;
+
+    // Gentle stereo spread (-0.25 -> +0.25 pan sweep across X)
+    const pan = ((i / numFrames) - 0.5) * 0.36;
+    const mono = Math.tanh((w1 + w2) * vol * 1.15);
+    chL[i] = mono * (1 - Math.max(0, pan));
+    chR[i] = mono * (1 + Math.min(0, pan));
+  }
+
+  return buffer;
+}
+
+export function resolveDrumForScoreStep(drumMode: DrumMode, stepIdx: number, stepsPerBeat: 2 | 4): 'kick' | 'snare' | 'hihat' | null {
+  if (drumMode === 'off') return null;
+  const subIdx = stepIdx % (stepsPerBeat * 4);
+  if (drumMode === 'groove') {
+    const slot = stepIdx % 4;
+    if (slot === 0) return 'kick';
+    if (slot === 2) return 'snare';
+    return 'hihat';
+  }
+  if (subIdx === 0 || subIdx === 3 || subIdx === 6) return 'kick';
+  if (subIdx === 2 || (stepsPerBeat === 4 && subIdx === 10)) return 'snare';
+  return 'hihat';
+}
+
+export class LiveScoreAudioController {
+  private lastTriggeredStep = -1;
+  private lastTriggeredBassIdx = -1;
+  private streamSrcNode: AudioBufferSourceNode | null = null;
+  private streamGainNode: GainNode | null = null;
+
+  stopAll(): void {
+    this.stopBufferStream();
     this.lastTriggeredStep = -1;
     this.lastTriggeredBassIdx = -1;
   }
@@ -243,71 +451,53 @@ export class LiveScoreAudioController {
     this.lastTriggeredBassIdx = -1;
   }
 
-  private stopOriginalStream(): void {
+  private stopBufferStream(): void {
     try {
-      this.originalSrcNode?.stop();
+      this.streamSrcNode?.stop();
     } catch {
       // ignore
     }
     try {
-      this.originalSrcNode?.disconnect();
-      this.originalGainNode?.disconnect();
+      this.streamSrcNode?.disconnect();
+      this.streamGainNode?.disconnect();
     } catch {
       // ignore
     }
-    this.originalSrcNode = null;
-    this.originalGainNode = null;
+    this.streamSrcNode = null;
+    this.streamGainNode = null;
   }
 
-  startOriginalTrack(params: {
+  startPreRenderedStream(params: {
     buffer: AudioBuffer | null;
-    clipStartSec: number;
-    playbackOffsetSec: number;
+    offsetSec: number;
     playbackRate: number;
-    mixMode: AudioMixMode;
-    soundEnabled: boolean;
-    originalVol: number;
+    gainNorm: number;
   }): void {
-    this.stopOriginalStream();
-    const {
-      buffer,
-      clipStartSec,
-      playbackOffsetSec,
-      playbackRate,
-      mixMode,
-      soundEnabled,
-      originalVol,
-    } = params;
-    if (!buffer || !soundEnabled || mixMode === 'synth') return;
+    this.stopBufferStream();
+    const { buffer, offsetSec, playbackRate, gainNorm } = params;
+    if (!buffer || gainNorm <= 0.001) return;
 
     const audio = ensureLiveCtx();
     if (!audio || audio.ctx.state !== 'running') return;
-
-    const offset = Math.max(0, clipStartSec + playbackOffsetSec);
-    if (offset >= buffer.duration - 0.02) return;
+    if (offsetSec >= buffer.duration - 0.02) return;
 
     const src = audio.ctx.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.setValueAtTime(Math.max(0.5, Math.min(2, playbackRate)), audio.ctx.currentTime);
+    src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(2.5, playbackRate)), audio.ctx.currentTime);
 
     const g = audio.ctx.createGain();
-    const baseVol = Math.max(0, Math.min(1, originalVol / 100));
-    const mixMult = mixMode === 'blend' ? 0.52 : 0.92;
-    g.gain.setValueAtTime(baseVol * mixMult, audio.ctx.currentTime);
-
+    g.gain.setValueAtTime(gainNorm, audio.ctx.currentTime);
     src.connect(g);
     g.connect(audio.dest);
-    src.start(audio.ctx.currentTime, offset);
+    src.start(audio.ctx.currentTime, Math.max(0, offsetSec));
 
-    this.originalSrcNode = src;
-    this.originalGainNode = g;
+    this.streamSrcNode = src;
+    this.streamGainNode = g;
   }
 
-  updateOriginalVolume(mixMode: AudioMixMode, soundEnabled: boolean, originalVol: number): void {
-    if (!this.originalGainNode || !sharedCtx) return;
-    const baseVol = Math.max(0, Math.min(1, originalVol / 100));
-    const target = !soundEnabled || mixMode === 'synth' ? 0 : baseVol * (mixMode === 'blend' ? 0.52 : 0.92);
-    this.originalGainNode.gain.setTargetAtTime(target, sharedCtx.currentTime, 0.03);
+  updateStreamGain(gainNorm: number): void {
+    if (!this.streamGainNode || !sharedCtx) return;
+    this.streamGainNode.gain.setTargetAtTime(Math.max(0, Math.min(1.2, gainNorm)), sharedCtx.currentTime, 0.03);
   }
 
   tickPlayback(params: {
@@ -316,10 +506,11 @@ export class LiveScoreAudioController {
     playbackSpeed: number;
     timbre: SynthTimbre;
     mixMode: AudioMixMode;
+    drumMode: DrumMode;
     soundEnabled: boolean;
     soundVol: number;
   }): void {
-    const { score, currentTimeSec, playbackSpeed, timbre, mixMode, soundEnabled, soundVol } = params;
+    const { score, currentTimeSec, playbackSpeed, timbre, mixMode, drumMode, soundEnabled, soundVol } = params;
     if (!soundEnabled || soundVol <= 0 || mixMode === 'original') return;
 
     const audio = ensureLiveCtx();
@@ -353,6 +544,11 @@ export class LiveScoreAudioController {
         const spanDur = (span.endStep - span.startStep) * stepDurSec;
         scheduleBassVoice(audio.ctx, audio.dest, span.midi, now, spanDur, timbre, volNorm);
       }
+
+      const drumKind = resolveDrumForScoreStep(drumMode, curStep, score.stepsPerBeat);
+      if (drumKind) {
+        scheduleDrumHit(audio.ctx, audio.dest, drumKind, now, volNorm * 0.78);
+      }
     }
   }
 
@@ -373,7 +569,7 @@ export class LiveScoreAudioController {
 }
 
 export async function renderSoundFuncAudioOffline(params: {
-  score: SoundScore;
+  model: CompiledFormulaModel;
   playbackSpeed: number;
   timbre: SynthTimbre;
   mixMode: AudioMixMode;
@@ -385,7 +581,7 @@ export async function renderSoundFuncAudioOffline(params: {
   sampleRate?: number;
 }): Promise<AudioBuffer> {
   const {
-    score,
+    model,
     playbackSpeed,
     timbre,
     mixMode,
@@ -397,7 +593,18 @@ export async function renderSoundFuncAudioOffline(params: {
     sampleRate = 48000,
   } = params;
 
-  const totalSamples = Math.max(sampleRate, Math.ceil((durationSec + 0.35) * sampleRate));
+  if (model.kind === 'formula') {
+    return synthesizeFreeFormulaAudioBuffer({
+      model,
+      timbre,
+      volumePct: soundVol,
+      durationSec: model.getDurationSec() / Math.max(0.25, playbackSpeed),
+      sampleRate,
+    });
+  }
+
+  const { score, drumMode } = model;
+  const totalSamples = Math.max(sampleRate, Math.ceil((durationSec + 0.15) * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
 
   const comp = offline.createDynamicsCompressor();
@@ -414,7 +621,7 @@ export async function renderSoundFuncAudioOffline(params: {
     g.gain.setValueAtTime(baseVol * (mixMode === 'blend' ? 0.52 : 0.94), 0);
     origSrc.connect(g);
     g.connect(comp);
-    origSrc.start(0, Math.max(0, clipStartSec), durationSec * playbackSpeed + 0.1);
+    origSrc.start(0, Math.max(0, clipStartSec), durationSec * playbackSpeed + 0.05);
   }
 
   if (mixMode !== 'original' && soundVol > 0) {
@@ -422,12 +629,17 @@ export async function renderSoundFuncAudioOffline(params: {
     const stepDurSec = 60 / (score.bpm * score.stepsPerBeat * Math.max(0.25, playbackSpeed));
 
     for (let s = 0; s < score.totalSteps; s++) {
+      const when = s * stepDurSec;
+      if (when >= durationSec) continue;
+
       const mel = score.melodyMidi[s];
       if (mel !== null && mel !== undefined) {
-        const when = s * stepDurSec;
-        if (when < durationSec) {
-          scheduleMelodyVoice(offline, comp, mel, when, stepDurSec, timbre, volNorm);
-        }
+        scheduleMelodyVoice(offline, comp, mel, when, stepDurSec, timbre, volNorm);
+      }
+
+      const drumKind = resolveDrumForScoreStep(drumMode, s, score.stepsPerBeat);
+      if (drumKind) {
+        scheduleDrumHit(offline, comp, drumKind, when, volNorm * 0.78);
       }
     }
 

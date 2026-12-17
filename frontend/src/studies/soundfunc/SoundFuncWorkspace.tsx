@@ -7,7 +7,7 @@ import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
 import { TransportBar } from './components/TransportBar';
-import { SOUNDFUNC_PRESETS } from './engine/presets';
+import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from './engine/presets';
 import type { SoundFuncStudioEngine } from './engine/studioEngine';
 import { unlockSoundFuncLiveAudio } from './engine/synthEngine';
 import type { SoundFuncConfig, SoundFuncSnapshot, VideoFormat } from './types/soundfunc';
@@ -161,6 +161,17 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
               execute: () => engine.loadPreset(id),
             });
           }}
+          onSelectFormulaPreset={(id) => {
+            const fp = FORMULA_PRESETS.find((item) => item.id === id);
+            requestAction({
+              kind: 'replace',
+              label: `fórmula "${fp?.label || id}"`,
+              execute: () => engine.loadFormulaPreset(id),
+            });
+          }}
+          onApplyFormula={(code) => engine.applyFreeFormula(code)}
+          onRandomFormula={() => engine.randomizeFormula()}
+          onOpenScoreInFormula={() => engine.openScoreInFormulaEditor()}
           onUploadFile={(file) =>
             requestAction({
               kind: 'replace',
@@ -214,6 +225,14 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
                 kind: 'replace',
                 label: `preset "${p?.label || id}"`,
                 execute: () => engine.loadPreset(id),
+              });
+            }}
+            onStartFormulaPreset={(id) => {
+              const fp = FORMULA_PRESETS.find((item) => item.id === id);
+              requestAction({
+                kind: 'replace',
+                label: `fórmula "${fp?.label || id}"`,
+                execute: () => engine.loadFormulaPreset(id),
               });
             }}
           />

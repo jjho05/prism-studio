@@ -1,10 +1,12 @@
 import type {
   CompiledFormulaModel,
+  DrumMode,
   FormulaEvalState,
   FormulaLine,
   FormulaToken,
   SoundScore,
 } from '../types/soundfunc';
+import { compileMathFormulaProgram, type EvalTraceContext } from './mathParser';
 
 function pad2(n: number): string {
   const clamped = Math.max(0, Math.min(99, Math.round(n)));
@@ -35,7 +37,6 @@ function buildCompactChunks(score: SoundScore): {
       stepCodes.push(code);
       digitStr += pad2(code);
     }
-    // Trim leading zero cleanly just like Desmos integer notation (0913... -> 913...)
     const cleanedLiteral = digitStr.replace(/^0+(?=\d)/, '') || '0';
     chunks.push({
       startStep,
@@ -52,7 +53,10 @@ function buildCompactChunks(score: SoundScore): {
   };
 }
 
-export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
+export function compileSoundScore(
+  score: SoundScore,
+  drumMode: DrumMode = 'off',
+): CompiledFormulaModel {
   const { chunks, melodyCodes, melodyBaseShift } = buildCompactChunks(score);
   const totalSteps = Math.max(8, score.totalSteps);
   const stepsPerBeat = score.stepsPerBeat;
@@ -106,6 +110,42 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     return val / scaleY;
   };
 
+  const evalDrumY =
+    drumMode === 'off'
+      ? undefined
+      : (x: number): number | null => {
+          const pos = xToStepPos(x);
+          if (pos === null) return null;
+          const k = Math.floor(pos);
+          const u = pos - k;
+          const subIdx = k % (stepsPerBeat * 4);
+          if (drumMode === 'groove') {
+            // 4-step pattern per 2 beats: Kick, Hat, Snare, Hat
+            const beatSlot = k % 4;
+            if (beatSlot === 0 && u < 0.88) {
+              return (-15 + 22 * Math.exp(-9 * u)) / 7.79;
+            }
+            if (beatSlot === 2 && u < 0.82) {
+              return (2 + 5.5 * Math.exp(-10 * u) + 2.6 * Math.sin(85 * Math.PI * u)) / 7.79;
+            }
+            if ((beatSlot === 1 || beatSlot === 3) && u < 0.36) {
+              return (18.5 + 2.4 * Math.sin(150 * Math.PI * u)) / 7.79;
+            }
+            return null;
+          }
+          // 'drop' energetic electronic pattern
+          if ((subIdx === 0 || subIdx === 3 || subIdx === 6) && u < 0.88) {
+            return (-16 + 24 * Math.exp(-8 * u)) / 7.79;
+          }
+          if ((subIdx === 2 || (stepsPerBeat === 4 && subIdx === 10)) && u < 0.84) {
+            return (3 + 6 * Math.exp(-8 * u) + 2.8 * Math.sin(92 * Math.PI * u)) / 7.79;
+          }
+          if (u < 0.34) {
+            return (19 + 2.8 * Math.sin(160 * Math.PI * u)) / 7.79;
+          }
+          return null;
+        };
+
   const evalStateAt = (x: number): FormulaEvalState => {
     const pos = xToStepPos(x);
     if (pos === null) {
@@ -153,7 +193,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     const shiftStr = melodyBaseShift.toFixed(3);
     const hStr = Number.isInteger(halfSpanX) ? String(halfSpanX) : halfSpanX.toFixed(1);
 
-    // Line 1: y = piecewise((v < 0.81), M(k) - 0.858 + 1.1 * exp(-18 * v), 0/0) / scaleY
     const lineY: FormulaLine = {
       id: 'y',
       tokens: [
@@ -168,7 +207,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
       ],
     };
 
-    // Window bass spans cleanly around current bassSpanIndex (max 6 clauses shown for clarity)
     const spans = score.bassSpans;
     const totalSpans = spans.length;
     const maxShowSpans = 6;
@@ -180,7 +218,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     const spanEndIdx = Math.min(totalSpans, spanStartIdx + maxShowSpans);
     const visibleSpans = spans.slice(spanStartIdx, spanEndIdx);
 
-    // Line 2: y2 = piecewise(t < piecewise(...), -B - 0.858 + (B + 8.858) * exp(-8 * t), 0/0) / scaleY
     const y2Tokens: FormulaToken[] = [{ text: 'y₂ = piecewise(t < piecewise(', isActive: () => false }];
     if (spanStartIdx > 0) y2Tokens.push({ text: '…, ', isActive: () => false });
     visibleSpans.forEach((sp, localIdx) => {
@@ -207,7 +244,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     y2Tokens.push({ text: `, 0/0) / ${syStr}`, isActive: () => false });
     const lineY2: FormulaLine = { id: 'y2', tokens: y2Tokens };
 
-    // Line 3: m = mod(stepsPerBeat * (x + halfSpanX), totalSteps)
     const lineM: FormulaLine = {
       id: 'm',
       tokens: [
@@ -215,7 +251,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
       ],
     };
 
-    // Line 4: t = piecewise(...)
     const tTokens: FormulaToken[] = [{ text: 't = piecewise(', isActive: () => false }];
     if (spanStartIdx > 0) tTokens.push({ text: '…, ', isActive: () => false });
     visibleSpans.forEach((sp, localIdx) => {
@@ -237,7 +272,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     tTokens.push({ text: ')', isActive: () => false });
     const lineT: FormulaLine = { id: 't', tokens: tTokens };
 
-    // Line 5: B = piecewise(...)
     const bTokens: FormulaToken[] = [{ text: 'B = piecewise(', isActive: () => false }];
     if (spanStartIdx > 0) bTokens.push({ text: '…, ', isActive: () => false });
     visibleSpans.forEach((sp, localIdx) => {
@@ -258,7 +292,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     bTokens.push({ text: ')', isActive: () => false });
     const lineB: FormulaLine = { id: 'B', tokens: bTokens };
 
-    // Line 6: M(i) = mod(floor(piecewise(...)/10^(14 - 2·mod(i, 8))), 100)
     const maxShowChunks = 4;
     const chunkStartIdx = Math.max(
       0,
@@ -287,7 +320,6 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
     mTokens.push({ text: ') / 10^(14 - 2 · mod(i, 8))), 100)', isActive: () => false });
     const lineMi: FormulaLine = { id: 'Mi', tokens: mTokens };
 
-    // Line 7: k & v definitions compact
     const kOffset = Math.round(halfSpanX * stepsPerBeat);
     const lineKV: FormulaLine = {
       id: 'kv',
@@ -297,7 +329,22 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
       ],
     };
 
-    return [lineY, lineY2, lineM, lineT, lineB, lineMi, lineKV];
+    const lines = [lineY, lineY2, lineM, lineT, lineB, lineMi, lineKV];
+    if (drumMode !== 'off') {
+      lines.push({
+        id: 'drum',
+        tokens: [
+          {
+            text:
+              drumMode === 'drop'
+                ? 'd = kick(-16+24·exp(-8u)) + snare(3+6·exp(-8u)+2.8sin(92πu)) + hat(19+2.8sin(160πu))'
+                : 'd = groove(kick + snare + hat) / 7.79',
+            isActive: () => false,
+          },
+        ],
+      });
+    }
+    return lines;
   };
 
   const getStepRangeX = (stepIndex: number) => ({
@@ -317,18 +364,232 @@ export function compileSoundScore(score: SoundScore): CompiledFormulaModel {
   };
 
   return {
+    kind: 'score',
     score,
     totalBeats,
     halfSpanX,
     scaleY,
+    drumMode,
     chunks,
     melodyBaseShift,
     evalY,
     evalY2,
+    evalDrumY,
     evalStateAt,
     getFormulaLinesAt,
     getStepRangeX,
     timeToX,
     getDurationSec,
   };
+}
+
+/**
+ * Exports a score as clean editable Sound Factory / Desmos formula source lines.
+ */
+export function scoreToEditableFormulaText(score: SoundScore): string {
+  const { chunks, melodyBaseShift } = buildCompactChunks(score);
+  const totalSteps = Math.max(8, score.totalSteps);
+  const sb = score.stepsPerBeat;
+  const h = (totalSteps / sb) * 0.5;
+  const sy = 7.79;
+
+  const shift = score.baseMidiRef - 53; // F3 = MIDI 53
+  const mBranches: string[] = [];
+  chunks.forEach((ch, idx) => {
+    if (idx < chunks.length - 1) mBranches.push(`i < ${ch.endStep}, ${ch.digitsLiteral}`);
+    else mBranches.push(ch.digitsLiteral);
+  });
+
+  const tBranches: string[] = [];
+  const bBranches: string[] = [];
+  const gateBranches: string[] = [];
+  score.bassSpans.forEach((sp, idx) => {
+    const gate = ((sp.endStep - sp.startStep) * 0.91).toFixed(2).replace(/\.?0+$/, '');
+    const tExpr = sp.startStep === 0 ? 'm' : `m - ${sp.startStep}`;
+    if (idx < score.bassSpans.length - 1) {
+      gateBranches.push(`m < ${sp.endStep}, ${gate}`);
+      tBranches.push(`m < ${sp.endStep}, ${tExpr}`);
+      bBranches.push(`m < ${sp.endStep}, ${sp.code}`);
+    } else {
+      gateBranches.push(gate);
+      tBranches.push(tExpr);
+      bBranches.push(String(sp.code));
+    }
+  });
+
+  return [
+    `m = mod(${sb}*(x + ${h}), ${totalSteps})`,
+    `k = floor(m)`,
+    `v = mod(m, 1)`,
+    `M(i) = mod(floor(piecewise(${mBranches.join(', ')})/10^(14 - 2*mod(i, 8))), 100)`,
+    `t = piecewise(${tBranches.join(', ')})`,
+    `B = piecewise(${bBranches.join(', ')})`,
+    `y = piecewise(M(k) > 0, piecewise(v < 0.81, (${shift} + M(k) - ${melodyBaseShift} + 1.1*exp(-18*v))/${sy}, 0/0), 0/0)`,
+    `y2 = piecewise(t < piecewise(${gateBranches.join(', ')}), (-B - ${melodyBaseShift} + (B + 8.858)*exp(-8*t))/${sy}, 0/0)`,
+  ].join('\n');
+}
+
+function prettifyMathText(raw: string): string {
+  return raw
+    .replace(/\bpi\b/g, 'π')
+    .replace(/\*/g, ' · ');
+}
+
+export function compileFreeFormulaModel(params: {
+  code: string;
+  title: string;
+  durationSec: number;
+  subtitle?: string;
+}): { model: CompiledFormulaModel | null; error: string | null } {
+  const { code, title, durationSec, subtitle = 'Fórmula Libre' } = params;
+  const program = compileMathFormulaProgram(code);
+  if (program.error) {
+    return { model: null, error: program.error };
+  }
+
+  const halfSpanX = 8;
+  const totalBeats = 16;
+  const effectiveDuration = Math.max(3, Math.min(30, durationSec));
+  const bpm = Number(((totalBeats * 60) / effectiveDuration).toFixed(1));
+
+  // Measure typical magnitude across [-8, 8] while ignoring tangent vertical blowups
+  const magnitudes: number[] = [];
+  for (let i = 0; i <= 240; i++) {
+    const x = -8 + (i / 240) * 16;
+    const v1 = program.evalMain(x);
+    const v2 = program.evalSecondary(x);
+    if (v1 !== null && Math.abs(v1) < 35) magnitudes.push(Math.abs(v1));
+    if (v2 !== null && Math.abs(v2) < 35) magnitudes.push(Math.abs(v2));
+  }
+  magnitudes.sort((a, b) => a - b);
+  const p92 = magnitudes.length > 0 ? magnitudes[Math.floor(magnitudes.length * 0.92)] : 4;
+  // Preserve 1:1 graph coordinate when comfortably inside vertical view, else scale smoothly
+  const scaleY = p92 > 4.6 ? Number((p92 / 4.0).toFixed(2)) : 1.0;
+
+  const evalY = (x: number): number | null => {
+    const raw = program.evalMain(x);
+    if (raw === null) return null;
+    return raw / scaleY;
+  };
+
+  const evalY2 = (x: number): number | null => {
+    const raw = program.evalSecondary(x);
+    if (raw === null) return null;
+    return raw / scaleY;
+  };
+
+  const evalStateAt = (x: number): FormulaEvalState => {
+    const trace: EvalTraceContext = { activeSpans: new Set<number>() };
+    const yVal = program.evalMain(x, trace);
+    const y2Val = program.evalSecondary(x, trace);
+    const stepPos = 2 * (x + halfSpanX);
+    const stepIndex = Math.max(0, Math.min(31, Math.floor(stepPos)));
+    return {
+      stepPos,
+      stepIndex,
+      v: stepPos - Math.floor(stepPos),
+      melodyActive: yVal !== null,
+      melodyCode: yVal !== null ? Math.round(yVal * 10) : 0,
+      chunkIndex: Math.floor(stepIndex / 8),
+      bassSpanIndex: -1,
+      bassActive: y2Val !== null,
+      bassCode: y2Val !== null ? Math.round(y2Val * 10) : 0,
+      activeSpanIds: trace.activeSpans,
+    };
+  };
+
+  const getFormulaLinesAt = (_state: FormulaEvalState): FormulaLine[] => {
+    const maxDisplayStmts = 6;
+    const stmts = program.statements.slice(0, maxDisplayStmts);
+    return stmts.map((stmt, stmtIdx) => {
+      const lhsPrefix = stmt.paramName
+        ? `${stmt.targetName}(${stmt.paramName}) = `
+        : stmt.rawLine.includes('=')
+          ? `${stmt.targetName === 'y2' ? 'y₂' : stmt.targetName} = `
+          : 'y = ';
+
+      const tokens: FormulaToken[] = [{ text: lhsPrefix, isActive: () => false }];
+
+      // Pick non-overlapping deepest or top-level spans sorted cleanly by start offset
+      const sorted = [...stmt.branchSpans].sort((a, b) => a.start - b.start || (a.end - a.start) - (b.end - b.start));
+      const disjoint: typeof sorted = [];
+      let cursor = 0;
+      for (const sp of sorted) {
+        if (sp.start >= cursor && sp.end > sp.start) {
+          disjoint.push(sp);
+          cursor = sp.end;
+        }
+      }
+
+      const rhs = stmt.rhsText.trimStart();
+      const leadTrim = stmt.rhsText.length - rhs.length;
+      let textCursor = leadTrim;
+      const stmtKeyOffset = stmtIdx * 1000;
+
+      for (const sp of disjoint) {
+        if (sp.start > textCursor) {
+          tokens.push({
+            text: prettifyMathText(stmt.rhsText.slice(textCursor, sp.start)),
+            isActive: () => false,
+          });
+        }
+        const spanText = prettifyMathText(stmt.rhsText.slice(sp.start, sp.end));
+        const expectedId = stmtKeyOffset + sp.spanId;
+        tokens.push({
+          text: spanText,
+          isActive: (s) => Boolean(s.activeSpanIds?.has(expectedId)),
+        });
+        textCursor = sp.end;
+      }
+
+      if (textCursor < stmt.rhsText.length) {
+        tokens.push({
+          text: prettifyMathText(stmt.rhsText.slice(textCursor)),
+          isActive: () => false,
+        });
+      }
+
+      return { id: `stmt-${stmtIdx}`, tokens };
+    });
+  };
+
+  const syntheticScore: SoundScore = {
+    id: `formula_${Date.now()}`,
+    title,
+    subtitle,
+    sourceKind: 'formula',
+    sourceName: subtitle,
+    bpm,
+    stepsPerBeat: 2,
+    totalSteps: 32,
+    melodyMidi: new Array(32).fill(null),
+    bassSpans: [],
+    baseMidiRef: 60,
+    scaleLabel: 'Fórmula Libre',
+  };
+
+  const model: CompiledFormulaModel = {
+    kind: 'formula',
+    score: syntheticScore,
+    totalBeats,
+    halfSpanX,
+    scaleY,
+    drumMode: 'off',
+    chunks: [],
+    melodyBaseShift: 0,
+    evalY,
+    evalY2,
+    evalRawY: (x) => program.evalMain(x),
+    evalRawY2: (x) => program.evalSecondary(x),
+    evalStateAt,
+    getFormulaLinesAt,
+    getStepRangeX: (stepIndex) => ({
+      xStart: stepIndex / 2 - halfSpanX,
+      xEnd: (stepIndex + 1) / 2 - halfSpanX,
+    }),
+    timeToX: (timeSec) => -halfSpanX + Math.max(0, Math.min(1, timeSec / effectiveDuration)) * totalBeats,
+    getDurationSec: () => effectiveDuration,
+  };
+
+  return { model, error: null };
 }

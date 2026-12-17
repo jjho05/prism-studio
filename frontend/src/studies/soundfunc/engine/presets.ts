@@ -1,4 +1,4 @@
-import type { BassSpan, SoundFuncPresetMeta, SoundScore } from '../types/soundfunc';
+import type { BassSpan, FormulaPresetMeta, SoundFuncPresetMeta, SoundScore } from '../types/soundfunc';
 
 function buildBassSpansFromPairs(
   pairs: Array<[number, number, number]>, // [startStep, endStep, midi]
@@ -30,13 +30,9 @@ export const SOUNDFUNC_PRESETS: ReadonlyArray<SoundFuncPresetMeta> = [
       baseMidiRef: 60,
       scaleLabel: 'F#m / A Mayor',
       melodyMidi: [
-        // Phrase 1: F#m/A dreamy cascade
         69, 73, 76, 69, 73, 76, 69, 73,
-        // Phrase 2: top shimmer
         78, 69, 73, 76, 69, 73, 76, 73,
-        // Phrase 3: warm sixth step
         66, 69, 73, 66, 69, 73, 66, 69,
-        // Phrase 4: nostalgic chromatic resolve
         65, 69, 73, 65, 73, 69, 65, 69,
       ],
       bassSpans: buildBassSpansFromPairs([
@@ -155,3 +151,85 @@ export const SOUNDFUNC_PRESETS: ReadonlyArray<SoundFuncPresetMeta> = [
     }),
   },
 ];
+
+export const FORMULA_PRESETS: ReadonlyArray<FormulaPresetMeta> = [
+  {
+    id: 'drop_drums',
+    label: 'Drop + Batería',
+    title: 'Wait for the Drop',
+    durationSec: 7.5,
+    code: [
+      'u = mod(4*x, 1)',
+      'd = mod(floor(piecewise(x < -6, 14342434, x < -4, 34142434, x < -2, 17372063, x < 0, 54142434, x < 2, 14342434, x < 4, 34142434, x < 6, 17372063, 54122222)/10^(7 - floor(4*mod(x, 2)))), 10)',
+      'y = piecewise(d < 0.5, 0/0, d < 1.5, piecewise(u < 0.95, -16 + 24*exp(-6*u), 0/0), d < 2.5, piecewise(u < 0.9, 3 + 6*exp(-8*u) + 3*sin(90*pi*u), 0/0), d < 3.5, piecewise(u < 0.4, 19 + 3*sin(160*pi*u), 0/0), d < 4.5, piecewise(u < 0.9, piecewise(x < -4, -12, x < 0, -16, x < 4, -9, -14) + 0.9*sin(30*pi*u), 0/0), d < 5.5, piecewise(u < 0.85, 7 + 1.5*exp(-10*u), 0/0), d < 6.5, piecewise(u < 0.85, 10 + 1.5*exp(-10*u), 0/0), piecewise(u < 0.85, 12 + 1.5*exp(-10*u), 0/0))/7.79',
+    ].join('\n'),
+  },
+  {
+    id: 'tan_cubic',
+    label: 'tan(x³/20)',
+    title: 'math functions you can hear',
+    durationSec: 6.5,
+    code: 'y = tan(x^3/20)',
+  },
+  {
+    id: 'harmonic_mod',
+    label: '2sin·cos',
+    title: 'Harmonic Modulation',
+    durationSec: 7.0,
+    code: [
+      'y = 2.4*sin(x)*cos(3*x)',
+      'y2 = -1.6 + 0.7*sin(1.5*x)',
+    ].join('\n'),
+  },
+  {
+    id: 'laser_sweep',
+    label: 'Sub Láser',
+    title: 'Frequency Sweep',
+    durationSec: 6.0,
+    code: [
+      'u = mod(2*x, 1)',
+      'y = piecewise(u < 0.82, (16*exp(-3.5*u) - 4 + 1.2*sin(42*pi*u))/7.79, 0/0)',
+      'y2 = piecewise(u < 0.9, (-14 + 16*exp(-7*u))/7.79, 0/0)',
+    ].join('\n'),
+  },
+  {
+    id: 'stair_arp',
+    label: 'Escalera Fibonacci',
+    title: 'Algorithmic Stairs',
+    durationSec: 8.0,
+    code: [
+      'k = floor(mod(3*x, 12))',
+      'u = mod(3*x, 1)',
+      'y = piecewise(u < 0.8, (mod(k*5, 16) + 2*exp(-14*u))/7.79, 0/0)',
+      'y2 = piecewise(u < 0.92, (-8 - mod(floor(x), 5)*2 + 6*exp(-8*u))/7.79, 0/0)',
+    ].join('\n'),
+  },
+];
+
+const RANDOM_GENERATORS: Array<() => string> = [
+  () => {
+    const a = (1.6 + Math.random() * 1.4).toFixed(1);
+    const f1 = Math.floor(1 + Math.random() * 4);
+    const f2 = Math.floor(2 + Math.random() * 5);
+    return `y = ${a}*sin(${f1}*x)*cos(${f2}*x)\ny2 = -1.4 + 0.8*sin(0.5*x)`;
+  },
+  () => {
+    const d = Math.floor(12 + Math.random() * 22);
+    return `y = tan(x^3/${d})`;
+  },
+  () => {
+    const step = Math.floor(2 + Math.random() * 4);
+    const mult = Math.floor(3 + Math.random() * 7);
+    const decay = Math.floor(4 + Math.random() * 10);
+    return `u = mod(${step}*x, 1)\ny = piecewise(u < 0.85, (mod(floor(${step}*x)*${mult}, 18) + 4*exp(-${decay}*u))/7.79, 0/0)\ny2 = piecewise(u < 0.9, (-12 + 10*exp(-7*u))/7.79, 0/0)`;
+  },
+  () => {
+    const freq = Math.floor(40 + Math.random() * 100);
+    return `u = mod(3*x, 1)\ny = piecewise(u < 0.78, (14*exp(-4*u) - 2 + 2.2*sin(${freq}*pi*u))/7.79, 0/0)`;
+  },
+];
+
+export function generateRandomMathFormula(): string {
+  const gen = RANDOM_GENERATORS[Math.floor(Math.random() * RANDOM_GENERATORS.length)];
+  return gen ? gen() : 'y = tan(x^3/20)';
+}

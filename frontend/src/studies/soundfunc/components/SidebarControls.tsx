@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CloseIcon,
   rangeFillStyle,
@@ -6,10 +6,11 @@ import {
   StudyLogoIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
-import { SOUNDFUNC_PRESETS } from '../engine/presets';
+import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
 import type {
   AudioMixMode,
   CameraMode,
+  DrumMode,
   SoundFuncConfig,
   SoundFuncSnapshot,
   SoundFuncTheme,
@@ -22,6 +23,10 @@ interface SidebarControlsProps {
   isDragOverGlobal?: boolean;
   onUpdateConfig: (patch: Partial<SoundFuncConfig>) => void;
   onSelectPreset: (id: string) => void;
+  onSelectFormulaPreset: (id: string) => void;
+  onApplyFormula: (code: string) => void;
+  onRandomFormula: () => void;
+  onOpenScoreInFormula: () => void;
   onUploadFile: (file: File) => void;
   onFetchYoutubeInfo: (url: string) => void;
   onExtractYoutubeAudio: (url: string) => void;
@@ -33,7 +38,7 @@ interface SidebarControlsProps {
 const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
   { label: 'Clásico', text: 'math functions you can hear' },
   { label: '¿Adivinas?', text: '¿ADIVINAS LA CANCIÓN?' },
-  { label: 'Guess', text: 'CAN YOU GUESS\nTHE SONG?' },
+  { label: 'Drop', text: 'Wait for the Drop' },
   { label: 'Sin título', text: '' },
 ];
 
@@ -43,6 +48,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   isDragOverGlobal = false,
   onUpdateConfig,
   onSelectPreset,
+  onSelectFormulaPreset,
+  onApplyFormula,
+  onRandomFormula,
+  onOpenScoreInFormula,
   onUploadFile,
   onFetchYoutubeInfo,
   onExtractYoutubeAudio,
@@ -50,16 +59,33 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onReanalyze,
   onClearSource,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'presets' | 'youtube' | 'file'>('presets');
+  const [sourceTab, setSourceTab] = useState<'presets' | 'formula' | 'youtube' | 'file'>('presets');
   const [openStyleAdv, setOpenStyleAdv] = useState(false);
   const [openAnalysisAdv, setOpenAnalysisAdv] = useState(true);
+  const [openSyntaxHelp, setOpenSyntaxHelp] = useState(false);
+
+  // Automatically focus formula tab if loaded programmatically
+  useEffect(() => {
+    if (snapshot.mode === 'formula' && snapshot.hasTrack) {
+      setSourceTab('formula');
+    }
+  }, [snapshot.mode, snapshot.hasTrack]);
 
   const isBusy = snapshot.exporting || snapshot.analyzing || snapshot.ytLoading;
-  const activePreset = SOUNDFUNC_PRESETS.find((p) => snapshot.trackName === p.label);
+  const activePreset =
+    snapshot.mode === 'score'
+      ? SOUNDFUNC_PRESETS.find((p) => snapshot.trackName === p.label)
+      : undefined;
+  const activeFormulaPreset =
+    snapshot.mode === 'formula'
+      ? FORMULA_PRESETS.find((p) => snapshot.trackName === p.label)
+      : undefined;
 
   const summaryText = snapshot.hasTrack
-    ? `${snapshot.bpm} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
-    : 'Esperando audio, MIDI o preset';
+    ? snapshot.mode === 'formula'
+      ? `Fórmula Libre · ${snapshot.duration.toFixed(1)}s · x ∈ [-8, 8]`
+      : `${snapshot.bpm} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
+    : 'Esperando audio, MIDI, fórmula o preset';
 
   const maxClipStart =
     snapshot.audioDurationTotalSec > 4
@@ -86,11 +112,17 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       </header>
 
       <div className="macos-inspector-scroll">
-        {/* SECCIÓN 1: FUENTE MUSICAL (PRESETS / YOUTUBE / ARCHIVO / PESTAÑA) */}
+        {/* SECCIÓN 1: FUENTE (PRESETS / FÓRMULA / YOUTUBE / ARCHIVO) */}
         <section className="macos-section">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Audio y Fórmulas</h2>
-            <span className="macos-meta-label">{snapshot.hasTrack ? `${snapshot.bpm} BPM` : 'Sin pista'}</span>
+            <span className="macos-meta-label">
+              {snapshot.hasTrack
+                ? snapshot.mode === 'formula'
+                  ? 'Fórmula'
+                  : `${snapshot.bpm} BPM`
+                : 'Sin pista'}
+            </span>
           </div>
 
           {snapshot.hasTrack && (
@@ -112,7 +144,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           )}
 
-          <div className="macos-seg macos-seg-grid3" role="tablist" aria-label="Fuente de audio">
+          <div className="macos-seg macos-seg-grid4" role="tablist" aria-label="Fuente de entrada">
             <button
               type="button"
               role="tab"
@@ -121,6 +153,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               onClick={() => setSourceTab('presets')}
             >
               Presets
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceTab === 'formula'}
+              className={`macos-seg-btn ${sourceTab === 'formula' ? 'is-active' : ''}`}
+              onClick={() => setSourceTab('formula')}
+            >
+              Fórmula
             </button>
             <button
               type="button"
@@ -138,23 +179,132 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               className={`macos-seg-btn ${sourceTab === 'file' ? 'is-active' : ''}`}
               onClick={() => setSourceTab('file')}
             >
-              Archivo / Tab
+              Archivo
             </button>
           </div>
 
           {sourceTab === 'presets' && (
-            <div className="macos-preset-row">
-              {SOUNDFUNC_PRESETS.map((p) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="macos-preset-row">
+                {SOUNDFUNC_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={isBusy}
+                    className={`macos-preset-chip ${activePreset?.id === p.id ? 'is-selected' : ''}`}
+                    onClick={() => onSelectPreset(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              {snapshot.hasTrack && snapshot.mode === 'score' && (
                 <button
-                  key={p.id}
                   type="button"
+                  className="macos-btn"
+                  style={{ width: '100%' }}
                   disabled={isBusy}
-                  className={`macos-preset-chip ${activePreset?.id === p.id ? 'is-selected' : ''}`}
-                  onClick={() => onSelectPreset(p.id)}
+                  onClick={onOpenScoreInFormula}
                 >
-                  {p.label}
+                  Editar esta canción en Fórmula Libre
                 </button>
-              ))}
+              )}
+            </div>
+          )}
+
+          {sourceTab === 'formula' && (
+            <div className="sf-source-box">
+              <div className="macos-preset-row">
+                {FORMULA_PRESETS.map((fp) => (
+                  <button
+                    key={fp.id}
+                    type="button"
+                    disabled={isBusy}
+                    className={`macos-preset-chip ${activeFormulaPreset?.id === fp.id ? 'is-selected' : ''}`}
+                    onClick={() => onSelectFormulaPreset(fp.id)}
+                  >
+                    {fp.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                className="macos-textarea sf-formula-editor"
+                rows={5}
+                spellCheck={false}
+                disabled={isBusy}
+                placeholder="y = tan(x^3/20)"
+                value={config.freeFormulaCode}
+                onChange={(e) => onUpdateConfig({ freeFormulaCode: e.target.value })}
+              />
+
+              {snapshot.formulaError && (
+                <div className="sf-formula-error" role="alert">
+                  {snapshot.formulaError}
+                </div>
+              )}
+
+              <div className="sf-formula-actions">
+                <button
+                  type="button"
+                  className="macos-cta-btn is-primary"
+                  disabled={isBusy || !config.freeFormulaCode.trim()}
+                  onClick={() => onApplyFormula(config.freeFormulaCode)}
+                >
+                  Aplicar y sonar
+                </button>
+                <button
+                  type="button"
+                  className="macos-btn"
+                  disabled={isBusy}
+                  onClick={onRandomFormula}
+                  title="Generar fórmula matemática aleatoria"
+                >
+                  Random
+                </button>
+              </div>
+
+              <div className="macos-slider-group">
+                <div className="macos-slider-head">
+                  <span>Duración barrido (-8 → 8)</span>
+                  <span className="macos-val-text">{config.freeFormulaDurationSec.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  className="macos-range"
+                  style={rangeFillStyle(config.freeFormulaDurationSec, 3, 20)}
+                  min={3}
+                  max={20}
+                  step={0.5}
+                  disabled={isBusy}
+                  value={config.freeFormulaDurationSec}
+                  onChange={(e) =>
+                    onUpdateConfig({ freeFormulaDurationSec: parseFloat(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="macos-disclosure">
+                <button
+                  type="button"
+                  className="macos-disclosure-btn"
+                  aria-expanded={openSyntaxHelp}
+                  onClick={() => setOpenSyntaxHelp((v) => !v)}
+                >
+                  <span className="macos-disclosure-title">
+                    <span className={`macos-disclosure-arrow ${openSyntaxHelp ? 'is-open' : ''}`}>›</span>
+                    Sintaxis matemática compatible
+                  </span>
+                </button>
+                {openSyntaxHelp && (
+                  <div className="macos-disclosure-content">
+                    <p className="sf-inline-hint">
+                      <code>y = 0</code> equivale a F3; cada <code>1/7.79</code> arriba sube 1 semitono; <code>0/0</code> corta/silencia.
+                      Soporta <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code>, variables (<code>u = mod(4*x, 1)</code>) y funciones <code>M(i) = ...</code>.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -240,7 +390,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
               {snapshot.youtubeApiAvailable === false && (
                 <p className="sf-inline-hint">
-                  Enlace directo disponible en modo local (<code>python3 iniciar.py</code>). En navegador estático usa <strong>Archivo / Tab → Capturar pestaña</strong>.
+                  Enlace directo disponible en modo local (<code>python3 iniciar.py</code>). En navegador estático usa <strong>Archivo → Capturar pestaña</strong>.
                 </p>
               )}
             </div>
@@ -383,7 +533,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             {openStyleAdv && (
               <div className="macos-disclosure-content">
                 <label className="macos-toggle-row">
-                  <span>Mostrar BPM bajo el título</span>
+                  <span>Mostrar BPM / dominio</span>
                   <span className="macos-switch">
                     <input
                       type="checkbox"
@@ -436,7 +586,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
 
-        {/* SECCIÓN 3: SÍNTESIS SONORA Y ANÁLISIS DSP */}
+        {/* SECCIÓN 3: SÍNTESIS SONORA, BATERÍA Y ANÁLISIS DSP */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Síntesis y extracción</h2>
@@ -461,6 +611,31 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </select>
             </div>
           </div>
+
+          {snapshot.mode === 'score' && (
+            <div className="macos-prop-row">
+              <span className="macos-prop-label">Batería math</span>
+              <div className="macos-seg macos-seg-grid3">
+                {(
+                  [
+                    { id: 'off', label: 'Sin beat' },
+                    { id: 'groove', label: 'Groove' },
+                    { id: 'drop', label: 'Drop 7/7' },
+                  ] as Array<{ id: DrumMode; label: string }>
+                ).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    disabled={isBusy}
+                    className={`macos-seg-btn ${config.drumMode === d.id ? 'is-active' : ''}`}
+                    onClick={() => onUpdateConfig({ drumMode: d.id })}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {snapshot.hasAudioBuffer && (
             <div className="macos-prop-row">

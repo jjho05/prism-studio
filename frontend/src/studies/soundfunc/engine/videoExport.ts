@@ -66,7 +66,7 @@ export async function exportSoundFuncVideo(params: {
     },
     renderAudioBuffer: async () =>
       renderSoundFuncAudioOffline({
-        score: model.score,
+        model,
         playbackSpeed: config.playbackSpeed,
         timbre: config.synthTimbre,
         mixMode: config.audioMixMode,

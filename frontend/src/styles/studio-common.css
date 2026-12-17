@@ -717,6 +717,11 @@
   width: 100%;
 }
 
+.study-workspace .macos-seg-grid4 .macos-seg-btn {
+  padding: 6.5px 4px;
+  font-size: 11px;
+}
+
 .study-workspace .macos-seg-grid3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2262,4 +2267,33 @@
 .sf-bass-note small {
   color: var(--text-secondary);
   font-size: 9.5px;
+}
+
+.sf-formula-editor {
+  font-family: var(--font-mono) !important;
+  font-size: 11.5px !important;
+  line-height: 1.45 !important;
+  min-height: 92px;
+  resize: vertical;
+}
+
+.sf-formula-error {
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.36);
+}
+
+:root[data-theme="light"] .sf-formula-error {
+  color: #b91c1c;
+}
+
+.sf-formula-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
 }

@@ -2,6 +2,7 @@ import type { ResolvedTheme } from '../../../shared/theme';
 import { triggerBlobDownload } from '../../../shared/videoExportCore';
 import type {
   CompiledFormulaModel,
+  EngineWorkMode,
   SoundFuncConfig,
   SoundFuncSnapshot,
   SoundScore,
@@ -10,12 +11,22 @@ import type {
   VideoFormat,
 } from '../types/soundfunc';
 import { analyzeAudioBufferToScore } from './audioAnalyzer';
-import { compileSoundScore } from './formulaCompiler';
+import {
+  compileFreeFormulaModel,
+  compileSoundScore,
+  scoreToEditableFormulaText,
+} from './formulaCompiler';
 import { parseMidiBufferToScore } from './midiParser';
-import { SOUNDFUNC_PRESETS } from './presets';
+import { FORMULA_PRESETS, generateRandomMathFormula, SOUNDFUNC_PRESETS } from './presets';
 import { renderSoundFuncFrame } from './renderer2d';
-import { LiveScoreAudioController, unlockSoundFuncLiveAudio } from './synthEngine';
+import {
+  LiveScoreAudioController,
+  renderSoundFuncAudioOffline,
+  synthesizeFreeFormulaAudioBuffer,
+  unlockSoundFuncLiveAudio,
+} from './synthEngine';
 import { exportSoundFuncVideo } from './videoExport';
+import { encodeAudioBufferToWavBlob } from './wavEncoder';
 
 export const SOUNDFUNC_INITIAL_CONFIG: SoundFuncConfig = {
   topTitle: 'math functions you can hear',
@@ -29,6 +40,7 @@ export const SOUNDFUNC_INITIAL_CONFIG: SoundFuncConfig = {
   cameraZoom: 1.0,
   synthTimbre: 'dreamy',
   audioMixMode: 'synth',
+  drumMode: 'off',
   soundEnabled: true,
   soundVol: 82,
   originalVol: 75,
@@ -41,6 +53,8 @@ export const SOUNDFUNC_INITIAL_CONFIG: SoundFuncConfig = {
   clipStartSec: 0,
   clipDurationSec: 16,
   ytUrl: '',
+  freeFormulaCode: FORMULA_PRESETS[0]?.code || 'y = tan(x^3/20)',
+  freeFormulaDurationSec: FORMULA_PRESETS[0]?.durationSec || 7.5,
 };
 
 type Listener = (snap: SoundFuncSnapshot) => void;
@@ -50,22 +64,25 @@ export class SoundFuncStudioEngine {
   private resolvedTheme: ResolvedTheme = 'dark';
   private score: SoundScore | null = null;
   private model: CompiledFormulaModel | null = null;
+  private mode: EngineWorkMode = 'score';
 
   private rawAudioBuffer: AudioBuffer | null = null;
   private rawMidiBuffer: ArrayBuffer | null = null;
+  private formulaAudioBuffer: AudioBuffer | null = null;
   private sourceKind: SourceKind = 'preset';
   private trackName = '';
   private audioDurationTotalSec = 0;
 
   private activeViewTab: StageTab = 'simulation';
   private playing = false;
-  private currentTime = 0; // model-time seconds
+  private currentTime = 0;
   private exporting = false;
   private exportProgress = 0;
   private exportMessage = '';
   private exportAborted = false;
   private hasExportedCurrent = false;
   private needsReanalyze = false;
+  private formulaError: string | null = null;
 
   private youtubeApiAvailable: boolean | null = null;
   private ytLoading = false;
@@ -120,11 +137,14 @@ export class SoundFuncStudioEngine {
         ? (this.score.bassSpans[ev.bassSpanIndex]?.midi ?? null)
         : null;
     const activeMelodyMidi =
-      ev && this.score ? (this.score.melodyMidi[ev.stepIndex] ?? null) : null;
+      ev && this.score && this.mode === 'score'
+        ? (this.score.melodyMidi[ev.stepIndex] ?? null)
+        : null;
 
     return {
       hasTrack: Boolean(this.score && this.model),
       hasAudioBuffer: Boolean(this.rawAudioBuffer),
+      mode: this.mode,
       sourceKind: this.sourceKind,
       trackName: this.trackName,
       bpm: this.score?.bpm ?? 0,
@@ -144,6 +164,7 @@ export class SoundFuncStudioEngine {
       exportMessage: this.exportMessage,
       hasExportedCurrent: this.hasExportedCurrent,
       needsReanalyze: this.needsReanalyze,
+      formulaError: this.formulaError,
       youtubeApiAvailable: this.youtubeApiAvailable,
       ytLoading: this.ytLoading,
       analyzing: this.analyzing,
@@ -191,9 +212,28 @@ export class SoundFuncStudioEngine {
   }
 
   setViewTab(tab: StageTab): void {
+    if (this.mode === 'formula' && tab === 'editor') return;
     this.activeViewTab = tab;
     this.emit();
     this.renderNow();
+  }
+
+  private rebuildFormulaAudioBuffer(): void {
+    if (!this.model || this.model.kind !== 'formula') {
+      this.formulaAudioBuffer = null;
+      return;
+    }
+    try {
+      this.formulaAudioBuffer = synthesizeFreeFormulaAudioBuffer({
+        model: this.model,
+        timbre: this.config.synthTimbre,
+        volumePct: this.config.soundVol,
+        durationSec: this.model.getDurationSec(),
+        sampleRate: 48000,
+      });
+    } catch {
+      this.formulaAudioBuffer = null;
+    }
   }
 
   updateConfig(patch: Partial<SoundFuncConfig>): void {
@@ -202,34 +242,69 @@ export class SoundFuncStudioEngine {
     this.config = { ...this.config, ...patch };
 
     const extractionChanged =
-      patch.bpmOverride !== undefined && patch.bpmOverride !== prev.bpmOverride ||
-      patch.stepsPerBeat !== undefined && patch.stepsPerBeat !== prev.stepsPerBeat ||
-      patch.sensitivity !== undefined && patch.sensitivity !== prev.sensitivity ||
-      patch.scaleSnap !== undefined && patch.scaleSnap !== prev.scaleSnap ||
-      patch.clipStartSec !== undefined && patch.clipStartSec !== prev.clipStartSec ||
-      patch.clipDurationSec !== undefined && patch.clipDurationSec !== prev.clipDurationSec;
+      (patch.bpmOverride !== undefined && patch.bpmOverride !== prev.bpmOverride) ||
+      (patch.stepsPerBeat !== undefined && patch.stepsPerBeat !== prev.stepsPerBeat) ||
+      (patch.sensitivity !== undefined && patch.sensitivity !== prev.sensitivity) ||
+      (patch.scaleSnap !== undefined && patch.scaleSnap !== prev.scaleSnap) ||
+      (patch.clipStartSec !== undefined && patch.clipStartSec !== prev.clipStartSec) ||
+      (patch.clipDurationSec !== undefined && patch.clipDurationSec !== prev.clipDurationSec);
 
     if (extractionChanged && (this.rawAudioBuffer || this.rawMidiBuffer)) {
       this.needsReanalyze = true;
     }
 
+    if (patch.drumMode !== undefined && patch.drumMode !== prev.drumMode && this.mode === 'score' && this.score) {
+      this.model = compileSoundScore(this.score, this.config.drumMode);
+      this.hasExportedCurrent = false;
+    }
+
     if (
-      patch.audioMixMode !== undefined ||
-      patch.originalVol !== undefined ||
-      patch.soundEnabled !== undefined
+      this.mode === 'formula' &&
+      patch.freeFormulaDurationSec !== undefined &&
+      patch.freeFormulaDurationSec !== prev.freeFormulaDurationSec
     ) {
-      this.audioCtrl.updateOriginalVolume(
-        this.config.audioMixMode,
-        this.config.soundEnabled,
-        this.config.originalVol,
-      );
-      if (this.playing && patch.audioMixMode !== undefined && patch.audioMixMode !== prev.audioMixMode) {
-        this.syncOriginalAudioAtCurrentTime();
+      const compiled = compileFreeFormulaModel({
+        code: this.config.freeFormulaCode,
+        title: this.config.topTitle || 'math functions you can hear',
+        durationSec: this.config.freeFormulaDurationSec,
+        subtitle: this.trackName || 'Fórmula Libre',
+      });
+      if (compiled.model) {
+        this.model = compiled.model;
+        this.score = compiled.model.score;
+        this.currentTime = Math.min(this.currentTime, this.model.getDurationSec());
+        this.rebuildFormulaAudioBuffer();
+        if (this.playing) this.syncStreamAudioAtCurrentTime();
       }
     }
 
-    if (patch.playbackSpeed !== undefined && this.playing && this.rawAudioBuffer) {
-      this.syncOriginalAudioAtCurrentTime();
+    if (
+      this.mode === 'formula' &&
+      ((patch.synthTimbre !== undefined && patch.synthTimbre !== prev.synthTimbre) ||
+        (patch.soundVol !== undefined && patch.soundVol !== prev.soundVol))
+    ) {
+      this.rebuildFormulaAudioBuffer();
+      if (this.playing) this.syncStreamAudioAtCurrentTime();
+    }
+
+    if (
+      this.mode === 'score' &&
+      (patch.audioMixMode !== undefined ||
+        patch.originalVol !== undefined ||
+        patch.soundEnabled !== undefined)
+    ) {
+      const gain =
+        !this.config.soundEnabled || this.config.audioMixMode === 'synth'
+          ? 0
+          : (this.config.originalVol / 100) * (this.config.audioMixMode === 'blend' ? 0.52 : 0.92);
+      this.audioCtrl.updateStreamGain(gain);
+      if (this.playing && patch.audioMixMode !== undefined && patch.audioMixMode !== prev.audioMixMode) {
+        this.syncStreamAudioAtCurrentTime();
+      }
+    }
+
+    if (patch.playbackSpeed !== undefined && this.playing) {
+      this.syncStreamAudioAtCurrentTime();
     }
 
     this.emit();
@@ -260,8 +335,11 @@ export class SoundFuncStudioEngine {
   private applyCompiledScore(score: SoundScore, autoPlay = true): void {
     this.stopPlaybackLoop();
     this.audioCtrl.stopAll();
+    this.mode = 'score';
+    this.formulaAudioBuffer = null;
+    this.formulaError = null;
     this.score = score;
-    this.model = compileSoundScore(score);
+    this.model = compileSoundScore(score, this.config.drumMode);
     this.currentTime = 0;
     this.hasExportedCurrent = false;
     this.needsReanalyze = false;
@@ -286,11 +364,91 @@ export class SoundFuncStudioEngine {
       ...this.config,
       bpmOverride: 0,
       audioMixMode: 'synth',
+      topTitle: meta.buildScore().title,
     };
-    const score = meta.buildScore();
     this.feedback = '';
     this.feedbackError = false;
-    this.applyCompiledScore(score, true);
+    this.applyCompiledScore(meta.buildScore(), true);
+  }
+
+  loadFormulaPreset(id: string): void {
+    const preset = FORMULA_PRESETS.find((p) => p.id === id) || FORMULA_PRESETS[0];
+    if (!preset) return;
+    unlockSoundFuncLiveAudio();
+    this.config = {
+      ...this.config,
+      freeFormulaCode: preset.code,
+      freeFormulaDurationSec: preset.durationSec,
+      topTitle: preset.title,
+    };
+    this.applyFreeFormula(preset.code, preset.label);
+  }
+
+  randomizeFormula(): void {
+    unlockSoundFuncLiveAudio();
+    const code = generateRandomMathFormula();
+    this.config = {
+      ...this.config,
+      freeFormulaCode: code,
+      topTitle: 'math functions you can hear',
+    };
+    this.applyFreeFormula(code, 'Fórmula Aleatoria');
+  }
+
+  openScoreInFormulaEditor(): void {
+    if (!this.score) return;
+    unlockSoundFuncLiveAudio();
+    const code = scoreToEditableFormulaText(this.score);
+    const dur = Number(Math.max(4, Math.min(24, this.model?.getDurationSec() || 10)).toFixed(1));
+    this.config = {
+      ...this.config,
+      freeFormulaCode: code,
+      freeFormulaDurationSec: dur,
+    };
+    this.applyFreeFormula(code, `${this.trackName || 'Secuencia'} (Fórmula)`);
+  }
+
+  applyFreeFormula(rawCode: string, customLabel = 'Fórmula Libre'): void {
+    if (this.exporting) return;
+    unlockSoundFuncLiveAudio();
+    this.config = { ...this.config, freeFormulaCode: rawCode };
+
+    const compiled = compileFreeFormulaModel({
+      code: rawCode,
+      title: this.config.topTitle || 'math functions you can hear',
+      durationSec: this.config.freeFormulaDurationSec,
+      subtitle: customLabel,
+    });
+
+    if (compiled.error || !compiled.model) {
+      this.formulaError = compiled.error || 'Error de sintaxis en la ecuación.';
+      this.feedback = this.formulaError;
+      this.feedbackError = true;
+      this.emit();
+      return;
+    }
+
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.rawAudioBuffer = null;
+    this.rawMidiBuffer = null;
+    this.mode = 'formula';
+    this.sourceKind = 'formula';
+    this.trackName = customLabel;
+    this.audioDurationTotalSec = 0;
+    this.formulaError = null;
+    this.model = compiled.model;
+    this.score = compiled.model.score;
+    this.currentTime = 0;
+    this.hasExportedCurrent = false;
+    this.needsReanalyze = false;
+    this.activeViewTab = 'simulation';
+    this.feedback = '';
+    this.feedbackError = false;
+    this.rebuildFormulaAudioBuffer();
+    this.emit();
+    this.renderNow();
+    this.startPlayback();
   }
 
   async loadFile(file: File): Promise<void> {
@@ -556,7 +714,7 @@ export class SoundFuncStudioEngine {
           const errData = (await resp.json()) as { error?: string };
           if (errData.error) errMsg = errData.error;
         } catch {
-          // ignore parse failure
+          // ignore
         }
         throw new Error(errMsg);
       }
@@ -606,7 +764,6 @@ export class SoundFuncStudioEngine {
         return;
       }
 
-      // Build an audio-only stream for lightweight recording
       const audioOnlyStream = new MediaStream(audioTracks);
       const recorder = new MediaRecorder(audioOnlyStream);
       const chunks: BlobPart[] = [];
@@ -646,7 +803,7 @@ export class SoundFuncStudioEngine {
       this.tabRecorder = recorder;
       this.isTabCapturing = true;
       this.tabCaptureSec = 0;
-      this.feedback = 'Grabando audio de pestaña… pulsa "Detener y analizar" al terminar (máx 24s).';
+      this.feedback = 'Grabando audio de pestaña… pulsa "Detener captura" al terminar (máx 24s).';
       this.feedbackError = false;
       recorder.start(250);
 
@@ -675,7 +832,7 @@ export class SoundFuncStudioEngine {
         return;
       }
     } catch {
-      // ignore stop errors
+      // ignore
     }
     this.cleanupTabStream();
   }
@@ -709,6 +866,8 @@ export class SoundFuncStudioEngine {
     this.model = null;
     this.rawAudioBuffer = null;
     this.rawMidiBuffer = null;
+    this.formulaAudioBuffer = null;
+    this.mode = 'score';
     this.trackName = '';
     this.audioDurationTotalSec = 0;
     this.ytVideoTitle = '';
@@ -716,6 +875,7 @@ export class SoundFuncStudioEngine {
     this.currentTime = 0;
     this.hasExportedCurrent = false;
     this.needsReanalyze = false;
+    this.formulaError = null;
     this.feedback = '';
     this.feedbackError = false;
     this.activeViewTab = 'simulation';
@@ -723,9 +883,8 @@ export class SoundFuncStudioEngine {
     this.renderNow();
   }
 
-  // Interactive Piano Roll mutations
   setMelodyStep(stepIndex: number, midi: number | null): void {
-    if (!this.score || stepIndex < 0 || stepIndex >= this.score.totalSteps) return;
+    if (this.mode !== 'score' || !this.score || stepIndex < 0 || stepIndex >= this.score.totalSteps) return;
     const nextMelody = [...this.score.melodyMidi];
     nextMelody[stepIndex] = midi;
     const valid = nextMelody.filter((n): n is number => n !== null);
@@ -736,7 +895,7 @@ export class SoundFuncStudioEngine {
       melodyMidi: nextMelody,
       baseMidiRef,
     };
-    this.model = compileSoundScore(this.score);
+    this.model = compileSoundScore(this.score, this.config.drumMode);
     this.hasExportedCurrent = false;
     if (midi !== null) {
       this.audioCtrl.previewSingleNote(midi, false, this.config.synthTimbre, this.config.soundVol);
@@ -746,7 +905,7 @@ export class SoundFuncStudioEngine {
   }
 
   shiftBassSpanMidi(spanIdx: number, deltaSemitones: number): void {
-    if (!this.score || spanIdx < 0 || spanIdx >= this.score.bassSpans.length) return;
+    if (this.mode !== 'score' || !this.score || spanIdx < 0 || spanIdx >= this.score.bassSpans.length) return;
     const nextSpans = this.score.bassSpans.map((sp, i) =>
       i === spanIdx
         ? { ...sp, midi: Math.max(28, Math.min(58, sp.midi + deltaSemitones)) }
@@ -757,7 +916,7 @@ export class SoundFuncStudioEngine {
       s.code = Math.max(4, Math.min(30, 10 + (maxB - s.midi)));
     });
     this.score = { ...this.score, bassSpans: nextSpans };
-    this.model = compileSoundScore(this.score);
+    this.model = compileSoundScore(this.score, this.config.drumMode);
     this.hasExportedCurrent = false;
     this.audioCtrl.previewSingleNote(
       nextSpans[spanIdx].midi,
@@ -769,7 +928,6 @@ export class SoundFuncStudioEngine {
     this.renderNow();
   }
 
-  // Transport controls
   togglePlay(): void {
     if (!this.model || this.exporting) return;
     unlockSoundFuncLiveAudio();
@@ -809,7 +967,7 @@ export class SoundFuncStudioEngine {
     this.currentTime = Math.max(0, Math.min(dur, t));
     this.audioCtrl.resetCursor();
     if (this.playing) {
-      this.syncOriginalAudioAtCurrentTime();
+      this.syncStreamAudioAtCurrentTime();
     }
     this.emit();
     this.renderNow();
@@ -826,21 +984,45 @@ export class SoundFuncStudioEngine {
     if (!next) {
       this.audioCtrl.stopAll();
     } else if (this.playing) {
-      this.syncOriginalAudioAtCurrentTime();
+      this.syncStreamAudioAtCurrentTime();
     }
     this.emit();
   }
 
-  private syncOriginalAudioAtCurrentTime(): void {
-    const clipStart = this.sourceKind === 'youtube' ? 0 : this.config.clipStartSec;
-    this.audioCtrl.startOriginalTrack({
+  private syncStreamAudioAtCurrentTime(): void {
+    if (!this.config.soundEnabled) {
+      this.audioCtrl.stopAll();
+      return;
+    }
+
+    if (this.mode === 'formula') {
+      if (!this.formulaAudioBuffer) this.rebuildFormulaAudioBuffer();
+      this.audioCtrl.startPreRenderedStream({
+        buffer: this.formulaAudioBuffer,
+        offsetSec: this.currentTime,
+        playbackRate: this.config.playbackSpeed,
+        gainNorm: 1.0,
+      });
+      return;
+    }
+
+    if (!this.rawAudioBuffer || this.config.audioMixMode === 'synth') {
+      this.audioCtrl.startPreRenderedStream({
+        buffer: null,
+        offsetSec: 0,
+        playbackRate: 1,
+        gainNorm: 0,
+      });
+      return;
+    }
+
+    const clipStart = this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec;
+    const gain = (this.config.originalVol / 100) * (this.config.audioMixMode === 'blend' ? 0.52 : 0.92);
+    this.audioCtrl.startPreRenderedStream({
       buffer: this.rawAudioBuffer,
-      clipStartSec: clipStart,
-      playbackOffsetSec: this.currentTime,
+      offsetSec: clipStart + this.currentTime,
       playbackRate: this.config.playbackSpeed,
-      mixMode: this.config.audioMixMode,
-      soundEnabled: this.config.soundEnabled,
-      originalVol: this.config.originalVol,
+      gainNorm: gain,
     });
   }
 
@@ -849,7 +1031,7 @@ export class SoundFuncStudioEngine {
     this.playing = true;
     this.lastTickMs = performance.now();
     this.audioCtrl.resetCursor();
-    this.syncOriginalAudioAtCurrentTime();
+    this.syncStreamAudioAtCurrentTime();
     this.emit();
 
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
@@ -865,7 +1047,7 @@ export class SoundFuncStudioEngine {
         if (this.config.loopPlayback) {
           this.currentTime = 0;
           this.audioCtrl.resetCursor();
-          this.syncOriginalAudioAtCurrentTime();
+          this.syncStreamAudioAtCurrentTime();
         } else {
           this.currentTime = dur;
           this.playing = false;
@@ -876,15 +1058,18 @@ export class SoundFuncStudioEngine {
         }
       }
 
-      this.audioCtrl.tickPlayback({
-        score: this.score,
-        currentTimeSec: this.currentTime,
-        playbackSpeed: this.config.playbackSpeed,
-        timbre: this.config.synthTimbre,
-        mixMode: this.config.audioMixMode,
-        soundEnabled: this.config.soundEnabled,
-        soundVol: this.config.soundVol,
-      });
+      if (this.mode === 'score') {
+        this.audioCtrl.tickPlayback({
+          score: this.score,
+          currentTimeSec: this.currentTime,
+          playbackSpeed: this.config.playbackSpeed,
+          timbre: this.config.synthTimbre,
+          mixMode: this.config.audioMixMode,
+          drumMode: this.config.drumMode,
+          soundEnabled: this.config.soundEnabled,
+          soundVol: this.config.soundVol,
+        });
+      }
 
       this.renderNow();
       this.emit();
@@ -949,6 +1134,44 @@ export class SoundFuncStudioEngine {
     this.hasExportedCurrent = true;
     this.emit();
     return true;
+  }
+
+  async exportWav(): Promise<void> {
+    if (!this.model || this.exporting) return;
+    this.feedback = 'Renderizando loop de audio WAV (48 kHz)...';
+    this.feedbackError = false;
+    this.emit();
+
+    try {
+      const clipStart =
+        this.sourceKind === 'youtube' || this.sourceKind === 'tab_capture' ? 0 : this.config.clipStartSec;
+      const playDuration = Math.max(
+        1,
+        this.model.getDurationSec() / Math.max(0.25, this.config.playbackSpeed),
+      );
+      const audioBuf = await renderSoundFuncAudioOffline({
+        model: this.model,
+        playbackSpeed: this.config.playbackSpeed,
+        timbre: this.config.synthTimbre,
+        mixMode: this.config.audioMixMode,
+        soundVol: this.config.soundVol,
+        originalVol: this.config.originalVol,
+        originalBuffer: this.rawAudioBuffer,
+        clipStartSec: clipStart,
+        durationSec: playDuration,
+        sampleRate: 48000,
+      });
+      const wavBlob = encodeAudioBufferToWavBlob(audioBuf);
+      triggerBlobDownload(wavBlob, `soundfunc_loop_${Math.round(this.score?.bpm || 120)}bpm.wav`);
+      this.hasExportedCurrent = true;
+      this.feedback = 'Audio WAV (48 kHz) descargado sin silencio en extremos.';
+      this.feedbackError = false;
+    } catch (err) {
+      this.feedback = err instanceof Error ? err.message : 'Error generando archivo WAV.';
+      this.feedbackError = true;
+    } finally {
+      this.emit();
+    }
   }
 
   async startOrAbortVideoExport(format: VideoFormat): Promise<void> {
