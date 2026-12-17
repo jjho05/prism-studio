@@ -273,6 +273,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
           <CanvasStage
             snapshot={snapshot}
             canvasBg={config.canvasBg}
+            resolvedTheme={resolvedTheme}
             isFullscreen={isFullscreen}
             onToggleFullscreen={toggleFullscreen}
             onMountCanvas={handleMountCanvas}

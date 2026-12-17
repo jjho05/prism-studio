@@ -115,7 +115,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
   }, [engine]);
 
   return (
-    <div className="study-workspace study-soundfunc">
+    <div className="study-workspace study-3d study-soundfunc">
       <div className="studio-shell">
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">

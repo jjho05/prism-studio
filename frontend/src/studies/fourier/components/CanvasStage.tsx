@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FullscreenIcon } from '../../../shared/brandIcons';
+import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
-import { isLightCanvasBg } from '../engine/renderer2d';
 
 interface CanvasStageProps {
   snapshot: StudioStatusSnapshot;
   canvasBg: CanvasBgMode;
+  resolvedTheme?: ResolvedTheme;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onMountCanvas: (canvas: HTMLCanvasElement | null, host: HTMLElement | null) => void;
@@ -32,6 +33,7 @@ const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: st
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   snapshot,
   canvasBg,
+  resolvedTheme = 'dark',
   isFullscreen,
   onToggleFullscreen,
   onMountCanvas,
@@ -58,7 +60,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const isPiMode = !isWaveMode && snapshot.isParametricSource;
   const isSpecialMode = isWaveMode || isPiMode;
   const showMaskTools = snapshot.hasImage && snapshot.activeViewTab === 'mask' && !isBusy;
-  const isLightWorkspace = isLightCanvasBg(canvasBg);
+  const isLightWorkspace = resolvedTheme === 'light';
   const showOriginCornerPip =
     snapshot.hasImage &&
     snapshot.hasGenerated &&
@@ -94,7 +96,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
   const workspaceStyle: React.CSSProperties = {
-    backgroundColor: canvasBg,
     '--ws-dot': isLightWorkspace ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.075)',
     backgroundSize: `${gridSize}px ${gridSize}px`,
     backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
@@ -246,10 +247,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       >
         <div
           id="canvasFrame"
-          className="canvas-frame workspace-artboard"
+          className={`canvas-frame ${showMaskTools ? 'is-checker' : ''}`}
           style={{
             '--frame-w': frameAspect.w,
             '--frame-h': frameAspect.h,
+            backgroundColor: showMaskTools ? undefined : canvasBg,
             transform: `translate3d(${pan.x.toFixed(1)}px, ${pan.y.toFixed(1)}px, 0) scale(${zoom.toFixed(4)})`,
           } as React.CSSProperties}
         >

@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  CloseIcon,
   rangeFillStyle,
   STUDY_ACCENT_GRADIENT,
   StudyLogoIcon,
+  TrashIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
@@ -39,8 +39,10 @@ const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
   { label: 'Clásico', text: 'math functions you can hear' },
   { label: '¿Adivinas?', text: '¿ADIVINAS LA CANCIÓN?' },
   { label: 'Drop', text: 'Wait for the Drop' },
-  { label: 'Sin título', text: '' },
+  { label: 'Libre', text: '' },
 ];
+
+const VISIBLE_FORMULA_PRESETS = FORMULA_PRESETS.slice(0, 4);
 
 export const SidebarControls: React.FC<SidebarControlsProps> = ({
   config,
@@ -59,17 +61,39 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onReanalyze,
   onClearSource,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'presets' | 'formula' | 'youtube' | 'file'>('presets');
+  const [inputMode, setInputMode] = useState<'audio' | 'formula'>('audio');
+  const [showYtDrawer, setShowYtDrawer] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [openStyleAdv, setOpenStyleAdv] = useState(false);
-  const [openAnalysisAdv, setOpenAnalysisAdv] = useState(true);
+  const [openAnalysisAdv, setOpenAnalysisAdv] = useState(false);
   const [openSyntaxHelp, setOpenSyntaxHelp] = useState(false);
 
-  // Automatically focus formula tab if loaded programmatically
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const menuWrapRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (snapshot.mode === 'formula' && snapshot.hasTrack) {
-      setSourceTab('formula');
+      setInputMode('formula');
     }
   }, [snapshot.mode, snapshot.hasTrack]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDocDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onDocKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onDocKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onDocKey);
+    };
+  }, [menuOpen]);
 
   const isBusy = snapshot.exporting || snapshot.analyzing || snapshot.ytLoading;
   const activePreset =
@@ -78,14 +102,25 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       : undefined;
   const activeFormulaPreset =
     snapshot.mode === 'formula'
-      ? FORMULA_PRESETS.find((p) => snapshot.trackName === p.label)
+      ? VISIBLE_FORMULA_PRESETS.find((p) => snapshot.trackName === p.label)
       : undefined;
 
-  const summaryText = snapshot.hasTrack
+  const summaryMeta = snapshot.hasTrack
     ? snapshot.mode === 'formula'
-      ? `Fórmula Libre · ${snapshot.duration.toFixed(1)}s · x ∈ [-8, 8]`
+      ? `${snapshot.duration.toFixed(1)}s · x ∈ [-8, 8]`
       : `${snapshot.bpm} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
-    : 'Esperando audio, MIDI, fórmula o preset';
+    : 'Sin archivo';
+
+  const sourceBadgeLabel =
+    snapshot.sourceKind === 'midi'
+      ? 'MID'
+      : snapshot.sourceKind === 'youtube'
+        ? 'YT'
+        : snapshot.sourceKind === 'formula'
+          ? 'f(x)'
+          : snapshot.sourceKind === 'tab_capture'
+            ? 'TAB'
+            : 'AUD';
 
   const maxClipStart =
     snapshot.audioDurationTotalSec > 4
@@ -112,118 +147,356 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       </header>
 
       <div className="macos-inspector-scroll">
-        {/* SECCIÓN 1: FUENTE (PRESETS / FÓRMULA / YOUTUBE / ARCHIVO) */}
+        {/* SECCIÓN 1: AUDIO, YOUTUBE Y FÓRMULA (IDÉNTICA AL RESTO DE LABS) */}
         <section className="macos-section">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Audio y Fórmulas</h2>
-            <span className="macos-meta-label">
-              {snapshot.hasTrack
-                ? snapshot.mode === 'formula'
-                  ? 'Fórmula'
-                  : `${snapshot.bpm} BPM`
-                : 'Sin pista'}
-            </span>
-          </div>
-
-          {snapshot.hasTrack && (
-            <div className="sf-track-pill">
-              <div className="sf-track-meta">
-                <strong title={snapshot.trackName}>{snapshot.trackName}</strong>
-                <span>{summaryText}</span>
-              </div>
+            <div className="macos-head-right" ref={menuWrapRef}>
+              <span className="macos-meta-label">
+                {snapshot.hasTrack
+                  ? snapshot.mode === 'formula'
+                    ? 'Fórmula'
+                    : `${snapshot.bpm} BPM`
+                  : 'Sin archivo'}
+              </span>
               <button
                 type="button"
-                className="macos-btn macos-btn-xs"
+                className={`macos-icon-btn ${menuOpen ? 'is-active' : ''}`}
+                aria-label="Más opciones de entrada"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                title="Más opciones"
                 disabled={isBusy}
-                onClick={onClearSource}
-                title="Quitar pista actual"
-                aria-label="Quitar pista actual"
+                onClick={() => setMenuOpen((v) => !v)}
               >
-                <CloseIcon size={12} />
+                ⋯
               </button>
-            </div>
-          )}
 
-          <div className="macos-seg macos-seg-grid4" role="tablist" aria-label="Fuente de entrada">
+              <div className={`macos-context-menu ${menuOpen ? 'is-open' : ''}`} role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="macos-menu-item"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setInputMode('audio');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <span>Subir Audio / Video / MIDI…</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="macos-menu-item"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setInputMode('audio');
+                    onToggleTabCapture();
+                  }}
+                >
+                  <span>{snapshot.isTabCapturing ? 'Detener captura de pestaña' : 'Capturar audio de pestaña'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="macos-menu-item"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setInputMode('audio');
+                    setShowYtDrawer((v) => !v);
+                  }}
+                >
+                  <span>{showYtDrawer ? 'Ocultar enlace YouTube' : 'Importar desde YouTube…'}</span>
+                </button>
+                {snapshot.hasTrack && (
+                  <>
+                    <div className="macos-menu-sep" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="macos-menu-item is-danger"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onClearSource();
+                      }}
+                    >
+                      <span>Quitar pista actual</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="macos-seg macos-seg-grid2" role="tablist" aria-label="Modo de entrada">
             <button
               type="button"
               role="tab"
-              aria-selected={sourceTab === 'presets'}
-              className={`macos-seg-btn ${sourceTab === 'presets' ? 'is-active' : ''}`}
-              onClick={() => setSourceTab('presets')}
+              aria-selected={inputMode === 'audio'}
+              className={`macos-seg-btn ${inputMode === 'audio' ? 'is-active' : ''}`}
+              onClick={() => setInputMode('audio')}
             >
-              Presets
+              Audio / YouTube / MIDI
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={sourceTab === 'formula'}
-              className={`macos-seg-btn ${sourceTab === 'formula' ? 'is-active' : ''}`}
-              onClick={() => setSourceTab('formula')}
+              aria-selected={inputMode === 'formula'}
+              className={`macos-seg-btn ${inputMode === 'formula' ? 'is-active' : ''}`}
+              onClick={() => setInputMode('formula')}
             >
-              Fórmula
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'youtube'}
-              className={`macos-seg-btn ${sourceTab === 'youtube' ? 'is-active' : ''}`}
-              onClick={() => setSourceTab('youtube')}
-            >
-              YouTube
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'file'}
-              className={`macos-seg-btn ${sourceTab === 'file' ? 'is-active' : ''}`}
-              onClick={() => setSourceTab('file')}
-            >
-              Archivo
+              Fórmula Libre
             </button>
           </div>
 
-          {sourceTab === 'presets' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <input
+            ref={fileInputRef}
+            id="soundfuncFileInput"
+            type="file"
+            accept=".mid,.midi,.mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUploadFile(f);
+              e.target.value = '';
+            }}
+          />
+
+          {inputMode === 'audio' ? (
+            <>
+              {!snapshot.hasTrack ? (
+                <div
+                  className={`macos-dropzone ${isDragOverGlobal ? 'is-dragover' : ''}`}
+                  role="button"
+                  tabIndex={isBusy ? -1 : 0}
+                  aria-label="Cargar audio o MIDI haciendo clic o arrastrando"
+                  onKeyDown={(e) => {
+                    if (isBusy) return;
+                    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (target.closest('button') || isBusy) return;
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <svg className="macos-dropzone-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <path d="M9 18V5l12-2v13" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="18" cy="16" r="3" />
+                  </svg>
+                  <p className="macos-dropzone-title">Arrastra un audio o MIDI aquí</p>
+                  <p className="macos-dropzone-hint">MP3, WAV, M4A, MP4, .mid o enlace YouTube</p>
+                  <div className="macos-dropzone-btns">
+                    <button
+                      type="button"
+                      className="macos-btn"
+                      disabled={isBusy}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Subir…
+                    </button>
+                    <button
+                      type="button"
+                      className={`macos-btn ${snapshot.isTabCapturing ? 'is-accent' : ''}`}
+                      disabled={snapshot.exporting || snapshot.analyzing}
+                      onClick={onToggleTabCapture}
+                      title="Capturar audio de otra pestaña del navegador"
+                    >
+                      {snapshot.isTabCapturing ? `${snapshot.tabCaptureSec}s ■` : 'Pestaña'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`macos-btn ${showYtDrawer ? 'is-accent' : ''}`}
+                      disabled={isBusy}
+                      onClick={() => setShowYtDrawer((v) => !v)}
+                      title="Extraer fragmento de un video de YouTube"
+                    >
+                      YouTube
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className={`macos-file-card ${isDragOverGlobal ? 'is-dragover' : ''}`}>
+                  <div className="macos-file-info">
+                    <span className="macos-file-badge" aria-hidden="true">{sourceBadgeLabel}</span>
+                    <div className="macos-file-text">
+                      <span className="macos-file-name" title={snapshot.trackName}>
+                        {snapshot.trackName || 'Pista activa'}
+                      </span>
+                      <span className="macos-file-sub" title={summaryMeta}>
+                        {summaryMeta}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="macos-file-actions">
+                    <button
+                      type="button"
+                      className="macos-btn macos-btn-xs"
+                      disabled={isBusy}
+                      title="Cambiar archivo de audio o MIDI"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Cambiar
+                    </button>
+                    <button
+                      type="button"
+                      className="macos-btn macos-btn-xs is-danger-ghost"
+                      disabled={isBusy}
+                      title="Quitar pista actual"
+                      aria-label="Quitar pista actual"
+                      onClick={onClearSource}
+                    >
+                      <TrashIcon size={11} />
+                      <span>Quitar</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={`macos-url-drawer ${showYtDrawer ? 'is-visible' : ''}`}>
+                <div className="macos-url-bar">
+                  <input
+                    id="soundfuncYtUrlInput"
+                    type="url"
+                    className="macos-input"
+                    aria-label="Enlace de YouTube"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    value={config.ytUrl}
+                    disabled={isBusy}
+                    onChange={(e) => onUpdateConfig({ ytUrl: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && config.ytUrl.trim()) {
+                        e.preventDefault();
+                        onExtractYoutubeAudio(config.ytUrl);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="macos-btn"
+                    disabled={isBusy || !config.ytUrl.trim()}
+                    onClick={() => onFetchYoutubeInfo(config.ytUrl)}
+                    title="Consultar título y duración"
+                  >
+                    Info
+                  </button>
+                </div>
+
+                {snapshot.ytVideoTitle && (
+                  <p className="macos-feedback" title={snapshot.ytVideoTitle}>
+                    {snapshot.ytVideoTitle} ({Math.round(snapshot.ytVideoDurationSec)}s)
+                  </p>
+                )}
+
+                <div className="macos-slice-pair">
+                  <div className="macos-prop-row">
+                    <label htmlFor="inpYtStart" className="macos-prop-label">Inicio (s)</label>
+                    <input
+                      id="inpYtStart"
+                      type="number"
+                      className="macos-input"
+                      min={0}
+                      max={maxClipStart}
+                      step={1}
+                      disabled={isBusy}
+                      value={config.clipStartSec}
+                      onChange={(e) =>
+                        onUpdateConfig({ clipStartSec: Math.max(0, parseInt(e.target.value || '0', 10)) })
+                      }
+                    />
+                  </div>
+                  <div className="macos-prop-row">
+                    <label htmlFor="inpYtDur" className="macos-prop-label">Tramo (s)</label>
+                    <input
+                      id="inpYtDur"
+                      type="number"
+                      className="macos-input"
+                      min={4}
+                      max={32}
+                      step={1}
+                      disabled={isBusy}
+                      value={config.clipDurationSec}
+                      onChange={(e) =>
+                        onUpdateConfig({
+                          clipDurationSec: Math.max(4, Math.min(32, parseInt(e.target.value || '16', 10))),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="macos-cta-btn is-primary"
+                  disabled={isBusy || !config.ytUrl.trim()}
+                  onClick={() => onExtractYoutubeAudio(config.ytUrl)}
+                >
+                  {snapshot.ytLoading ? 'Extrayendo audio…' : 'Extraer y analizar YouTube'}
+                </button>
+
+                {snapshot.youtubeApiAvailable === false && (
+                  <p className="macos-caption">
+                    Enlace directo disponible al abrir en local con <code>python3 iniciar.py</code>. En navegador estático usa <strong>Pestaña</strong>.
+                  </p>
+                )}
+              </div>
+
+              {snapshot.isTabCapturing && (
+                <button
+                  type="button"
+                  className="macos-btn is-accent macos-w-full"
+                  onClick={onToggleTabCapture}
+                >
+                  Detener captura ({snapshot.tabCaptureSec}s / 24s) y analizar
+                </button>
+              )}
+
               <div className="macos-preset-row">
                 {SOUNDFUNC_PRESETS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     disabled={isBusy}
-                    className={`macos-preset-chip ${activePreset?.id === p.id ? 'is-selected' : ''}`}
+                    className={`macos-btn macos-btn-xs ${activePreset?.id === p.id ? 'is-active' : ''}`}
                     onClick={() => onSelectPreset(p.id)}
                   >
-                    {p.label}
+                    {p.label.replace(' Synth', '').replace(' Clockwork', '').replace(' Piano', '').replace(' 8-Bit', '')}
                   </button>
                 ))}
               </div>
+
               {snapshot.hasTrack && snapshot.mode === 'score' && (
                 <button
                   type="button"
-                  className="macos-btn"
-                  style={{ width: '100%' }}
+                  className="macos-btn macos-w-full"
                   disabled={isBusy}
                   onClick={onOpenScoreInFormula}
                 >
-                  Editar esta canción en Fórmula Libre
+                  Abrir ecuaciones en Fórmula Libre
                 </button>
               )}
-            </div>
-          )}
-
-          {sourceTab === 'formula' && (
-            <div className="sf-source-box">
+            </>
+          ) : (
+            <>
               <div className="macos-preset-row">
-                {FORMULA_PRESETS.map((fp) => (
+                {VISIBLE_FORMULA_PRESETS.map((fp) => (
                   <button
                     key={fp.id}
                     type="button"
                     disabled={isBusy}
-                    className={`macos-preset-chip ${activeFormulaPreset?.id === fp.id ? 'is-selected' : ''}`}
+                    className={`macos-btn macos-btn-xs ${activeFormulaPreset?.id === fp.id ? 'is-active' : ''}`}
                     onClick={() => onSelectFormulaPreset(fp.id)}
                   >
-                    {fp.label}
+                    {fp.label.replace(' + Batería', '')}
                   </button>
                 ))}
               </div>
@@ -239,9 +512,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               />
 
               {snapshot.formulaError && (
-                <div className="sf-formula-error" role="alert">
+                <p className="macos-feedback is-error" role="alert">
                   {snapshot.formulaError}
-                </div>
+                </p>
               )}
 
               <div className="sf-formula-actions">
@@ -293,146 +566,19 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 >
                   <span className="macos-disclosure-title">
                     <span className={`macos-disclosure-arrow ${openSyntaxHelp ? 'is-open' : ''}`}>›</span>
-                    Sintaxis matemática compatible
+                    Sintaxis matemática
                   </span>
                 </button>
                 {openSyntaxHelp && (
                   <div className="macos-disclosure-content">
-                    <p className="sf-inline-hint">
-                      <code>y = 0</code> equivale a F3; cada <code>1/7.79</code> arriba sube 1 semitono; <code>0/0</code> corta/silencia.
-                      Soporta <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code>, variables (<code>u = mod(4*x, 1)</code>) y funciones <code>M(i) = ...</code>.
+                    <p className="macos-caption">
+                      <code>y = 0</code> es F3; cada <code>1/7.79</code> sube 1 semitono; <code>0/0</code> silencia.
+                      Soporta <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code> y <code>M(i) = ...</code>.
                     </p>
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {sourceTab === 'youtube' && (
-            <div className="sf-source-box">
-              <div className="sf-yt-row">
-                <input
-                  id="soundfuncYtUrlInput"
-                  type="url"
-                  className="macos-input"
-                  disabled={isBusy}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  value={config.ytUrl}
-                  onChange={(e) => onUpdateConfig({ ytUrl: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && config.ytUrl.trim()) {
-                      e.preventDefault();
-                      onExtractYoutubeAudio(config.ytUrl);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="macos-btn macos-btn-xs"
-                  disabled={isBusy || !config.ytUrl.trim()}
-                  onClick={() => onFetchYoutubeInfo(config.ytUrl)}
-                  title="Ver título y duración del video"
-                >
-                  Info
-                </button>
-              </div>
-
-              {snapshot.ytVideoTitle && (
-                <div className="sf-yt-info-line" title={snapshot.ytVideoTitle}>
-                  <strong>{snapshot.ytVideoTitle}</strong>
-                  <span>{Math.round(snapshot.ytVideoDurationSec)}s</span>
-                </div>
-              )}
-
-              <div className="sf-slice-grid">
-                <label className="sf-slice-field">
-                  <span>Inicio (s)</span>
-                  <input
-                    type="number"
-                    className="macos-input"
-                    min={0}
-                    max={maxClipStart}
-                    step={1}
-                    disabled={isBusy}
-                    value={config.clipStartSec}
-                    onChange={(e) =>
-                      onUpdateConfig({ clipStartSec: Math.max(0, parseInt(e.target.value || '0', 10)) })
-                    }
-                  />
-                </label>
-                <label className="sf-slice-field">
-                  <span>Duración (s)</span>
-                  <input
-                    type="number"
-                    className="macos-input"
-                    min={4}
-                    max={32}
-                    step={1}
-                    disabled={isBusy}
-                    value={config.clipDurationSec}
-                    onChange={(e) =>
-                      onUpdateConfig({
-                        clipDurationSec: Math.max(4, Math.min(32, parseInt(e.target.value || '16', 10))),
-                      })
-                    }
-                  />
-                </label>
-              </div>
-
-              <button
-                type="button"
-                className="macos-cta-btn is-primary"
-                disabled={isBusy || !config.ytUrl.trim()}
-                onClick={() => onExtractYoutubeAudio(config.ytUrl)}
-              >
-                {snapshot.ytLoading ? 'Extrayendo tramo de YouTube…' : 'Extraer y analizar YouTube'}
-              </button>
-
-              {snapshot.youtubeApiAvailable === false && (
-                <p className="sf-inline-hint">
-                  Enlace directo disponible en modo local (<code>python3 iniciar.py</code>). En navegador estático usa <strong>Archivo → Capturar pestaña</strong>.
-                </p>
-              )}
-            </div>
-          )}
-
-          {sourceTab === 'file' && (
-            <div className={`sf-source-box ${isDragOverGlobal ? 'is-drag-over' : ''}`}>
-              <input
-                id="soundfuncFileInput"
-                type="file"
-                accept=".mid,.midi,.mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) onUploadFile(f);
-                  e.target.value = '';
-                }}
-              />
-              <button
-                type="button"
-                className="macos-btn"
-                style={{ width: '100%' }}
-                disabled={isBusy}
-                onClick={() => document.getElementById('soundfuncFileInput')?.click()}
-              >
-                Subir Audio / Video / MIDI…
-              </button>
-              <button
-                type="button"
-                className={`macos-btn ${snapshot.isTabCapturing ? 'is-accent' : ''}`}
-                style={{ width: '100%' }}
-                disabled={snapshot.exporting || snapshot.analyzing}
-                onClick={onToggleTabCapture}
-              >
-                {snapshot.isTabCapturing
-                  ? `Detener captura (${snapshot.tabCaptureSec}s / 24s)`
-                  : 'Capturar audio de pestaña (Chrome)'}
-              </button>
-              <p className="sf-inline-hint">
-                Soporta arrastrar MP3, WAV, M4A, MP4 o archivos <code>.mid</code> directamente al estudio.
-              </p>
-            </div>
+            </>
           )}
         </section>
 
@@ -458,7 +604,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 key={chip.label}
                 type="button"
                 disabled={isBusy}
-                className={`macos-preset-chip ${config.topTitle === chip.text ? 'is-selected' : ''}`}
+                className={`macos-btn macos-btn-xs ${config.topTitle === chip.text ? 'is-active' : ''}`}
                 onClick={() => onUpdateConfig({ topTitle: chip.text })}
               >
                 {chip.label}
@@ -680,9 +826,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             />
           </div>
 
-          <div className="macos-slider-group">
-            <div className="macos-slider-head">
-              <span>Volumen synth</span>
+          <div className="macos-audio-card">
+            <div className="macos-audio-head">
+              <span className="macos-prop-label">Nivel synth</span>
               <span className="macos-val-text">{config.soundVol}%</span>
             </div>
             <input

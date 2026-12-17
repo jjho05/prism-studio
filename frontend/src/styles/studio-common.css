@@ -1,6 +1,18 @@
 /* =========================================================
-   Unified Lab Design System (Fourier, PixelCut 3D, PaintStroke 3D)
+   Unified Lab Design System (Fourier, PixelCut 3D, PaintStroke 3D, SoundFunc)
    ========================================================= */
+
+.study-workspace.study-fourier {
+  --accent: #4db2ff;
+  --accent-strong: #268ef5;
+  --accent-soft: rgba(77, 178, 255, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-fourier {
+  --accent: #268ef5;
+  --accent-strong: #0284c7;
+  --accent-soft: rgba(38, 142, 245, 0.14);
+}
 
 .study-workspace.study-pixelcut {
   --accent: #ff3b47;
@@ -1297,6 +1309,76 @@
   line-height: 1.5;
 }
 
+.study-workspace .workspace-loading-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 10px;
+  z-index: 10;
+  pointer-events: auto;
+}
+
+.study-workspace .workspace-loading-state .overlay-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.study-workspace .spinner-ring {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 3px solid rgba(128, 128, 136, 0.25);
+  border-top-color: var(--accent);
+  animation: spinRing 0.8s linear infinite;
+}
+
+@keyframes spinRing {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.study-workspace .btn-row-auto {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.study-workspace .canvas-frame {
+  --frame-w: 9;
+  --frame-h: 16;
+  position: relative;
+  height: min(calc(100cqh - 28px), calc((100cqw - 28px) * var(--frame-h) / var(--frame-w)));
+  width: auto;
+  max-height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--frame-w) / var(--frame-h);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  background: var(--ws-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.study-workspace .canvas-frame canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 /* Floating Bottom Mask / Preview Tools Pill */
 .study-workspace .macos-hud-pill {
   position: absolute;
@@ -1900,17 +1982,13 @@
   aspect-ratio: auto !important;
   padding: 12px !important;
   container-type: size !important;
-}
-
-.study-3d .stage-column.is-stage-fullscreen .stage-viewport,
-.study-3d .stage-column:fullscreen .stage-viewport,
-.study-3d .stage-column:-webkit-full-screen .stage-viewport {
   background: var(--ws-bg) !important;
   background-image: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .study-workspace .record-dot.is-recording {
+  .study-workspace .record-dot.is-recording,
+  .study-workspace .spinner-ring {
     animation: none !important;
   }
 }
@@ -1950,113 +2028,27 @@
 /* =========================================================
    SoundFunc Study Specific Controls & Interactive Piano Roll
    ========================================================= */
-.sf-track-pill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.macos-slice-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
 }
 
-.sf-track-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+.macos-slice-pair .macos-prop-row {
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 6px;
 }
 
-.sf-track-meta strong {
-  font-size: 12px;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sf-track-meta span {
-  font-size: 10.5px;
-  color: var(--text-secondary);
-}
-
-.sf-source-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-}
-
-.sf-source-box.is-drag-over {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.sf-yt-row {
+.sf-formula-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
+  align-items: stretch;
 }
 
-.sf-yt-info-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--text-primary);
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-}
-
-.sf-yt-info-line strong {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-}
-
-.sf-yt-info-line span {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.sf-slice-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.sf-slice-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.sf-slice-field span {
-  font-size: 10.5px;
-  color: var(--text-secondary);
-}
-
-.sf-inline-hint {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-.sf-inline-hint code {
-  font-family: var(--font-mono);
-  font-size: 10px;
+.sf-formula-actions .macos-btn {
+  height: 33px;
+  border-radius: 7.5px;
 }
 
 /* Piano Roll Editor */
