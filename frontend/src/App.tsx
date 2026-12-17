@@ -37,9 +37,11 @@ const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstr
 
 function getInitialRoute(): RouteView {
   try {
+    // Clear legacy persistent localStorage route so closing a tab always returns to Hub
+    localStorage.removeItem(ROUTE_STORAGE_KEY);
     const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
     if (VALID_ROUTES.has(hash)) return hash;
-    const saved = localStorage.getItem(ROUTE_STORAGE_KEY) as RouteView | null;
+    const saved = sessionStorage.getItem(ROUTE_STORAGE_KEY) as RouteView | null;
     if (saved && VALID_ROUTES.has(saved)) return saved;
   } catch {
     // ignore storage errors
@@ -84,15 +86,15 @@ export const App: React.FC = () => {
   const activeBusyRef = useRef(false);
   activeBusyRef.current = activeBusy;
 
-  // Sync URL hash cleanly on first mount when restored from localStorage
+  // Persist route per tab session so F5 reload preserves current lab while closing the tab returns to Hub
   useEffect(() => {
     try {
-      const currentHash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-      if (route !== 'hub' && currentHash !== route) {
-        window.history.replaceState(null, '', `#${route}`);
+      sessionStorage.setItem(ROUTE_STORAGE_KEY, route);
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
     } catch {
-      // ignore history errors
+      // ignore storage/history errors
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -105,10 +107,9 @@ export const App: React.FC = () => {
     setRouteState(next);
     setSuiteNotice(null);
     try {
-      localStorage.setItem(ROUTE_STORAGE_KEY, next);
-      const nextHash = next === 'hub' ? '' : `#${next}`;
-      if (window.location.hash !== nextHash) {
-        window.history.pushState(null, '', nextHash || window.location.pathname + window.location.search);
+      sessionStorage.setItem(ROUTE_STORAGE_KEY, next);
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
     } catch {
       // ignore
@@ -121,7 +122,7 @@ export const App: React.FC = () => {
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
       setRouteState(target);
       try {
-        localStorage.setItem(ROUTE_STORAGE_KEY, target);
+        sessionStorage.setItem(ROUTE_STORAGE_KEY, target);
       } catch {
         // ignore
       }

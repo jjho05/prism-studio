@@ -970,9 +970,12 @@ export class PaintStrokeStudioEngine {
 
   public getSnapshot(): StudioSnapshot {
     const hasImg = Boolean(this.rawSource && this.processed);
-    const ev = this.plan
-      ? evaluatePaintTimelineAt(this.plan, this.currentTime, this.activeCanvasWorldW, this.activeCanvasWorldH)
-      : null;
+    const hasTimeline = hasImg && this.hasGenerated && Boolean(this.plan);
+    const safeTime = hasTimeline ? this.currentTime : 0;
+    const ev =
+      hasTimeline && this.plan
+        ? evaluatePaintTimelineAt(this.plan, safeTime, this.activeCanvasWorldW, this.activeCanvasWorldH)
+        : null;
     return {
       sourceSeq: this.sourceSeq,
       hasImage: hasImg,
@@ -988,10 +991,10 @@ export class PaintStrokeStudioEngine {
       canvasWorldH: this.processed?.canvasWorldH ?? 3.2,
       sourceAspectLabel: this.processed ? `${this.processed.sourceWidth}×${this.processed.sourceHeight}` : 'Sin imagen',
       playing: this.playing,
-      currentTime: this.currentTime,
-      duration: this.plan?.totalDurationSec ?? 0,
+      currentTime: safeTime,
+      duration: hasTimeline && this.plan ? this.plan.totalDurationSec : 0,
       currentStrokes: ev ? ev.completedCount + (ev.activeStroke ? 1 : 0) : 0,
-      totalStrokes: this.plan?.strokes.length ?? 0,
+      totalStrokes: hasTimeline && this.plan ? this.plan.strokes.length : 0,
       currentStageName: ev?.currentStageName ?? '',
       detailPct: ev?.detailPct ?? 0,
       phase: ev?.phase ?? 'intro',

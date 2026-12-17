@@ -801,9 +801,11 @@ export class PixelCutStudioEngine {
   }
 
   public getSnapshot(): StudioSnapshot {
-    const ev = evaluateTimelineAt(this.plan, this.currentTime, this.activeSlabWidth, this.activeSlabDepth);
-    const totalCuts = this.plan.cuts.length > 0 ? this.plan.cuts[this.plan.cuts.length - 1].cutNumber : 0;
     const hasImg = Boolean(this.rawSource && this.processed);
+    const hasTimeline = hasImg && this.hasGenerated;
+    const safeTime = hasTimeline ? this.currentTime : 0;
+    const ev = evaluateTimelineAt(this.plan, safeTime, this.activeSlabWidth, this.activeSlabDepth);
+    const rawTotalCuts = this.plan.cuts.length > 0 ? this.plan.cuts[this.plan.cuts.length - 1].cutNumber : 0;
     const sw = this.processed?.sourceWidth ?? 0;
     const sh = this.processed?.sourceHeight ?? 0;
     return {
@@ -821,14 +823,14 @@ export class PixelCutStudioEngine {
       slabDepth: this.processed?.slabDepth ?? 3.2,
       sourceAspectLabel: hasImg ? `${sw}×${sh}` : 'Sin imagen',
       playing: this.playing,
-      currentTime: this.currentTime,
-      duration: this.plan.totalDurationSec,
-      currentCuts: hasImg ? ev.currentCuts : 0,
-      totalCuts,
-      currentPixels: hasImg ? ev.totalPixels : 0,
-      currentCols: hasImg ? ev.cols : 0,
-      currentRows: hasImg ? ev.rows : 0,
-      phase: ev.phase,
+      currentTime: safeTime,
+      duration: hasTimeline ? this.plan.totalDurationSec : 0,
+      currentCuts: hasTimeline ? ev.currentCuts : 0,
+      totalCuts: hasTimeline ? rawTotalCuts : 0,
+      currentPixels: hasTimeline ? ev.totalPixels : 0,
+      currentCols: hasTimeline ? ev.cols : 0,
+      currentRows: hasTimeline ? ev.rows : 0,
+      phase: hasTimeline ? ev.phase : 'intro',
       imageName: this.imageName,
       urlFeedback: this.urlFeedback,
       urlFeedbackError: this.urlFeedbackError,
