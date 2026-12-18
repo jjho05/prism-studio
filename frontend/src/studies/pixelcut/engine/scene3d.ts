@@ -176,8 +176,8 @@ function createPottedPlant(scale = 1): THREE.Group {
 }
 
 function createBeveledPixelGeometry(): THREE.BufferGeometry {
-  // Unit 1x1x1 beveled tile centered at (0,0,0) so every cut block catches light/shadow at any grid density
-  const half = 0.455;
+  // Unit 1x1x1 beveled tile centered at (0,0,0): crisp 3D edges without subpixel chamfer aliasing
+  const half = 0.485;
   const shape = new THREE.Shape();
   shape.moveTo(-half, -half);
   shape.lineTo(half, -half);
@@ -186,10 +186,10 @@ function createBeveledPixelGeometry(): THREE.BufferGeometry {
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.91,
+    depth: 0.952,
     bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.045,
+    bevelThickness: 0.024,
+    bevelSize: 0.015,
     bevelSegments: 1,
     curveSegments: 1,
   });
@@ -205,11 +205,11 @@ export class PixelCutScene3D {
   private camera: THREE.PerspectiveCamera;
   private instancedPixels: THREE.InstancedMesh;
   private beveledGeo: THREE.BufferGeometry;
-  private denseBoxGeo: THREE.BoxGeometry;
-  private denseGridUniform = { value: 0 };
+  private cavityAoUniform = { value: 0 };
+  private outerThresholdUniform = { value: new THREE.Vector4(-99, 99, -99, 99) };
   private pixelMat: THREE.MeshPhysicalMaterial;
   private innerCoreMesh: THREE.Mesh;
-  private innerCoreMat: THREE.MeshStandardMaterial;
+  private innerCoreMat: THREE.MeshBasicMaterial;
   private revealPlane: THREE.Mesh;
   private revealMat: THREE.MeshBasicMaterial;
   private knife: THREE.Group;
@@ -361,59 +361,61 @@ export class PixelCutScene3D {
     this.scene.add(this.slabGroup);
 
     this.beveledGeo = createBeveledPixelGeometry();
-    this.denseBoxGeo = new THREE.BoxGeometry(1, 1, 1);
     this.pixelMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.55,
       metalness: 0.02,
       clearcoat: 0.15,
     });
-    this.pixelMat.customProgramCacheKey = () => 'pixelcut-dense-grid-v1';
+    this.pixelMat.customProgramCacheKey = () => 'pixelcut-cavity-ao-v2';
     this.pixelMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uDenseGridMix = this.denseGridUniform;
+      shader.uniforms.uCavityAO = this.cavityAoUniform;
+      shader.uniforms.uOuterThresh = this.outerThresholdUniform;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
-varying vec2 vPixelTileUv;
-varying float vPixelTopMask;`,
+uniform vec4 uOuterThresh;
+varying float vInteriorSlitMask;`,
         )
         .replace(
           '#include <beginnormal_vertex>',
           `#include <beginnormal_vertex>
-vPixelTileUv = uv;
-vPixelTopMask = step(0.5, abs(normal.y));`,
+#ifdef USE_INSTANCING
+  vec3 instCenter = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+  float isOuterX = max(step(0.25, normal.x) * step(uOuterThresh.y, instCenter.x), step(0.25, -normal.x) * step(instCenter.x, uOuterThresh.x));
+  float isOuterZ = max(step(0.25, normal.z) * step(uOuterThresh.w, instCenter.z), step(0.25, -normal.z) * step(instCenter.z, uOuterThresh.z));
+  float isSteepWall = 1.0 - smoothstep(0.28, 0.72, normal.y);
+  vInteriorSlitMask = isSteepWall * (1.0 - max(isOuterX, isOuterZ));
+#else
+  vInteriorSlitMask = 0.0;
+#endif`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
-uniform float uDenseGridMix;
-varying vec2 vPixelTileUv;
-varying float vPixelTopMask;`,
+uniform float uCavityAO;
+varying float vInteriorSlitMask;`,
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-float pxSeam = 0.0;
-if (uDenseGridMix > 0.01) {
-  vec2 fw = max(fwidth(vPixelTileUv), vec2(0.0005));
-  vec2 edgeD = min(vPixelTileUv, 1.0 - vPixelTileUv);
-  float halfG = 0.042;
-  vec2 halfFw = fw * 0.5;
-  vec2 cov = clamp((min(edgeD + halfFw, vec2(halfG)) - max(edgeD - halfFw, vec2(-halfG))) / fw, 0.0, 1.0);
-  vec2 nyqFade = 1.0 - smoothstep(0.14, 0.36, fw);
-  float xSeam = cov.x * nyqFade.x;
-  float ySeam = cov.y * nyqFade.y * vPixelTopMask;
-  pxSeam = max(xSeam, ySeam) * uDenseGridMix;
-  float seamDarken = mix(0.10, 0.24, vPixelTopMask);
-  diffuseColor.rgb *= (1.0 - pxSeam * seamDarken);
-}`,
+float slitShadow = vInteriorSlitMask * uCavityAO;
+diffuseColor.rgb *= (1.0 - slitShadow * 0.78);`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 1.0, pxSeam * 0.55);`,
+roughnessFactor = mix(roughnessFactor, 1.0, slitShadow * 0.85);`,
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
+material.specularColor *= (1.0 - slitShadow * 0.88);
+#ifdef USE_CLEARCOAT
+  material.clearcoat *= (1.0 - slitShadow * 0.94);
+#endif`,
         );
     };
     this.instancedPixels = new THREE.InstancedMesh(this.beveledGeo, this.pixelMat, MAX_INSTANCES);
@@ -421,17 +423,15 @@ roughnessFactor = mix(roughnessFactor, 1.0, pxSeam * 0.55);`,
     this.instancedPixels.receiveShadow = true;
     this.slabGroup.add(this.instancedPixels);
 
-    // Opaque matte shadow core blocks background table bleed behind coarse micro-gaps & subpixel edges
-    const coreGeo = new THREE.BoxGeometry(1, SLAB_HEIGHT * 0.97, 1);
-    this.innerCoreMat = new THREE.MeshStandardMaterial({
+    // Unlit deep-shadow inner core blocks background table rays & sun glare inside cut crevices without hiding gaps
+    const coreGeo = new THREE.BoxGeometry(1, SLAB_HEIGHT * 0.98, 1);
+    this.innerCoreMat = new THREE.MeshBasicMaterial({
       color: 0x050507,
-      roughness: 1.0,
-      metalness: 0.0,
     });
     this.innerCoreMesh = new THREE.Mesh(coreGeo, this.innerCoreMat);
-    this.innerCoreMesh.position.y = SLAB_HEIGHT * 0.488;
+    this.innerCoreMesh.position.y = SLAB_HEIGHT * 0.492;
     this.innerCoreMesh.castShadow = false;
-    this.innerCoreMesh.receiveShadow = true;
+    this.innerCoreMesh.receiveShadow = false;
     this.innerCoreMesh.visible = false;
     this.slabGroup.add(this.innerCoreMesh);
 
@@ -676,34 +676,34 @@ roughnessFactor = mix(roughnessFactor, 1.0, pxSeam * 0.55);`,
 
     const total = Math.min(MAX_INSTANCES, cols * rows);
     const maxDim = Math.max(cols, rows);
-    const useDenseFlush = maxDim > 16;
-    const targetGeo = useDenseFlush ? this.denseBoxGeo : this.beveledGeo;
-    if (this.instancedPixels.geometry !== targetGeo) {
-      this.instancedPixels.geometry = targetGeo;
-      this.lastCutKey = '';
-      this.instancedPixelsInitialized = false;
-    }
-    this.denseGridUniform.value = useDenseFlush ? 1.0 : 0.0;
-
-    const cutKey = `${cols}x${rows}|${useDenseFlush ? 1 : 0}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${xEdges.join(',')}|${zEdges.join(',')}|${gridKey}`;
+    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${xEdges.join(',')}|${zEdges.join(',')}|${gridKey}`;
     const minCell = Math.min(slabWidth / cols, slabDepth / rows);
-    const tCoarse = Math.min(1, maxDim / 16);
-    const gap = useDenseFlush ? 0 : Math.min(0.036, minCell * (0.048 + 0.012 * tCoarse));
+    const tUltraDense = Math.max(0, Math.min(1, (maxDim - 64) / 64));
+    const gapRatio = 0.056 - 0.020 * tUltraDense;
+    const gap = Math.min(0.036, minCell * gapRatio);
 
-    if (useDenseFlush) {
-      const insetX = Math.min(slabWidth * 0.2, 0.008);
-      const insetZ = Math.min(slabDepth * 0.2, 0.008);
-      this.innerCoreMesh.scale.set(
-        Math.max(0.05, slabWidth - insetX),
-        1,
-        Math.max(0.05, slabDepth - insetZ),
-      );
-      this.innerCoreMesh.visible = true;
-    } else if (maxDim >= 8) {
+    // Cavity AO smoothly shadows deep micro-crevices (keeps outer walls & top bright while removing X=0 glare)
+    const tAo = Math.max(0, Math.min(1, (maxDim - 8) / 56));
+    this.cavityAoUniform.value = tAo * tAo * (3 - 2 * tAo);
+
+    const firstColCenter = ((xEdges[0] + xEdges[1]) * 0.5 - 0.5) * slabWidth;
+    const lastColCenter = ((xEdges[cols - 1] + xEdges[cols]) * 0.5 - 0.5) * slabWidth;
+    const firstRowCenter = ((zEdges[0] + zEdges[1]) * 0.5 - 0.5) * slabDepth;
+    const lastRowCenter = ((zEdges[rows - 1] + zEdges[rows]) * 0.5 - 0.5) * slabDepth;
+    const eps = 0.0005;
+    this.outerThresholdUniform.value.set(
+      cols > 1 ? firstColCenter + eps : 99,
+      cols > 1 ? lastColCenter - eps : -99,
+      rows > 1 ? firstRowCenter + eps : 99,
+      rows > 1 ? lastRowCenter - eps : -99,
+    );
+
+    if (maxDim >= 8) {
       const cellW = slabWidth / cols;
       const cellD = slabDepth / rows;
-      const insetX = Math.min(slabWidth * 0.45, gap * 1.4 + cellW * 0.08);
-      const insetZ = Math.min(slabDepth * 0.45, gap * 1.4 + cellD * 0.08);
+      // Keep >= 0.005 world units behind outer faces to avoid depth-buffer Z-fighting on bright front walls
+      const insetX = Math.min(slabWidth * 0.45, gap + Math.min(cellW * 0.72, 0.012));
+      const insetZ = Math.min(slabDepth * 0.45, gap + Math.min(cellD * 0.72, 0.012));
       this.innerCoreMesh.scale.set(
         Math.max(0.05, slabWidth - insetX),
         1,
@@ -722,14 +722,14 @@ roughnessFactor = mix(roughnessFactor, 1.0, pxSeam * 0.55);`,
         const z0 = (zEdges[r] - 0.5) * slabDepth;
         const z1 = (zEdges[r + 1] - 0.5) * slabDepth;
         const zCenter = (z0 + z1) * 0.5;
-        const d = Math.max(0.002, (z1 - z0) - (rows > 1 && !useDenseFlush ? gap : 0));
+        const d = Math.max(0.002, (z1 - z0) - (rows > 1 ? gap : 0));
 
         for (let c = 0; c < cols; c++) {
           if (idx >= total) break;
           const x0 = (xEdges[c] - 0.5) * slabWidth;
           const x1 = (xEdges[c + 1] - 0.5) * slabWidth;
           const xCenter = (x0 + x1) * 0.5;
-          const w = Math.max(0.002, (x1 - x0) - (cols > 1 && !useDenseFlush ? gap : 0));
+          const w = Math.max(0.002, (x1 - x0) - (cols > 1 ? gap : 0));
 
           this.dummy.position.set(xCenter, SLAB_HEIGHT / 2, zCenter);
           this.dummy.scale.set(w, SLAB_HEIGHT, d);
@@ -792,7 +792,6 @@ roughnessFactor = mix(roughnessFactor, 1.0, pxSeam * 0.55);`,
       this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound, false);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestoredBound, false);
       this.beveledGeo.dispose();
-      this.denseBoxGeo.dispose();
       disposeSceneAndRenderer({
         scene: this.scene,
         renderer: this.renderer,
