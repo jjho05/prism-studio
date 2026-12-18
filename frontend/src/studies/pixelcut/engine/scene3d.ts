@@ -205,6 +205,8 @@ export class PixelCutScene3D {
   private camera: THREE.PerspectiveCamera;
   private instancedPixels: THREE.InstancedMesh;
   private pixelMat: THREE.MeshPhysicalMaterial;
+  private innerCoreMesh: THREE.Mesh;
+  private innerCoreMat: THREE.MeshStandardMaterial;
   private revealPlane: THREE.Mesh;
   private revealMat: THREE.MeshBasicMaterial;
   private knife: THREE.Group;
@@ -366,6 +368,20 @@ export class PixelCutScene3D {
     this.instancedPixels.castShadow = true;
     this.instancedPixels.receiveShadow = true;
     this.slabGroup.add(this.instancedPixels);
+
+    // Opaque recessed shadow-grout core prevents camera rays at X=0 from leaking table color & moiré through micro-gaps
+    const coreGeo = new THREE.BoxGeometry(1, SLAB_HEIGHT * 0.92, 1);
+    this.innerCoreMat = new THREE.MeshStandardMaterial({
+      color: 0x111318,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    this.innerCoreMesh = new THREE.Mesh(coreGeo, this.innerCoreMat);
+    this.innerCoreMesh.position.y = SLAB_HEIGHT * 0.48;
+    this.innerCoreMesh.castShadow = false;
+    this.innerCoreMesh.receiveShadow = true;
+    this.innerCoreMesh.visible = false;
+    this.slabGroup.add(this.innerCoreMesh);
 
     // Reveal photo overlay plane (unit 1x1 scaled to slabWidth x slabDepth)
     const revealGeo = new THREE.PlaneGeometry(1, 1);
@@ -608,14 +624,28 @@ export class PixelCutScene3D {
 
     const total = Math.min(MAX_INSTANCES, cols * rows);
     const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${xEdges.join(',')}|${zEdges.join(',')}|${gridKey}`;
+    const minCell = Math.min(slabWidth / cols, slabDepth / rows);
+    const tFine = Math.min(1, Math.max(cols, rows) / 64);
+    const gapRatio = 0.052 + 0.036 * tFine;
+    const gap = Math.min(0.036, minCell * gapRatio);
+
+    if (Math.max(cols, rows) >= 8) {
+      const cellW = slabWidth / cols;
+      const cellD = slabDepth / rows;
+      const insetX = Math.min(slabWidth * 0.45, gap * 2.0 + cellW * 0.18);
+      const insetZ = Math.min(slabDepth * 0.45, gap * 2.0 + cellD * 0.18);
+      this.innerCoreMesh.scale.set(
+        Math.max(0.05, slabWidth - insetX),
+        1,
+        Math.max(0.05, slabDepth - insetZ),
+      );
+      this.innerCoreMesh.visible = true;
+    } else {
+      this.innerCoreMesh.visible = false;
+    }
 
     if (cutKey !== this.lastCutKey || !this.instancedPixelsInitialized) {
       this.instancedPixels.count = total;
-
-      const minCell = Math.min(slabWidth / cols, slabDepth / rows);
-      const tFine = Math.min(1, Math.max(cols, rows) / 64);
-      const gapRatio = 0.055 + 0.135 * tFine;
-      const gap = Math.min(0.036, minCell * gapRatio);
 
       let idx = 0;
       for (let r = 0; r < rows; r++) {
