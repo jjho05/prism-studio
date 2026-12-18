@@ -200,7 +200,7 @@ export function buildTimelinePlan(
   const pauseBase = Math.max(0, Math.min(3.0, roundPauseSec));
 
   const introHoldSec = Math.max(0.42, Math.min(0.80, pauseBase * 0.72));
-  const revealHoldSec = 2.8; // Hold on the final real pixel-cut slab before looping
+  const revealHoldSec = 4.5; // Smooth glide to centered overhead close-up + admiring hold before looping
 
   let xEdges = [0, 1];
   let zEdges = [0, 1];
@@ -407,7 +407,7 @@ export function evaluateTimelineAt(
   const lastPause = plan.pauses[plan.pauses.length - 1];
   const revealStart = lastPause && lastPause.endTime > lastCut.endTime ? lastPause.endTime : lastCut.endTime;
   const revealElapsed = Math.max(0, timeSec - revealStart);
-  const fadeDuration = Math.max(1.8, plan.revealHoldSec * 0.58);
+  const fadeDuration = Math.max(1.8, plan.revealHoldSec * 0.40);
   const linear = Math.min(1, revealElapsed / fadeDuration);
   const revealProgress = linear * linear * (3 - 2 * linear); // smoothstep
 

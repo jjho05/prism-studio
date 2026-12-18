@@ -554,7 +554,7 @@ export class SoundFuncStudioEngine {
     this.analyzedClipStartSec = clipStart;
 
     if (alreadySliced) {
-      this.config = { ...this.config, clipDurationSec: Math.round(clipDur) };
+      this.config = { ...this.config, clipDurationSec: Math.round(clipDur * 10) / 10 };
     }
 
     const { score, detectedBpm } = analyzeAudioBufferToScore({
@@ -1209,7 +1209,8 @@ export class SoundFuncStudioEngine {
         sampleRate: 48000,
       });
       const wavBlob = encodeAudioBufferToWavBlob(audioBuf);
-      triggerBlobDownload(wavBlob, `soundfunc_loop_${Math.round(this.score?.bpm || 120)}bpm.wav`);
+      const effBpm = Math.round((this.score?.bpm || 120) * Math.max(0.25, this.config.playbackSpeed));
+      triggerBlobDownload(wavBlob, `soundfunc_loop_${effBpm}bpm.wav`);
       this.hasExportedCurrent = true;
       this.feedback = 'Audio WAV (48 kHz) descargado sin silencio en extremos.';
       this.feedbackError = false;

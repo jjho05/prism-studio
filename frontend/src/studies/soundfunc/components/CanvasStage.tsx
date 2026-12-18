@@ -10,6 +10,7 @@ import { formatMidiNoteName, PianoRollEditor } from './PianoRollEditor';
 interface CanvasStageProps {
   engine: SoundFuncStudioEngine;
   aspect: CanvasAspect;
+  playbackSpeed: number;
   snapshot: SoundFuncSnapshot;
   resolvedTheme?: ResolvedTheme;
   isFullscreen: boolean;
@@ -33,6 +34,7 @@ function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   engine,
   aspect,
+  playbackSpeed,
   snapshot,
   resolvedTheme = 'dark',
   isFullscreen,
@@ -140,8 +142,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <span className="macos-stage-telemetry">
             {snapshot.hasTrack
               ? snapshot.mode === 'formula'
-                ? `${snapshot.trackName} · ${snapshot.duration.toFixed(1)}s`
-                : `${snapshot.bpm} BPM · Paso ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
+                ? `${snapshot.trackName} · ${snapshot.duration.toFixed(1)}s · ${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM`
+                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · Paso ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
               : 'Esperando audio, fórmula o preset'}
           </span>
         </div>

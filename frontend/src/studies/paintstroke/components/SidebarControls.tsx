@@ -418,6 +418,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <StudioCameraZoomSlider
             value={config.cameraZoom}
+            min={0.8}
+            max={1.5}
             disabled={isBusy}
             onChange={(cameraZoom) => onUpdateConfig({ cameraZoom })}
           />

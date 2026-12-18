@@ -216,6 +216,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
           <CanvasStage
             engine={engine}
             aspect={config.aspect}
+            playbackSpeed={config.playbackSpeed}
             snapshot={snapshot}
             resolvedTheme={resolvedTheme}
             isFullscreen={isFullscreen}

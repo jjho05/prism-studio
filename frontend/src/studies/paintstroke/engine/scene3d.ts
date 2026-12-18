@@ -7,9 +7,9 @@ import {
 import { disposeSceneAndRenderer } from '../../../shared/threeDispose';
 
 const PAINT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
-  '9:16': { fov: 42, lookY: -0.06, offsetY: 0.28, offsetZ: 8.15 },
-  '1:1': { fov: 42, lookY: -0.06, offsetY: 0.24, offsetZ: 7.25 },
-  '16:9': { fov: 42, lookY: -0.05, offsetY: 0.20, offsetZ: 6.70 },
+  '9:16': { fov: 42, lookY: -0.04, offsetY: 0.24, offsetZ: 7.75 },
+  '1:1': { fov: 42, lookY: -0.04, offsetY: 0.20, offsetZ: 6.20 },
+  '16:9': { fov: 42, lookY: -0.03, offsetY: 0.17, offsetZ: 5.75 },
 };
 import type {
   BrushPose3D,
@@ -152,6 +152,7 @@ export class PaintStrokeScene3D {
   private lastWorldW = 3.2;
   private lastWorldH = 3.2;
   private lastCameraZoom = 1.0;
+  private lastEndGlide = 0;
   private lastTexRevision = -1;
   private contextLost = false;
   private onRestoreRenderCallback?: () => void;
@@ -344,29 +345,62 @@ export class PaintStrokeScene3D {
     worldW: number,
     worldH: number,
     cameraZoom = this.lastCameraZoom,
+    endGlide = this.lastEndGlide,
   ): void {
+    const safeZoom = Math.max(0.8, Math.min(1.5, Number.isFinite(cameraZoom) ? cameraZoom : 1.0));
+    const glide = Math.max(0, Math.min(1, Number.isFinite(endGlide) ? endGlide : 0));
     this.currentAspect = aspect;
     this.lastWorldW = worldW;
     this.lastWorldH = worldH;
-    this.lastCameraZoom = cameraZoom;
+    this.lastCameraZoom = safeZoom;
+    this.lastEndGlide = glide;
 
+    const preset = PAINT_CAMERA_PRESETS[aspect];
     const sizeBoost = Math.max(
       1,
       worldH / 3.25,
       worldW / (aspect === '9:16' ? 3.2 : 4.0),
     );
-    applyPerspectiveCameraFraming(
-      this.camera,
-      PAINT_CAMERA_PRESETS[aspect],
-      sizeBoost,
-      cameraZoom,
-    );
+    applyPerspectiveCameraFraming(this.camera, preset, sizeBoost, safeZoom);
+
+    if (glide > 0.0005) {
+      const basePosY = this.camera.position.y;
+      const basePosZ = this.camera.position.z;
+      const camScale = sizeBoost / safeZoom;
+      const baseDist = Math.hypot(preset.offsetY * camScale, preset.offsetZ * camScale);
+      const tanHalfV = Math.tan(THREE.MathUtils.degToRad(preset.fov * 0.5));
+      const tanHalfH = tanHalfV * Math.max(0.3, this.camera.aspect);
+      const fillW = aspect === '9:16' ? 0.88 : aspect === '1:1' ? 0.72 : 0.62;
+      const fillH = aspect === '9:16' ? 0.58 : aspect === '1:1' ? 0.62 : 0.66;
+      const fitDist = Math.max(
+        (worldW * 0.5) / (fillW * tanHalfH),
+        (worldH * 0.5) / (fillH * tanHalfV),
+      );
+      const endDist = Math.min(baseDist, fitDist / Math.max(0.9, Math.min(1.16, safeZoom)));
+      const endLookY = -0.06;
+      const endPosY = endLookY + endDist * Math.sin(0.10);
+      const endPosZ = endDist * Math.cos(0.10);
+
+      const curLookY = preset.lookY + (endLookY - preset.lookY) * glide;
+      this.camera.position.set(
+        0,
+        basePosY + (endPosY - basePosY) * glide,
+        basePosZ + (endPosZ - basePosZ) * glide,
+      );
+      this.camera.lookAt(0, curLookY, 0);
+    }
   }
 
   public setSize(width: number, height: number, aspect: CanvasAspect): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
-    this.updateCameraFraming(aspect, this.lastWorldW, this.lastWorldH, this.lastCameraZoom);
+    this.updateCameraFraming(
+      aspect,
+      this.lastWorldW,
+      this.lastWorldH,
+      this.lastCameraZoom,
+      this.lastEndGlide,
+    );
   }
 
   public setRevealPhotoSource(sourceCanvas: HTMLCanvasElement, paintStyle?: PaintStyle): void {
@@ -499,13 +533,15 @@ export class PaintStrokeScene3D {
 
     const { config, paintCanvas, canvasWorldW, canvasWorldH, revealProgress, phase, brushPose, texRevision } = params;
 
-    const nextZoom = config.cameraZoom ?? 1.0;
+    const nextZoom = Math.max(0.8, Math.min(1.5, config.cameraZoom ?? 1.0));
+    const nextEndGlide = phase === 'reveal' ? Math.max(0, Math.min(1, revealProgress)) : 0;
     if (
       Math.abs(canvasWorldW - this.lastWorldW) > 0.005 ||
       Math.abs(canvasWorldH - this.lastWorldH) > 0.005 ||
-      Math.abs(nextZoom - this.lastCameraZoom) > 0.002
+      Math.abs(nextZoom - this.lastCameraZoom) > 0.002 ||
+      Math.abs(nextEndGlide - this.lastEndGlide) > 0.001
     ) {
-      this.updateCameraFraming(this.currentAspect, canvasWorldW, canvasWorldH, nextZoom);
+      this.updateCameraFraming(this.currentAspect, canvasWorldW, canvasWorldH, nextZoom, nextEndGlide);
     }
 
     this.applyEnvironment(config.environment, config.sceneBgColor, config.easelColor);

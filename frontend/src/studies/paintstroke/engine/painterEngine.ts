@@ -597,7 +597,7 @@ export function buildPainterlyTimeline(params: {
   const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
   const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
-  const finalHoldSec = 2.3;
+  const finalHoldSec = 3.4;
 
   const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.medium;
 

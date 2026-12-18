@@ -107,10 +107,22 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       ? VISIBLE_FORMULA_PRESETS.find((p) => snapshot.trackName === p.label)
       : undefined;
 
+  const baseBpm = snapshot.bpm > 0 ? snapshot.bpm : 120;
+  const effBpm = Number((baseBpm * Math.max(0.25, config.playbackSpeed)).toFixed(1));
+  const effBpmLabel = effBpm.toFixed(1).replace(/\.0$/, '');
+  const bpmMin = Math.max(30, Math.round(baseBpm * 0.35));
+  const bpmMax = Math.min(260, Math.round(baseBpm * 2.0));
+  const isTempoModified = Math.abs(config.playbackSpeed - 1) > 0.005;
+  const applyBpm = (nextBpm: number) => {
+    if (!Number.isFinite(nextBpm) || nextBpm <= 0) return;
+    const clampedBpm = Math.max(bpmMin, Math.min(bpmMax, nextBpm));
+    onUpdateConfig({ playbackSpeed: Math.max(0.25, Math.min(3.0, clampedBpm / baseBpm)) });
+  };
+
   const summaryMeta = snapshot.hasTrack
     ? snapshot.mode === 'formula'
-      ? `${snapshot.duration.toFixed(1)}s · x ∈ [-8, 8]`
-      : `${snapshot.bpm} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
+      ? `${snapshot.duration.toFixed(1)}s · ${effBpmLabel} BPM · x ∈ [-8, 8]`
+      : `${effBpmLabel} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
     : 'Sin archivo';
 
   const sourceBadgeLabel =
@@ -126,9 +138,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
   const maxClipStart =
     snapshot.audioDurationTotalSec > 4
-      ? Math.max(0, Math.floor(snapshot.audioDurationTotalSec - 4))
+      ? Math.max(0, Math.round((snapshot.audioDurationTotalSec - 4) * 10) / 10)
       : snapshot.ytVideoDurationSec > 4
-        ? Math.max(0, Math.floor(snapshot.ytVideoDurationSec - 4))
+        ? Math.max(0, Math.round((snapshot.ytVideoDurationSec - 4) * 10) / 10)
         : 240;
 
   return (
@@ -156,9 +168,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <div className="macos-head-right" ref={menuWrapRef}>
               <span className="macos-meta-label">
                 {snapshot.hasTrack
-                  ? snapshot.mode === 'formula'
-                    ? 'Fórmula'
-                    : `${snapshot.bpm} BPM`
+                  ? `${effBpmLabel} BPM`
                   : 'Sin archivo'}
               </span>
               <button
@@ -408,12 +418,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       className="macos-input"
                       min={0}
                       max={maxClipStart}
-                      step={1}
+                      step={0.1}
                       disabled={isBusy}
                       value={config.clipStartSec}
-                      onChange={(e) =>
-                        onUpdateConfig({ clipStartSec: Math.max(0, parseInt(e.target.value || '0', 10)) })
-                      }
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        onUpdateConfig({ clipStartSec: Number.isFinite(val) ? Math.max(0, Math.min(maxClipStart, val)) : 0 });
+                      }}
                     />
                   </div>
                   <div className="macos-prop-row">
@@ -424,14 +435,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       className="macos-input"
                       min={4}
                       max={32}
-                      step={1}
+                      step={0.1}
                       disabled={isBusy}
                       value={config.clipDurationSec}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
                         onUpdateConfig({
-                          clipDurationSec: Math.max(4, Math.min(32, parseInt(e.target.value || '16', 10))),
-                        })
-                      }
+                          clipDurationSec: Number.isFinite(val) ? Math.max(4, Math.min(32, val)) : 16,
+                        });
+                      }}
                     />
                   </div>
                 </div>
@@ -552,7 +564,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   style={rangeFillStyle(config.freeFormulaDurationSec, 3, 20)}
                   min={3}
                   max={20}
-                  step={0.5}
+                  step={0.1}
                   disabled={isBusy}
                   value={config.freeFormulaDurationSec}
                   onChange={(e) =>
@@ -745,7 +757,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Síntesis y extracción</h2>
-            <span className="macos-meta-label">{config.playbackSpeed.toFixed(2)}×</span>
+            <span className="macos-meta-label">{effBpmLabel} BPM</span>
           </div>
 
           <div className="macos-prop-row">
@@ -830,20 +842,69 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Velocidad</span>
-              <span className="macos-val-text">{config.playbackSpeed.toFixed(2)}×</span>
+              <span>Tempo (BPM)</span>
+              <span className="macos-val-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span>
+                  {effBpmLabel} BPM{isTempoModified ? ` · ${config.playbackSpeed.toFixed(2)}×` : ''}
+                </span>
+                {isTempoModified && (
+                  <button
+                    type="button"
+                    className="macos-btn macos-btn-xs"
+                    style={{ height: 18, padding: '0 6px', fontSize: 10 }}
+                    disabled={isBusy}
+                    title={`Restablecer al tempo original (${baseBpm.toFixed(1).replace(/\.0$/, '')} BPM)`}
+                    onClick={() => onUpdateConfig({ playbackSpeed: 1.0 })}
+                  >
+                    {baseBpm.toFixed(1).replace(/\.0$/, '')}
+                  </button>
+                )}
+              </span>
             </div>
             <input
               type="range"
               className="macos-range"
-              style={rangeFillStyle(config.playbackSpeed, 0.5, 1.8)}
-              min={0.5}
-              max={1.8}
-              step={0.05}
+              style={rangeFillStyle(effBpm, bpmMin, bpmMax)}
+              min={bpmMin}
+              max={bpmMax}
+              step={0.1}
               disabled={isBusy}
-              value={config.playbackSpeed}
-              onChange={(e) => onUpdateConfig({ playbackSpeed: parseFloat(e.target.value) })}
+              value={Math.max(bpmMin, Math.min(bpmMax, effBpm))}
+              aria-label="Tempo de reproducción en BPM"
+              onChange={(e) => applyBpm(parseFloat(e.target.value))}
             />
+            <div className="macos-range-compact" style={{ marginTop: 6 }}>
+              <input
+                id="inpSfPlaybackBpm"
+                type="number"
+                className="macos-input"
+                aria-label="Valor exacto de BPM"
+                min={bpmMin}
+                max={bpmMax}
+                step={0.1}
+                disabled={isBusy}
+                value={effBpm}
+                onChange={(e) => applyBpm(parseFloat(e.target.value))}
+              />
+              <button
+                type="button"
+                className="macos-btn macos-btn-xs"
+                disabled={isBusy}
+                title="Mitad de BPM"
+                onClick={() => applyBpm(Math.round(effBpm * 0.5 * 10) / 10)}
+              >
+                ÷2
+              </button>
+              <button
+                type="button"
+                className="macos-btn macos-btn-xs"
+                disabled={isBusy}
+                title="Doble de BPM"
+                onClick={() => applyBpm(Math.round(effBpm * 2 * 10) / 10)}
+              >
+                ×2
+              </button>
+            </div>
           </div>
 
           <div className="macos-audio-card">
@@ -857,7 +918,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               style={rangeFillStyle(config.soundVol, 0, 100)}
               min={0}
               max={100}
-              step={5}
+              step={1}
               disabled={isBusy || !config.soundEnabled}
               value={config.soundVol}
               onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
@@ -875,7 +936,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   style={rangeFillStyle(config.originalVol, 0, 100)}
                   min={0}
                   max={100}
-                  step={5}
+                  step={1}
                   disabled={isBusy || !config.soundEnabled}
                   value={config.originalVol}
                   aria-label="Volumen de la pista original"
@@ -927,7 +988,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <div className="macos-slider-group">
                       <div className="macos-slider-head">
                         <span>Inicio del fragmento</span>
-                        <span className="macos-val-text">{config.clipStartSec}s</span>
+                        <span className="macos-val-text">{config.clipStartSec.toFixed(1).replace(/\.0$/, '')}s</span>
                       </div>
                       <input
                         type="range"
@@ -935,10 +996,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         style={rangeFillStyle(config.clipStartSec, 0, Math.max(1, maxClipStart))}
                         min={0}
                         max={Math.max(1, maxClipStart)}
-                        step={1}
+                        step={0.1}
                         disabled={isBusy}
                         value={config.clipStartSec}
-                        onChange={(e) => onUpdateConfig({ clipStartSec: parseInt(e.target.value, 10) })}
+                        onChange={(e) => onUpdateConfig({ clipStartSec: parseFloat(e.target.value) })}
                       />
                     </div>
                   )}
@@ -946,7 +1007,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
                       <span>Duración del clip</span>
-                      <span className="macos-val-text">{config.clipDurationSec}s</span>
+                      <span className="macos-val-text">{config.clipDurationSec.toFixed(1).replace(/\.0$/, '')}s</span>
                     </div>
                     <input
                       type="range"
@@ -954,10 +1015,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       style={rangeFillStyle(config.clipDurationSec, 6, 30)}
                       min={6}
                       max={30}
-                      step={1}
+                      step={0.1}
                       disabled={isBusy}
                       value={config.clipDurationSec}
-                      onChange={(e) => onUpdateConfig({ clipDurationSec: parseInt(e.target.value, 10) })}
+                      onChange={(e) => onUpdateConfig({ clipDurationSec: parseFloat(e.target.value) })}
                     />
                   </div>
 
@@ -974,7 +1035,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                           style={rangeFillStyle(config.sensitivity, 20, 90)}
                           min={20}
                           max={90}
-                          step={2}
+                          step={1}
                           disabled={isBusy}
                           value={config.sensitivity}
                           onChange={(e) => onUpdateConfig({ sensitivity: parseInt(e.target.value, 10) })}
@@ -1005,12 +1066,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         className="macos-input"
                         min={0}
                         max={220}
-                        step={0.5}
+                        step={0.1}
                         disabled={isBusy}
                         value={config.bpmOverride}
-                        onChange={(e) =>
-                          onUpdateConfig({ bpmOverride: Math.max(0, parseFloat(e.target.value || '0')) })
-                        }
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value);
+                          onUpdateConfig({ bpmOverride: Number.isFinite(val) ? Math.max(0, Math.min(220, val)) : 0 });
+                        }}
                       />
                       {snapshot.bpm > 0 && (
                         <>

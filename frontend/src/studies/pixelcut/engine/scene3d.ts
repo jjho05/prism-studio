@@ -17,9 +17,9 @@ import type {
 import { sampleGridByEdges, type SampledImage } from './pixelSampler';
 
 const PIXELCUT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
-  '9:16': { fov: 44, lookY: -0.18, offsetY: 8.28, offsetZ: 7.38 },
-  '1:1': { fov: 42, lookY: -0.10, offsetY: 7.45, offsetZ: 6.45 },
-  '16:9': { fov: 42, lookY: -0.10, offsetY: 6.95, offsetZ: 6.05 },
+  '9:16': { fov: 44, lookY: -0.16, offsetY: 7.55, offsetZ: 6.55 },
+  '1:1': { fov: 42, lookY: -0.08, offsetY: 6.75, offsetZ: 5.75 },
+  '16:9': { fov: 42, lookY: -0.08, offsetY: 6.25, offsetZ: 5.35 },
 };
 
 const MAX_INSTANCES = 128 * 128; // 16384 max pixels (supports up to 128x128)
@@ -232,6 +232,7 @@ export class PixelCutScene3D {
   private lastSlabWidth = 3.2;
   private lastSlabDepth = 3.2;
   private lastCameraZoom = 1.0;
+  private lastEndGlide = 0;
   private currentEnvKey = '';
   private currentMaterial: BlockMaterial | null = null;
   private contextLost = false;
@@ -466,29 +467,60 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     slabWidth: number,
     slabDepth: number,
     cameraZoom = this.lastCameraZoom,
+    endGlide = this.lastEndGlide,
   ): void {
+    const safeZoom = Math.max(0.8, Math.min(1.5, Number.isFinite(cameraZoom) ? cameraZoom : 1.0));
+    const glide = Math.max(0, Math.min(1, Number.isFinite(endGlide) ? endGlide : 0));
     this.currentAspect = aspect;
     this.lastSlabWidth = slabWidth;
     this.lastSlabDepth = slabDepth;
-    this.lastCameraZoom = cameraZoom;
+    this.lastCameraZoom = safeZoom;
+    this.lastEndGlide = glide;
 
+    const preset = PIXELCUT_CAMERA_PRESETS[aspect];
     const sizeBoost = Math.max(
       1,
       slabDepth / 2.95,
       slabWidth / (aspect === '9:16' ? 3.5 : 4.35),
     );
-    applyPerspectiveCameraFraming(
-      this.camera,
-      PIXELCUT_CAMERA_PRESETS[aspect],
-      sizeBoost,
-      cameraZoom,
-    );
+    applyPerspectiveCameraFraming(this.camera, preset, sizeBoost, safeZoom);
+
+    if (glide > 0.0005) {
+      const basePosY = this.camera.position.y;
+      const basePosZ = this.camera.position.z;
+      const tanHalfV = Math.tan(THREE.MathUtils.degToRad(preset.fov * 0.5));
+      const tanHalfH = tanHalfV * Math.max(0.3, this.camera.aspect);
+      const fillW = aspect === '9:16' ? 0.82 : aspect === '1:1' ? 0.72 : 0.60;
+      const fillH = aspect === '9:16' ? 0.56 : aspect === '1:1' ? 0.62 : 0.64;
+      const fitDist = Math.max(
+        (slabWidth * 0.5) / (fillW * tanHalfH),
+        (slabDepth * 0.5) / (fillH * tanHalfV),
+      );
+      const endDist = fitDist / Math.max(0.9, Math.min(1.18, safeZoom));
+      const endLookY = SLAB_HEIGHT * 0.45;
+      const endPosY = endLookY + endDist * 0.992;
+      const endPosZ = endDist * 0.125;
+
+      const curLookY = preset.lookY + (endLookY - preset.lookY) * glide;
+      this.camera.position.set(
+        0,
+        basePosY + (endPosY - basePosY) * glide,
+        basePosZ + (endPosZ - basePosZ) * glide,
+      );
+      this.camera.lookAt(0, curLookY, 0);
+    }
   }
 
   public setSize(width: number, height: number, aspect: CanvasAspect): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
-    this.updateCameraFraming(aspect, this.lastSlabWidth, this.lastSlabDepth, this.lastCameraZoom);
+    this.updateCameraFraming(
+      aspect,
+      this.lastSlabWidth,
+      this.lastSlabDepth,
+      this.lastCameraZoom,
+      this.lastEndGlide,
+    );
   }
 
   public setSourceTexture(sourceCanvas: HTMLCanvasElement): void {
@@ -638,13 +670,15 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     );
     this.applyBlockMaterial(config.material);
 
-    const nextZoom = config.cameraZoom ?? 1.0;
+    const nextZoom = Math.max(0.8, Math.min(1.5, config.cameraZoom ?? 1.0));
+    const nextEndGlide = phase === 'reveal' ? Math.max(0, Math.min(1, revealProgress)) : 0;
     if (
       Math.abs(slabWidth - this.lastSlabWidth) > 0.005 ||
       Math.abs(slabDepth - this.lastSlabDepth) > 0.005 ||
-      Math.abs(nextZoom - this.lastCameraZoom) > 0.002
+      Math.abs(nextZoom - this.lastCameraZoom) > 0.002 ||
+      Math.abs(nextEndGlide - this.lastEndGlide) > 0.001
     ) {
-      this.updateCameraFraming(this.currentAspect, slabWidth, slabDepth, nextZoom);
+      this.updateCameraFraming(this.currentAspect, slabWidth, slabDepth, nextZoom, nextEndGlide);
     }
 
     // Resize table + legs smoothly around slab proportions
