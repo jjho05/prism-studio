@@ -237,6 +237,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!showEditor && (
           <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+            {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
+              <button
+                type="button"
+                className="zoom-hud-reset"
+                title="Centrar en pantalla"
+                onClick={resetViewport}
+              >
+                Centrar
+              </button>
+            )}
             <button
               type="button"
               className="zoom-hud-btn"
@@ -263,16 +273,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             >
               +
             </button>
-            {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
-              <button
-                type="button"
-                className="zoom-hud-reset"
-                title="Centrar en pantalla"
-                onClick={resetViewport}
-              >
-                Centrar
-              </button>
-            )}
             <button
               type="button"
               className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}

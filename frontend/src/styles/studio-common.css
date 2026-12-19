@@ -1459,12 +1459,12 @@
 
 .study-workspace .zoom-hud-reset {
   padding: 0 8px;
-  margin-left: 2px;
+  margin-right: 2px;
   font-size: 11px;
   font-weight: 500;
   color: var(--accent);
-  border-left: 1px solid var(--border-subtle);
-  border-radius: 0 6px 6px 0;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 6px 0 0 6px;
 }
 
 .study-workspace .zoom-hud-btn.zoom-fs-btn {
@@ -2350,10 +2350,6 @@
 .study-workspace .zoom-fs-btn.is-active {
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-.study-workspace .zoom-hud-reset {
-  border-radius: 0;
 }
 
 .study-workspace .workspace-zoom-hud > :last-child {
