@@ -24,7 +24,7 @@ export const MURAL_INITIAL_CONFIG: StudioConfig = {
   environment: 'cdmx_hill',
   houseDensity: 'dense',
   muralScale: 1.0,
-  facadeRealism: 0.72,
+  facadeRealism: 0.58,
   haloEnabled: true,
   haloColor: '#2596e8',
   orbitSide: 'left',

@@ -107,7 +107,7 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     description:
       'Replica el efecto viral de los murales en cerros de CDMX: cientos de casas con ventanas y tinacos se alinean o pintan en vivo hasta revelar tu imagen.',
     highlights: [
-      'Hasta ~2,600 casas 3D con ventanas, sombras y tinacos',
+      'Hasta ~5,600 casas 3D con ventanas, sombras y tinacos',
       'Modos Órbita + Pintado, Ángulo secreto y Ola en vivo',
       'Halo de casas vecinas personalizable + 4 atmósferas',
     ],

@@ -9,9 +9,9 @@ import type {
   StudioConfig,
 } from '../types/mural';
 
-const MAX_HOUSES = 3200;
-const MAX_TINACOS = 1600;
-const MAX_TREES = 700;
+const MAX_HOUSES = 8200;
+const MAX_TINACOS = 3200;
+const MAX_TREES = 1100;
 
 interface EnvPalette {
   skyZenith: string;
@@ -29,7 +29,6 @@ interface EnvPalette {
   hillBase: string;
   hillDry: string;
   hillScrub: string;
-  streetColor: string;
   nightGlow: number;
   exposure: number;
   houseSwatches: string[];
@@ -38,136 +37,134 @@ interface EnvPalette {
 
 const ENV_PALETTES: Record<MuralEnvironment, EnvPalette> = {
   cdmx_hill: {
-    skyZenith: '#3a74ae',
-    skyMid: '#76a7d3',
-    skyHorizon: '#d3e3f0',
-    sunColor: '#fff6e5',
-    sunIntensity: 2.35,
-    sunDir: [28, 34, 24],
-    hemiSky: '#a8d0f5',
-    hemiGround: '#756652',
-    hemiIntensity: 1.05,
-    fogColor: '#cddde9',
-    fogNear: 52,
-    fogFar: 122,
-    hillBase: '#5d4d3e',
+    skyZenith: '#3b73ab',
+    skyMid: '#71a3cf',
+    skyHorizon: '#cfe0ee',
+    sunColor: '#fff8ec',
+    sunIntensity: 2.25,
+    sunDir: [26, 36, 30],
+    hemiSky: '#b7d7f2',
+    hemiGround: '#7a6c5a',
+    hemiIntensity: 1.25,
+    fogColor: '#c9dae8',
+    fogNear: 78,
+    fogFar: 175,
+    hillBase: '#5d4e40',
     hillDry: '#7b6852',
-    hillScrub: '#3d4530',
-    streetColor: '#4e4d49',
+    hillScrub: '#3e4431',
     nightGlow: 0.0,
-    exposure: 1.05,
+    exposure: 1.06,
     houseSwatches: [
-      '#ebece9',
-      '#d5d8da',
-      '#ebe5d8',
-      '#c2ced6',
-      '#d49d85',
-      '#c1d4cb',
-      '#e5d7ae',
-      '#aab0b5',
+      '#eceee9',
+      '#d9dcde',
+      '#ebe4d7',
+      '#c8d4dc',
+      '#d6a38d',
+      '#c7d8cf',
+      '#e5d8b4',
+      '#b4b9be',
       '#f2f3f0',
-      '#c9b8a8',
+      '#cebfb0',
     ],
-    treeSwatches: ['#2f3d28', '#3c4a2e', '#465232', '#263322'],
+    treeSwatches: ['#2f3b26', '#3c482c', '#454f30', '#273220'],
   },
   golden_sunset: {
     skyZenith: '#2c3d6b',
-    skyMid: '#a16b78',
-    skyHorizon: '#f5b77c',
-    sunColor: '#ffbe7d',
-    sunIntensity: 2.5,
-    sunDir: [-38, 17, 18],
-    hemiSky: '#e89d84',
-    hemiGround: '#4e3b31',
-    hemiIntensity: 0.92,
-    fogColor: '#e2ab82',
-    fogNear: 48,
-    fogFar: 118,
-    hillBase: '#503d34',
-    hillDry: '#7a5943',
-    hillScrub: '#3a3b28',
-    streetColor: '#453b38',
-    nightGlow: 0.12,
-    exposure: 1.04,
+    skyMid: '#9f6a76',
+    skyHorizon: '#f5b87e',
+    sunColor: '#ffc285',
+    sunIntensity: 2.4,
+    sunDir: [-36, 18, 22],
+    hemiSky: '#eba58d',
+    hemiGround: '#594237',
+    hemiIntensity: 1.05,
+    fogColor: '#e2ad85',
+    fogNear: 72,
+    fogFar: 165,
+    hillBase: '#534036',
+    hillDry: '#7c5b46',
+    hillScrub: '#3d3d29',
+    nightGlow: 0.14,
+    exposure: 1.05,
     houseSwatches: [
-      '#f0e2d2',
-      '#d8c3b4',
-      '#ebd5be',
-      '#c2b8be',
-      '#d98b6c',
-      '#b7bdae',
-      '#e8c996',
-      '#a89b96',
+      '#f2e5d5',
+      '#dac6b8',
+      '#edd8c2',
+      '#c8bcc2',
+      '#dc9273',
+      '#bcc2b3',
+      '#e9cc9d',
+      '#afa29d',
     ],
-    treeSwatches: ['#2d3623', '#3b4228', '#222b1e', '#454829'],
+    treeSwatches: ['#2c3522', '#3a4127', '#232b1d', '#444628'],
   },
   night_city: {
-    skyZenith: '#081022',
-    skyMid: '#13223e',
-    skyHorizon: '#2a3c58',
-    sunColor: '#9dbce8',
-    sunIntensity: 0.95,
-    sunDir: [22, 32, 24],
-    hemiSky: '#3b5685',
-    hemiGround: '#242029',
-    hemiIntensity: 0.72,
-    fogColor: '#1f2e47',
-    fogNear: 45,
-    fogFar: 110,
-    hillBase: '#212229',
-    hillDry: '#312f38',
-    hillScrub: '#18211c',
-    streetColor: '#1b1d24',
+    skyZenith: '#0f1d3b',
+    skyMid: '#213863',
+    skyHorizon: '#45618a',
+    sunColor: '#a8c6ed',
+    sunIntensity: 1.15,
+    sunDir: [20, 34, 28],
+    hemiSky: '#5273aa',
+    hemiGround: '#322b3b',
+    hemiIntensity: 0.95,
+    fogColor: '#2d4161',
+    fogNear: 74,
+    fogFar: 170,
+    hillBase: '#272933',
+    hillDry: '#3a3744',
+    hillScrub: '#1c2620',
     nightGlow: 1.0,
-    exposure: 1.08,
+    exposure: 1.14,
     houseSwatches: [
-      '#8d96a6',
-      '#747d8e',
-      '#9c968d',
-      '#687b92',
-      '#8c675d',
-      '#647873',
-      '#948b72',
-      '#5f6672',
+      '#9da7b8',
+      '#848e9e',
+      '#a8a39a',
+      '#788ca6',
+      '#9c756a',
+      '#748a84',
+      '#a69d83',
+      '#707887',
     ],
-    treeSwatches: ['#121d17', '#18261d', '#0f1913', '#1c2b20'],
+    treeSwatches: ['#18261e', '#203125', '#131f17', '#243628'],
   },
   coastal_hill: {
-    skyZenith: '#1672b8',
+    skyZenith: '#1674bc',
     skyMid: '#48a4de',
-    skyHorizon: '#c5e8f8',
+    skyHorizon: '#c9eafa',
     sunColor: '#fffbe8',
-    sunIntensity: 2.4,
-    sunDir: [24, 38, 28],
-    hemiSky: '#98dbff',
-    hemiGround: '#596e4d',
-    hemiIntensity: 1.12,
-    fogColor: '#c0e1f0',
-    fogNear: 54,
-    fogFar: 128,
-    hillBase: '#3f5b37',
-    hillDry: '#617a47',
+    sunIntensity: 2.35,
+    sunDir: [24, 38, 30],
+    hemiSky: '#a4defc',
+    hemiGround: '#5f7452',
+    hemiIntensity: 1.25,
+    fogColor: '#c3e2f1',
+    fogNear: 80,
+    fogFar: 180,
+    hillBase: '#415d39',
+    hillDry: '#637c48',
     hillScrub: '#2e4a2b',
-    streetColor: '#56595b',
     nightGlow: 0.0,
-    exposure: 1.04,
+    exposure: 1.05,
     houseSwatches: [
-      '#f4f1ea',
-      '#d8ebf4',
-      '#f2d398',
-      '#eb9b78',
-      '#b7e0cc',
-      '#dce2e8',
-      '#f0c2c2',
-      '#c3d1e6',
+      '#f5f2eb',
+      '#daecf5',
+      '#f4d69d',
+      '#ed9f7c',
+      '#bae2cf',
+      '#dfe5eb',
+      '#f2c6c6',
+      '#c7d4e8',
     ],
     treeSwatches: ['#254b27', '#325f2d', '#3f6d34', '#1f3e22'],
   },
 };
 
-const LOOK_TARGET = new THREE.Vector3(0, 6.4, -3.5);
-const SWEET_CAM_POS = new THREE.Vector3(0, 15.6, 29.8);
-const SWEET_CAM_FOV = 38;
+// Telephoto aerial drone vantage point matching CDMX / Ecatepec macromural composition:
+// Top ~22% blue sky, ~16% volcanic domes, ~38% giant painted hillside, bottom dense valley.
+const LOOK_TARGET = new THREE.Vector3(0, 8.6, -6.0);
+const SWEET_CAM_POS = new THREE.Vector3(0, 14.4, 54.0);
+const SWEET_CAM_FOV = 32;
 
 function makeRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -177,34 +174,44 @@ function makeRng(seed: number): () => number {
   };
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Seamless 3-zone Sierra de Guadalupe topography:
+ *  - z in [+32 .. +8]: gentle urban valley plain rising cleanly toward the slope
+ *  - z in [+8 .. -17]: steady climbing amphitheater hillside packed edge-to-edge with houses
+ *  - z in [-17 .. -48]: rounded dry volcanic peaks rising smoothly right behind the top row
+ */
 function getHillHeight(x: number, z: number): number {
-  // Base rising hillside across inhabited colonia (z: +20 down to -12)
-  const slopeT = Math.max(0, Math.min(1, (20 - z) / 32.0));
-  let y = Math.pow(slopeT, 1.1) * 11.4;
+  const slopeT = Math.max(0, Math.min(1, (26 - z) / 43.0));
+  let y = Math.pow(slopeT, 1.15) * 11.2;
 
-  // Gentle organic valley & ridge undulations
-  y += Math.sin(x * 0.075 + 0.35) * 0.58 + Math.cos(z * 0.13 - x * 0.045) * 0.38;
-  y += Math.sin(x * 0.21 + z * 0.17) * 0.14;
+  // Broad amphitheater curvature + gentle organic ripples (no vertical cliffs)
+  y += Math.sin(x * 0.055 + 0.35) * 0.48 + Math.cos(z * 0.095 - x * 0.03) * 0.32;
+  y += Math.sin(x * 0.16 + z * 0.14) * 0.12;
 
-  // Dramatic volcanic background hills ("Sierra de Guadalupe" silhouette) behind z < -11
-  if (z < -9) {
-    const mainDx = (x + 2.2) / 15.5;
-    const mainDz = (z + 22.8) / 11.2;
-    const mainPeak = Math.exp(-(mainDx * mainDx + mainDz * mainDz)) * 12.6;
+  // Softly blend in the volcanic peaks starting at z = -13 so houses climb onto the lower apron
+  const mountainFade = smoothstep(-12.5, -24.0, z);
+  if (mountainFade > 0.0001) {
+    const mainDx = (x + 3.5) / 18.0;
+    const mainDz = (z + 32.0) / 13.5;
+    const mainPeak = Math.exp(-(mainDx * mainDx + mainDz * mainDz)) * 10.6;
 
-    const leftDx = (x + 27.5) / 14.5;
-    const leftDz = (z + 24.5) / 12.0;
-    const leftPeak = Math.exp(-(leftDx * leftDx + leftDz * leftDz)) * 10.6;
+    const leftDx = (x + 33.0) / 18.0;
+    const leftDz = (z + 33.5) / 14.0;
+    const leftPeak = Math.exp(-(leftDx * leftDx + leftDz * leftDz)) * 9.0;
 
-    const rightDx = (x - 19.5) / 18.5;
-    const rightDz = (z + 22.5) / 11.5;
-    const rightRidge = Math.exp(-(rightDx * rightDx + rightDz * rightDz)) * 6.8;
+    const rightDx = (x - 24.0) / 23.0;
+    const rightDz = (z + 31.5) / 13.5;
+    const rightRidge = Math.exp(-(rightDx * rightDx + rightDz * rightDz)) * 6.0;
 
-    const backCrag =
-      (Math.sin(x * 0.32 + z * 0.28) * 0.45 + Math.cos(x * 0.19 - z * 0.41) * 0.35) *
-      Math.max(0, Math.min(1, (-10 - z) / 10));
+    const rockyDetail =
+      Math.sin(x * 0.28 + z * 0.22) * 0.32 + Math.cos(x * 0.17 - z * 0.35) * 0.25;
 
-    y += mainPeak + leftPeak + rightRidge + backCrag;
+    y += (mainPeak + leftPeak + rightRidge + rockyDetail) * mountainFade;
   }
 
   return y;
@@ -249,57 +256,70 @@ function createSkyDome(palette: EnvPalette): {
       varying vec3 vDir;
       void main() {
         float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
-        sky = mix(sky, uZenith, smoothstep(0.22, 0.85, h));
+        vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
+        sky = mix(sky, uZenith, smoothstep(0.18, 0.72, h));
         float sunAmt = max(dot(normalize(vDir), normalize(uSunDir)), 0.0);
-        sky += uSunCol * (pow(sunAmt, 36.0) * 0.28 + pow(sunAmt, 240.0) * 0.85);
+        sky += uSunCol * (pow(sunAmt, 42.0) * 0.24 + pow(sunAmt, 260.0) * 0.75);
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
   });
-  const geo = new THREE.SphereGeometry(148, 28, 18);
+  const geo = new THREE.SphereGeometry(190, 28, 18);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }
 
+/** High-resolution volcanic soil & micro-scrub texture (replaces chunky mountain boulders). */
 function createTerrainTexture(palette: EnvPalette): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = 1024;
+  c.height = 1024;
   const ctx = c.getContext('2d')!;
   const rng = makeRng(90210);
 
   ctx.fillStyle = palette.hillBase;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 1024, 1024);
 
-  // Dusty gravel / dry hillside patches
-  for (let i = 0; i < 650; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const r = 6 + rng() * 24;
-    ctx.fillStyle = rng() > 0.45 ? palette.hillDry : palette.hillScrub;
-    ctx.globalAlpha = 0.08 + rng() * 0.14;
+  // Soft dry earth, eroded trails & rocky slope patches
+  for (let i = 0; i < 1600; i++) {
+    const x = rng() * 1024;
+    const y = rng() * 1024;
+    const r = 8 + rng() * 34;
+    ctx.fillStyle = rng() > 0.48 ? palette.hillDry : palette.hillScrub;
+    ctx.globalAlpha = 0.06 + rng() * 0.14;
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * (0.55 + rng() * 0.5), rng() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(x, y, r, r * (0.4 + rng() * 0.55), rng() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Fine rocky & dry shrub speckles
+  // Fine chaparral/scrub dots matching real Sierra de Guadalupe hill texture
   ctx.globalAlpha = 1;
-  for (let i = 0; i < 4200; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const sz = 1 + rng() * 2.8;
-    ctx.fillStyle =
-      rng() > 0.58 ? 'rgba(220, 200, 175, 0.12)' : rng() > 0.28 ? palette.hillScrub : 'rgba(28, 24, 20, 0.18)';
-    ctx.fillRect(x, y, sz, sz);
+  for (let i = 0; i < 14000; i++) {
+    const x = rng() * 1024;
+    const y = rng() * 1024;
+    const sz = 1 + rng() * 3.2;
+    const pick = rng();
+    if (pick > 0.72) {
+      ctx.fillStyle = 'rgba(218, 198, 172, 0.12)';
+      ctx.fillRect(x, y, sz, sz * 0.8);
+    } else if (pick > 0.25) {
+      ctx.fillStyle = palette.hillScrub;
+      ctx.globalAlpha = 0.35 + rng() * 0.4;
+      ctx.beginPath();
+      ctx.arc(x, y, sz * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = 'rgba(20, 17, 14, 0.24)';
+      ctx.fillRect(x, y, sz, sz);
+    }
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 4);
+  tex.repeat.set(4, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -375,8 +395,8 @@ export class MuralScene3D {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(palette.fogColor, palette.fogNear, palette.fogFar);
 
-    this.camera = new THREE.PerspectiveCamera(44, width / Math.max(1, height), 0.2, 220);
-    this.sweetCamera = new THREE.PerspectiveCamera(SWEET_CAM_FOV, 1.0, 0.5, 220);
+    this.camera = new THREE.PerspectiveCamera(SWEET_CAM_FOV, width / Math.max(1, height), 0.5, 280);
+    this.sweetCamera = new THREE.PerspectiveCamera(SWEET_CAM_FOV, 1.0, 0.5, 280);
     this.sweetCamera.position.copy(SWEET_CAM_POS);
     this.sweetCamera.lookAt(LOOK_TARGET);
     this.sweetCamera.updateMatrixWorld(true);
@@ -400,32 +420,36 @@ export class MuralScene3D {
     this.sunLight.position.set(...palette.sunDir);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 6;
-    this.sunLight.shadow.camera.far = 110;
-    this.sunLight.shadow.camera.left = -36;
-    this.sunLight.shadow.camera.right = 36;
-    this.sunLight.shadow.camera.top = 34;
+    this.sunLight.shadow.camera.near = 8;
+    this.sunLight.shadow.camera.far = 140;
+    this.sunLight.shadow.camera.left = -46;
+    this.sunLight.shadow.camera.right = 46;
+    this.sunLight.shadow.camera.top = 36;
     this.sunLight.shadow.camera.bottom = -28;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.00045;
     this.scene.add(this.sunLight);
 
-    // Terrain mesh (colonia slope + volcanic background hills)
-    const terrainGeo = new THREE.PlaneGeometry(86, 62, 108, 78);
+    // Wide terrain spanning far past foreground edge (z=+48) and past volcanic peaks (z=-54)
+    const terrainGeo = new THREE.PlaneGeometry(142, 108, 136, 104);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position as THREE.BufferAttribute;
     const vertCols = new Float32Array(pos.count * 3);
     const colTmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
-      const z = pos.getZ(i) - 5.0; // span z: -36 .. +26
+      const z = pos.getZ(i) - 3.0; // span z: -57 .. +51 (zero sky leaks at bottom of 9:16!)
       const y = getHillHeight(x, z);
       pos.setZ(i, z);
       pos.setY(i, y);
 
-      // Darken street-level valley floor subtly while keeping upper volcanic peaks dusty olive-brown
-      const isPeak = z < -11.5;
-      const tone = isPeak ? 0.92 + Math.sin(x * 0.25 + z * 0.35) * 0.08 : 0.72;
-      colTmp.setRGB(tone, tone * 0.98, tone * 0.94);
+      // Darken inhabited valley streets slightly so cracks between houses read as dark alleys;
+      // keep volcanic peaks bright dry brown/olive with organic shading.
+      const peakMix = smoothstep(-13.5, -20.0, z);
+      const ridgeVar = Math.sin(x * 0.22 + z * 0.31) * 0.08 + Math.cos(x * 0.14 - z * 0.27) * 0.06;
+      const urbanTone = 0.50;
+      const peakTone = 0.96 + ridgeVar;
+      const t = urbanTone + (peakTone - urbanTone) * peakMix;
+      colTmp.setRGB(t, t * 0.98, t * 0.94);
       vertCols[i * 3] = colTmp.r;
       vertCols[i * 3 + 1] = colTmp.g;
       vertCols[i * 3 + 2] = colTmp.b;
@@ -438,23 +462,22 @@ export class MuralScene3D {
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: terrainTex,
       vertexColors: true,
-      roughness: 0.96,
+      roughness: 0.98,
       metalness: 0.0,
     });
     this.terrainMesh = new THREE.Mesh(terrainGeo, this.terrainMat);
     this.terrainMesh.receiveShadow = true;
     this.scene.add(this.terrainMesh);
 
-    // Placeholder mural texture until image is bound
     this.muralTex = createPlaceholderTexture();
 
     this.houseUniforms = {
       uMuralTex: { value: this.muralTex },
       uSweetViewProj: { value: this.sweetViewProj },
-      uMuralCenterNdc: { value: new THREE.Vector2(0.0, 0.04) },
+      uMuralCenterNdc: { value: new THREE.Vector2(0.0, -0.06) },
       uMuralHalfExtents: { value: new THREE.Vector2(0.36, 0.36) },
       uPaintProgress: { value: 1.0 },
-      uRealism: { value: 0.72 },
+      uRealism: { value: 0.58 },
       uHaloEnabled: { value: 1.0 },
       uHaloColor: { value: new THREE.Color('#2596e8') },
       uNightGlow: { value: palette.nightGlow },
@@ -463,12 +486,12 @@ export class MuralScene3D {
     this.houseGeo = new THREE.BoxGeometry(1, 1, 1);
     this.houseMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.02,
     });
 
     const uniformsRef = this.houseUniforms;
-    this.houseMat.customProgramCacheKey = () => 'mural-hillside-houses-v1';
+    this.houseMat.customProgramCacheKey = () => 'mural-hillside-houses-v3';
     this.houseMat.onBeforeCompile = (shader) => {
       shader.uniforms.uMuralTex = uniformsRef.uMuralTex;
       shader.uniforms.uSweetViewProj = uniformsRef.uSweetViewProj;
@@ -486,24 +509,26 @@ export class MuralScene3D {
           `#include <common>
           attribute vec3 aBaseCol;
           attribute float aPaintOrder;
-          attribute float aHaloMask;
           attribute float aHouseSeed;
           varying vec3 vMuralWorldPos;
+          varying vec3 vHouseCenterNdc;
           varying vec3 vLocalPos;
           varying vec3 vLocalNorm;
           varying vec3 vBaseCol;
           varying vec3 vHouseScale;
           varying float vPaintOrder;
-          varying float vHaloMask;
-          varying float vHouseSeed;`,
+          varying float vHouseSeed;
+          uniform mat4 uSweetViewProj;`,
         )
         .replace(
           '#include <worldpos_vertex>',
           `#include <worldpos_vertex>
           vec4 muralWp = vec4(transformed, 1.0);
+          vec4 houseCenterWp = vec4(0.0, 0.25, 0.0, 1.0);
           vec3 hScale = vec3(1.0);
           #ifdef USE_INSTANCING
             muralWp = instanceMatrix * muralWp;
+            houseCenterWp = instanceMatrix * houseCenterWp;
             hScale = vec3(
               length(instanceMatrix[0].xyz),
               length(instanceMatrix[1].xyz),
@@ -511,13 +536,15 @@ export class MuralScene3D {
             );
           #endif
           muralWp = modelMatrix * muralWp;
+          houseCenterWp = modelMatrix * houseCenterWp;
+          vec4 hcClip = uSweetViewProj * houseCenterWp;
+          vHouseCenterNdc = vec3(hcClip.xy / max(0.0001, hcClip.w), hcClip.w);
           vMuralWorldPos = muralWp.xyz;
           vLocalPos = position;
           vLocalNorm = normal;
           vBaseCol = aBaseCol;
           vHouseScale = hScale;
           vPaintOrder = aPaintOrder;
-          vHaloMask = aHaloMask;
           vHouseSeed = aHouseSeed;`,
         );
 
@@ -535,12 +562,12 @@ export class MuralScene3D {
           uniform vec3 uHaloColor;
           uniform float uNightGlow;
           varying vec3 vMuralWorldPos;
+          varying vec3 vHouseCenterNdc;
           varying vec3 vLocalPos;
           varying vec3 vLocalNorm;
           varying vec3 vBaseCol;
           varying vec3 vHouseScale;
           varying float vPaintOrder;
-          varying float vHaloMask;
           varying float vHouseSeed;
 
           float muralHash(vec2 p) {
@@ -550,10 +577,11 @@ export class MuralScene3D {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          // Anamorphic projection from exact sweet-spot camera
+          // Per-pixel anamorphic projection from exact sweet-spot camera
           vec4 scClip = uSweetViewProj * vec4(vMuralWorldPos, 1.0);
           vec2 scNdc = scClip.xy / max(0.0001, scClip.w);
-          vec2 muralUv = (scNdc - uMuralCenterNdc) / max(vec2(0.0001), uMuralHalfExtents * 2.0) + 0.5;
+          vec2 safeHalf = max(vec2(0.001), uMuralHalfExtents);
+          vec2 muralUv = (scNdc - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
           float inBounds =
             step(0.0, muralUv.x) * step(muralUv.x, 1.0) *
             step(0.0, muralUv.y) * step(muralUv.y, 1.0) *
@@ -563,54 +591,66 @@ export class MuralScene3D {
           float paintAmt = smoothstep(vPaintOrder - 0.04, vPaintOrder + 0.025, uPaintProgress);
           float subjectMask = clamp(projTex.a, 0.0, 1.0) * inBounds * paintAmt;
 
-          // Authentic Mexican colonia backing halo behind the painted subject
-          float haloAmt = uHaloEnabled * vHaloMask * paintAmt * (1.0 - subjectMask * 0.92);
-          vec3 colOut = mix(vBaseCol, uHaloColor, haloAmt * 0.88);
-          colOut = mix(colOut, projTex.rgb, subjectMask);
+          // Dynamic diagonal backing halo hugging the ACTUAL mural extents (Ecatepec / Dr. Simi style!)
+          // Evaluated per house center so entire neighbor houses flip blue cleanly instead of half-stripes.
+          vec2 hRel = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * vec2(1.42, 1.18));
+          // Slight diagonal street sweep toward upper-right like reference photo
+          float diagBias = hRel.x * 0.25 - hRel.y * 0.22;
+          float hDist = length(hRel) - diagBias * 0.28 + (vHouseSeed - 0.5) * 0.34;
+          float inHaloHouse = step(hDist, 1.04) * step(0.0, vHouseCenterNdc.z);
+          float haloAmt = uHaloEnabled * inHaloHouse * paintAmt * (1.0 - subjectMask * 0.96);
 
-          // Procedural concrete stucco, parapet lip, recessed dark windows & night lights
+          vec3 colOut = mix(vBaseCol, uHaloColor, haloAmt * 0.92);
+          // Slight daylight pigment lift on painted mural walls so whites/colors shine cleanly
+          vec3 liftedPaint = projTex.rgb * 1.12;
+          colOut = mix(colOut, liftedPaint, subjectMask);
+
+          // Procedural concrete stucco, parapet roof edges, crisp dark windows anchored from roofline down
           float isRoof = step(0.65, abs(vLocalNorm.y));
-          float grain = (muralHash(floor(vMuralWorldPos.xz * 7.5 + vMuralWorldPos.y * 5.0)) - 0.5) * 0.14;
+          float grain = (muralHash(floor(vMuralWorldPos.xz * 8.0 + vMuralWorldPos.y * 5.0)) - 0.5) * 0.065;
           float detailMod = 1.0 + grain;
           float windowCut = 1.0;
           float nightLit = 0.0;
 
           if (isRoof > 0.5) {
             float edge = max(abs(vLocalPos.x), abs(vLocalPos.z));
-            float parapet = smoothstep(0.38, 0.48, edge);
-            // Slightly weathered concrete roofs, crisp dark lip shadow inside parapet
-            float innerShadow = smoothstep(0.32, 0.41, edge) * (1.0 - parapet);
-            detailMod *= (0.93 - innerShadow * 0.18 + parapet * 0.06);
+            float parapet = smoothstep(0.39, 0.48, edge);
+            float innerShadow = smoothstep(0.31, 0.40, edge) * (1.0 - parapet);
+            detailMod *= (0.97 - innerShadow * 0.14 + parapet * 0.05);
           } else {
-            // Vertical concrete walls with floor bands and dark recessed windows/doors
             float faceCoord = abs(vLocalNorm.x) > 0.5 ? vLocalPos.z * vHouseScale.z : vLocalPos.x * vHouseScale.x;
-            float wy = (vLocalPos.y + 0.5) * vHouseScale.y;
-            float gx = fract(faceCoord * 1.45 + vHouseSeed * 2.1);
-            float gy = fract(wy * 1.25);
-            float cellId = floor(faceCoord * 1.45 + vHouseSeed * 2.1) + floor(wy * 1.25) * 13.0;
-            float winExists = step(0.32, muralHash(vec2(cellId, vHouseSeed * 37.0)));
+            // Measure downward from top roofline so every story has crisp evenly spaced windows (no buried-foundation squish!)
+            float depthFromRoof = (0.5 - vLocalPos.y) * vHouseScale.y;
+            float floorBand = floor(depthFromRoof / 0.34);
+            float gx = fract(faceCoord * 2.35 + vHouseSeed * 3.1 + floorBand * 0.15);
+            float gy = fract(depthFromRoof / 0.34);
+            float cellId = floor(faceCoord * 2.35 + vHouseSeed * 3.1) + floorBand * 19.0;
+            float winExists = step(0.30, muralHash(vec2(cellId, vHouseSeed * 43.0)));
             float winRect =
-              step(0.26, gx) * step(gx, 0.74) *
-              step(0.32, gy) * step(gy, 0.76) *
-              step(0.45, wy) * winExists;
-            windowCut = 1.0 - winRect * 0.80;
-            // Subtle shadow at base plinth and floor line
-            float floorShade = 0.84 + 0.16 * smoothstep(0.0, 0.35, vLocalPos.y + 0.5);
+              step(0.24, gx) * step(gx, 0.76) *
+              step(0.30, gy) * step(gy, 0.76) *
+              step(0.11, depthFromRoof) * winExists;
+            // Crisp architectural window slits cutting cleanly through painted walls
+            windowCut = 1.0 - winRect * 0.72;
+            float floorShade = 0.92 + 0.08 * smoothstep(1.2, 0.0, depthFromRoof);
             detailMod *= floorShade;
             if (uNightGlow > 0.01 && winRect > 0.5) {
-              nightLit = step(0.62, muralHash(vec2(cellId * 3.1, vHouseSeed * 91.0))) * uNightGlow;
+              nightLit = step(0.56, muralHash(vec2(cellId * 3.7, vHouseSeed * 97.0))) * uNightGlow;
+              nightLit *= mix(1.0, 0.25, subjectMask);
             }
           }
 
           float realism = clamp(uRealism, 0.0, 1.0);
-          float unpaintedWeight = 1.0 - subjectMask;
-          // Unpainted houses always keep crisp windows; painted mural blends windows/concrete by realism slider
-          float finalWin = mix(windowCut, mix(1.0, windowCut, 0.18 + 0.82 * realism), subjectMask);
-          float finalMod = mix(detailMod, mix(1.0, detailMod, 0.20 + 0.80 * realism), subjectMask);
-          // Tiny extra darkening along lower house walls for depth even on bright painted figures
-          float depthTint = mix(1.0, isRoof > 0.5 ? 1.0 : 0.90, 0.3 + 0.7 * realism * (1.0 - unpaintedWeight * 0.0));
-          diffuseColor.rgb = colOut * finalMod * finalWin * depthTint;
-          diffuseColor.rgb += vec3(1.0, 0.78, 0.42) * nightLit * 1.35;`,
+          // Unpainted colonia always displays sharp windows & concrete; painted mural blends them by slider
+          float finalWin = mix(windowCut, mix(1.0, windowCut, 0.16 + 0.74 * realism), subjectMask);
+          float finalMod = mix(detailMod, mix(1.0, detailMod, 0.18 + 0.68 * realism), subjectMask);
+          float depthTint = mix(1.0, isRoof > 0.5 ? 1.02 : 0.94, 0.25 + 0.50 * realism);
+          diffuseColor.rgb = colOut * finalMod * finalWin * depthTint;`
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * nightLit * 1.65;`,
         );
     };
 
@@ -619,15 +659,13 @@ export class MuralScene3D {
     this.houseMesh.receiveShadow = true;
     this.houseMesh.frustumCulled = false;
 
-    // Pre-allocate custom per-instance attributes
     this.houseGeo.setAttribute('aBaseCol', new THREE.InstancedBufferAttribute(new Float32Array(MAX_HOUSES * 3), 3));
     this.houseGeo.setAttribute('aPaintOrder', new THREE.InstancedBufferAttribute(new Float32Array(MAX_HOUSES), 1));
-    this.houseGeo.setAttribute('aHaloMask', new THREE.InstancedBufferAttribute(new Float32Array(MAX_HOUSES), 1));
     this.houseGeo.setAttribute('aHouseSeed', new THREE.InstancedBufferAttribute(new Float32Array(MAX_HOUSES), 1));
     this.scene.add(this.houseMesh);
 
-    // Rooftop Rotoplas-style water tanks ("tinacos")
-    const tinacoGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.17, 7);
+    // Miniature Rotoplas-style rooftop water tanks ("tinacos")
+    const tinacoGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.12, 6);
     this.tinacoMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.65,
@@ -639,8 +677,8 @@ export class MuralScene3D {
     this.tinacoMesh.frustumCulled = false;
     this.scene.add(this.tinacoMesh);
 
-    // Hillside olive/pine trees
-    const treeGeo = new THREE.DodecahedronGeometry(0.45, 0);
+    // Low organic valley trees clustered in street gaps & courtyards (never giant mountain boulders!)
+    const treeGeo = new THREE.IcosahedronGeometry(0.32, 0);
     this.treeMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.96,
@@ -678,29 +716,18 @@ export class MuralScene3D {
     this.camera.updateProjectionMatrix();
   }
 
-  public setMuralSource(alphaMaskCanvas: HTMLCanvasElement, muralWorldW: number, muralWorldH: number): void {
+  public setMuralSource(alphaMaskCanvas: HTMLCanvasElement, _muralWorldW: number, _muralWorldH: number): void {
     if (this.disposed) return;
     if (this.muralTex) this.muralTex.dispose();
     const tex = new THREE.CanvasTexture(alphaMaskCanvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
     this.muralTex = tex;
     this.houseUniforms.uMuralTex.value = tex;
-
-    // Fit mural aspect cleanly inside the sweet-spot canonical NDC frame
-    const aspect = muralWorldW / Math.max(0.01, muralWorldH);
-    const maxSpan = 0.72;
-    let halfW = maxSpan * 0.5;
-    let halfH = maxSpan * 0.5;
-    if (aspect >= 1) {
-      halfH = halfW / aspect;
-    } else {
-      halfW = halfH * aspect;
-    }
-    this.houseUniforms.uMuralHalfExtents.value.set(halfW, halfH);
   }
 
   private applyEnvironmentPalette(env: MuralEnvironment): void {
@@ -743,8 +770,9 @@ export class MuralScene3D {
     const palette = ENV_PALETTES[env];
     const rng = makeRng(density === 'ultra' ? 7731 : density === 'dense' ? 4219 : 1337);
 
-    const step = density === 'ultra' ? 0.96 : density === 'dense' ? 1.16 : 1.46;
-    const streetAngle = 0.2;
+    // Compact, authentic Mexican hillside rooftops packed closely across a wide basin
+    const step = density === 'ultra' ? 0.84 : density === 'dense' ? 0.98 : 1.18;
+    const streetAngle = 0.21;
     const cosA = Math.cos(streetAngle);
     const sinA = Math.sin(streetAngle);
 
@@ -753,101 +781,106 @@ export class MuralScene3D {
 
     const baseColAttr = this.houseGeo.attributes.aBaseCol as THREE.InstancedBufferAttribute;
     const paintOrderAttr = this.houseGeo.attributes.aPaintOrder as THREE.InstancedBufferAttribute;
-    const haloMaskAttr = this.houseGeo.attributes.aHaloMask as THREE.InstancedBufferAttribute;
     const seedAttr = this.houseGeo.attributes.aHouseSeed as THREE.InstancedBufferAttribute;
 
     let hIdx = 0;
     let tnIdx = 0;
     let trIdx = 0;
 
-    const uMin = -28;
-    const uMax = 28;
-    const vMin = -18;
-    const vMax = 24;
+    // Build cumulative row/column coordinates covering past bottom edge of 9:16 & oblique orbit
+    const vCoords: number[] = [];
+    for (let v = -27, r = 0; v <= 48; r++) {
+      vCoords.push(v);
+      v += step + (r % 6 === 5 ? step * 0.30 : 0);
+    }
+    const uCoords: number[] = [];
+    for (let u = -44, c = 0; u <= 44; c++) {
+      uCoords.push(u);
+      u += step + (c % 5 === 4 ? step * 0.34 : 0);
+    }
 
-    const rows = Math.floor((vMax - vMin) / step);
-    const cols = Math.floor((uMax - uMin) / step);
+    for (let r = 0; r < vCoords.length && hIdx < MAX_HOUSES; r++) {
+      const v = vCoords[r];
+      for (let c = 0; c < uCoords.length && hIdx < MAX_HOUSES; c++) {
+        const u = uCoords[c];
 
-    for (let r = 0; r < rows && hIdx < MAX_HOUSES; r++) {
-      // Narrow sloped cross streets every ~5 rows
-      const rowStreetGap = r % 5 === 0 ? 0.42 : 0;
-      const v = vMin + r * step + rowStreetGap;
-      for (let c = 0; c < cols && hIdx < MAX_HOUSES; c++) {
-        // Sloped diagonal barrio avenues every ~5 columns
-        const colStreetGap = c % 5 === 0 ? 0.48 : 0;
-        const u = uMin + c * step + colStreetGap;
+        const wx = u * cosA - v * sinA + (rng() - 0.5) * step * 0.14;
+        const wz = u * sinA + v * cosA + (rng() - 0.5) * step * 0.14;
 
-        const wx = u * cosA - v * sinA + (rng() - 0.5) * 0.22;
-        const wz = u * sinA + v * cosA + (rng() - 0.5) * 0.22;
-
-        // Keep neighborhood inside hillside footprint below volcanic ridge peaks
-        const maxBackZ = -10.8 + Math.sin(wx * 0.14) * 1.4 - (Math.abs(wx) > 15 ? 1.8 : 0);
-        if (wz < maxBackZ || wz > 20.5 || Math.abs(wx) > 29.5) continue;
+        // Organic upper treeline hugging the base of the volcanic domes smoothly (zero bare gap!)
+        const edgeCurve = Math.sin(wx * 0.11 + 0.6) * 1.4 + Math.cos(wx * 0.24 - 0.5) * 0.7;
+        const maxBackZ = -18.5 + edgeCurve;
+        if (wz < maxBackZ || wz > 43.0 || Math.abs(wx) > 43.0) continue;
 
         const gy = getHillHeight(wx, wz);
 
-        // Occasional courtyard / empty lot (rarer right in the central mural face)
-        const distCenter = Math.hypot(wx * 0.85, (wz + 1.5) * 1.05);
-        const vacantProb = distCenter < 10 ? 0.03 : 0.11;
+        // Occasional courtyard / green pocket (kept ultra rare in central mural face)
+        const distCenter = Math.hypot(wx * 0.78, (wz + 3.0) * 0.92);
+        const isValleyFore = wz > 8.5;
+        const vacantProb = distCenter < 12 ? 0.012 : isValleyFore ? 0.10 : 0.055;
         if (rng() < vacantProb) {
-          if (trIdx < MAX_TREES && rng() < 0.72) {
-            const s = 0.7 + rng() * 0.75;
-            dummy.position.set(wx, gy + s * 0.36, wz);
-            dummy.rotation.set(rng() * 0.2, rng() * Math.PI * 2, rng() * 0.2);
-            dummy.scale.set(s * (0.9 + rng() * 0.4), s * (0.85 + rng() * 0.45), s * (0.9 + rng() * 0.4));
-            dummy.updateMatrix();
-            this.treeMesh.setMatrixAt(trIdx, dummy.matrix);
-            colorTmp.set(palette.treeSwatches[Math.floor(rng() * palette.treeSwatches.length)]);
-            this.treeMesh.setColorAt(trIdx, colorTmp);
-            trIdx++;
+          if (trIdx < MAX_TREES && rng() < 0.85) {
+            const tufts = isValleyFore ? 2 : 1;
+            for (let t = 0; t < tufts && trIdx < MAX_TREES; t++) {
+              const s = isValleyFore ? 0.68 + rng() * 0.78 : 0.42 + rng() * 0.45;
+              dummy.position.set(
+                wx + (rng() - 0.5) * step * 0.55,
+                gy + s * 0.20,
+                wz + (rng() - 0.5) * step * 0.55,
+              );
+              dummy.rotation.set(rng() * 0.2, rng() * Math.PI * 2, rng() * 0.2);
+              dummy.scale.set(s * (1.0 + rng() * 0.45), s * (0.62 + rng() * 0.4), s * (1.0 + rng() * 0.45));
+              dummy.updateMatrix();
+              this.treeMesh.setMatrixAt(trIdx, dummy.matrix);
+              colorTmp.set(palette.treeSwatches[Math.floor(rng() * palette.treeSwatches.length)]);
+              this.treeMesh.setColorAt(trIdx, colorTmp);
+              trIdx++;
+            }
           }
           continue;
         }
 
-        // Authentic flat-roofed concrete Mexican house proportions
-        const w = step * (0.72 + rng() * 0.26);
-        const d = step * (0.70 + rng() * 0.26);
-        const stories = rng() < 0.16 ? 2.15 : rng() < 0.62 ? 1.38 : 0.92;
-        const h = stories * (0.68 + rng() * 0.22);
-        const sinkDepth = 0.95;
+        // Authentic flat-roofed rectangular concrete houses (wider than tall, slight story variation)
+        const w = step * (0.78 + rng() * 0.22);
+        const d = step * (0.76 + rng() * 0.24);
+        const tallPick = rng();
+        const visibleH =
+          (tallPick < 0.12 ? 1.05 : tallPick < 0.56 ? 0.68 : 0.44) * (0.85 + rng() * 0.30);
+        // Deep foundations so sloped hillside houses NEVER float or show bottoms!
+        const sinkDepth = 2.8;
 
-        dummy.position.set(wx, gy - sinkDepth + (h + sinkDepth) * 0.5, wz);
-        dummy.rotation.set(0, streetAngle + (rng() - 0.5) * 0.09, 0);
-        dummy.scale.set(w, h + sinkDepth, d);
+        dummy.position.set(wx, gy - sinkDepth + (visibleH + sinkDepth) * 0.5, wz);
+        dummy.rotation.set(0, streetAngle + (rng() - 0.5) * 0.08, 0);
+        dummy.scale.set(w, visibleH + sinkDepth, d);
         dummy.updateMatrix();
         this.houseMesh.setMatrixAt(hIdx, dummy.matrix);
 
-        // Unpainted colonia palette
         colorTmp.set(palette.houseSwatches[Math.floor(rng() * palette.houseSwatches.length)]);
         baseColAttr.setXYZ(hIdx, colorTmp.r, colorTmp.g, colorTmp.b);
 
-        // Organic radial + slight top-down paint wave
-        const ndx = wx / 14.0;
-        const ndz = (wz + 1.5) / 13.0;
-        const wave = Math.min(0.95, Math.max(0.02, (Math.hypot(ndx, ndz) * 0.62 + (wz + 12) / 36 * 0.28 + rng() * 0.14)));
+        // Radial + top-down organic paint sweep wave
+        const ndx = wx / 17.5;
+        const ndz = (wz + 3.0) / 14.5;
+        const wave = Math.min(
+          0.95,
+          Math.max(0.02, Math.hypot(ndx, ndz) * 0.60 + ((wz + 17) / 42) * 0.26 + rng() * 0.14),
+        );
         paintOrderAttr.setX(hIdx, wave);
-
-        // Backing accent halo cluster (like bright blue houses around Doom / Dr. Simi!)
-        const haloEllipse = Math.hypot((wx - 0.2) / 11.4, (wz + 2.6) / 8.8);
-        const haloNoise = Math.sin(wx * 0.36 + wz * 0.29) * 0.16 + (rng() - 0.5) * 0.22;
-        const haloMask = haloEllipse + haloNoise < 0.92 ? 1.0 - Math.max(0, haloEllipse - 0.55) * 0.85 : 0.0;
-        haloMaskAttr.setX(hIdx, Math.max(0, Math.min(1, haloMask)));
-
         seedAttr.setX(hIdx, rng());
 
-        // Rooftop water tank ("tinaco") on ~42% of houses
-        if (tnIdx < MAX_TINACOS && rng() < 0.42) {
+        // Miniature rooftop tinacos on ~38% of houses
+        if (tnIdx < MAX_TINACOS && rng() < 0.38) {
           const txOff = (rng() - 0.5) * w * 0.46;
           const tzOff = (rng() - 0.5) * d * 0.46;
           const rx = txOff * Math.cos(streetAngle) - tzOff * Math.sin(streetAngle);
           const rz = txOff * Math.sin(streetAngle) + tzOff * Math.cos(streetAngle);
-          dummy.position.set(wx + rx, gy + h + 0.085, wz + rz);
+          dummy.position.set(wx + rx, gy + visibleH + 0.055, wz + rz);
           dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-          const ts = 0.72 + rng() * 0.38;
+          const ts = 0.72 + rng() * 0.35;
           dummy.scale.set(ts, ts, ts);
           dummy.updateMatrix();
           this.tinacoMesh.setMatrixAt(tnIdx, dummy.matrix);
-          colorTmp.set(rng() > 0.28 ? '#181c24' : '#c9d1d9');
+          colorTmp.set(rng() > 0.25 ? '#1b1f27' : '#d1d5db');
           this.tinacoMesh.setColorAt(tnIdx, colorTmp);
           tnIdx++;
         }
@@ -856,15 +889,16 @@ export class MuralScene3D {
       }
     }
 
-    // Extra volcanic hill scrub bushes along the ridge line behind the colonia
+    // Subtle low olive shrub clusters tucked strictly along the foothill transition (not chunky dots on peaks)
     while (trIdx < MAX_TREES) {
-      const tx = (rng() - 0.5) * 64;
-      const tz = -11.2 - rng() * 14.5;
+      const tx = (rng() - 0.5) * 78;
+      const edgeZ = -18.5 + Math.sin(tx * 0.11 + 0.6) * 1.4;
+      const tz = edgeZ - 0.4 - rng() * 3.8;
       const gy = getHillHeight(tx, tz);
-      const s = 0.55 + rng() * 0.95;
-      dummy.position.set(tx, gy + s * 0.24, tz);
-      dummy.rotation.set(rng() * 0.3, rng() * Math.PI * 2, rng() * 0.3);
-      dummy.scale.set(s * (1.0 + rng() * 0.5), s * (0.62 + rng() * 0.4), s * (1.0 + rng() * 0.5));
+      const s = 0.28 + rng() * 0.42;
+      dummy.position.set(tx, gy + s * 0.14, tz);
+      dummy.rotation.set(rng() * 0.2, rng() * Math.PI * 2, rng() * 0.2);
+      dummy.scale.set(s * (1.1 + rng() * 0.5), s * (0.45 + rng() * 0.3), s * (1.1 + rng() * 0.5));
       dummy.updateMatrix();
       this.treeMesh.setMatrixAt(trIdx, dummy.matrix);
       colorTmp.set(palette.treeSwatches[Math.floor(rng() * palette.treeSwatches.length)]);
@@ -877,7 +911,6 @@ export class MuralScene3D {
     this.houseMesh.instanceMatrix.needsUpdate = true;
     baseColAttr.needsUpdate = true;
     paintOrderAttr.needsUpdate = true;
-    haloMaskAttr.needsUpdate = true;
     seedAttr.needsUpdate = true;
 
     this.tinacoMesh.count = tnIdx;
@@ -905,38 +938,42 @@ export class MuralScene3D {
       this.rebuildNeighborhood(config.houseDensity, config.environment);
     }
 
-    // Update mural scale keeping original image aspect locked
+    // Calibrate projected mural footprint in sweet-spot canonical NDC so 100% of the subject
+    // (including crown/forehead!) sits heroically across the hillside houses with zero ridge clip.
     const imgAspect = muralWorldW / Math.max(0.01, muralWorldH);
-    const span = 0.62 * Math.max(0.55, Math.min(1.4, config.muralScale));
-    let halfW = span * 0.5;
-    let halfH = span * 0.5;
-    if (imgAspect >= 1) {
+    const scale = Math.max(0.55, Math.min(1.4, config.muralScale));
+    const maxSpanW = 0.88 * scale;
+    const maxSpanH = 0.62 * scale;
+    let halfW = maxSpanH * imgAspect * 0.5;
+    let halfH = maxSpanH * 0.5;
+    if (halfW * 2 > maxSpanW) {
+      halfW = maxSpanW * 0.5;
       halfH = halfW / imgAspect;
-    } else {
-      halfW = halfH * imgAspect;
     }
     this.houseUniforms.uMuralHalfExtents.value.set(halfW, halfH);
-    this.houseUniforms.uMuralCenterNdc.value.set(0.0, 0.05);
+    // Center below the mountain treeline so full figure stays intact across all houses
+    this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.09);
     this.houseUniforms.uPaintProgress.value = pose.paintProgress;
     this.houseUniforms.uRealism.value = config.facadeRealism;
     this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
     this.houseUniforms.uHaloColor.value.set(config.haloColor || '#2596e8');
 
-    // Compute camera orbiting around LOOK_TARGET relative to sweet-spot spherical ray
+    // Orbit around LOOK_TARGET relative to sweet-spot spherical sightline
     const baseVec = new THREE.Vector3().subVectors(SWEET_CAM_POS, LOOK_TARGET);
     const baseRadius = baseVec.length();
     const baseAzimuth = Math.atan2(baseVec.x, baseVec.z);
     const baseElevation = Math.asin(Math.max(-0.98, Math.min(0.98, baseVec.y / baseRadius)));
 
+    // Keep full mural + volcanic sky + dense valley visible across 9:16, 1:1, and 16:9
     const aspectDistFactor =
-      this.currentAspect === '9:16' ? 1.12 : this.currentAspect === '16:9' ? 0.98 : 1.0;
+      this.currentAspect === '9:16' ? 1.18 : this.currentAspect === '16:9' ? 0.94 : 1.0;
     const baseFov =
-      this.currentAspect === '9:16' ? 49 : this.currentAspect === '16:9' ? 37 : 41;
+      this.currentAspect === '9:16' ? 40 : this.currentAspect === '16:9' ? 32 : SWEET_CAM_FOV;
     const safeZoom = Math.max(0.8, Math.min(1.5, config.cameraZoom || 1.0));
 
     const radius = (baseRadius * aspectDistFactor * pose.distScale) / safeZoom;
     const azimuth = baseAzimuth + pose.yawOffsetRad;
-    const elevation = Math.max(0.09, Math.min(1.18, baseElevation + pose.pitchOffsetRad));
+    const elevation = Math.max(0.05, Math.min(0.85, baseElevation + pose.pitchOffsetRad));
 
     const cx = LOOK_TARGET.x + Math.cos(elevation) * Math.sin(azimuth) * radius;
     const cy = LOOK_TARGET.y + Math.sin(elevation) * radius;

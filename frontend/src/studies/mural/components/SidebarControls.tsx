@@ -507,9 +507,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.houseDensity}
                 onChange={(e) => onUpdateConfig({ houseDensity: e.target.value as HouseDensity })}
               >
-                <option value="medium">Media (~1,000 casas)</option>
-                <option value="dense">Densa (~1,700 casas)</option>
-                <option value="ultra">Ultra (~2,600 casas)</option>
+                <option value="medium">Media (~2,800 casas)</option>
+                <option value="dense">Densa (~4,200 casas)</option>
+                <option value="ultra">Ultra (~5,600 casas)</option>
               </select>
             </div>
           </div>

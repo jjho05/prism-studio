@@ -31,7 +31,7 @@ const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
   paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
   soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
-  mural: ['~2,600 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
+  mural: ['~5,600 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
 };
 
 const STUDY_INDEX: Record<StudyId, string> = {
