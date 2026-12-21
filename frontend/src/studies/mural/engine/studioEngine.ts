@@ -1,0 +1,827 @@
+import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
+import type { ResolvedTheme } from '../../../shared/theme';
+import { triggerBlobDownload } from '../../../shared/videoExportCore';
+import type {
+  CustomBgSeed,
+  MuralTimelinePlan,
+  PreviewTool,
+  StageTab,
+  StudioConfig,
+  StudioSnapshot,
+  VideoFormat,
+} from '../types/mural';
+import {
+  closeLiveAudio,
+  silenceLiveAudio,
+  triggerLivePaintPulse,
+  triggerLiveRevealSound,
+  unlockLiveAudio,
+} from './audioSynth';
+import {
+  buildAdaptedMuralImage,
+  computeAutoCenterTransform,
+  detectBalancedMuralColor,
+  trimTransparentOuterPadding,
+  type ProcessedImageResult,
+} from './imageProcessor';
+import { BUILTIN_PRESETS } from './presets';
+import { getPreviewBlockRect, renderOriginalOrPreviewFrame } from './previewRenderer2d';
+import { compositeMuralSceneWithOverlay, MuralScene3D } from './scene3d';
+import { buildMuralTimeline, evaluateMuralTimelineAt } from './timelinePlanner';
+import { exportMuralVideo } from './videoExport';
+
+export class MuralStudioEngine {
+  private config: StudioConfig;
+  private rawSource: HTMLCanvasElement | HTMLImageElement | null = null;
+  private activePresetId: string | null = null;
+  private customBgSeeds: CustomBgSeed[] = [];
+  private processed: ProcessedImageResult | null = null;
+  private plan: MuralTimelinePlan | null = null;
+  private imageName = '';
+
+  private activeViewTab: StageTab = 'preview';
+  private previewTool: PreviewTool = 'eyedropper';
+  private sourceSeq = 0;
+  private loadSeq = 0;
+  private hasGenerated = false;
+  private hasExportedCurrent = false;
+  private needsRegenerate = false;
+  private compareOriginal = false;
+  private urlFeedback = '';
+  private urlFeedbackError = false;
+
+  private scene3d: MuralScene3D | null = null;
+  private displayCanvas: HTMLCanvasElement | null = null;
+
+  private playing = false;
+  private currentTime = 0;
+  private lastRafMs = 0;
+  private rafId: number | null = null;
+
+  private lastPulseIdx = -1;
+  private revealSoundPlayed = false;
+
+  private exporting = false;
+  private abortExportRequested = false;
+  private exportProgress = 0;
+  private exportMessage = '';
+  private resolvedTheme: ResolvedTheme = 'dark';
+  private dragAccumX = 0;
+  private dragAccumY = 0;
+  private disposed = false;
+
+  private onPageHideBound = () => {
+    this.playing = false;
+    silenceLiveAudio();
+  };
+
+  private listeners = new Set<(snap: StudioSnapshot) => void>();
+
+  constructor(initialConfig: StudioConfig) {
+    this.config = { ...initialConfig };
+  }
+
+  private computeProcessed(): ProcessedImageResult {
+    if (!this.rawSource) throw new Error('No hay imagen cargada');
+    return buildAdaptedMuralImage({
+      source: this.rawSource,
+      slabAspect: this.config.slabAspect,
+      bgMode: this.config.bgMode,
+      bgTol: this.config.bgTol,
+      blockBgStyle: this.config.blockBgStyle,
+      bgFillColor: this.config.bgFillColor,
+      bgFillColor2: this.config.bgFillColor2,
+      fitMode: this.config.fitMode,
+      imagePaddingPct: this.config.imagePaddingPct,
+      imageZoom: this.config.imageZoom,
+      imageOffsetX: this.config.imageOffsetX,
+      imageOffsetY: this.config.imageOffsetY,
+      customBgSeeds: this.customBgSeeds,
+    });
+  }
+
+  private ensureScene3d(): MuralScene3D | null {
+    if (this.disposed) return null;
+    if (!this.scene3d) {
+      const w = this.displayCanvas?.width || 1080;
+      const h = this.displayCanvas?.height || 1920;
+      try {
+        this.scene3d = new MuralScene3D(w, h, this.config.environment);
+      } catch (err) {
+        this.reportNotice(`No se pudo iniciar WebGL: ${(err as Error).message}`, true);
+        return null;
+      }
+      this.scene3d.setSize(w, h, this.config.aspect);
+      if (this.processed) {
+        this.scene3d.setMuralSource(
+          this.processed.alphaMaskCanvas,
+          this.processed.muralWorldW,
+          this.processed.muralWorldH,
+        );
+      }
+    }
+    return this.scene3d;
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    this.listeners.forEach((fn) => fn(snap));
+  }
+
+  public subscribe(listener: (snap: StudioSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public getConfig(): StudioConfig {
+    return { ...this.config };
+  }
+
+  public getSnapshot(): StudioSnapshot {
+    const pose = this.plan ? evaluateMuralTimelineAt(this.plan, this.currentTime) : null;
+    const phaseLabel =
+      !this.hasGenerated || !pose
+        ? 'Listo'
+        : pose.phase === 'reveal'
+          ? 'Mural completado'
+          : pose.phase === 'paint'
+            ? 'Pintando cerro'
+            : 'Buscando ángulo';
+
+    return {
+      hasImage: Boolean(this.rawSource && this.processed),
+      activePresetId: this.activePresetId,
+      imageName: this.imageName,
+      sourceThumbUrl: this.processed?.thumbDataUrl || '',
+      sourceAspectLabel: this.processed
+        ? `${this.processed.sourceWidth}×${this.processed.sourceHeight}`
+        : '—',
+      muralWorldW: this.processed?.muralWorldW || 0,
+      muralWorldH: this.processed?.muralWorldH || 0,
+      houseCount: this.scene3d?.getHouseCount() || (this.plan?.houseCount ?? 0),
+      customBgSeedCount: this.customBgSeeds.length,
+      activeViewTab: this.activeViewTab,
+      previewTool: this.previewTool,
+      sourceSeq: this.sourceSeq,
+      hasGenerated: this.hasGenerated,
+      hasExportedCurrent: this.hasExportedCurrent,
+      needsRegenerate: this.needsRegenerate,
+      compareOriginal: this.compareOriginal,
+      playing: this.playing,
+      currentTime: this.currentTime,
+      duration: this.plan?.totalDurationSec || 0,
+      alignPct: pose ? Math.round(pose.alignProgress * 100) : 0,
+      paintPct: pose ? Math.round(pose.paintProgress * 100) : 0,
+      phaseLabel,
+      exporting: this.exporting,
+      exportProgress: this.exportProgress,
+      exportMessage: this.exportMessage,
+      urlFeedback: this.urlFeedback,
+      urlFeedbackError: this.urlFeedbackError,
+    };
+  }
+
+  public setResolvedTheme(theme: ResolvedTheme): void {
+    this.resolvedTheme = theme;
+    this.renderCurrentDisplay();
+  }
+
+  public reportNotice(msg: string, isError = false): void {
+    this.urlFeedback = msg;
+    this.urlFeedbackError = isError;
+    this.emit();
+  }
+
+  public attachDisplayCanvas(canvas: HTMLCanvasElement): void {
+    this.displayCanvas = canvas;
+    window.addEventListener('pagehide', this.onPageHideBound);
+    this.renderCurrentDisplay();
+    this.startLoop();
+  }
+
+  public detachDisplayCanvas(): void {
+    window.removeEventListener('pagehide', this.onPageHideBound);
+    this.stopLoop();
+    this.playing = false;
+    silenceLiveAudio();
+    this.displayCanvas = null;
+  }
+
+  public suspend(): void {
+    this.stopLoop();
+    this.playing = false;
+    silenceLiveAudio();
+    if (this.scene3d) {
+      this.scene3d.dispose();
+      this.scene3d = null;
+    }
+    closeLiveAudio();
+  }
+
+  public resizeDisplayCanvas(w: number, h: number): void {
+    if (this.displayCanvas) {
+      this.displayCanvas.width = w;
+      this.displayCanvas.height = h;
+    }
+    this.scene3d?.setSize(w, h, this.config.aspect);
+    this.renderCurrentDisplay();
+  }
+
+  public setViewTab(tab: StageTab): void {
+    if (tab === 'simulation' && !this.hasGenerated) return;
+    this.activeViewTab = tab;
+    if (tab !== 'simulation') {
+      this.playing = false;
+      silenceLiveAudio();
+    }
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public setPreviewTool(tool: PreviewTool): void {
+    this.previewTool = tool;
+    this.emit();
+  }
+
+  public toggleCompareOriginal(): void {
+    this.compareOriginal = !this.compareOriginal;
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public exportCurrentImageCanvas(): { canvas: HTMLCanvasElement; name: string } | null {
+    if (!this.rawSource) return null;
+    return {
+      canvas: cloneSourceToCanvas(this.rawSource),
+      name: this.imageName || 'imagen_mural.png',
+    };
+  }
+
+  private applyNewSource(source: HTMLCanvasElement | HTMLImageElement, name: string, presetId: string | null): void {
+    const trimmed = trimTransparentOuterPadding(source);
+    this.rawSource = trimmed;
+    this.imageName = name;
+    this.activePresetId = presetId;
+    this.customBgSeeds = [];
+    this.sourceSeq++;
+    this.hasGenerated = false;
+    this.hasExportedCurrent = false;
+    this.needsRegenerate = false;
+    this.playing = false;
+    this.currentTime = 0;
+    this.plan = null;
+    this.activeViewTab = 'preview';
+    this.compareOriginal = false;
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
+    silenceLiveAudio();
+
+    this.processed = this.computeProcessed();
+    this.scene3d?.setMuralSource(
+      this.processed.alphaMaskCanvas,
+      this.processed.muralWorldW,
+      this.processed.muralWorldH,
+    );
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public loadPreset(id: string): void {
+    if (this.exporting) return;
+    const preset = BUILTIN_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    const canvas = preset.createCanvas();
+    this.applyNewSource(canvas, `${preset.label}.png`, preset.id);
+  }
+
+  public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
+    if (this.exporting) return;
+    this.applyNewSource(cloneSourceToCanvas(canvas), name, null);
+  }
+
+  public async loadImageFile(file: File): Promise<void> {
+    if (this.exporting) return;
+    const seq = ++this.loadSeq;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
+        el.src = url;
+      });
+      if (seq !== this.loadSeq) return;
+      this.applyNewSource(img, file.name, null);
+    } catch (err) {
+      if (seq !== this.loadSeq) return;
+      this.reportNotice((err as Error).message || 'Error al cargar imagen.', true);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  public async loadImageUrl(rawUrl: string): Promise<void> {
+    if (this.exporting) return;
+    const clean = unwrapClientImageUrl(rawUrl.trim());
+    if (!clean) {
+      this.reportNotice('Ingresa un enlace de imagen válido.', true);
+      return;
+    }
+    const seq = ++this.loadSeq;
+    this.reportNotice('Cargando imagen desde enlace...', false);
+    const tryLoad = (src: string, crossOrigin: boolean) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        if (crossOrigin) el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No se pudo cargar la imagen desde ese enlace.'));
+        el.src = src;
+      });
+
+    try {
+      const isData = /^data:image\//i.test(clean);
+      let img: HTMLImageElement;
+      try {
+        img = await tryLoad(clean, !isData);
+      } catch {
+        if (!isData && /^https?:\/\//i.test(clean)) {
+          img = await tryLoad(`https://wsrv.nl/?url=${encodeURIComponent(clean)}`, true);
+        } else {
+          throw new Error('No se pudo cargar la imagen (CORS o enlace inválido).');
+        }
+      }
+      if (seq !== this.loadSeq) return;
+      const label = isData ? 'imagen_portapapeles.png' : clean.split('/').pop()?.split('?')[0] || 'imagen_url.png';
+      this.applyNewSource(img, label, null);
+    } catch (err) {
+      if (seq !== this.loadSeq) return;
+      this.reportNotice((err as Error).message || 'Error al cargar URL.', true);
+    }
+  }
+
+  public clearSource(): void {
+    if (this.exporting) return;
+    this.rawSource = null;
+    this.processed = null;
+    this.plan = null;
+    this.activePresetId = null;
+    this.imageName = '';
+    this.customBgSeeds = [];
+    this.hasGenerated = false;
+    this.hasExportedCurrent = false;
+    this.needsRegenerate = false;
+    this.playing = false;
+    this.currentTime = 0;
+    this.activeViewTab = 'preview';
+    this.compareOriginal = false;
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
+    silenceLiveAudio();
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public updateConfig(patch: Partial<StudioConfig>): void {
+    const prev = this.config;
+    this.config = { ...this.config, ...patch };
+
+    const imageKeys: Array<keyof StudioConfig> = [
+      'slabAspect',
+      'bgMode',
+      'bgTol',
+      'blockBgStyle',
+      'bgFillColor',
+      'bgFillColor2',
+      'fitMode',
+      'imagePaddingPct',
+      'imageZoom',
+      'imageOffsetX',
+      'imageOffsetY',
+    ];
+    const imageChanged = imageKeys.some((k) => patch[k] !== undefined && patch[k] !== prev[k]);
+
+    const timelineChanged =
+      (patch.muralMode !== undefined && patch.muralMode !== prev.muralMode) ||
+      (patch.orbitSide !== undefined && patch.orbitSide !== prev.orbitSide) ||
+      (patch.animSpeed !== undefined && patch.animSpeed !== prev.animSpeed) ||
+      (patch.revealHoldSec !== undefined && patch.revealHoldSec !== prev.revealHoldSec);
+
+    if (patch.aspect !== undefined && patch.aspect !== prev.aspect && this.displayCanvas) {
+      const dims =
+        patch.aspect === '9:16'
+          ? { w: 1080, h: 1920 }
+          : patch.aspect === '1:1'
+            ? { w: 1080, h: 1080 }
+            : { w: 1920, h: 1080 };
+      this.displayCanvas.width = dims.w;
+      this.displayCanvas.height = dims.h;
+      this.scene3d?.setSize(dims.w, dims.h, patch.aspect);
+    }
+
+    if (imageChanged && this.rawSource) {
+      this.processed = this.computeProcessed();
+      this.scene3d?.setMuralSource(
+        this.processed.alphaMaskCanvas,
+        this.processed.muralWorldW,
+        this.processed.muralWorldH,
+      );
+      if (this.hasGenerated) this.needsRegenerate = true;
+    }
+
+    if (patch.houseDensity !== undefined && patch.houseDensity !== prev.houseDensity && this.hasGenerated) {
+      this.needsRegenerate = true;
+    }
+
+    if (timelineChanged && this.plan) {
+      const ratio = this.plan.totalDurationSec > 0 ? this.currentTime / this.plan.totalDurationSec : 0;
+      const hc = this.scene3d?.getHouseCount() || this.plan.houseCount;
+      this.plan = buildMuralTimeline(this.config, hc);
+      this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, ratio * this.plan.totalDurationSec));
+      this.lastPulseIdx = -1;
+      this.revealSoundPlayed = false;
+    }
+
+    if (patch.soundEnabled === false) {
+      silenceLiveAudio();
+    }
+
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public autoCenterSubject(): void {
+    if (!this.rawSource) return;
+    const tr = computeAutoCenterTransform({
+      source: this.rawSource,
+      bgMode: this.config.bgMode,
+      bgTol: this.config.bgTol,
+      customBgSeeds: this.customBgSeeds,
+      slabAspect: this.config.slabAspect,
+      fitMode: this.config.fitMode,
+      paddingPct: this.config.imagePaddingPct,
+    });
+    this.updateConfig({
+      imageZoom: tr.imageZoom,
+      imageOffsetX: tr.imageOffsetX,
+      imageOffsetY: tr.imageOffsetY,
+    });
+  }
+
+  public autoPickHaloColor(): void {
+    if (!this.rawSource) return;
+    const col = detectBalancedMuralColor(this.rawSource);
+    this.updateConfig({ haloEnabled: true, haloColor: col });
+  }
+
+  public handlePreviewCanvasClick(clientX: number, clientY: number): void {
+    if (!this.displayCanvas || !this.processed || this.activeViewTab !== 'preview') return;
+    if (this.previewTool !== 'eyedropper' || this.compareOriginal) return;
+
+    const rect = this.displayCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const cx = ((clientX - rect.left) / rect.width) * this.displayCanvas.width;
+    const cy = ((clientY - rect.top) / rect.height) * this.displayCanvas.height;
+    const pr = getPreviewBlockRect(
+      this.displayCanvas.width,
+      this.displayCanvas.height,
+      this.processed.width,
+      this.processed.height,
+    );
+    const u = (cx - pr.x) / Math.max(1, pr.w);
+    const v = (cy - pr.y) / Math.max(1, pr.h);
+    if (u < 0 || u > 1 || v < 0 || v > 1) return;
+
+    const pCtx = this.processed.preparedCanvas.getContext('2d', { willReadFrequently: true });
+    if (!pCtx) return;
+    const px = Math.max(0, Math.min(this.processed.width - 1, Math.floor(u * this.processed.width)));
+    const py = Math.max(0, Math.min(this.processed.height - 1, Math.floor(v * this.processed.height)));
+    const d = pCtx.getImageData(px, py, 1, 1).data;
+
+    this.customBgSeeds.push({ nx: u, ny: v, rgb: [d[0], d[1], d[2]] });
+    this.processed = this.computeProcessed();
+    this.scene3d?.setMuralSource(
+      this.processed.alphaMaskCanvas,
+      this.processed.muralWorldW,
+      this.processed.muralWorldH,
+    );
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public undoBgSeed(): void {
+    if (this.customBgSeeds.length === 0 || !this.rawSource) return;
+    this.customBgSeeds.pop();
+    this.processed = this.computeProcessed();
+    this.scene3d?.setMuralSource(
+      this.processed.alphaMaskCanvas,
+      this.processed.muralWorldW,
+      this.processed.muralWorldH,
+    );
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public clearBgSeeds(): void {
+    if (this.customBgSeeds.length === 0 || !this.rawSource) return;
+    this.customBgSeeds = [];
+    this.processed = this.computeProcessed();
+    this.scene3d?.setMuralSource(
+      this.processed.alphaMaskCanvas,
+      this.processed.muralWorldW,
+      this.processed.muralWorldH,
+    );
+    if (this.hasGenerated) this.needsRegenerate = true;
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public nudgeImageOffsetFromDrag(dx: number, dy: number, rectW: number, rectH: number): void {
+    if (!this.processed || !this.displayCanvas) return;
+    const pr = getPreviewBlockRect(
+      this.displayCanvas.width,
+      this.displayCanvas.height,
+      this.processed.width,
+      this.processed.height,
+    );
+    const scaleX = this.displayCanvas.width / Math.max(1, rectW);
+    const scaleY = this.displayCanvas.height / Math.max(1, rectH);
+    this.dragAccumX += (dx * scaleX * 100) / Math.max(1, pr.w);
+    this.dragAccumY += (dy * scaleY * 100) / Math.max(1, pr.h);
+    const nx = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetX + this.dragAccumX)));
+    const ny = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetY + this.dragAccumY)));
+    if (nx !== this.config.imageOffsetX || ny !== this.config.imageOffsetY) {
+      this.dragAccumX = 0;
+      this.dragAccumY = 0;
+      this.updateConfig({ imageOffsetX: nx, imageOffsetY: ny });
+    }
+  }
+
+  public endImageOffsetDrag(): void {
+    this.dragAccumX = 0;
+    this.dragAccumY = 0;
+  }
+
+  public generateSimulation(): void {
+    if (!this.processed || this.exporting) return;
+    unlockLiveAudio();
+    const sc = this.ensureScene3d();
+    if (!sc) return;
+
+    sc.setMuralSource(
+      this.processed.alphaMaskCanvas,
+      this.processed.muralWorldW,
+      this.processed.muralWorldH,
+    );
+    this.plan = buildMuralTimeline(this.config, sc.getHouseCount());
+    this.hasGenerated = true;
+    this.hasExportedCurrent = false;
+    this.needsRegenerate = false;
+    this.activeViewTab = 'simulation';
+    this.currentTime = 0;
+    this.lastPulseIdx = -1;
+    this.revealSoundPlayed = false;
+    this.playing = true;
+    this.lastRafMs = performance.now();
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public togglePlay(): void {
+    if (!this.hasGenerated || !this.plan || this.exporting) return;
+    unlockLiveAudio();
+    if (!this.playing && this.currentTime >= this.plan.totalDurationSec - 0.04) {
+      this.currentTime = 0;
+      this.lastPulseIdx = -1;
+      this.revealSoundPlayed = false;
+    }
+    this.playing = !this.playing;
+    if (!this.playing) silenceLiveAudio();
+    this.lastRafMs = performance.now();
+    this.emit();
+  }
+
+  public restart(): void {
+    if (!this.hasGenerated || !this.plan || this.exporting) return;
+    unlockLiveAudio();
+    this.activeViewTab = 'simulation';
+    this.currentTime = 0;
+    this.lastPulseIdx = -1;
+    this.revealSoundPlayed = false;
+    this.playing = true;
+    this.lastRafMs = performance.now();
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public finishRevealNow(): void {
+    if (!this.hasGenerated || !this.plan || this.exporting) return;
+    this.activeViewTab = 'simulation';
+    this.playing = false;
+    this.currentTime = this.plan.totalDurationSec;
+    this.revealSoundPlayed = true;
+    silenceLiveAudio();
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public seek(tSec: number): void {
+    if (!this.plan || this.exporting) return;
+    this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, tSec));
+    this.lastPulseIdx = this.plan.paintPulseTimes.findIndex((p) => p > this.currentTime) - 1;
+    this.revealSoundPlayed = this.currentTime >= this.plan.holdStartSec;
+    if (!this.playing) silenceLiveAudio();
+    this.renderCurrentDisplay();
+    this.emit();
+  }
+
+  public toggleLoop(): void {
+    this.updateConfig({ loopPlayback: !this.config.loopPlayback });
+  }
+
+  public toggleSound(): void {
+    this.updateConfig({ soundEnabled: !this.config.soundEnabled });
+  }
+
+  public testFinalSound(): void {
+    unlockLiveAudio();
+    triggerLiveRevealSound(this.config.soundVol);
+  }
+
+  public exportPng(): boolean {
+    if (!this.displayCanvas || !this.processed) return false;
+    this.renderCurrentDisplay();
+    const url = this.displayCanvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mural3d_${this.config.aspect.replace(':', 'x')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    this.hasExportedCurrent = true;
+    this.emit();
+    return true;
+  }
+
+  public async exportVideo(format: VideoFormat): Promise<void> {
+    if (!this.processed || this.exporting) return;
+    if (!this.plan) {
+      this.generateSimulation();
+    }
+    if (!this.plan || !this.processed) return;
+
+    this.playing = false;
+    silenceLiveAudio();
+    this.exporting = true;
+    this.abortExportRequested = false;
+    this.exportProgress = 1;
+    this.exportMessage = 'Preparando exportación 1080p...';
+    this.emit();
+
+    try {
+      const res = await exportMuralVideo({
+        config: this.config,
+        plan: this.plan,
+        alphaMaskCanvas: this.processed.alphaMaskCanvas,
+        muralWorldW: this.processed.muralWorldW,
+        muralWorldH: this.processed.muralWorldH,
+        format,
+        fps: 30,
+        shouldAbort: () => this.abortExportRequested,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+      triggerBlobDownload(res.blob, res.filename);
+      this.hasExportedCurrent = true;
+      this.reportNotice(`Video ${res.actualFormat.toUpperCase()} listo.`, false);
+    } catch (err) {
+      const msg = (err as Error).message || 'Error al exportar video.';
+      if (!msg.toLowerCase().includes('cancelad')) {
+        this.reportNotice(msg, true);
+      }
+    } finally {
+      this.exporting = false;
+      this.abortExportRequested = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      this.renderCurrentDisplay();
+      this.emit();
+    }
+  }
+
+  public async startOrAbortVideoExport(format: VideoFormat): Promise<void> {
+    if (this.exporting) {
+      this.abortExportRequested = true;
+      this.exportMessage = 'Cancelando exportación...';
+      this.emit();
+      return;
+    }
+    await this.exportVideo(format);
+  }
+
+  private renderCurrentDisplay(): void {
+    const canvas = this.displayCanvas;
+    if (!canvas) return;
+    if (!this.processed) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = this.resolvedTheme === 'light' ? '#eef2f7' : '#0f1016';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
+    if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
+      renderOriginalOrPreviewFrame({
+        targetCanvas: canvas,
+        processed: this.processed,
+        mode: this.activeViewTab,
+        compareSplit: this.compareOriginal,
+        config: this.config,
+        resolvedTheme: this.resolvedTheme,
+      });
+      return;
+    }
+
+    if (!this.plan) return;
+    const sc = this.ensureScene3d();
+    if (!sc) return;
+    const pose = evaluateMuralTimelineAt(this.plan, this.currentTime);
+    sc.renderFrame({
+      config: this.config,
+      pose,
+      muralWorldW: this.processed.muralWorldW,
+      muralWorldH: this.processed.muralWorldH,
+    });
+    compositeMuralSceneWithOverlay({
+      targetCanvas: canvas,
+      webglCanvas: sc.getDomCanvas(),
+      config: this.config,
+      pose,
+      houseCount: sc.getHouseCount(),
+    });
+  }
+
+  private tick = (nowMs: number): void => {
+    this.rafId = requestAnimationFrame(this.tick);
+    if (!this.playing || !this.plan || this.exporting || this.activeViewTab !== 'simulation') {
+      this.lastRafMs = nowMs;
+      return;
+    }
+
+    const dt = Math.min(0.08, Math.max(0, (nowMs - this.lastRafMs) / 1000));
+    this.lastRafMs = nowMs;
+    this.currentTime += dt;
+
+    // Trigger subtle audio pulses during paint / orbit progression
+    if (this.config.soundEnabled && this.config.soundVol > 0) {
+      const pulses = this.plan.paintPulseTimes;
+      while (
+        this.lastPulseIdx + 1 < pulses.length &&
+        pulses[this.lastPulseIdx + 1] <= this.currentTime
+      ) {
+        this.lastPulseIdx++;
+        triggerLivePaintPulse(this.config.soundPreset, this.config.soundVol, this.lastPulseIdx);
+      }
+      if (!this.revealSoundPlayed && this.currentTime >= this.plan.holdStartSec) {
+        this.revealSoundPlayed = true;
+        triggerLiveRevealSound(this.config.soundVol);
+      }
+    }
+
+    if (this.currentTime >= this.plan.totalDurationSec) {
+      if (this.config.loopPlayback) {
+        this.currentTime = 0;
+        this.lastPulseIdx = -1;
+        this.revealSoundPlayed = false;
+      } else {
+        this.currentTime = this.plan.totalDurationSec;
+        this.playing = false;
+      }
+    }
+
+    this.renderCurrentDisplay();
+    this.emit();
+  };
+
+  private startLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastRafMs = performance.now();
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+}

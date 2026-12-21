@@ -31,6 +31,7 @@ const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
   paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
   soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
+  mural: ['~2,600 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
 };
 
 const STUDY_INDEX: Record<StudyId, string> = {
@@ -38,6 +39,7 @@ const STUDY_INDEX: Record<StudyId, string> = {
   pixelcut: '02',
   paintstroke: '03',
   soundfunc: '04',
+  mural: '05',
 };
 
 const MARQUEE_ITEMS: ReadonlyArray<string> = [
@@ -45,9 +47,9 @@ const MARQUEE_ITEMS: ReadonlyArray<string> = [
   'PIXELCUT 2ⁿ CORTES',
   'PAINTSTROKE ÓLEO 3D',
   'SOUNDFUNC · AUDIO A FÓRMULAS',
+  'MURAL 3D · CERRO ANAMÓRFICO',
   'EXPORTACIÓN MP4 H.264',
   'QUICKTIME MOV & WEBM',
-  'PIANO ROLL & YOUTUBE DSP',
   'PROCESAMIENTO 100% LOCAL',
 ];
 
@@ -278,12 +280,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           <div className="hub-hero-left">
             <div className="hub-hero-top">
               <h1 className="hub-title">
-                Imagen y sonido en cuatro{' '}
+                Imagen y sonido en cinco{' '}
                 <em>simulaciones.</em>
               </h1>
               <p className="hub-subtitle">
-                Transforma imágenes en epiciclos de Fourier, bloques 3D cortados y óleo sobre
-                caballete, o convierte canciones y YouTube en funciones matemáticas sonoras.
+                Transforma imágenes en epiciclos de Fourier, bloques 3D cortados, óleo sobre
+                caballete o macromurales anamórficos en un cerro, y convierte música en ecuaciones sonoras.
               </p>
 
               <div className="hub-hero-actions">
@@ -305,7 +307,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
             <dl className="hub-meta-strip">
               <div className="hub-meta-cell">
-                <dt>04</dt>
+                <dt>05</dt>
                 <dd>Motores independientes</dd>
               </div>
               <div className="hub-meta-cell">
@@ -352,7 +354,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   }}
                 >
                   <strong>Arrastra o pega una imagen</strong>
-                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 3 estudios de imagen</span>
+                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 4 estudios de imagen</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button

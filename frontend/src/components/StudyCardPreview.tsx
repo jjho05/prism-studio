@@ -844,12 +844,141 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.fillText(mEnd, mx, fY2);
     };
 
+    const drawMuralDemo = (tSec: number, w: number, h: number) => {
+      const cycle = 7.6;
+      const u = (tSec % cycle) / cycle;
+      // 0..0.52 paint & align wave, 0.52..0.88 hold completed mural, 0.88..1 reset
+      const paintP = u < 0.52 ? Math.min(1, u / 0.52) : u < 0.88 ? 1 : Math.max(0, 1 - (u - 0.88) / 0.12);
+      const eased = paintP < 0.5 ? 4 * paintP * paintP * paintP : 1 - Math.pow(-2 * paintP + 2, 3) / 2;
+
+      // Bright daylight sky gradient (Sierra de Guadalupe / CDMX)
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+      if (isLight) {
+        sky.addColorStop(0, '#3670ad');
+        sky.addColorStop(0.55, '#7eb0d8');
+        sky.addColorStop(1, '#dce9f4');
+      } else {
+        sky.addColorStop(0, '#1e3a5f');
+        sky.addColorStop(0.58, '#46729c');
+        sky.addColorStop(1, '#9abbd6');
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Volcanic twin-peak hills silhouette
+      ctx.fillStyle = isLight ? '#635343' : '#4a3d33';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.44);
+      ctx.quadraticCurveTo(w * 0.14, h * 0.25, w * 0.25, h * 0.34);
+      ctx.quadraticCurveTo(w * 0.39, h * 0.10, w * 0.55, h * 0.30);
+      ctx.quadraticCurveTo(w * 0.72, h * 0.24, w * 0.88, h * 0.31);
+      ctx.lineTo(w, h * 0.36);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Secondary sunlit ridge highlight on main volcanic dome
+      ctx.fillStyle = isLight ? 'rgba(155, 134, 108, 0.28)' : 'rgba(130, 108, 86, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.38, h * 0.20);
+      ctx.quadraticCurveTo(w * 0.47, h * 0.24, w * 0.55, h * 0.38);
+      ctx.lineTo(w * 0.33, h * 0.38);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dark valley ground beneath hillside houses
+      ctx.fillStyle = isLight ? '#45433e' : '#242322';
+      ctx.fillRect(0, h * 0.36, w, h * 0.64);
+
+      // Procedural hillside houses mosaic
+      const cols = 30;
+      const rows = 15;
+      const baseColors = ['#e8e8e5', '#d1d5d8', '#e5dfd1', '#c2ced6', '#d49d85', '#bcd0c8', '#b1b6bb'];
+      const maskCx = w * 0.5;
+      const maskCy = h * 0.57;
+
+      // Subtle shift mimicking oblique-to-sweet-spot camera orbit alignment
+      const skew = (1 - eased) * 14;
+
+      for (let r = 0; r < rows; r++) {
+        const y0 = h * 0.365 + r * ((h * 0.65) / rows);
+        const houseH = (h * 0.65) / rows - 2;
+        for (let c = 0; c < cols; c++) {
+          const seed = ((r * 73 + c * 137) % 97) / 97;
+          const streetGap = c % 6 === 0 ? 3.5 : 0;
+          const x0 = (c / cols) * w + streetGap + (r - 6) * 0.4 + (seed - 0.5) * 2;
+          const houseW = w / cols - 2.4 - (c % 6 === 0 ? 2 : 0);
+          if (houseW <= 2) continue;
+
+          const hx = x0 + houseW * 0.5;
+          const hy = y0 + houseH * 0.5;
+          const dx = (hx - maskCx) / (w * 0.145);
+          const dy = (hy - maskCy) / (h * 0.25);
+          const ell = Math.hypot(dx, dy);
+
+          // Organic wave order from center outward
+          const order = Math.min(0.95, Math.max(0.02, ell * 0.48 + seed * 0.14));
+          const painted = eased > order;
+
+          let fill = baseColors[(r * 13 + c * 7) % baseColors.length];
+          if (painted) {
+            // Giant luchador/mask silhouette right on the center hillside
+            const mx = (hx - maskCx - skew * (1 - r / rows)) / (w * 0.13);
+            const my = (hy - maskCy) / (h * 0.22);
+            const inMask = mx * mx * 1.1 + my * my < 1.0 && Math.abs(mx) < 1.05;
+            const inEye = Math.hypot(Math.abs(mx) - 0.38, my + 0.10) < 0.20;
+            const inStripe = Math.abs(mx) < 0.16 && my < 0.45;
+            const inMouth = Math.hypot(mx, my - 0.42) < 0.28;
+            const inHalo = Math.hypot((hx - maskCx) / (w * 0.24), (hy - maskCy) / (h * 0.27)) < 1.0;
+
+            if (inMask) {
+              if (inEye) fill = '#111827';
+              else if (inMouth) fill = my > 0.44 ? '#111827' : '#f8fafc';
+              else if (inStripe) fill = '#fbbf24';
+              else fill = Math.abs(mx) > 0.55 && my < -0.1 ? '#06b6d4' : '#e11d48';
+            } else if (inHalo) {
+              fill = '#2596e8';
+            }
+          }
+
+          ctx.fillStyle = fill;
+          ctx.fillRect(x0, y0, houseW, houseH);
+
+          // Tiny shadow strip & window slit on each house facade
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.fillRect(x0, y0 + houseH * 0.58, houseW, houseH * 0.42);
+          ctx.fillStyle = 'rgba(10, 12, 18, 0.52)';
+          ctx.fillRect(x0 + houseW * 0.25, y0 + houseH * 0.68, Math.max(1.5, houseW * 0.2), Math.max(1.5, houseH * 0.18));
+        }
+      }
+
+      // Clean top/bottom subtle status badge matching other studio cards
+      ctx.save();
+      ctx.font = '700 11px Inter, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.78)';
+      const topLabel = '¿RECONOCES ESTE MURAL?';
+      ctx.strokeText(topLabel, w * 0.5, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(topLabel, w * 0.5, 22);
+
+      const botLabel = eased >= 0.99 ? 'MURAL COMPLETADO · 100%' : `ALINEACIÓN ${Math.round(eased * 100)}%`;
+      ctx.strokeText(botLabel, w * 0.5, h - 18);
+      ctx.fillStyle = eased >= 0.99 ? '#fde047' : '#e9d5ff';
+      ctx.fillText(botLabel, w * 0.5, h - 18);
+      ctx.restore();
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (studyId === 'fourier') drawFourierDemo(tSec, logicalW, logicalH);
       else if (studyId === 'pixelcut') drawPixelCutDemo(tSec, logicalW, logicalH);
       else if (studyId === 'paintstroke') drawPaintStrokeDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'mural') drawMuralDemo(tSec, logicalW, logicalH);
       else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };

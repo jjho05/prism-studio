@@ -1,5 +1,5 @@
 /* =========================================================
-   Unified Lab Design System (Fourier, PixelCut 3D, PaintStroke 3D, SoundFunc)
+   Unified Lab Design System (Fourier, PixelCut 3D, PaintStroke 3D, SoundFunc, Mural 3D)
    ========================================================= */
 
 .study-workspace.study-fourier {
@@ -48,6 +48,18 @@
   --accent: #059669;
   --accent-strong: #047857;
   --accent-soft: rgba(5, 150, 105, 0.14);
+}
+
+.study-workspace.study-mural {
+  --accent: #a855f7;
+  --accent-strong: #7c3aed;
+  --accent-soft: rgba(168, 85, 247, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-mural {
+  --accent: #7c3aed;
+  --accent-strong: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.14);
 }
 
 .study-workspace {
@@ -681,6 +693,10 @@
 
 .study-workspace.study-soundfunc .macos-cta-btn.is-primary {
   background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+}
+
+.study-workspace.study-mural .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
 }
 
 .study-workspace .macos-cta-btn.is-dirty {

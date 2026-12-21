@@ -16,6 +16,11 @@ import {
   buildFourierInitialConfig,
   FourierWorkspace,
 } from './studies/fourier/FourierWorkspace';
+import { MuralStudioEngine } from './studies/mural/engine/studioEngine';
+import {
+  MURAL_INITIAL_CONFIG,
+  MuralWorkspace,
+} from './studies/mural/MuralWorkspace';
 import { PaintStrokeStudioEngine } from './studies/paintstroke/engine/studioEngine';
 import {
   PAINTSTROKE_INITIAL_CONFIG,
@@ -33,7 +38,7 @@ import {
 import { SoundFuncWorkspace } from './studies/soundfunc/SoundFuncWorkspace';
 
 const ROUTE_STORAGE_KEY = 'prismStudioRoute';
-const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke', 'soundfunc']);
+const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke', 'soundfunc', 'mural']);
 
 function getInitialRoute(): RouteView {
   try {
@@ -74,12 +79,14 @@ export const App: React.FC = () => {
   const pixelcutRef = useRef<PixelCutStudioEngine | null>(null);
   const paintRef = useRef<PaintStrokeStudioEngine | null>(null);
   const soundfuncRef = useRef<SoundFuncStudioEngine | null>(null);
+  const muralRef = useRef<MuralStudioEngine | null>(null);
 
   const [sessionActiveMap, setSessionActiveMap] = useState<Record<StudyId, boolean>>({
     fourier: false,
     pixelcut: false,
     paintstroke: false,
     soundfunc: false,
+    mural: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -168,6 +175,13 @@ export const App: React.FC = () => {
     return soundfuncRef.current;
   }, []);
 
+  const getOrCreateMural = useCallback((): MuralStudioEngine => {
+    if (!muralRef.current) {
+      muralRef.current = new MuralStudioEngine(MURAL_INITIAL_CONFIG);
+    }
+    return muralRef.current;
+  }, []);
+
   // Theme sync across document + media query
   useEffect(() => {
     const apply = () => {
@@ -198,6 +212,7 @@ export const App: React.FC = () => {
       pixelcutRef.current?.suspend();
       paintRef.current?.suspend();
       soundfuncRef.current?.suspend();
+      muralRef.current?.suspend();
     };
   }, []);
 
@@ -208,6 +223,7 @@ export const App: React.FC = () => {
       pixelcut: Boolean(pixelcutRef.current),
       paintstroke: Boolean(paintRef.current),
       soundfunc: Boolean(soundfuncRef.current),
+      mural: Boolean(muralRef.current),
     });
     if (route === 'hub') {
       setActiveHasImage(false);
@@ -244,6 +260,16 @@ export const App: React.FC = () => {
         setActiveBusy(snap.exporting || snap.analyzing || snap.ytLoading);
       });
     }
+    if (route === 'mural') {
+      const eng = getOrCreateMural();
+      const s = eng.getSnapshot();
+      setActiveHasImage(s.hasImage);
+      setActiveBusy(s.exporting);
+      return eng.subscribe((snap) => {
+        setActiveHasImage(snap.hasImage);
+        setActiveBusy(snap.exporting);
+      });
+    }
     const eng = getOrCreatePaintStroke();
     const s = eng.getSnapshot();
     setActiveHasImage(s.hasImage);
@@ -252,7 +278,7 @@ export const App: React.FC = () => {
       setActiveHasImage(snap.hasImage);
       setActiveBusy(snap.exporting);
     });
-  }, [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
+  }, [getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {
     setStagedImage(payload);
@@ -284,13 +310,16 @@ export const App: React.FC = () => {
       } else if (studyId === 'paintstroke') {
         const eng = getOrCreatePaintStroke();
         eng.importExternalCanvas(payload.canvas, payload.name);
+      } else if (studyId === 'mural') {
+        const eng = getOrCreateMural();
+        eng.importExternalCanvas(payload.canvas, payload.name);
       } else {
         setRoute('soundfunc');
         return;
       }
       setRoute(studyId);
     },
-    [getOrCreateFourier, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
+    [getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
   );
 
   const openStudyWithOptionalImage = useCallback(
@@ -350,6 +379,21 @@ export const App: React.FC = () => {
           });
           return;
         }
+      } else if (studyId === 'mural' && muralRef.current) {
+        const snap = muralRef.current.getSnapshot();
+        if (snap.exporting) {
+          setSuiteNotice('Mural 3D está exportando en este momento.');
+          return;
+        }
+        if (snap.hasGenerated && !snap.hasExportedCurrent) {
+          setPendingHandoff({
+            targetStudy: 'mural',
+            targetImageName: snap.imageName || 'Mural 3D',
+            targetSubjectNoun: 'mural 3D',
+            payload,
+          });
+          return;
+        }
       }
 
       executeStudyOpenWithImage(studyId, payload);
@@ -377,6 +421,8 @@ export const App: React.FC = () => {
         exported = pixelcutRef.current.exportCurrentImageCanvas();
       } else if (route === 'paintstroke' && paintRef.current) {
         exported = paintRef.current.exportCurrentImageCanvas();
+      } else if (route === 'mural' && muralRef.current) {
+        exported = muralRef.current.exportCurrentImageCanvas();
       }
       if (!exported) return;
       openStudyWithOptionalImage(targetStudy, exported);
@@ -388,6 +434,7 @@ export const App: React.FC = () => {
     if (study === 'fourier' && fourierRef.current) return fourierRef.current.exportPng();
     if (study === 'pixelcut' && pixelcutRef.current) return pixelcutRef.current.exportPng();
     if (study === 'paintstroke' && paintRef.current) return paintRef.current.exportPng();
+    if (study === 'mural' && muralRef.current) return muralRef.current.exportPng();
     return false;
   };
 
@@ -398,6 +445,8 @@ export const App: React.FC = () => {
       await pixelcutRef.current.exportVideo('mp4');
     } else if (study === 'paintstroke' && paintRef.current) {
       await paintRef.current.exportVideo('mp4');
+    } else if (study === 'mural' && muralRef.current) {
+      await muralRef.current.exportVideo('mp4');
     }
   };
 
@@ -453,6 +502,10 @@ export const App: React.FC = () => {
 
           {route === 'soundfunc' && (
             <SoundFuncWorkspace engine={getOrCreateSoundFunc()} resolvedTheme={resolvedTheme} />
+          )}
+
+          {route === 'mural' && (
+            <MuralWorkspace engine={getOrCreateMural()} resolvedTheme={resolvedTheme} />
           )}
         </div>
       </main>

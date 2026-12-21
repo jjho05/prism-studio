@@ -1,4 +1,4 @@
-export type StudyId = 'fourier' | 'pixelcut' | 'paintstroke' | 'soundfunc';
+export type StudyId = 'fourier' | 'pixelcut' | 'paintstroke' | 'soundfunc' | 'mural';
 export type RouteView = 'hub' | StudyId;
 export type StudyInputKind = 'image' | 'audio';
 
@@ -95,5 +95,22 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
       'Piano Roll editable, síntesis musical y mezcla con original',
     ],
     idealFor: 'Videos "math functions you can hear", música algorítmica y divulgación',
+  },
+  {
+    id: 'mural',
+    name: 'Mural 3D',
+    shortName: 'Mural 3D',
+    badge: 'Cerro Anamórfico',
+    accent: '#a855f7',
+    inputKind: 'image',
+    tagline: 'Macromural anamórfico proyectado sobre un cerro de casas 3D',
+    description:
+      'Replica el efecto viral de los murales en cerros de CDMX: cientos de casas con ventanas y tinacos se alinean o pintan en vivo hasta revelar tu imagen.',
+    highlights: [
+      'Hasta ~2,600 casas 3D con ventanas, sombras y tinacos',
+      'Modos Órbita + Pintado, Ángulo secreto y Ola en vivo',
+      'Halo de casas vecinas personalizable + 4 atmósferas',
+    ],
+    idealFor: 'Retratos virales, cultura pop, tributos urbanos y reels anamórficos',
   },
 ];
