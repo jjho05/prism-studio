@@ -15,6 +15,7 @@ import type {
   BlockBgStyle,
   DetailLevel,
   ImageFitMode,
+  PaintOrder,
   PaintStyle,
   SceneEnvironment,
   SlabAspectMode,
@@ -587,6 +588,24 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <option value="watercolor">Acuarela Aguada</option>
                 <option value="acrylic_bold">Acrílico Vivo</option>
                 <option value="charcoal_sketch">Carboncillo / Sepia</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selPaintOrder" className="macos-prop-label">Progresión</label>
+            <div className="macos-select-wrap">
+              <select
+                id="selPaintOrder"
+                className="macos-select"
+                disabled={isBusy}
+                value={config.paintOrder}
+                onChange={(e) => onUpdateConfig({ paintOrder: e.target.value as PaintOrder })}
+              >
+                <option value="layers">Por capas (clásico)</option>
+                <option value="progressive">Desde el centro (realista)</option>
+                <option value="sweep">Barrido gradual (arriba → abajo)</option>
+                <option value="palette">Por tonos (sombras → luces)</option>
               </select>
             </div>
           </div>

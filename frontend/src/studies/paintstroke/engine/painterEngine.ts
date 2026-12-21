@@ -2,6 +2,7 @@ import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
 import type {
   BrushStroke,
   DetailLevel,
+  PaintOrder,
   PaintStyle,
   PaintTimelinePlan,
   StagePauseWindow,
@@ -580,14 +581,195 @@ const DETAIL_PROFILES: Record<DetailLevel, DetailProfile> = {
   },
 };
 
+const WAVE_STAGE_LAG: Record<number, number> = {
+  1: 0.0,
+  2: 0.13,
+  3: 0.25,
+  4: 0.36,
+  5: 0.44,
+};
+
+function computeSaliencyFocus(field: GradientField): { fx: number; fy: number } {
+  const { w, h, gradMag } = field;
+  let wSum = 0;
+  let xSum = 0;
+  let ySum = 0;
+  const step = Math.max(2, Math.round(Math.min(w, h) / 64));
+  for (let y = step; y < h - step; y += step) {
+    const ny = y / h;
+    for (let x = step; x < w - step; x += step) {
+      const nx = x / w;
+      const distCenter = Math.hypot(nx - 0.5, ny - 0.46);
+      const centerW = Math.max(0.18, 1 - distCenter * 0.9);
+      const weight = (gradMag[y * w + x] + 0.02) * centerW;
+      wSum += weight;
+      xSum += nx * weight;
+      ySum += ny * weight;
+    }
+  }
+  if (wSum <= 1e-6) return { fx: 0.5, fy: 0.46 };
+  return {
+    fx: Math.max(0.25, Math.min(0.75, xSum / wSum)),
+    fy: Math.max(0.20, Math.min(0.72, ySum / wSum)),
+  };
+}
+
+function strokeMid(s: BrushStroke): { mx: number; my: number } {
+  return {
+    mx: (s.x0 + 2 * s.cx + s.x1) * 0.25,
+    my: (s.y0 + 2 * s.cy + s.y1) * 0.25,
+  };
+}
+
+function strokeToneBin(rgb: [number, number, number]): number {
+  const luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+  if (luma < 0.22) return 0; // Deep shadows
+  if (luma < 0.44) return 1; // Dark midtones
+  if (luma < 0.66) return 2; // Midtones
+  if (luma < 0.84) return 3; // Light tones
+  return 4; // Highlights
+}
+
+function reorderStrokesForOrder(params: {
+  strokes: BrushStroke[];
+  order: PaintOrder;
+  field: GradientField;
+  introHoldSec: number;
+  finalHoldSec: number;
+  speed: number;
+  pauseBase: number;
+}): {
+  strokes: BrushStroke[];
+  pauses: StagePauseWindow[];
+  totalDurationSec: number;
+} {
+  const { strokes, order, field, introHoldSec, finalHoldSec, speed, pauseBase } = params;
+  if (strokes.length === 0) {
+    return { strokes: [], pauses: [], totalDurationSec: introHoldSec + finalHoldSec };
+  }
+
+  let ordered: BrushStroke[];
+  let stageLabel = 'Obra progresiva';
+
+  if (order === 'progressive') {
+    stageLabel = 'Desde el centro';
+    const { fx, fy } = computeSaliencyFocus(field);
+    const maxDist = Math.max(
+      Math.hypot(fx, fy),
+      Math.hypot(1 - fx, fy),
+      Math.hypot(fx, 1 - fy),
+      Math.hypot(1 - fx, 1 - fy),
+      0.35,
+    );
+    const keyed = strokes.map((s) => {
+      const { mx, my } = strokeMid(s);
+      const ang = Math.atan2(my - fy, mx - fx);
+      const d = Math.hypot(mx - fx, my - fy) / maxDist;
+      const wobble = 0.03 * Math.sin(ang * 5.0);
+      const lag = WAVE_STAGE_LAG[s.stageIndex] ?? 0.4;
+      return { s, key: d + wobble + lag, ang };
+    });
+    keyed.sort((a, b) => a.key - b.key);
+
+    // Lightly sort narrow wave slices by angle around the focus so the brush spirals smoothly
+    const sliceSize = 28;
+    ordered = [];
+    for (let i = 0; i < keyed.length; i += sliceSize) {
+      const slice = keyed.slice(i, i + sliceSize);
+      slice.sort((a, b) => a.ang - b.ang);
+      for (const item of slice) ordered.push(item.s);
+    }
+  } else if (order === 'sweep') {
+    stageLabel = 'Barrido gradual';
+    const keyed = strokes.map((s) => {
+      const { mx, my } = strokeMid(s);
+      const wave = my + 0.05 * Math.sin(mx * 8.2 + 0.4);
+      const lag = WAVE_STAGE_LAG[s.stageIndex] ?? 0.4;
+      return { s, key: wave + lag, mx };
+    });
+    keyed.sort((a, b) => a.key - b.key);
+
+    // Alternate left-to-right / right-to-left sweeps inside narrow bands for natural brush travel
+    const sliceSize = 32;
+    ordered = [];
+    let bandIdx = 0;
+    for (let i = 0; i < keyed.length; i += sliceSize) {
+      const slice = keyed.slice(i, i + sliceSize);
+      const rev = bandIdx % 2 === 1;
+      slice.sort((a, b) => (rev ? b.mx - a.mx : a.mx - b.mx));
+      for (const item of slice) ordered.push(item.s);
+      bandIdx++;
+    }
+  } else {
+    // 'palette': shadows -> midtones -> highlights within each scale pass so fine details stay sharp
+    stageLabel = 'Por tonos';
+    const keyed = strokes.map((s) => {
+      const { mx, my } = strokeMid(s);
+      const bin = strokeToneBin(s.rgb);
+      return { s, stage: s.stageIndex, bin, mx, my };
+    });
+    keyed.sort((a, b) => {
+      if (a.stage !== b.stage) return a.stage - b.stage;
+      if (a.bin !== b.bin) return a.bin - b.bin;
+      const bandA = Math.floor(a.my * 12);
+      const bandB = Math.floor(b.my * 12);
+      if (bandA !== bandB) return bandA - bandB;
+      return bandA % 2 === 0 ? a.mx - b.mx : b.mx - a.mx;
+    });
+    ordered = keyed.map((k) => k.s);
+  }
+
+  let t = introHoldSec;
+  const timed: BrushStroke[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const src = ordered[i];
+    const baseDur = src.baseDur ?? 0.006;
+    const dur = baseDur / speed;
+    timed.push({
+      ...src,
+      index: i + 1,
+      stageName: stageLabel,
+      isStageStart: i === 0,
+      isStageEnd: i === ordered.length - 1,
+      startTime: t,
+      endTime: t + dur,
+      baseDur,
+    });
+    t += dur;
+  }
+
+  const pauses: StagePauseWindow[] = [];
+  const endPauseDur = Math.max(0.55, pauseBase * 0.45);
+  if (endPauseDur > 0.02) {
+    pauses.push({
+      stageIndex: 5,
+      stageName: stageLabel,
+      startTime: t,
+      endTime: t + endPauseDur,
+      strokesCompleted: timed.length,
+      detailPct: 100,
+      pauseMul: 0.36,
+      isFinalPause: true,
+    });
+    t += endPauseDur;
+  }
+
+  return {
+    strokes: timed,
+    pauses,
+    totalDurationSec: t + finalHoldSec,
+  };
+}
+
 export function buildPainterlyTimeline(params: {
   sourceCanvas: HTMLCanvasElement;
   paintStyle: PaintStyle;
+  paintOrder?: PaintOrder;
   detailLevel: DetailLevel;
   paintSpeed: number;
   stagePauseSec: number;
 }): PaintTimelinePlan {
-  const { sourceCanvas, paintStyle, detailLevel, paintSpeed, stagePauseSec } = params;
+  const { sourceCanvas, paintStyle, paintOrder = 'layers', detailLevel, paintSpeed, stagePauseSec } = params;
   const field = computeGradientField(sourceCanvas, paintStyle);
   const { w, h, sourceData, targetData } = field;
   const minDim = Math.min(w, h);
@@ -993,6 +1175,26 @@ export function buildPainterlyTimeline(params: {
         t += pauseDur;
       }
     }
+  }
+
+  if (paintOrder !== 'layers') {
+    const reordered = reorderStrokesForOrder({
+      strokes: allStrokes,
+      order: paintOrder,
+      field,
+      introHoldSec,
+      finalHoldSec,
+      speed,
+      pauseBase,
+    });
+    return {
+      strokes: reordered.strokes,
+      pauses: reordered.pauses,
+      introHoldSec,
+      finalHoldSec,
+      totalDurationSec: reordered.totalDurationSec,
+      isAchromatic: field.isAchromatic,
+    };
   }
 
   return {

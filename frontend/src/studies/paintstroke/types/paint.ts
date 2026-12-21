@@ -7,6 +7,7 @@ export type ImageFitMode = 'contain' | 'cover' | 'stretch';
 export type BlockBgStyle = 'solid' | 'gradient' | 'blur';
 export type PreviewTool = 'eyedropper' | 'move';
 export type PaintStyle = 'oil_impasto' | 'watercolor' | 'acrylic_bold' | 'charcoal_sketch';
+export type PaintOrder = 'layers' | 'progressive' | 'sweep' | 'palette';
 export type DetailLevel = 'fast' | 'medium' | 'high' | 'ultra';
 export type SoundPreset = 'canvas_brush' | 'watercolor_soft' | 'impasto_palette' | 'charcoal_dry';
 export type SceneEnvironment = 'art_studio' | 'warm_atelier' | 'clean_gallery' | 'dark_studio';
@@ -79,6 +80,7 @@ export interface StudioConfig {
   aspect: CanvasAspect;
   slabAspect: SlabAspectMode;
   paintStyle: PaintStyle;
+  paintOrder: PaintOrder;
   detailLevel: DetailLevel;
   environment: SceneEnvironment;
   sceneBgColor: string; // 'auto' or #hex

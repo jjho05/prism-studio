@@ -382,6 +382,7 @@ export class PaintStrokeStudioEngine {
     const prevSpeed = this.config.paintSpeed;
     const prevDetail = this.config.detailLevel;
     const prevStyle = this.config.paintStyle;
+    const prevOrder = this.config.paintOrder;
     const prevPause = this.config.stagePauseSec;
     const prevAspect = this.config.aspect;
 
@@ -400,7 +401,8 @@ export class PaintStrokeStudioEngine {
 
     const styleOrDetailChanged =
       (patch.detailLevel !== undefined && patch.detailLevel !== prevDetail) ||
-      (patch.paintStyle !== undefined && patch.paintStyle !== prevStyle);
+      (patch.paintStyle !== undefined && patch.paintStyle !== prevStyle) ||
+      (patch.paintOrder !== undefined && patch.paintOrder !== prevOrder);
     const timingChanged =
       (patch.paintSpeed !== undefined && patch.paintSpeed !== prevSpeed) ||
       (patch.stagePauseSec !== undefined && patch.stagePauseSec !== prevPause);
@@ -744,6 +746,7 @@ export class PaintStrokeStudioEngine {
     this.plan = buildPainterlyTimeline({
       sourceCanvas: this.activeSourceCanvas,
       paintStyle: this.config.paintStyle,
+      paintOrder: this.config.paintOrder,
       detailLevel: this.config.detailLevel,
       paintSpeed: this.config.paintSpeed,
       stagePauseSec: this.config.stagePauseSec,
@@ -929,6 +932,7 @@ export class PaintStrokeStudioEngine {
       this.plan = buildPainterlyTimeline({
         sourceCanvas: this.activeSourceCanvas,
         paintStyle: this.config.paintStyle,
+        paintOrder: this.config.paintOrder,
         detailLevel: this.config.detailLevel,
         paintSpeed: this.config.paintSpeed,
         stagePauseSec: this.config.stagePauseSec,
