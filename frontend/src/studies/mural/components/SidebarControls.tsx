@@ -507,9 +507,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.houseDensity}
                 onChange={(e) => onUpdateConfig({ houseDensity: e.target.value as HouseDensity })}
               >
-                <option value="medium">Media (~2,800 casas)</option>
-                <option value="dense">Densa (~4,200 casas)</option>
-                <option value="ultra">Ultra (~5,600 casas)</option>
+                <option value="medium">Media (~8,000 casas)</option>
+                <option value="dense">Densa (~12,000 casas)</option>
+                <option value="ultra">Ultra (~16,000 casas)</option>
               </select>
             </div>
           </div>
@@ -522,9 +522,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <input
               type="range"
               className="macos-range"
-              style={rangeFillStyle(config.muralScale, 0.5, 2.0)}
-              min={0.5}
-              max={2.0}
+              style={rangeFillStyle(config.muralScale, 0.4, 2.2)}
+              min={0.4}
+              max={2.2}
               step={0.02}
               disabled={isBusy}
               value={config.muralScale}
