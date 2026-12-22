@@ -522,10 +522,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <input
               type="range"
               className="macos-range"
-              style={rangeFillStyle(config.muralScale, 0.6, 1.35)}
-              min={0.6}
-              max={1.35}
-              step={0.01}
+              style={rangeFillStyle(config.muralScale, 0.5, 2.0)}
+              min={0.5}
+              max={2.0}
+              step={0.02}
               disabled={isBusy}
               value={config.muralScale}
               onChange={(e) => onUpdateConfig({ muralScale: parseFloat(e.target.value) })}

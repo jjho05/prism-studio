@@ -592,12 +592,10 @@ export class MuralScene3D {
           float subjectMask = clamp(projTex.a, 0.0, 1.0) * inBounds * paintAmt;
 
           // Dynamic diagonal backing halo hugging the ACTUAL mural extents (Ecatepec / Dr. Simi style!)
-          // Evaluated per house center so entire neighbor houses flip blue cleanly instead of half-stripes.
-          vec2 hRel = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * vec2(1.42, 1.18));
-          // Slight diagonal street sweep toward upper-right like reference photo
-          float diagBias = hRel.x * 0.25 - hRel.y * 0.22;
-          float hDist = length(hRel) - diagBias * 0.28 + (vHouseSeed - 0.5) * 0.34;
-          float inHaloHouse = step(hDist, 1.04) * step(0.0, vHouseCenterNdc.z);
+          vec2 hRel = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * vec2(1.26, 1.12));
+          float diagBias = hRel.x * 0.22 - hRel.y * 0.18;
+          float hDist = length(hRel) - diagBias * 0.24 + (vHouseSeed - 0.5) * 0.28;
+          float inHaloHouse = step(hDist, 1.02) * step(0.0, vHouseCenterNdc.z);
           float haloAmt = uHaloEnabled * inHaloHouse * paintAmt * (1.0 - subjectMask * 0.96);
 
           vec3 colOut = mix(vBaseCol, uHaloColor, haloAmt * 0.92);
@@ -789,7 +787,7 @@ export class MuralScene3D {
 
     // Build cumulative row/column coordinates covering past bottom edge of 9:16 & oblique orbit
     const vCoords: number[] = [];
-    for (let v = -27, r = 0; v <= 48; r++) {
+    for (let v = -30, r = 0; v <= 48; r++) {
       vCoords.push(v);
       v += step + (r % 6 === 5 ? step * 0.30 : 0);
     }
@@ -807,9 +805,9 @@ export class MuralScene3D {
         const wx = u * cosA - v * sinA + (rng() - 0.5) * step * 0.14;
         const wz = u * sinA + v * cosA + (rng() - 0.5) * step * 0.14;
 
-        // Organic upper treeline hugging the base of the volcanic domes smoothly (zero bare gap!)
+        // Organic upper treeline hugging smoothly up the foothill apron so giant murals stay fully supported
         const edgeCurve = Math.sin(wx * 0.11 + 0.6) * 1.4 + Math.cos(wx * 0.24 - 0.5) * 0.7;
-        const maxBackZ = -18.5 + edgeCurve;
+        const maxBackZ = -21.0 + edgeCurve;
         if (wz < maxBackZ || wz > 43.0 || Math.abs(wx) > 43.0) continue;
 
         const gy = getHillHeight(wx, wz);
@@ -892,7 +890,7 @@ export class MuralScene3D {
     // Subtle low olive shrub clusters tucked strictly along the foothill transition (not chunky dots on peaks)
     while (trIdx < MAX_TREES) {
       const tx = (rng() - 0.5) * 78;
-      const edgeZ = -18.5 + Math.sin(tx * 0.11 + 0.6) * 1.4;
+      const edgeZ = -21.0 + Math.sin(tx * 0.11 + 0.6) * 1.4;
       const tz = edgeZ - 0.4 - rng() * 3.8;
       const gy = getHillHeight(tx, tz);
       const s = 0.28 + rng() * 0.42;
@@ -938,12 +936,12 @@ export class MuralScene3D {
       this.rebuildNeighborhood(config.houseDensity, config.environment);
     }
 
-    // Calibrate projected mural footprint in sweet-spot canonical NDC so 100% of the subject
-    // (including crown/forehead!) sits heroically across the hillside houses with zero ridge clip.
+    // Calibrate projected mural footprint in sweet-spot canonical NDC so the subject spans
+    // across most of the hillside (heroic macromural scale from lower valley up to the ridge!).
     const imgAspect = muralWorldW / Math.max(0.01, muralWorldH);
-    const scale = Math.max(0.55, Math.min(1.4, config.muralScale));
-    const maxSpanW = 0.88 * scale;
-    const maxSpanH = 0.62 * scale;
+    const scale = Math.max(0.5, Math.min(2.0, config.muralScale));
+    const maxSpanW = 1.32 * scale;
+    const maxSpanH = 0.96 * scale;
     let halfW = maxSpanH * imgAspect * 0.5;
     let halfH = maxSpanH * 0.5;
     if (halfW * 2 > maxSpanW) {
@@ -951,8 +949,8 @@ export class MuralScene3D {
       halfH = halfW / imgAspect;
     }
     this.houseUniforms.uMuralHalfExtents.value.set(halfW, halfH);
-    // Center below the mountain treeline so full figure stays intact across all houses
-    this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.09);
+    // Anchor right across the full hillside face below the volcanic peak ridge
+    this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.14);
     this.houseUniforms.uPaintProgress.value = pose.paintProgress;
     this.houseUniforms.uRealism.value = config.facadeRealism;
     this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
