@@ -280,8 +280,23 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     onCustomDragEnd: () => engine.endImageOffsetDrag(),
   });
 
-  const frameAspect =
-    config.aspect === '16:9'
+  const hasCanvasMode = useMemo(
+    () => def.controls.some((c) => c.key === 'canvasMode'),
+    [def.controls],
+  );
+  const isDirectMode = Boolean(
+    hasCanvasMode && String(params.canvasMode ?? 'direct') !== 'reel',
+  );
+  const useNaturalFrame = Boolean(
+    snapshot.directAspect &&
+      snapshot.directAspect > 0 &&
+      !snapshot.compareOriginal &&
+      snapshot.activeViewTab !== 'original',
+  );
+
+  const frameAspect = useNaturalFrame
+    ? { w: snapshot.directAspect!, h: 1 }
+    : config.aspect === '16:9'
       ? { w: 16, h: 9 }
       : config.aspect === '1:1'
         ? { w: 1, h: 1 }
@@ -696,44 +711,53 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 open={openText}
                 onToggle={() => setOpenText((v) => !v)}
               >
-                <div className="studio-field-stack">
-                  <label className="studio-field-label" htmlFor={`${def.id}TopText`}>
-                    Pregunta superior
-                  </label>
-                  <textarea
-                    id={`${def.id}TopText`}
-                    className="macos-input macos-textarea"
-                    rows={2}
-                    disabled={isBusy}
-                    value={config.topText}
-                    onChange={(e) => engine.updateConfig({ topText: e.target.value })}
-                  />
-                </div>
-                <div className="studio-field-stack">
-                  <label className="studio-field-label" htmlFor={`${def.id}Watermark`}>
-                    Marca de agua
-                  </label>
-                  <input
-                    id={`${def.id}Watermark`}
-                    type="text"
-                    className="macos-input"
-                    disabled={isBusy}
-                    value={config.watermark}
-                    onChange={(e) => engine.updateConfig({ watermark: e.target.value })}
-                  />
-                </div>
-                <label className="macos-toggle-row">
-                  <span>Mostrar contadores y %</span>
-                  <span className="macos-switch">
-                    <input
-                      type="checkbox"
-                      disabled={isBusy}
-                      checked={config.showCounters}
-                      onChange={(e) => engine.updateConfig({ showCounters: e.target.checked })}
-                    />
-                    <span className="macos-switch-track" />
-                  </span>
-                </label>
+                {isDirectMode ? (
+                  <p className="macos-caption" style={{ margin: 0 }}>
+                    En modo <strong>Solo imagen</strong> no se añaden títulos ni marca de agua. Cambia a{' '}
+                    <strong>Formato Reel</strong> si quieres exportarlo con cabeceras.
+                  </p>
+                ) : (
+                  <>
+                    <div className="studio-field-stack">
+                      <label className="studio-field-label" htmlFor={`${def.id}TopText`}>
+                        Pregunta superior
+                      </label>
+                      <textarea
+                        id={`${def.id}TopText`}
+                        className="macos-input macos-textarea"
+                        rows={2}
+                        disabled={isBusy}
+                        value={config.topText}
+                        onChange={(e) => engine.updateConfig({ topText: e.target.value })}
+                      />
+                    </div>
+                    <div className="studio-field-stack">
+                      <label className="studio-field-label" htmlFor={`${def.id}Watermark`}>
+                        Marca de agua
+                      </label>
+                      <input
+                        id={`${def.id}Watermark`}
+                        type="text"
+                        className="macos-input"
+                        disabled={isBusy}
+                        value={config.watermark}
+                        onChange={(e) => engine.updateConfig({ watermark: e.target.value })}
+                      />
+                    </div>
+                    <label className="macos-toggle-row">
+                      <span>Mostrar contadores y %</span>
+                      <span className="macos-switch">
+                        <input
+                          type="checkbox"
+                          disabled={isBusy}
+                          checked={config.showCounters}
+                          onChange={(e) => engine.updateConfig({ showCounters: e.target.checked })}
+                        />
+                        <span className="macos-switch-track" />
+                      </span>
+                    </label>
+                  </>
+                )}
               </StudioAccordion>
 
               <StudioAccordion
@@ -850,21 +874,48 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   })}
                 </div>
 
-                <div className="macos-seg" role="group" aria-label="Formato del video">
-                  {ASPECT_OPTIONS.map((opt) => (
+                {hasCanvasMode && (
+                  <div className="macos-seg" role="group" aria-label="Modo de lienzo">
                     <button
-                      key={opt.id}
                       type="button"
                       disabled={snapshot.exporting}
-                      aria-pressed={config.aspect === opt.id}
-                      title={opt.title}
-                      className={`macos-seg-btn ${config.aspect === opt.id ? 'is-active' : ''}`}
-                      onClick={() => engine.updateConfig({ aspect: opt.id })}
+                      aria-pressed={isDirectMode}
+                      title="Edita la imagen directamente en su proporción real"
+                      className={`macos-seg-btn ${isDirectMode ? 'is-active' : ''}`}
+                      onClick={() => engine.updateParam('canvasMode', 'direct')}
                     >
-                      {opt.label}
+                      Solo imagen
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      disabled={snapshot.exporting}
+                      aria-pressed={!isDirectMode}
+                      title="Formato vertical/cuadrado/horizontal con títulos y marca"
+                      className={`macos-seg-btn ${!isDirectMode ? 'is-active' : ''}`}
+                      onClick={() => engine.updateParam('canvasMode', 'reel')}
+                    >
+                      Reel
+                    </button>
+                  </div>
+                )}
+
+                {!isDirectMode && (
+                  <div className="macos-seg" role="group" aria-label="Formato del video">
+                    {ASPECT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={snapshot.exporting}
+                        aria-pressed={config.aspect === opt.id}
+                        title={opt.title}
+                        className={`macos-seg-btn ${config.aspect === opt.id ? 'is-active' : ''}`}
+                        onClick={() => engine.updateConfig({ aspect: opt.id })}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {snapshot.hasImage && snapshot.activeViewTab === 'preview' && (
                   <button

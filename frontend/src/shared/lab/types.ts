@@ -210,6 +210,7 @@ export interface LabSnapshot {
   urlFeedback: string;
   urlFeedbackError: boolean;
   sourceSeq: number;
+  directAspect: number | null;
 }
 
 export type LabVideoFormatAlias = SharedVideoFormat;

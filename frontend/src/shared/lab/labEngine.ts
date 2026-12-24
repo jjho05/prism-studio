@@ -184,6 +184,7 @@ export class GenerativeLabEngine {
       urlFeedback: this.urlFeedback,
       urlFeedbackError: this.urlFeedbackError,
       sourceSeq: this.sourceSeq,
+      directAspect: hasImage ? (this.renderer.getDirectAspect?.(this.params) ?? null) : null,
     };
   }
 
@@ -195,12 +196,25 @@ export class GenerativeLabEngine {
 
   public attachDisplayCanvas(canvas: HTMLCanvasElement): void {
     this.displayCanvas = canvas;
-    const res = getExportResolution(this.config.aspect);
+    this.syncDisplayCanvasSize();
+    this.renderCurrentDisplay();
+  }
+
+  private syncDisplayCanvasSize(): void {
+    const canvas = this.displayCanvas;
+    if (!canvas) return;
+    const directAspect =
+      this.processed && !this.compareOriginal && this.activeViewTab !== 'original'
+        ? (this.renderer.getDirectAspect?.(this.params) ?? null)
+        : null;
+    const res =
+      directAspect && directAspect > 0
+        ? this.computeScaledBox(directAspect, 1280)
+        : getExportResolution(this.config.aspect);
     if (canvas.width !== res.width || canvas.height !== res.height) {
       canvas.width = res.width;
       canvas.height = res.height;
     }
-    this.renderCurrentDisplay();
   }
 
   public detachDisplayCanvas(): void {
@@ -742,6 +756,7 @@ export class GenerativeLabEngine {
   }
 
   private renderCurrentDisplay(): void {
+    this.syncDisplayCanvasSize();
     const canvas = this.displayCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -806,7 +821,7 @@ export class GenerativeLabEngine {
       } else {
         const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
         if (directAspect && directAspect > 0) {
-          this.drawDirectCentered(canvas, dur, true, directAspect);
+          this.drawSceneWithOverlay(canvas, dur, true, true);
         } else {
           this.drawSceneWithOverlay(canvas, dur, true);
         }
@@ -818,39 +833,10 @@ export class GenerativeLabEngine {
 
     const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
     if (directAspect && directAspect > 0) {
-      this.drawDirectCentered(canvas, this.currentTime, false, directAspect);
+      this.drawSceneWithOverlay(canvas, this.currentTime, false, true);
     } else {
       this.drawSceneWithOverlay(canvas, this.currentTime, false);
     }
-  }
-
-  private drawDirectCentered(
-    target: HTMLCanvasElement,
-    timeSec: number,
-    isPreview: boolean,
-    aspectRatio: number,
-  ): void {
-    const ctx = target.getContext('2d');
-    if (!ctx) return;
-    const w = target.width;
-    const h = target.height;
-    ctx.fillStyle = this.resolvedTheme === 'light' ? '#ecebe6' : '#09090d';
-    ctx.fillRect(0, 0, w, h);
-
-    const maxW = w * 0.94;
-    const maxH = h * 0.92;
-    let dw = maxW;
-    let dh = dw / Math.max(0.2, Math.min(5, aspectRatio));
-    if (dh > maxH) {
-      dh = maxH;
-      dw = dh * Math.max(0.2, Math.min(5, aspectRatio));
-    }
-    const iw = Math.max(64, Math.round(dw));
-    const ih = Math.max(64, Math.round(dh));
-    this.offscreenPreview.width = iw;
-    this.offscreenPreview.height = ih;
-    this.drawSceneWithOverlay(this.offscreenPreview, timeSec, isPreview, true);
-    ctx.drawImage(this.offscreenPreview, Math.round((w - iw) * 0.5), Math.round((h - ih) * 0.5), iw, ih);
   }
 
   private computeScaledBox(aspectRatio: number, maxSide: number): { width: number; height: number } {
