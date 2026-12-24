@@ -1,4 +1,5 @@
 import { quantizeRgbPalette } from '../../shared/lab/dither';
+import { wasmStringArtGreedy } from '../../shared/wasm/prismCore';
 
 export type StringArtFrame = 'rect_auto' | 'circle' | 'square';
 export type StringArtMode = 'black_on_white' | 'white_on_black' | 'color_rgb' | 'adaptive_color';
@@ -259,6 +260,26 @@ function solveChannelPass(opts: {
 }): StringArtChord[] {
   const { residual, nails, strideW, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode } = opts;
   const nCount = nails.length;
+
+  // Fast path: zero-dependency Rust/WASM greedy solver (exact Bresenham + O(1) pair table).
+  const wasmPairs = wasmStringArtGreedy({
+    residual,
+    strideW,
+    nails,
+    maxLines,
+    minDist,
+    subtractAmt,
+    startNail: opts.startNail,
+    isSumMode: solverMode === 'sum',
+  });
+  if (wasmPairs) {
+    const chords: StringArtChord[] = new Array(wasmPairs.length / 2);
+    for (let i = 0; i < chords.length; i++) {
+      chords[i] = { from: wasmPairs[i * 2], to: wasmPairs[i * 2 + 1], color, alpha };
+    }
+    return chords;
+  }
+
   const chords: StringArtChord[] = [];
   const usedPairs = new Set<number>();
   const recent: number[] = [];

@@ -11,7 +11,8 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-11-f97316?style=flat-square" alt="11 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~733%20kB-06b6d4?style=flat-square" alt="Build ~733 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~779%20kB-06b6d4?style=flat-square" alt="Build ~779 kB gzip" />
+  <img src="https://img.shields.io/badge/Rust%20WASM-32.2%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 32.2 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -23,6 +24,7 @@
   <a href="#matemáticas-compartidas-de-la-suite">Matemáticas base</a> ·
   <a href="#documentación-por-laboratorio">Los 11 laboratorios</a> ·
   <a href="#complejidad-computacional-comparada">Complejidad</a> ·
+  <a href="#núcleo-rust--webassembly-prism-core">Rust/WASM</a> ·
   <a href="#cómo-ejecutar">Ejecutar</a> ·
   <a href="#referencia-de-la-api-local-de-youtube">API YouTube</a> ·
   <a href="#exportación-muxer-iso-bmff-y-compatibilidad">ISO BMFF &amp; Export</a> ·
@@ -55,7 +57,7 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.1 MB` sin comprimir / **`~733 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.2 MB` sin comprimir / **`~779 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
@@ -743,6 +745,33 @@ El *bloom* piramidal usa umbral cuadrático *soft-knee* (`threshold = 0.6`) y lo
 
 ---
 
+## Núcleo Rust / WebAssembly (`prism-core`)
+
+Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado a WebAssembly** ([`prism-core/`](./prism-core/)) sin `wasm-bindgen` ni `wasm-pack`: solo C-ABI `extern "C"` operando directo sobre memoria lineal de WASM (`wasm_alloc` / `wasm_dealloc`), `opt-level = 3`, `lto = true`, `panic = "abort"` y `strip = true`, con **fallback automático a TypeScript** si WebAssembly no está disponible.
+
+- **Tamaño del `.wasm`**: `79.6 kB` sin comprimir / **`32.2 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), delta total del build `~733 kB → ~779 kB` gzip, **`+46.7 kB`**).
+- **Portabilidad intacta**: funciona igual en **GitHub Pages**, `localhost` y `file://` (cero servidor, cero fetch externo, cero headers COOP/COEP).
+- **Cero sobreingeniería**: React, Three.js, shaders GLSL, Web Audio y WebCodecs permanecen en JS/navegador donde ya rinden al máximo; Rust acelera únicamente los 5 cuellos de botella de CPU pura.
+
+| Kernel (`prism-core`) | Carga medida (Node v25 · ARM64) | JS | Rust/WASM | Factor | Paridad |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **`paint_gradient_field`** | Doble gaussiano + Sobel + tensor 2D (`560×560`) | `96.6 ms` | **`13.9 ms`** | **`6.97×`** | Verificada |
+| **`fft_radix2`** | Cooley-Tukey `f64` (`N=8192 × 20`) | `9.2 ms` | **`3.5 ms`** | **`2.61×`** | Test inverso `<1e-11` |
+| **`paint_error_buf`** | Distancia residual RGBA (`560×560`) | `2.5 ms` | **`1.2 ms`** | **`2.07×`** | Exacta |
+| **`stringart_solve_greedy`** | `280` clavos / `4,200` cuerdas (`sum`, warmed) | `382.5 ms` | **`234.9 ms`** | **`1.63×`** | `parity = true` |
+| **`stringart_solve_greedy`** | `220` clavos / `2,600` cuerdas (`sum`, warmed) | `175.1 ms` | **`111.9 ms`** | **`1.56×`** | `parity = true` |
+| **`yin_detect_pitch`** | YIN CMND (`120` frames, `win=794`) | `10.2 ms` | **`8.7 ms`** | **`1.17×`** | `440.08 Hz` |
+| **`dither_quantize_rgb`** | Floyd-Steinberg (`512×512`, `6` tonos) | `18.1 ms` | `18.7 ms` | `0.97×` | `diffs = 0` |
+
+**Compilar y probar `prism-core`** (requiere `rustup target add wasm32-unknown-unknown`):
+
+```bash
+./prism-core/build.sh    # corre cargo test (7 tests), compila wasm32 release y regenera prismCoreBytes.ts
+cd frontend && npm run build
+```
+
+---
+
 ## Cómo ejecutar
 
 ### Opción 1 — Archivo portable [`index.html`](./index.html)
@@ -897,6 +926,10 @@ prism-studio/
 ├── Abrir_PrismStudio.command   # Acceso directo macOS a ./index.html
 ├── README.md
 ├── docs/screenshots/           # 15 capturas reales (dark/light hero, grid, móvil y los 11 estudios)
+├── prism-core/                 # Núcleo opcional cero-dependencias Rust -> WASM (79.6 kB / 32.2 kB gzip)
+│   ├── Cargo.toml
+│   ├── build.sh                # cargo test + wasm32 release + generación de prismCoreBytes.ts
+│   └── src/                    # lib.rs, stringart.rs, paintstroke.rs, dither.rs, fft.rs, audio.rs
 └── frontend/
     ├── app.html                # HTML fuente, pre-paint de tema y favicon SVG
     ├── package.json            # React 19, TypeScript 5.8, Three.js 0.174, Vite 6.3, @fontsource

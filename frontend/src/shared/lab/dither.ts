@@ -3,6 +3,8 @@
  * originally based on ditherjs. Supports both arbitrary RGB palettes (RubikMosaic) and scalar tonal ramps (DiceMosaic).
  */
 
+import { wasmQuantizeRgbPalette, wasmQuantizeScalarRamp } from '../wasm/prismCore';
+
 export type DitherMethod = 'error_diffusion' | 'atkinson' | 'ordered' | 'closest' | 'gradient';
 
 export const DITHER_METHOD_OPTIONS: ReadonlyArray<{ value: DitherMethod; label: string }> = [
@@ -63,6 +65,20 @@ export function quantizeRgbPalette(opts: {
   const grain = Math.max(0.05, Math.min(1.0, opts.grainStrength ?? 0.55));
   const N = width * height;
   const out = new Uint8Array(N);
+
+  if (method !== 'gradient') {
+    const methodCode =
+      method === 'closest' ? 0 : method === 'ordered' ? 1 : method === 'error_diffusion' ? 2 : 3;
+    const wasmOut = wasmQuantizeRgbPalette({
+      rgb,
+      width,
+      height,
+      palette,
+      methodCode,
+      grainStrength: grain,
+    });
+    if (wasmOut) return wasmOut;
+  }
 
   if (method === 'gradient') {
     // Sort palette indices darker-to-brighter and map grayscale tone directly across equal/balanced bands
@@ -238,6 +254,19 @@ export function quantizeScalarRamp(opts: {
   const out = new Uint8Array(N);
   const k = levels.length;
   if (k === 0) return out;
+
+  if (method !== 'gradient') {
+    const methodCode =
+      method === 'closest' ? 0 : method === 'ordered' ? 1 : method === 'error_diffusion' ? 2 : 3;
+    const wasmOut = wasmQuantizeScalarRamp({
+      values: opts.values,
+      width,
+      height,
+      levels,
+      methodCode,
+    });
+    if (wasmOut) return wasmOut;
+  }
 
   const pickNearest = (v: number): number => {
     let best = 0;

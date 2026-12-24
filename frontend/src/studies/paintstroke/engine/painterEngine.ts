@@ -1,4 +1,9 @@
 import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
+import {
+  wasmPaintErrorBuf,
+  wasmPaintGradientField,
+  wasmPaintNearestNeighbor,
+} from '../../../shared/wasm/prismCore';
 import type {
   BrushStroke,
   DetailLevel,
@@ -111,6 +116,20 @@ function computeGradientField(canvas: HTMLCanvasElement, paintStyle: PaintStyle)
     targetData[o + 1] = tg;
     targetData[o + 2] = tb;
     targetData[o + 3] = 255;
+  }
+
+  // Fast path: Rust/WASM double Gaussian + Sobel + 2D structure tensor
+  const wasmField = wasmPaintGradientField(rawLum, w, h);
+  if (wasmField) {
+    return {
+      w,
+      h,
+      isAchromatic,
+      sourceData,
+      targetData,
+      gradMag: wasmField.gradMag,
+      tangentAngle: wasmField.tangentAngle,
+    };
   }
 
   // Two-pass 3x3 Gaussian smooth on luminance + structure-tensor orientation smoothing
@@ -269,6 +288,23 @@ interface RawCandidate {
 function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.5): RawCandidate[] {
   const n = items.length;
   if (n <= 2) return items;
+
+  const nxArr = new Float32Array(n);
+  const nyArr = new Float32Array(n);
+  const x1Arr = new Float32Array(n);
+  const y1Arr = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    nxArr[i] = items[i].nx;
+    nyArr[i] = items[i].ny;
+    x1Arr[i] = items[i].x1;
+    y1Arr[i] = items[i].y1;
+  }
+  const wasmOrder = wasmPaintNearestNeighbor(nxArr, nyArr, x1Arr, y1Arr, startX, startY);
+  if (wasmOrder && wasmOrder.length === n) {
+    const ordered: RawCandidate[] = new Array(n);
+    for (let i = 0; i < n; i++) ordered[i] = items[wasmOrder[i]];
+    return ordered;
+  }
 
   const gridSide = 24;
   const buckets: number[][] = Array.from({ length: gridSide * gridSide }, () => []);
@@ -1042,16 +1078,18 @@ export function buildPainterlyTimeline(params: {
 
     // Measure true per-pixel residual error against stylized target
     const simData = simCtx.getImageData(0, 0, w, h).data;
-    for (let i = 0; i < w * h; i++) {
-      const o = i * 4;
-      errBuf[i] = colorDist(
-        targetData[o],
-        targetData[o + 1],
-        targetData[o + 2],
-        simData[o],
-        simData[o + 1],
-        simData[o + 2],
-      );
+    if (!wasmPaintErrorBuf(targetData, simData, errBuf)) {
+      for (let i = 0; i < w * h; i++) {
+        const o = i * 4;
+        errBuf[i] = colorDist(
+          targetData[o],
+          targetData[o + 1],
+          targetData[o + 2],
+          simData[o],
+          simData[o + 1],
+          simData[o + 2],
+        );
+      }
     }
 
     const cols = Math.max(4, Math.round((spec.baseGridShortSide * w) / minDim));

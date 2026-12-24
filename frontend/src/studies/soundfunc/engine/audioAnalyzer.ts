@@ -1,3 +1,4 @@
+import { wasmDetectBpm, wasmEstimatePitchYin } from '../../../shared/wasm/prismCore';
 import type { BassSpan, SoundScore, SourceKind } from '../types/soundfunc';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -90,6 +91,8 @@ function freqToMidi(hz: number): number {
 }
 
 function detectBpmFromMono(mono: Float32Array, fs: number): number {
+  const wasmBpm = wasmDetectBpm(mono, fs);
+  if (wasmBpm !== null && Number.isFinite(wasmBpm)) return wasmBpm;
   const hop = 220; // ~10ms at 22050 Hz
   const frameCount = Math.floor(mono.length / hop);
   if (frameCount < 40) return 110;
@@ -150,6 +153,8 @@ function estimatePitchYin(
   maxHz: number,
   threshold: number,
 ): { hz: number; clarity: number; rms: number } | null {
+  const wasmRes = wasmEstimatePitchYin(frame, startIdx, winSize, fs, minHz, maxHz, threshold);
+  if (wasmRes !== null) return wasmRes.pitch;
   if (startIdx + winSize * 2 >= frame.length) return null;
 
   let energy = 0;

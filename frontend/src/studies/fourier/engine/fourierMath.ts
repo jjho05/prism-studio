@@ -1,3 +1,4 @@
+import { wasmFftRadix2 } from '../../../shared/wasm/prismCore';
 import type {
   ArmSnapshot,
   BuiltFourierPipeline,
@@ -183,6 +184,7 @@ export function resolveSegmentStrokeColor(
 }
 
 export function fftRadix2(re: Float64Array, im: Float64Array, inverse = false): void {
+  if (wasmFftRadix2(re, im, inverse)) return;
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
