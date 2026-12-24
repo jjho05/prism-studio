@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import functools
 import http.server
 import json
 import math
@@ -55,10 +54,12 @@ def validate_youtube_url(raw_url: str) -> str:
     trimmed = raw_url.strip()
     if not trimmed or len(trimmed) > 512:
         raise ValueError("URL vacía o demasiado larga.")
+    if "\\" in trimmed or any(ord(ch) < 32 or ord(ch) == 127 for ch in trimmed):
+        raise ValueError("La URL contiene caracteres no permitidos.")
     parsed = urllib.parse.urlparse(trimmed)
     if parsed.scheme != "https":
         raise ValueError("El enlace debe comenzar con https://.")
-    if parsed.username or parsed.password or parsed.port is not None:
+    if "@" in parsed.netloc or parsed.username or parsed.password or parsed.port is not None:
         raise ValueError("No se permiten credenciales ni puertos personalizados en la URL.")
     host = (parsed.hostname or "").lower()
     if host.startswith("www."):
@@ -95,7 +96,7 @@ def find_free_port(preferred: int = 4198) -> int:
     raise RuntimeError("No se encontró un puerto local disponible.")
 
 
-class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
+class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
     """Hardened static handler serving only index.html plus same-origin local YouTube API."""
 
     timeout = 120
@@ -119,7 +120,11 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         if origin:
             parsed_o = urllib.parse.urlparse(origin)
             o_host = (parsed_o.hostname or "").lower()
-            if o_host not in ("127.0.0.1", "localhost") or (parsed_o.netloc.lower() != host_hdr):
+            if (
+                parsed_o.scheme != "http"
+                or o_host not in ("127.0.0.1", "localhost")
+                or parsed_o.netloc.lower() != host_hdr
+            ):
                 self._send_json(403, {"ok": False, "error": "Origen cruzado bloqueado."})
                 return False
         if require_json:
@@ -136,8 +141,11 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self._add_security_headers()
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def _read_json_body(self) -> dict[str, Any]:
         raw_len = self.headers.get("Content-Length", "0")
@@ -180,10 +188,16 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self._add_security_headers()
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                return
             return
         self._send_json(404, {"ok": False, "error": "Recurso no encontrado."})
+
+    def do_HEAD(self) -> None:
+        self._send_json(405, {"ok": False, "error": "Método HEAD no permitido."})
 
     def do_POST(self) -> None:
         if not self._validate_local_request(require_json=True):
@@ -264,6 +278,7 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         if not YT_CONCURRENCY_SEM.acquire(blocking=False):
             self._send_json(429, {"ok": False, "error": "Hay otra extracción de YouTube en curso. Espera un momento."})
             return
+        headers_sent = False
         try:
             body = self._read_json_body()
             url = validate_youtube_url(str(body.get("url", "")))
@@ -355,17 +370,21 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header("Content-Length", str(wav_size))
                 self.send_header("Cache-Control", "no-store")
                 self._add_security_headers()
+                headers_sent = True
                 self.end_headers()
                 with wav_path.open("rb") as wf:
                     shutil.copyfileobj(wf, self.wfile, length=65536)
         except (BrokenPipeError, ConnectionResetError):
             return
         except subprocess.TimeoutExpired:
-            self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado descargando el fragmento."})
+            if not headers_sent:
+                self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado descargando el fragmento."})
         except ValueError as exc:
-            self._send_json(400, {"ok": False, "error": str(exc)})
+            if not headers_sent:
+                self._send_json(400, {"ok": False, "error": str(exc)})
         except Exception:
-            self._send_json(500, {"ok": False, "error": "Error interno extrayendo audio de YouTube."})
+            if not headers_sent:
+                self._send_json(500, {"ok": False, "error": "Error interno extrayendo audio de YouTube."})
         finally:
             YT_CONCURRENCY_SEM.release()
 
@@ -378,8 +397,7 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
 def main() -> None:
     port = find_free_port(4198)
     url = f"http://127.0.0.1:{port}/"
-    handler = functools.partial(PrismRequestHandler, directory=str(ROOT_DIR))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), PrismRequestHandler)
     print(f"Prism Studio corriendo en {url} (Ctrl+C para salir)")
     timer = threading.Timer(0.5, lambda: webbrowser.open(url))
     timer.daemon = True

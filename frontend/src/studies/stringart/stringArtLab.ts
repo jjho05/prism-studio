@@ -2,7 +2,7 @@ import { playPluckTone, playRevealChord, renderOfflineImpulseTrack } from '../..
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import {
-  solveStringArt,
+  solveStringArtAsync,
   type StringArtFrame,
   type StringArtMode,
   type StringArtPlan,
@@ -101,8 +101,8 @@ function createStringArtRenderer(): LabRendererHandle {
       isReveal
         ? `Hilorama listo · ${plan?.chords.length ?? 0} cuerdas`
         : `Tejiendo ${Math.round(prog * 100)}%`,
-    prepare: (ctx, params) => {
-      plan = solveStringArt({
+    prepare: async (ctx, params) => {
+      plan = await solveStringArtAsync({
         sourceCanvas: ctx.processed.preparedCanvas,
         nailCount: Number(params.nailCount ?? 220),
         lineCount: Number(params.lineCount ?? 2600),

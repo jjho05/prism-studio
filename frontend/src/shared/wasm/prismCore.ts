@@ -173,13 +173,29 @@ export function isPrismCoreReady(): boolean {
   return cachedExports !== null;
 }
 
+function handleWasmError(err: unknown): void {
+  if (err instanceof WebAssembly.RuntimeError) {
+    // Once a panic=abort instance traps, disable it so every caller falls back cleanly to TS.
+    cachedExports = null;
+    initFailed = true;
+  }
+}
+
 function freeAll(wasm: PrismWasmExports, allocs: Array<[number, number, number]>): void {
   for (let i = allocs.length - 1; i >= 0; i--) {
     const [ptr, size, align] = allocs[i];
     if (ptr !== 0 && size > 0) {
-      wasm.wasm_dealloc(ptr, size, align);
+      try {
+        wasm.wasm_dealloc(ptr, size, align);
+      } catch (err) {
+        handleWasmError(err);
+      }
     }
   }
+}
+
+function isPosInt(v: number): boolean {
+  return Number.isInteger(v) && v > 0;
 }
 
 export function wasmStringArtGreedy(opts: {
@@ -193,7 +209,23 @@ export function wasmStringArtGreedy(opts: {
   isSumMode: boolean;
 }): Int32Array | null {
   const wasm = cachedExports;
-  if (!wasm || opts.nails.length < 3 || opts.maxLines <= 0) return null;
+  if (
+    !wasm ||
+    opts.nails.length < 3 ||
+    !isPosInt(opts.maxLines) ||
+    !isPosInt(opts.strideW) ||
+    opts.residual.length < opts.strideW
+  ) {
+    return null;
+  }
+  const gridH = Math.floor(opts.residual.length / opts.strideW);
+  if (gridH <= 0) return null;
+  for (let i = 0; i < opts.nails.length; i++) {
+    const nx = opts.nails[i].x | 0;
+    const ny = opts.nails[i].y | 0;
+    if (nx < 0 || ny < 0 || nx >= opts.strideW || ny >= gridH) return null;
+  }
+  const safeStart = ((Math.trunc(opts.startNail) % opts.nails.length) + opts.nails.length) % opts.nails.length;
 
   const resBytes = opts.residual.length * 4;
   const nailsBytes = opts.nails.length * 2 * 4;
@@ -229,7 +261,7 @@ export function wasmStringArtGreedy(opts: {
       opts.maxLines,
       opts.minDist,
       opts.subtractAmt,
-      opts.startNail,
+      safeStart,
       opts.isSumMode ? 1 : 0,
       outPtr,
       opts.maxLines,
@@ -242,7 +274,8 @@ export function wasmStringArtGreedy(opts: {
       pairs.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 2));
     }
     return pairs;
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -258,9 +291,12 @@ export function wasmQuantizeRgbPalette(opts: {
   grainStrength: number;
 }): Uint8Array | null {
   const wasm = cachedExports;
-  if (!wasm || opts.palette.length === 0) return null;
+  if (!wasm || !isPosInt(opts.width) || !isPosInt(opts.height) || opts.palette.length === 0 || opts.palette.length > 256) {
+    return null;
+  }
 
   const n = opts.width * opts.height;
+  if (opts.rgb.length < n * 3) return null;
   const rgbBytes = n * 3 * 4;
   const palBytes = opts.palette.length * 3 * 4;
   const outBytes = n;
@@ -298,7 +334,8 @@ export function wasmQuantizeRgbPalette(opts: {
     );
     if (ok !== 1) return null;
     return new Uint8Array(wasm.memory.buffer, outPtr, n).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -313,9 +350,12 @@ export function wasmQuantizeScalarRamp(opts: {
   methodCode: 0 | 1 | 2 | 3;
 }): Uint8Array | null {
   const wasm = cachedExports;
-  if (!wasm || opts.levels.length === 0) return null;
+  if (!wasm || !isPosInt(opts.width) || !isPosInt(opts.height) || opts.levels.length === 0 || opts.levels.length > 256) {
+    return null;
+  }
 
   const n = opts.width * opts.height;
+  if (opts.values.length < n) return null;
   const valBytes = n * 4;
   const lvBytes = opts.levels.length * 4;
   const outBytes = n;
@@ -348,7 +388,8 @@ export function wasmQuantizeScalarRamp(opts: {
     );
     if (ok !== 1) return null;
     return new Uint8Array(wasm.memory.buffer, outPtr, n).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -380,7 +421,8 @@ export function wasmFftRadix2(re: Float64Array, im: Float64Array, inverse: boole
     re.set(new Float64Array(wasm.memory.buffer, rePtr, n));
     im.set(new Float64Array(wasm.memory.buffer, imPtr, n));
     return true;
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return false;
   } finally {
     freeAll(wasm, allocs);
@@ -399,7 +441,8 @@ export function wasmDetectBpm(mono: Float32Array, fs: number): number | null {
     allocs.push([ptr, bytes, 4]);
     new Float32Array(wasm.memory.buffer, ptr, mono.length).set(mono);
     return wasm.detect_bpm(ptr, mono.length, fs);
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -443,7 +486,8 @@ export function wasmEstimatePitchYin(
     if (ok !== 1) return { detected: false, pitch: null };
     const res = new Float32Array(wasm.memory.buffer, outPtr, 3);
     return { detected: true, pitch: { hz: res[0], clarity: res[1], rms: res[2] } };
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -483,7 +527,8 @@ export function wasmPaintErrorBuf(
     if (ok !== 1) return false;
     outErr.set(new Float32Array(wasm.memory.buffer, ePtr, pixelCount));
     return true;
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return false;
   } finally {
     freeAll(wasm, allocs);
@@ -521,7 +566,8 @@ export function wasmPaintGradientField(
     const gradMag = new Float32Array(wasm.memory.buffer, magPtr, n).slice();
     const tangentAngle = new Float32Array(wasm.memory.buffer, tanPtr, n).slice();
     return { gradMag, tangentAngle };
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -538,7 +584,7 @@ export function wasmPaintNearestNeighbor(
 ): Int32Array | null {
   const wasm = cachedExports;
   const n = nx.length;
-  if (!wasm || n <= 2) return null;
+  if (!wasm || n <= 2 || ny.length < n || x1.length < n || y1.length < n) return null;
 
   const fBytes = n * 4;
   const allocs: Array<[number, number, number]> = [];
@@ -571,7 +617,8 @@ export function wasmPaintNearestNeighbor(
     const emitted = wasm.paint_nn_order(nxPtr, nyPtr, x1Ptr, y1Ptr, n, startX, startY, outPtr);
     if (emitted === 0) return null;
     return new Int32Array(wasm.memory.buffer, outPtr, emitted).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -609,7 +656,8 @@ export function wasmBilateralSmooth(
     const ok = wasm.bilateral_smooth(sPtr, mPtr, w, h, smoothStrength, oPtr);
     if (ok !== 1) return null;
     return new Uint8Array(wasm.memory.buffer, oPtr, rgbaBytes).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -659,7 +707,8 @@ export function wasmBgFloodFill(
     const ok = wasm.bg_flood_fill(rPtr, w, h, cPtr, clusters.length, tolSq, removeHoles ? 1 : 0, oPtr);
     if (ok !== 1) return null;
     return new Uint8Array(wasm.memory.buffer, oPtr, n).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -687,7 +736,8 @@ export function wasmUnsharp3x3(
     new Float32Array(wasm.memory.buffer, lPtr, n).set(lum.subarray(0, n));
     if (wasm.unsharp_3x3(lPtr, cols, rows, amount, oPtr) !== 1) return null;
     return new Float32Array(wasm.memory.buffer, oPtr, n).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -701,8 +751,9 @@ export function wasmBoxBlurSeparable(
   radius: number,
 ): Float32Array | null {
   const wasm = cachedExports;
+  if (!wasm || !isPosInt(cols) || !isPosInt(rows) || !Number.isInteger(radius) || radius < 0) return null;
   const n = cols * rows;
-  if (!wasm || n === 0 || src.length < n) return null;
+  if (src.length < n) return null;
   const bytes = n * 4;
   const allocs: Array<[number, number, number]> = [];
   try {
@@ -715,7 +766,8 @@ export function wasmBoxBlurSeparable(
     new Float32Array(wasm.memory.buffer, sPtr, n).set(src.subarray(0, n));
     if (wasm.box_blur_sep(sPtr, cols, rows, radius, oPtr) !== 1) return null;
     return new Float32Array(wasm.memory.buffer, oPtr, n).slice();
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);
@@ -747,7 +799,8 @@ export function wasmRubikKmeans(
       out[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
     }
     return out;
-  } catch {
+  } catch (err) {
+    handleWasmError(err);
     return null;
   } finally {
     freeAll(wasm, allocs);

@@ -2,7 +2,7 @@
 
 pub fn detect_bpm_from_mono(mono: &[f32], fs: f32) -> f32 {
     let hop = 220usize;
-    if fs <= 0.0 || mono.len() < hop * 40 {
+    if !fs.is_finite() || fs <= 0.0 || mono.len() < hop * 40 {
         return 110.0;
     }
     let frame_count = mono.len() / hop;

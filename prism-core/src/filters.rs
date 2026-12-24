@@ -265,6 +265,7 @@ pub fn box_blur_separable(
     if n == 0 || src.len() < n || out.len() < n {
         return false;
     }
+    let radius = radius.min(cols.max(rows));
     let mut tmp = vec![0.0_f32; n];
     for y in 0..rows {
         let row = y * cols;

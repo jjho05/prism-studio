@@ -11,8 +11,8 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-11-f97316?style=flat-square" alt="11 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~788%20kB-06b6d4?style=flat-square" alt="Build ~788 kB gzip" />
-  <img src="https://img.shields.io/badge/Rust%20WASM-37.8%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 37.8 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~790%20kB-06b6d4?style=flat-square" alt="Build ~790 kB gzip" />
+  <img src="https://img.shields.io/badge/Rust%20WASM-38.0%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 38.0 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -749,7 +749,7 @@ El *bloom* piramidal usa umbral cuadrático *soft-knee* (`threshold = 0.6`) y lo
 
 Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado a WebAssembly** ([`prism-core/`](./prism-core/)) sin `wasm-bindgen` ni `wasm-pack`: solo C-ABI `extern "C"` operando directo sobre memoria lineal de WASM (`wasm_alloc` / `wasm_dealloc`), `opt-level = 3`, `lto = true`, `panic = "abort"` y `strip = true`, con **fallback automático a TypeScript** si WebAssembly no está disponible.
 
-- **Tamaño del `.wasm`**: `93.8 kB` sin comprimir / **`37.8 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP).
+- **Tamaño del `.wasm`**: `94.0 kB` sin comprimir / **`38.0 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
 - **Portabilidad intacta**: funciona igual en **GitHub Pages**, `localhost` y `file://`.
 - **Cero sobreingeniería**: React, Three.js, shaders GLSL, Web Audio y WebCodecs permanecen en JS/navegador donde ya rinden al máximo; Rust acelera únicamente los cuellos de botella de CPU pura.
 
@@ -797,6 +797,7 @@ Levanta el servidor en `http://127.0.0.1:4198/` (o el siguiente puerto libre), s
 cd frontend
 npm install
 npm run dev         # http://localhost:5198/ con middleware /api/yt-*
+npm test            # Pruebas unitarias (dropHelper, dither, mathParser y paridad WASM)
 npm run typecheck   # tsc --noEmit (strict: true)
 npm run build       # tsc --noEmit && vite build → ../index.html (archivo único)
 ```

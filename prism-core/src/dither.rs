@@ -43,7 +43,12 @@ pub fn quantize_rgb_palette(
     out: &mut [u8],
 ) -> bool {
     let n = width.saturating_mul(height);
-    if n == 0 || rgb.len() < n * 3 || out.len() < n || palette.len() < 3 {
+    if n == 0
+        || rgb.len() < n * 3
+        || out.len() < n
+        || palette.len() < 3
+        || palette.len() / 3 > 256
+    {
         return false;
     }
     let grain = grain_strength.clamp(0.05, 1.0);
@@ -155,7 +160,7 @@ pub fn quantize_scalar_ramp(
     out: &mut [u8],
 ) -> bool {
     let n = width.saturating_mul(height);
-    if n == 0 || values.len() < n || out.len() < n || levels.is_empty() {
+    if n == 0 || values.len() < n || out.len() < n || levels.is_empty() || levels.len() > 256 {
         return false;
     }
 

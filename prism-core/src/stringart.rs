@@ -116,7 +116,10 @@ pub fn solve_greedy_into(
         return 0;
     }
 
-    let grid_h = (residual.len() / stride_w).max(1);
+    let grid_h = residual.len() / stride_w;
+    if grid_h == 0 {
+        return 0;
+    }
     // Validate all nail coordinates lie inside the residual grid once up front.
     for i in 0..n_count {
         let nx = nails_xy[i * 2];
@@ -144,14 +147,15 @@ pub fn solve_greedy_into(
     let mut recent_head = 0usize;
 
     // Compact u16 chord pixel cache eliminates repeated Bresenham inside the hot loop.
-    // Fits comfortably when grid <= 65,535 px and n_count <= 280 (~3-7 MB temporary).
+    // Sized for 220x220 grids up to n=280 (~5.32M u16s ~= 10.15 MB worst-case) without doubling reallocs.
     let use_cache = residual.len() <= u16::MAX as usize && n_count <= 280 && limit_lines >= 120;
     let mut chord_meta: Vec<(u32, u16)> = Vec::new();
     let mut chord_pixels: Vec<u16> = Vec::new();
     if use_cache {
         let pair_total = n_count * n_count;
         chord_meta.resize(pair_total, (0, 0));
-        chord_pixels.reserve((n_count * n_count / 2).saturating_mul(90).min(4_500_000));
+        let est_cap = (n_count * n_count / 2).saturating_mul(175).min(5_500_000);
+        chord_pixels.reserve(est_cap);
         for a in 0..n_count {
             let x0 = nails_xy[a * 2];
             let y0 = nails_xy[a * 2 + 1];

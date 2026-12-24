@@ -1,12 +1,17 @@
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i;
-
-const SAFE_IMAGE_URL_RE = /^(https?:\/\/|data:image\/)/i;
 const MAX_SOURCE_DIM = 4096;
 
 function sanitizeCandidateUrl(candidate: string): string | null {
   const clean = candidate.trim();
   if (!clean) return null;
-  return SAFE_IMAGE_URL_RE.test(clean) ? clean : null;
+  if (/^data:image\//i.test(clean)) return clean;
+  try {
+    const parsed = new URL(clean);
+    const scheme = parsed.protocol.toLowerCase();
+    return scheme === 'http:' || scheme === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function unwrapClientImageUrl(rawUrl: string): string {
@@ -20,28 +25,19 @@ export function unwrapClientImageUrl(rawUrl: string): string {
     const host = parsed.hostname.toLowerCase();
     const isGoogle = host === 'google.com' || host.endsWith('.google.com') || /^([a-z0-9-]+\.)*google\.[a-z.]{2,6}$/.test(host);
     if (isGoogle && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
-      const candidate =
-        parsed.searchParams.get('imgurl') ||
-        parsed.searchParams.get('url') ||
-        parsed.searchParams.get('q');
-      if (candidate) {
-        const safe = sanitizeCandidateUrl(candidate);
-        if (safe) return safe;
+      const sp = parsed.searchParams;
+      if (sp.has('imgurl') || sp.has('url') || sp.has('q')) {
+        const candidate = sp.get('imgurl') || sp.get('url') || sp.get('q') || '';
+        return sanitizeCandidateUrl(candidate) ?? '';
       }
     }
     if ((host === 'bing.com' || host.endsWith('.bing.com')) && parsed.pathname.includes('/images/')) {
-      const mediaUrl = parsed.searchParams.get('mediaurl');
-      if (mediaUrl) {
-        const safe = sanitizeCandidateUrl(mediaUrl);
-        if (safe) return safe;
+      if (parsed.searchParams.has('mediaurl')) {
+        return sanitizeCandidateUrl(parsed.searchParams.get('mediaurl') || '') ?? '';
       }
     }
     if ((host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) && parsed.searchParams.has('uddg')) {
-      const target = parsed.searchParams.get('uddg');
-      if (target) {
-        const safe = sanitizeCandidateUrl(target);
-        if (safe) return safe;
-      }
+      return sanitizeCandidateUrl(parsed.searchParams.get('uddg') || '') ?? '';
     }
     return trimmed;
   } catch {
@@ -141,7 +137,12 @@ export async function readClipboardImageOrUrl(params: {
     if (onUrl && navigator.clipboard.readText) {
       const clipText = (await navigator.clipboard.readText()).trim();
       if (/^(https?:\/\/|data:image\/)/i.test(clipText)) {
-        await onUrl(unwrapClientImageUrl(clipText));
+        const cleanUrl = unwrapClientImageUrl(clipText);
+        if (!cleanUrl) {
+          onError('El enlace del portapapeles no es una imagen segura o válida.');
+          return;
+        }
+        await onUrl(cleanUrl);
         return;
       }
     }

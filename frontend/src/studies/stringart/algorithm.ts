@@ -1,5 +1,6 @@
 import { quantizeRgbPalette } from '../../shared/lab/dither';
 import { wasmBoxBlurSeparable, wasmStringArtGreedy } from '../../shared/wasm/prismCore';
+import { stringArtWorkerClient } from './stringArtWorker';
 
 export type StringArtFrame = 'rect_auto' | 'circle' | 'square';
 export type StringArtMode = 'black_on_white' | 'white_on_black' | 'color_rgb' | 'adaptive_color';
@@ -595,5 +596,229 @@ export function solveStringArt(opts: {
     }
   }
 
+  return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
+}
+
+/**
+ * Off-main-thread StringArt solver powered by an inline Blob Web Worker + prism-core WASM.
+ * Falls back cleanly to synchronous solveChannelPass if Workers are unavailable.
+ */
+export async function solveStringArtAsync(opts: {
+  sourceCanvas: HTMLCanvasElement;
+  nailCount: number;
+  lineCount: number;
+  frame: StringArtFrame;
+  mode: StringArtMode;
+  solverMode?: StringArtSolverMode;
+  contrastBoost: number;
+  threadOpacity: number;
+}): Promise<StringArtPlan> {
+  const maxSide = 220;
+  const sw = opts.sourceCanvas.width;
+  const sh = opts.sourceCanvas.height;
+  const aspect = sw / Math.max(1, sh);
+  let gridW = maxSide;
+  let gridH = maxSide;
+  if (opts.frame === 'rect_auto') {
+    if (aspect >= 1) {
+      gridW = maxSide;
+      gridH = Math.max(96, Math.round(maxSide / Math.min(2.2, aspect)));
+    } else {
+      gridH = maxSide;
+      gridW = Math.max(96, Math.round(maxSide * Math.max(0.45, aspect)));
+    }
+  }
+  const N = gridW * gridH;
+  const safeNails = Math.max(100, Math.min(300, Math.round(opts.nailCount)));
+  const safeLines = Math.max(500, Math.min(4800, Math.round(opts.lineCount)));
+  const solverMode: StringArtSolverMode = opts.solverMode || 'avg';
+  const nails = buildNailCoords(safeNails, opts.frame, gridW, gridH);
+
+  const sample = document.createElement('canvas');
+  sample.width = gridW;
+  sample.height = gridH;
+  const sCtx = sample.getContext('2d', { willReadFrequently: true })!;
+  const isDarkBg = opts.mode === 'white_on_black';
+  const bgHex = isDarkBg ? '#0b0c10' : '#f7f4ed';
+  sCtx.fillStyle = bgHex;
+  sCtx.fillRect(0, 0, gridW, gridH);
+  if (opts.frame === 'rect_auto') {
+    sCtx.drawImage(opts.sourceCanvas, 0, 0, gridW, gridH);
+  } else {
+    const side = Math.min(sw, sh);
+    sCtx.drawImage(
+      opts.sourceCanvas,
+      (sw - side) * 0.5,
+      (sh - side) * 0.5,
+      side,
+      side,
+      0,
+      0,
+      gridW,
+      gridH,
+    );
+  }
+  const img = sCtx.getImageData(0, 0, gridW, gridH).data;
+  const inside = new Uint8Array(N);
+  for (let y = 0; y < gridH; y++) {
+    for (let x = 0; x < gridW; x++) {
+      const idx = y * gridW + x;
+      if (opts.frame === 'circle') {
+        const dx = (x - gridW * 0.5) / (gridW * 0.49);
+        const dy = (y - gridH * 0.5) / (gridH * 0.49);
+        inside[idx] = dx * dx + dy * dy <= 1.0 ? 1 : 0;
+      } else {
+        inside[idx] = 1;
+      }
+    }
+  }
+
+  const lineBuf = new Int32Array((gridW + gridH) * 2);
+  const minDist = Math.max(12, Math.floor(safeNails * 0.11));
+  const boost = Math.max(0.75, Math.min(2.0, opts.contrastBoost));
+
+  const runPass = async (p: {
+    residual: Float32Array;
+    maxLines: number;
+    subtractAmt: number;
+    color: string;
+    alpha: number;
+    startNail: number;
+  }): Promise<StringArtChord[]> => {
+    const pairs = await stringArtWorkerClient.solveGreedy({
+      residual: p.residual,
+      strideW: gridW,
+      nails,
+      maxLines: p.maxLines,
+      minDist,
+      subtractAmt: p.subtractAmt,
+      startNail: p.startNail,
+      isSumMode: solverMode === 'sum',
+    });
+    if (pairs) {
+      const chords: StringArtChord[] = new Array(pairs.length / 2);
+      for (let i = 0; i < chords.length; i++) {
+        chords[i] = { from: pairs[i * 2], to: pairs[i * 2 + 1], color: p.color, alpha: p.alpha };
+      }
+      return chords;
+    }
+    return solveChannelPass({
+      residual: p.residual,
+      nails,
+      strideW: gridW,
+      maxLines: p.maxLines,
+      minDist,
+      subtractAmt: p.subtractAmt,
+      color: p.color,
+      alpha: p.alpha,
+      startNail: p.startNail,
+      lineBuf,
+      solverMode,
+    });
+  };
+
+  if (opts.mode === 'black_on_white' || opts.mode === 'white_on_black') {
+    const raw = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const o = i * 4;
+      const lum = (0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2]) / 255;
+      raw[i] = isDarkBg ? lum : 1 - lum;
+    }
+    const residual = buildEnhancedChannel(raw, inside, gridW, gridH, boost, 0.24);
+    const chords = await runPass({
+      residual,
+      maxLines: safeLines,
+      subtractAmt: 18 + opts.threadOpacity * 34,
+      color: isDarkBg ? '#f8fafc' : '#0f1115',
+      alpha: Math.max(0.16, Math.min(0.38, opts.threadOpacity * 1.05)),
+      startNail: 0,
+    });
+    return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
+  }
+
+  if (opts.mode === 'adaptive_color') {
+    const threadPalette = selectRoyAdaptivePalette(img, gridW, gridH, 5);
+    const ditherPalette: Array<[number, number, number]> = [[247, 244, 237], ...threadPalette];
+    const rgb = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const o = i * 4;
+      rgb[i * 3] = img[o];
+      rgb[i * 3 + 1] = img[o + 1];
+      rgb[i * 3 + 2] = img[o + 2];
+    }
+    const qIndices = quantizeRgbPalette({
+      rgb,
+      width: gridW,
+      height: gridH,
+      palette: ditherPalette,
+      method: 'error_diffusion',
+      grainStrength: 0.55,
+    });
+    const perAlpha = Math.max(0.24, Math.min(0.42, opts.threadOpacity * 1.38));
+    const subtractAmt = 24 + opts.threadOpacity * 36;
+    const paletteHexes = threadPalette.map((c) => rgbToHex(c[0], c[1], c[2]));
+    const pools = await Promise.all(
+      threadPalette.map((col, ti) => {
+        const mask = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          if (inside[i] && qIndices[i] === ti + 1) mask[i] = 1;
+        }
+        const blurred = blurMask5x5(mask, gridW, gridH);
+        for (let i = 0; i < N; i++) {
+          blurred[i] = inside[i] ? Math.min(255, Math.pow(blurred[i], 0.85) * 255 * (1.05 + (boost - 1) * 0.5)) : 0;
+        }
+        const weight = ti === 0 ? 0.36 : 0.64 / (threadPalette.length - 1);
+        return runPass({
+          residual: blurred,
+          maxLines: Math.max(160, Math.round(safeLines * weight)),
+          subtractAmt: ti === 0 ? subtractAmt * 1.05 : subtractAmt,
+          color: rgbToHex(col[0], col[1], col[2]),
+          alpha: ti === 0 ? Math.min(0.32, perAlpha * 0.92) : perAlpha,
+          startNail: Math.floor((safeNails * ti) / threadPalette.length),
+        });
+      }),
+    );
+    const chords: StringArtChord[] = [];
+    const maxPool = Math.max(...pools.map((p) => p.length));
+    for (let i = 0; i < maxPool; i++) {
+      for (const pool of pools) {
+        if (i < pool.length) chords.push(pool[i]);
+      }
+    }
+    return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex, paletteHexes };
+  }
+
+  const cRaw = new Float32Array(N);
+  const mRaw = new Float32Array(N);
+  const yRaw = new Float32Array(N);
+  const kRaw = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const o = i * 4;
+    const r = img[o] / 255;
+    const g = img[o + 1] / 255;
+    const b = img[o + 2] / 255;
+    const k = 1 - Math.max(r, g, b);
+    const inv = Math.max(0.05, 1 - k);
+    cRaw[i] = Math.max(0, (1 - r - k) / inv);
+    mRaw[i] = Math.max(0, (1 - g - k) / inv);
+    yRaw[i] = Math.max(0, (1 - b - k) / inv);
+    kRaw[i] = k;
+  }
+  const perAlpha = Math.max(0.19, Math.min(0.36, opts.threadOpacity * 1.15));
+  const subC = 22 + opts.threadOpacity * 28;
+  const subK = 20 + opts.threadOpacity * 30;
+  const pools = await Promise.all([
+    runPass({ residual: buildEnhancedChannel(yRaw, inside, gridW, gridH, boost * 0.95, 0.08), maxLines: Math.round(safeLines * 0.20), subtractAmt: subC, color: '#eab308', alpha: perAlpha * 0.92, startNail: Math.floor(safeNails * 0.15) }),
+    runPass({ residual: buildEnhancedChannel(cRaw, inside, gridW, gridH, boost, 0.14), maxLines: Math.round(safeLines * 0.24), subtractAmt: subC, color: '#0284c7', alpha: perAlpha, startNail: Math.floor(safeNails * 0.4) }),
+    runPass({ residual: buildEnhancedChannel(mRaw, inside, gridW, gridH, boost, 0.14), maxLines: Math.round(safeLines * 0.24), subtractAmt: subC, color: '#db2777', alpha: perAlpha, startNail: Math.floor(safeNails * 0.65) }),
+    runPass({ residual: buildEnhancedChannel(kRaw, inside, gridW, gridH, boost * 1.15, 0.28), maxLines: Math.round(safeLines * 0.32), subtractAmt: subK, color: '#111827', alpha: Math.min(0.28, perAlpha * 0.95), startNail: 0 }),
+  ]);
+  const chords: StringArtChord[] = [];
+  const maxPool = Math.max(...pools.map((p) => p.length));
+  for (let i = 0; i < maxPool; i++) {
+    for (const pool of pools) {
+      if (i < pool.length) chords.push(pool[i]);
+    }
+  }
   return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
 }
