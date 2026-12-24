@@ -92,7 +92,7 @@ function createStringArtRenderer(): LabRendererHandle {
   };
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 12.5 + holdSec,
+    getBaseDurationSec: (_params, holdSec) => 28.5 + holdSec,
     getSummaryMeta: (params) => {
       const n = plan?.chords.length ?? Number(params.lineCount || 2600);
       return `${params.nailCount} clavos · ${n} cuerdas`;
