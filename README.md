@@ -105,7 +105,7 @@ $$
 - **Codificación lineal → sRGB (IEC 61966-2-1)** (`linearToSrgb` en `DiceMosaic`):
 
 $$
-\operatorname{sRGB}(c) = \begin{cases}
+\mathrm{sRGB}(c) = \begin{cases}
 12.92\,c, & c \le 0.0031308 \\
 1.055\,c^{1/2.4} - 0.055, & c > 0.0031308
 \end{cases}
@@ -144,7 +144,7 @@ $$
 Utilizada en trayectorias de cámara, cuchillo de `PixelCut` y máscaras de shaders:
 
 $$
-s(t) = t^2(3 - 2t), \qquad t = \operatorname{clamp}\left(x,\, 0,\, 1\right)
+s(t) = t^2(3 - 2t), \qquad t = \mathrm{clamp}\left(x,\, 0,\, 1\right)
 $$
 
 ---
@@ -175,7 +175,7 @@ Convierte una imagen o silueta en curvas vectoriales cerradas, une segmentos med
 Las $N$ muestras del contorno se codifican en el plano complejo $z_n = x_n + i y_n$. La FFT radix-2 calcula los coeficientes de frecuencia discreta $k \in [-N/2,\, N/2]$:
 
 $$
-c_k = \frac{1}{N}\sum_{n=0}^{N-1} z_n\, e^{-i\,\frac{2\pi k n}{N}}, \qquad |c_k| = \sqrt{\Re(c_k)^2 + \Im(c_k)^2}, \qquad \phi_k = \operatorname{atan2}\!\big(\Im(c_k),\, \Re(c_k)\big)
+c_k = \frac{1}{N}\sum_{n=0}^{N-1} z_n\, e^{-i\,\frac{2\pi k n}{N}}, \qquad |c_k| = \sqrt{\Re(c_k)^2 + \Im(c_k)^2}, \qquad \phi_k = \mathrm{atan2}\!\big(\Im(c_k),\, \Re(c_k)\big)
 $$
 
 Tras separar el término DC ($c_0$) y ordenar los armónicos AC por $|c_k|$ descendente, se conserva la fracción $K$ marcada por `harmonicsPct`. La **fidelidad energética** mostrada en pantalla corresponde al cociente de energía de Parseval AC retenida:
@@ -265,7 +265,7 @@ $$
 Cuando la coherencia local $\sqrt{d^2 + c^2} > 0.0022$, el ángulo tangente de la curva cuadrática de Bézier se obtiene con:
 
 $$
-\theta(x, y) = \frac{1}{2}\operatorname{atan2}(c,\, d)
+\theta(x, y) = \frac{1}{2}\mathrm{atan2}(c,\, d)
 $$
 
 Si la zona es plana (baja coherencia), el ángulo cae en un campo sinusoidal orgánico `0.42 + 0.55 sin(0.015x + 0.012y)`. Para el modo `Por tonos`, las pinceladas se agrupan en 5 cubetas de luminancia $L_{601} / 255$ con umbrales `0.22`, `0.44`, `0.66` y `0.84`.
@@ -307,7 +307,7 @@ $$
 La conversión a altura MIDI estándar y la estimación de **BPM** por autocorrelación sobre $\text{BPM} \in [68, 168]$ con prior gaussiano centrado en `108 BPM` (para evitar saltos de doble/mitad de tempo) siguen:
 
 $$
-m = \operatorname{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\text{BPM}) = \exp\!\left(-\left(\frac{\text{BPM} - 108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\text{BPM}\cdot s_{\text{beat}}}
+m = \mathrm{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\text{BPM}) = \exp\!\left(-\left(\frac{\text{BPM} - 108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\text{BPM}\cdot s_{\text{beat}}}
 $$
 
 El compilador de **Fórmula Libre** usa un parser de descenso recursivo AST propio (cero `eval` / `new Function`, tope de `8,000` operaciones) con soporte para `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` y `piecewise`.
@@ -388,7 +388,7 @@ $$
 El exponente `0.28` en el modo *fjzll* (`sum`) atenúa el sesgo hacia cuerdas largas que de otro modo saturarían los bordes. Tras fijar el hilo se descuenta el residual:
 
 $$
-R[p] \leftarrow \operatorname{clamp}\big(R[p] - \alpha,\; R_{\min},\; 255\big), \qquad R_{\min} = \begin{cases} 0, & \text{modo } \texttt{sum} \\ -18, & \text{modo } \texttt{avg} \end{cases}
+R[p] \leftarrow \mathrm{clamp}\big(R[p] - \alpha,\; R_{\min},\; 255\big), \qquad R_{\min} = \begin{cases} 0, & \text{modo } \texttt{sum} \\ -18, & \text{modo } \texttt{avg} \end{cases}
 $$
 
 En **Color adaptativo** (*Roy Hachnochi*), se selecciona la paleta desde un diccionario de `24` hilos por votación gaussiana normalizada $w_c = \exp\!\big(-\|\mathbf{x} - \mathbf{c}\|_2 / 128\big)$, anclando el negro para conservar ojos y contornos, y suavizando cada máscara con desenfoque separable `5×5`.
@@ -424,13 +424,13 @@ Reconstruye una imagen con hasta **`18,000` dados 3D** (`InstancedMesh`) cuyos p
 Primero se aplica una máscara de enfoque `3×3` (`unsharp mask`, `amount = 0.34`) y luego se calibra la luminancia real esperada de cada cara $p \in \{1,\dots,6\}$ con radios calibrados $r_p \in \{0.086,\, 0.110,\, 0.120,\, 0.130,\, 0.140,\, 0.150\}$:
 
 $$
-a_p = \min\!\big(0.62,\; p\,\pi\, r_p^2\big), \qquad L_p = (1 - a_p)\,L_{\text{cuerpo}} + a_p\,L_{\text{pip}}, \qquad \hat{L}_p = \operatorname{sRGB}(L_p)
+a_p = \min\!\big(0.62,\; p\,\pi\, r_p^2\big), \qquad L_p = (1 - a_p)\,L_{\text{cuerpo}} + a_p\,L_{\text{pip}}, \qquad \hat{L}_p = \mathrm{sRGB}(L_p)
 $$
 
 En GPU, la geometría de los puntos evalúa el campo de distancia con signo $d(\mathbf{p})$ hacia los centros de cada cara y suaviza analíticamente el borde con `smoothstep`:
 
 $$
-d(\mathbf{p}) = \min_{k=1}^{p} \|\mathbf{p} - \mathbf{c}_k\|_2 - r_p, \qquad \alpha_{\text{pip}} = 1 - \operatorname{smoothstep}(-\text{aa},\; \text{aa},\; d(\mathbf{p}))
+d(\mathbf{p}) = \min_{k=1}^{p} \|\mathbf{p} - \mathbf{c}_k\|_2 - r_p, \qquad \alpha_{\text{pip}} = 1 - \mathrm{smoothstep}(-\text{aa},\; \text{aa},\; d(\mathbf{p}))
 $$
 
 El sombreado de la concavidad del punto usa `clamp(0.92 + 0.08·d/r, 0.88, 1.0)` y el bisel lateral se desvanece por píxel con `smoothstep`.
