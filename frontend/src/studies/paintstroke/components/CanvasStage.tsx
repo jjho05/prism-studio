@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   EyedropperIcon,
-  FullscreenIcon,
   MoveHandIcon,
   PlayIcon,
 } from '../../../shared/brandIcons';
@@ -16,8 +15,6 @@ interface CanvasStageProps {
   aspect: CanvasAspect;
   snapshot: StudioSnapshot;
   resolvedTheme?: ResolvedTheme;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
   onStartPreset?: (id: string) => void;
 }
 
@@ -38,8 +35,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   aspect,
   snapshot,
   resolvedTheme = 'dark',
-  isFullscreen,
-  onToggleFullscreen,
   onStartPreset,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -98,7 +93,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
   const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.075)',
+    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
     backgroundSize: `${gridSize}px ${gridSize}px`,
     backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
   } as React.CSSProperties;
@@ -172,9 +167,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         <div className="stage-stats-row">
           <span className="macos-stage-telemetry">
-            {snapshot.hasImage
-              ? `${snapshot.currentStageName || 'Listo'} · Trazos ${snapshot.currentStrokes}/${snapshot.totalStrokes}`
-              : 'Esperando imagen'}
+            {!snapshot.hasImage
+              ? 'Esperando imagen'
+              : snapshot.activeViewTab === 'original'
+                ? 'Imagen original'
+                : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
+                  ? `${snapshot.sourceAspectLabel} · Vista previa 100%`
+                  : `${snapshot.currentStageName || 'Listo'} · Trazos ${snapshot.currentStrokes}/${snapshot.totalStrokes}`}
           </span>
         </div>
       </header>
@@ -349,15 +348,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             aria-label="Acercar"
           >
             +
-          </button>
-          <button
-            type="button"
-            className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
-            onClick={onToggleFullscreen}
-            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
-            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-          >
-            <FullscreenIcon active={isFullscreen} size={13} />
           </button>
         </div>
       </div>

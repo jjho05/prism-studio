@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from '../../../shared/theme';
+import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
 import { triggerBlobDownload } from '../../../shared/videoExportCore';
 import type {
   CompiledFormulaModel,
@@ -1264,6 +1265,83 @@ export class SoundFuncStudioEngine {
       return;
     }
     await this.exportVideo(format);
+  }
+
+  async startOrAbortGifExport(): Promise<void> {
+    if (this.exporting) {
+      this.exportAborted = true;
+      this.exportMessage = 'Cancelando exportación...';
+      this.emit();
+      return;
+    }
+    await this.exportGif();
+  }
+
+  async exportGif(): Promise<void> {
+    if (!this.model || this.exporting) return;
+    this.stopPlaybackLoop();
+    this.audioCtrl.stopAll();
+    this.exporting = true;
+    this.exportAborted = false;
+    this.exportProgress = 2;
+    this.exportMessage = 'Preparando GIF…';
+    this.emit();
+
+    try {
+      const isWide = this.config.aspect === '16:9';
+      const isSquare = this.config.aspect === '1:1';
+      const srcW = isWide ? 1920 : 1080;
+      const srcH = isWide || isSquare ? 1080 : 1920;
+      const box = computeGifBox(srcW, srcH, 520);
+      const off = document.createElement('canvas');
+      off.width = box.width;
+      off.height = box.height;
+      const offCtx = off.getContext('2d', { willReadFrequently: true });
+      if (!offCtx) throw new Error('Contexto 2D no disponible para GIF.');
+      const dur = Math.max(0.8, this.model.getDurationSec());
+      const gifDurationSec = Math.min(4.8, Math.max(2.6, dur * 0.45));
+      const totalFrames = 42;
+      const blob = await exportAnimatedGifPipeline({
+        width: box.width,
+        height: box.height,
+        totalFrames,
+        durationSec: gifDurationSec,
+        canvas: off,
+        renderFrame: (idx) => {
+          const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
+          renderSoundFuncFrame({
+            ctx: offCtx,
+            width: box.width,
+            height: box.height,
+            model: this.model!,
+            config: this.config,
+            currentTimeSec: p * dur,
+            resolvedAppTheme: this.resolvedTheme,
+          });
+        },
+        shouldAbort: () => this.exportAborted,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+      triggerBlobDownload(blob, `soundfunc_${box.width}x${box.height}.gif`);
+      this.hasExportedCurrent = true;
+      this.feedback = `GIF animado exportado (${(blob.size / 1024).toFixed(0)} kB).`;
+      this.feedbackError = false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error exportando GIF.';
+      this.feedback = msg;
+      this.feedbackError = msg !== 'Exportación cancelada.';
+    } finally {
+      this.exporting = false;
+      this.exportAborted = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      this.emit();
+      this.renderNow();
+    }
   }
 
   async exportVideo(format: VideoFormat): Promise<void> {

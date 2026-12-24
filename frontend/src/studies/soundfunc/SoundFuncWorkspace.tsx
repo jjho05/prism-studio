@@ -210,6 +210,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
+          onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
@@ -223,8 +224,6 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             playbackSpeed={config.playbackSpeed}
             snapshot={snapshot}
             resolvedTheme={resolvedTheme}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullscreen}
             onStartPreset={(id) => {
               const p = SOUNDFUNC_PRESETS.find((item) => item.id === id);
               requestAction({

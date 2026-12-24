@@ -138,6 +138,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           >
             PNG
           </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={isBusy || noImage}
+            title="Exportar animación en GIF89a"
+            onClick={() => void engine.startOrAbortGifExport()}
+          >
+            GIF
+          </button>
           <select
             className="select-input"
             aria-label="Formato de video"

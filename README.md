@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-11-f97316?style=flat-square" alt="11 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~790%20kB-06b6d4?style=flat-square" alt="Build ~790 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~804%20kB-06b6d4?style=flat-square" alt="Build ~804 kB gzip" />
   <img src="https://img.shields.io/badge/Rust%20WASM-38.0%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 38.0 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
@@ -58,12 +58,12 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.25 MB` sin comprimir / **`~790 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.30 MB` sin comprimir / **`~804 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~790 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~804 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
 | **Ecosistema** | 11 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
 | **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 10 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `PNG` | WebM sin sincronía o exportación de pago |
@@ -839,7 +839,7 @@ $$
 
 #### Cómo funciona por dentro
 
-Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** en 10 categorías con **miniaturas renderizadas en vivo** (`IntersectionObserver`), pestañas **`Explorar` / `★ Favoritos` / `Recetas`** (`10` recetas curadas + guardar tus propias en `localStorage`), botón **`Aleatorio`**, `17` charsets + cadena personalizada, `16` paletas retro, `11` algoritmos dither y un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT). Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, con selector `Solo imagen | Reel`), **`12` animaciones de revelado** (`17.6 s` activos por defecto) y exportación a **`PNG`**, **`GIF89a` animado**, **`MP4/MOV/WebM`**, **`.txt`**, **`.html`** y **`.svg`**.
+Estudio completo con panel lateral derecho dedicado (`268 px`) que lista **los 105 efectos reales** en 10 categorías con **miniaturas renderizadas en vivo** (`IntersectionObserver`), pestañas **`Explorar` / `★ Favoritos` / `Recetas`** (`10` recetas curadas + guardar tus propias en `localStorage`), botón **`Aleatorio`**, `17` charsets + cadena personalizada, `16` paletas retro, `11` algoritmos dither y un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT). Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, con selector `Solo imagen | Reel`), **`12` animaciones de revelado** (`17.6 s` activos por defecto) y exportación a **`PNG`**, **`GIF89a` animado**, **`MP4/MOV/WebM`**, **`.txt`**, **`.html`** y **`.svg`**.
 
 #### Fundamento matemático ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
 
@@ -1111,7 +1111,7 @@ flowchart TD
 | **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
 | **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
 | **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
-| **GIF animado** *(6 labs procedurales)* | Proporción directa (`≤640 px`) o del lienzo (`≤560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
+| **GIF animado** *(todos los 11 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
 
@@ -1200,7 +1200,7 @@ flowchart TD
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
 ├── .github/workflows/ci.yml    # CI: cargo test, npm ci, npm run build, npm test
-├── index.html                  # Build portable único (~2.25 MB / ~790 kB gzip)
+├── index.html                  # Build portable único (~2.30 MB / ~804 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
 ├── Abrir_PrismStudio.command   # Acceso directo macOS a ./index.html
 ├── README.md

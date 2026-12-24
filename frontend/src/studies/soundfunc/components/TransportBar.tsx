@@ -142,6 +142,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             type="button"
             className="btn"
             disabled={isBusy || noTrack}
+            title="Exportar animación en GIF89a"
+            onClick={() => void engine.startOrAbortGifExport()}
+          >
+            GIF
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={isBusy || noTrack}
             title="Descargar audio loop WAV 48 kHz sin silencio al final"
             onClick={() => void engine.exportWav()}
           >

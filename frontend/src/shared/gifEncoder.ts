@@ -408,6 +408,19 @@ export function encodeGifBytes(opts: GifEncodeOptions): Uint8Array {
   return out.toUint8Array();
 }
 
+export function computeGifBox(
+  width: number,
+  height: number,
+  maxSide = 540,
+): { width: number; height: number } {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const scale = Math.min(1, maxSide / Math.max(safeW, safeH));
+  const w = Math.max(2, Math.round((safeW * scale) / 2) * 2);
+  const h = Math.max(2, Math.round((safeH * scale) / 2) * 2);
+  return { width: w, height: h };
+}
+
 export async function exportAnimatedGifPipeline(opts: {
   width: number;
   height: number;

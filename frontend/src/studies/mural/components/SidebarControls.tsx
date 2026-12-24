@@ -40,6 +40,7 @@ interface SidebarControlsProps {
   videoFormat: SharedVideoFormat;
   onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
   onExportPng: () => void;
+  onExportGif: () => void;
   onExportVideo: () => void;
 }
 
@@ -69,6 +70,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   videoFormat,
   onChangeVideoFormat,
   onExportPng,
+  onExportGif,
   onExportVideo,
 }) => {
   const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
@@ -99,6 +101,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       videoFormat={videoFormat}
       onChangeVideoFormat={onChangeVideoFormat}
       onExportPng={onExportPng}
+      onExportGif={onExportGif}
       onExportVideo={onExportVideo}
       footerDot={
         !snapshot.hasImage

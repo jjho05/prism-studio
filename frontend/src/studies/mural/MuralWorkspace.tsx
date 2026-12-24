@@ -245,6 +245,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
+          onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
@@ -254,8 +255,6 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             aspect={config.aspect}
             snapshot={snapshot}
             resolvedTheme={resolvedTheme}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullscreen}
             onStartPreset={(id) => {
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({

@@ -241,6 +241,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
+          onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
@@ -250,8 +251,6 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
             aspect={config.aspect}
             snapshot={snapshot}
             resolvedTheme={resolvedTheme}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullscreen}
             onStartPreset={(id) => {
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({

@@ -34,6 +34,7 @@ import {
 } from './maskAndColor';
 import {
   advanceCursorToTimeline,
+  computeTimelineSchedule,
   drawPosterLayerTo,
   getTotalAnimDurationSec,
   renderCompositeFrame,
@@ -43,6 +44,7 @@ import {
   type StageLayout,
   type TimelineCursor,
 } from './renderer2d';
+import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
 import { buildVectorShapesFromRegions, extractUniversalPolylines } from './vectorExtract';
 import { exportFourierVideoOffline, triggerBlobDownload } from './videoExport';
 import { renderFourierWavesFrame } from './waveRenderer';
@@ -1729,6 +1731,142 @@ export class FourierStudioEngine {
           format === 'mov' ? 'Generar MOV' : format === 'webm' ? 'Generar WEBM' : 'Generar MP4';
         this.emitSnapshot();
       }
+    }
+  }
+
+  async startOrAbortGifExport(): Promise<void> {
+    if (this.activeViewTab === 'waves') {
+      this.reportNotice('La exportación GIF está disponible en Simulación; en Ondas usa PNG.', true);
+      return;
+    }
+    if (this.isRecording) {
+      this.abortExportRequested = true;
+      return;
+    }
+    if (!this.source || !this.hasGenerated || this.timelineStages.length === 0) {
+      this.reportNotice('Carga una imagen y pulsa Generar Simulación antes de exportar GIF.', true);
+      return;
+    }
+    if (this.activeViewTab !== 'simulation') {
+      this.setViewTab('simulation');
+    }
+
+    this.abortExportRequested = false;
+    this.isPlaying = false;
+    this.liveAudio.silence();
+    this.isRecording = true;
+    this.recordText = 'Preparando GIF…';
+    this.urlFeedback = '';
+    this.urlFeedbackError = false;
+    this.emitSnapshot();
+
+    try {
+      const box = computeGifBox(this.logicalWidth, this.logicalHeight, 540);
+      const width = box.width;
+      const height = box.height;
+      const speed = this.config.speed / 10;
+      const strokeW = this.config.strokeWidth / 10;
+      const fillAlpha = this.config.fillAlpha / 100;
+      const circleAlpha = this.config.circleAlpha / 100;
+      const sched = computeTimelineSchedule(this.timelineStages, speed);
+      const dur = Math.max(0.8, sched.totalDurationSec);
+      const gifDurationSec = Math.min(4.8, Math.max(2.6, dur * 0.4));
+      const scale = width / this.logicalWidth;
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = width;
+      offCanvas.height = height;
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+      if (!offCtx) throw new Error('Contexto 2D no disponible para GIF.');
+
+      const offSharp = document.createElement('canvas');
+      offSharp.width = width;
+      offSharp.height = height;
+      drawPosterLayerTo(offSharp.getContext('2d')!, width, height, scale, this.cachedExtraction, this.lastLayout);
+
+      const offLines = document.createElement('canvas');
+      offLines.width = width;
+      offLines.height = height;
+      const offLinesCtx = offLines.getContext('2d')!;
+
+      const offReveal = document.createElement('canvas');
+      offReveal.width = width;
+      offReveal.height = height;
+      const offRevealCtx = offReveal.getContext('2d')!;
+
+      const offComp = document.createElement('canvas');
+      offComp.width = width;
+      offComp.height = height;
+      const offCompCtx = offComp.getContext('2d')!;
+
+      const offCursor: TimelineCursor = { stageIndex: -1, stepIndex: -1 };
+      const finalArms = this.timelineStages[this.timelineStages.length - 1].arms;
+
+      const totalFrames = 42;
+      const blob = await exportAnimatedGifPipeline({
+        width,
+        height,
+        totalFrames,
+        durationSec: gifDurationSec,
+        canvas: offCanvas,
+        renderFrame: (idx) => {
+          const prog = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
+          const resolved = advanceCursorToTimeline(
+            this.timelineStages,
+            offCursor,
+            prog,
+            offLinesCtx,
+            offRevealCtx,
+            strokeW,
+            this.config.bridgeStyle,
+            this.config.canvasBg,
+            scale,
+            this.logicalWidth,
+            this.logicalHeight,
+            speed,
+          );
+          renderCompositeFrame({
+            targetCtx: offCtx,
+            linesCanvas: offLines,
+            sharpCanvas: offSharp,
+            compCanvas: offComp,
+            compCtx: offCompCtx,
+            bufW: width,
+            bufH: height,
+            logicalW: this.logicalWidth,
+            logicalH: this.logicalHeight,
+            scale,
+            progress: prog,
+            fillAlpha,
+            circleAlpha,
+            renderMode: this.config.renderMode,
+            canvasBg: this.config.canvasBg,
+            showGhost: this.config.showRefGhost,
+            showFormula: this.config.showFormula,
+            topText: this.config.topText,
+            watermark: this.config.watermark,
+            stageInfo: resolved,
+            fallbackArms: finalArms,
+            energyPct: this.parsevalEnergyPct,
+          });
+        },
+        shouldAbort: () => this.abortExportRequested,
+        onProgress: (pct, msg) => {
+          this.recordText = `${msg} (${pct}%)`;
+          this.emitSnapshot();
+        },
+      });
+      triggerBlobDownload(blob, `fourier_studio_${width}x${height}.gif`);
+      this.hasExportedCurrent = true;
+      this.reportNotice(`GIF animado exportado (${(blob.size / 1024).toFixed(0)} kB).`, false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error exportando GIF.';
+      this.reportNotice(msg, msg !== 'Exportación cancelada.');
+    } finally {
+      this.isRecording = false;
+      this.abortExportRequested = false;
+      this.recordText = 'Exportar';
+      this.emitSnapshot();
     }
   }
 

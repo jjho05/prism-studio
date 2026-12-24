@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FullscreenIcon } from '../../../shared/brandIcons';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
@@ -8,8 +7,6 @@ interface CanvasStageProps {
   snapshot: StudioStatusSnapshot;
   canvasBg: CanvasBgMode;
   resolvedTheme?: ResolvedTheme;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
   onMountCanvas: (canvas: HTMLCanvasElement | null, host: HTMLElement | null) => void;
   onViewTabChange: (tab: StageTab) => void;
   onAspectChange: (aspect: CanvasAspect) => void;
@@ -34,8 +31,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   snapshot,
   canvasBg,
   resolvedTheme = 'dark',
-  isFullscreen,
-  onToggleFullscreen,
   onMountCanvas,
   onViewTabChange,
   onAspectChange,
@@ -96,7 +91,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
   const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.075)',
+    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
     backgroundSize: `${gridSize}px ${gridSize}px`,
     backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
   } as React.CSSProperties;
@@ -224,8 +219,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         <div className="stage-stats-row">
           <span id="statsInfo" className="macos-stage-telemetry">
             {isWaveMode
-              ? 'Ondas 1D · Fasores y proyección temporal en vivo'
-              : snapshot.statsInfo}
+              ? 'Ondas 1D · Fasores en vivo'
+              : snapshot.hasImage && snapshot.activeViewTab === 'original'
+                ? 'Imagen original'
+                : snapshot.statsInfo}
           </span>
         </div>
       </header>
@@ -405,15 +402,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             onClick={() => stepZoom(1.25)}
           >
             +
-          </button>
-          <button
-            type="button"
-            className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
-            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
-            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-            onClick={onToggleFullscreen}
-          >
-            <FullscreenIcon active={isFullscreen} size={13} />
           </button>
         </div>
       </div>

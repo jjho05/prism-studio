@@ -270,6 +270,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
+          onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
@@ -278,8 +279,6 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             snapshot={snapshot}
             canvasBg={config.canvasBg}
             resolvedTheme={resolvedTheme}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullscreen}
             onMountCanvas={handleMountCanvas}
             onViewTabChange={(t: StageTab) => engine.setViewTab(t)}
             onAspectChange={(asp: CanvasAspect) => engine.setAspect(asp)}
@@ -317,6 +316,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             onToggleFullscreen={toggleFullscreen}
             onVideoFormatChange={setVideoFormat}
             onExportPng={() => void engine.exportPng()}
+            onExportGif={() => void engine.startOrAbortGifExport()}
             onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
           />
         </main>

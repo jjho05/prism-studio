@@ -87,6 +87,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             aria-pressed={loopPlayback}
+            aria-label={loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
             className={`btn btn-icon-label btn-loop ${loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleLoop()}
@@ -98,6 +99,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
             className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleSound()}
@@ -135,6 +137,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             onClick={() => engine.exportPng()}
           >
             PNG
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={isBusy || noImage}
+            title="Exportar animación en GIF89a"
+            onClick={() => void engine.startOrAbortGifExport()}
+          >
+            GIF
           </button>
           <select
             className="select-input"

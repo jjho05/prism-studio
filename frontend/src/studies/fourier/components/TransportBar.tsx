@@ -13,6 +13,7 @@ interface TransportBarProps {
   onToggleFullscreen?: () => void;
   onVideoFormatChange: (fmt: VideoFormat) => void;
   onExportPng: () => void;
+  onExportGif: () => void;
   onExportVideo: () => void;
 }
 
@@ -28,6 +29,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onToggleFullscreen,
   onVideoFormatChange,
   onExportPng,
+  onExportGif,
   onExportVideo,
 }) => {
   const scrubRef = useRef<HTMLInputElement | null>(null);
@@ -111,6 +113,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           id="btnToggleLoop"
           type="button"
           aria-pressed={loopPlayback}
+          aria-label={loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
           disabled={snapshot.isRecording}
           title={
             loopPlayback
@@ -132,6 +135,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           id="btnToggleSound"
           type="button"
           aria-pressed={soundEnabled}
+          aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
           disabled={snapshot.isRecording}
           title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
           className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
@@ -186,6 +190,16 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           onClick={onExportPng}
         >
           PNG
+        </button>
+        <button
+          id="btnExportGif"
+          type="button"
+          className="btn"
+          disabled={!snapshot.hasGenerated || isWaveView || snapshot.isGenerating || snapshot.isRecording}
+          title="Exportar animación en GIF89a"
+          onClick={onExportGif}
+        >
+          GIF
         </button>
         <select
           id="selVideoFormat"

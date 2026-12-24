@@ -1,5 +1,6 @@
 import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { ResolvedTheme } from '../../../shared/theme';
+import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
 import { triggerBlobDownload } from '../../../shared/videoExportCore';
 import type {
   CustomBgSeed,
@@ -730,6 +731,94 @@ export class MuralStudioEngine {
       return;
     }
     await this.exportVideo(format);
+  }
+
+  public async startOrAbortGifExport(): Promise<void> {
+    if (this.exporting) {
+      this.abortExportRequested = true;
+      this.exportMessage = 'Cancelando exportación...';
+      this.emit();
+      return;
+    }
+    await this.exportGif();
+  }
+
+  public async exportGif(): Promise<void> {
+    if (this.exporting || !this.processed || !this.displayCanvas) return;
+    if (!this.hasGenerated || this.needsRegenerate || !this.plan) {
+      const sc = this.ensureScene3d();
+      if (!sc) return;
+      sc.setMuralSource(
+        this.processed.alphaMaskCanvas,
+        this.processed.muralWorldW,
+        this.processed.muralWorldH,
+      );
+      this.plan = buildMuralTimeline(this.config, sc.getHouseCount());
+      this.hasGenerated = true;
+      this.needsRegenerate = false;
+    }
+
+    const wasPlaying = this.playing;
+    const prevTab = this.activeViewTab;
+    const prevTime = this.currentTime;
+    this.playing = false;
+    silenceLiveAudio();
+    this.exporting = true;
+    this.abortExportRequested = false;
+    this.exportProgress = 2;
+    this.exportMessage = 'Preparando GIF…';
+    this.activeViewTab = 'simulation';
+    this.emit();
+
+    try {
+      const box = computeGifBox(this.displayCanvas.width, this.displayCanvas.height, 520);
+      const off = document.createElement('canvas');
+      off.width = box.width;
+      off.height = box.height;
+      const offCtx = off.getContext('2d', { willReadFrequently: true });
+      if (!offCtx) throw new Error('Contexto 2D no disponible para GIF.');
+      const dur = Math.max(0.8, this.plan.totalDurationSec);
+      const gifDurationSec = Math.min(4.8, Math.max(2.6, dur * 0.35));
+      const totalFrames = 40;
+      const blob = await exportAnimatedGifPipeline({
+        width: box.width,
+        height: box.height,
+        totalFrames,
+        durationSec: gifDurationSec,
+        canvas: off,
+        renderFrame: (idx) => {
+          const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
+          this.currentTime = p * dur;
+          this.renderCurrentDisplay();
+          if (this.displayCanvas) {
+            offCtx.clearRect(0, 0, box.width, box.height);
+            offCtx.drawImage(this.displayCanvas, 0, 0, box.width, box.height);
+          }
+        },
+        shouldAbort: () => this.abortExportRequested,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+      triggerBlobDownload(blob, `macromural_${box.width}x${box.height}.gif`);
+      this.hasExportedCurrent = true;
+      this.reportNotice(`GIF animado exportado (${(blob.size / 1024).toFixed(0)} kB).`, false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error exportando GIF.';
+      this.reportNotice(msg, msg !== 'Exportación cancelada.');
+    } finally {
+      this.exporting = false;
+      this.abortExportRequested = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      this.activeViewTab = prevTab;
+      this.currentTime = prevTime;
+      this.playing = wasPlaying;
+      this.renderCurrentDisplay();
+      this.emit();
+    }
   }
 
   private renderCurrentDisplay(): void {

@@ -1200,16 +1200,13 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 >
                   {Math.round(zoom * 100)}%
                 </button>
-                <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1.15)} aria-label="Acercar">
-                  +
-                </button>
                 <button
                   type="button"
-                  className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
-                  onClick={toggleFullscreen}
-                  aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                  className="zoom-hud-btn"
+                  onClick={() => stepZoom(1.15)}
+                  aria-label="Acercar"
                 >
-                  <FullscreenIcon active={isFullscreen} size={13} />
+                  +
                 </button>
               </div>
             </div>

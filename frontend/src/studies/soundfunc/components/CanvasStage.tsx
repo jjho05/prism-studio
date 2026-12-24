@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import { FullscreenIcon } from '../../../shared/brandIcons';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
@@ -13,8 +12,6 @@ interface CanvasStageProps {
   playbackSpeed: number;
   snapshot: SoundFuncSnapshot;
   resolvedTheme?: ResolvedTheme;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
   onStartPreset?: (id: string) => void;
   onStartFormulaPreset?: (id: string) => void;
 }
@@ -37,8 +34,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   playbackSpeed,
   snapshot,
   resolvedTheme = 'dark',
-  isFullscreen,
-  onToggleFullscreen,
   onStartPreset,
   onStartFormulaPreset,
 }) => {
@@ -87,7 +82,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
   const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.075)',
+    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
     backgroundSize: `${gridSize}px ${gridSize}px`,
     backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
   } as React.CSSProperties;
@@ -272,15 +267,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               aria-label="Acercar"
             >
               +
-            </button>
-            <button
-              type="button"
-              className={`zoom-hud-btn zoom-fs-btn ${isFullscreen ? 'is-active' : ''}`}
-              onClick={onToggleFullscreen}
-              title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
-              aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-            >
-              <FullscreenIcon active={isFullscreen} size={13} />
             </button>
           </div>
         )}
