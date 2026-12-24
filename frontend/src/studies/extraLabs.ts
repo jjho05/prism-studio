@@ -1,7 +1,9 @@
 import type { StudyId } from '../config/brand';
 import type { LabDefinition } from '../shared/lab/types';
+import { DICE_MOSAIC_LAB } from './dicemosaic/diceMosaicLab';
 import { STRING_ART_LAB } from './stringart/stringArtLab';
 
 export const EXTRA_LAB_DEFS: Partial<Record<StudyId, LabDefinition>> = {
   stringart: STRING_ART_LAB,
+  dicemosaic: DICE_MOSAIC_LAB,
 };
