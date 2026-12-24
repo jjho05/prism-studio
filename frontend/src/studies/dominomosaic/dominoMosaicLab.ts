@@ -23,44 +23,48 @@ interface FloorSpec {
   seamHex: string;
   roughness: number;
   neutralFace: string;
+  starterAccent: string;
   starterHex: string;
   splitterHex: string;
 }
 
 const FLOOR_SPECS: Record<DominoFloor, FloorSpec> = {
-  // Bright warm maple gymnasium floor — classic Hevesh5 viral video studio look!
+  // Rich warm maple gymnasium floor with deep graphite dominoes for crisp 3D contrast
   wood_gym: {
-    bg: '#e5ddd0',
-    fog: '#ddd3c2',
-    baseHex: '#c8a87e',
-    grainHex: '#b38f62',
-    seamHex: '#927049',
-    roughness: 0.42,
-    neutralFace: '#f7f4ee',
+    bg: '#dcd2c2',
+    fog: '#d4c9b7',
+    baseHex: '#bf9c72',
+    grainHex: '#a17b50',
+    seamHex: '#7d5b35',
+    roughness: 0.46,
+    neutralFace: '#2b303a',
+    starterAccent: '#f2ede4',
     starterHex: '#c81e2c',
     splitterHex: '#1e293b',
   },
-  // Smooth architectural gallery concrete
+  // Smooth architectural gallery concrete with deep slate domino casing
   concrete_studio: {
-    bg: '#d7dbe2',
-    fog: '#cfd4dd',
-    baseHex: '#aeb5bf',
-    grainHex: '#9aa2ad',
-    seamHex: '#8a939f',
-    roughness: 0.62,
-    neutralFace: '#f8fafc',
+    bg: '#d2d7de',
+    fog: '#c9cfd8',
+    baseHex: '#a5adb8',
+    grainHex: '#8d96a2',
+    seamHex: '#747e8c',
+    roughness: 0.64,
+    neutralFace: '#232933',
+    starterAccent: '#f1f5f9',
     starterHex: '#0284c7',
     splitterHex: '#0f172a',
   },
-  // Dark moody studio slate
+  // Dark moody studio slate with warm ivory-bone dominoes
   slate_dark: {
-    bg: '#0c1018',
-    fog: '#0c1018',
-    baseHex: '#1a2232',
+    bg: '#0b0f17',
+    fog: '#0b0f17',
+    baseHex: '#182030',
     grainHex: '#232e42',
-    seamHex: '#101622',
-    roughness: 0.56,
-    neutralFace: '#dfe4ee',
+    seamHex: '#0d121d',
+    roughness: 0.54,
+    neutralFace: '#ddd7cb',
+    starterAccent: '#1e2430',
     starterHex: '#f59e0b',
     splitterHex: '#6366f1',
   },
@@ -379,11 +383,11 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       scene.environment = envRT.texture;
       scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
 
-      hemiLight = new THREE.HemisphereLight('#fffdf8', '#8f7d67', floorId === 'slate_dark' ? 0.6 : 0.95);
+      hemiLight = new THREE.HemisphereLight('#fffdf8', '#6b5e4c', floorId === 'slate_dark' ? 0.46 : 0.58);
       scene.add(hemiLight);
 
-      keyLight = new THREE.DirectionalLight('#fff6e5', floorId === 'slate_dark' ? 2.15 : 1.75);
-      keyLight.position.set(12, 16, 10);
+      keyLight = new THREE.DirectionalLight('#fff4e0', floorId === 'slate_dark' ? 2.35 : 2.15);
+      keyLight.position.set(15, 11.5, 9);
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(2048, 2048);
       keyLight.shadow.camera.left = -12;
@@ -393,10 +397,10 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 48;
       keyLight.shadow.bias = -0.00035;
-      keyLight.shadow.normalBias = 0.018;
+      keyLight.shadow.normalBias = 0.022;
       scene.add(keyLight);
 
-      rimLight = new THREE.DirectionalLight('#dbeafe', floorId === 'slate_dark' ? 0.65 : 0.45);
+      rimLight = new THREE.DirectionalLight('#cfe4ff', floorId === 'slate_dark' ? 0.78 : 0.56);
       rimLight.position.set(-14, 9, -12);
       scene.add(rimLight);
 
@@ -423,10 +427,10 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       }
       scene.background = new THREE.Color(spec.bg);
       scene.fog = new THREE.Fog(spec.fog, 72, 190);
-      scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
-      if (hemiLight) hemiLight.intensity = floorId === 'slate_dark' ? 0.6 : 0.95;
-      if (keyLight) keyLight.intensity = floorId === 'slate_dark' ? 2.15 : 1.75;
-      if (rimLight) rimLight.intensity = floorId === 'slate_dark' ? 0.65 : 0.45;
+      scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.62;
+      if (hemiLight) hemiLight.intensity = floorId === 'slate_dark' ? 0.46 : 0.58;
+      if (keyLight) keyLight.intensity = floorId === 'slate_dark' ? 2.35 : 2.15;
+      if (rimLight) rimLight.intensity = floorId === 'slate_dark' ? 0.78 : 0.56;
       curFloor = floorId;
     }
 
@@ -478,12 +482,12 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
     dominoMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.22,
-      metalness: 0.04,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.14,
+      roughness: 0.24,
+      metalness: 0.05,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.16,
     });
-    dominoMat.customProgramCacheKey = () => `domino-real-v3-${floorId}`;
+    dominoMat.customProgramCacheKey = () => `domino-real-v4-${floorId}`;
     dominoMat.onBeforeCompile = (shader) => {
       shader.uniforms.uActiveProg = uActiveProg;
       shader.vertexShader = shader.vertexShader
@@ -506,23 +510,33 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           // -Z face holds the portrait pigment; keep standing field tiles neutral until they tip
           // so NO camera angle or fall pattern can spoil the portrait before the wave arrives!
           float isRevealFace = step(vDomNorm.z, -0.5);
+          float isBackFace = step(0.5, vDomNorm.z);
+          float isTopEdge = step(0.5, vDomNorm.y);
           float fallLocal = clamp((uActiveProg - vTiming.x) / max(0.001, vTiming.y), 0.0, 1.0);
           float revealMask = smoothstep(0.10, 0.50, fallLocal);
           vec3 faceCol = mix(vSideCol, vRevealCol, revealMask);
           vec3 baseCol = mix(vSideCol, faceCol, isRevealFace);
-          // Subtle molded chamfer bevel AO — tuned crisp so dense 12k+ mosaics retain deep shadows!
+          // Real molded chamfer border + inner rim highlight so every domino reads in 3D even on pure white pixels
           float edgeX = min(vDomUv.x, 1.0 - vDomUv.x);
           float edgeY = min(vDomUv.y, 1.0 - vDomUv.y);
           float edgeD = min(edgeX, edgeY);
-          float bevelShade = mix(0.86, 1.0, smoothstep(0.0, 0.06, edgeD));
-          // Slight contact shadow darkening near the floor base when upright
-          float footAo = mix(0.88, 1.0, smoothstep(0.0, 0.14, vDomUv.y));
-          diffuseColor.rgb = baseCol * bevelShade * footAo;`,
+          float bevelAo = mix(0.56, 1.0, smoothstep(0.0, 0.085, edgeD));
+          float lipSpec = smoothstep(0.04, 0.09, edgeD) * (1.0 - smoothstep(0.09, 0.14, edgeD)) * 0.08;
+          // Recessed center molding bar & spinner pin hint ONLY on the plain +Z standing back
+          float centerBar = (1.0 - smoothstep(0.015, 0.036, abs(vDomUv.y - 0.5))) * step(0.14, edgeX) * isBackFace;
+          float spinnerPin = (1.0 - smoothstep(0.025, 0.055, length(vec2((vDomUv.x - 0.5) * 1.15, (vDomUv.y - 0.5) * 1.9)))) * isBackFace;
+          // Subtle top-edge specular lift so rows of standing dark dominoes pop distinctly from overhead
+          float topLift = isTopEdge * 0.16;
+          // Contact crevice shadow near bottom base between overlapping shingled tiles
+          float footAo = mix(0.70, 1.0, smoothstep(0.0, 0.18, vDomUv.y));
+          // Slightly darken thin outer frame of the painted -Z face for unmistakable block separation
+          vec3 molded = baseCol * (bevelAo - centerBar * 0.24) * footAo + vec3(lipSpec + topLift) + vec3(0.24, 0.22, 0.18) * spinnerPin * 0.35;
+          diffuseColor.rgb = clamp(molded, 0.0, 1.0);`,
         );
     };
 
     dominoMesh = new THREE.InstancedMesh(dominoGeo, dominoMat, total);
-    dominoMesh.castShadow = total <= 14500;
+    dominoMesh.castShadow = total <= 20500;
     dominoMesh.receiveShadow = true;
     scene.add(dominoMesh);
   };
@@ -572,13 +586,14 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const stepX = worldW / cols;
       const stepZ = worldD / rows;
 
-      // Tighter real-world gap (0.96) + slightly flatter shingle lay (~82°) keeps portrait contrast crisp!
-      const tileW = stepX * 0.96;
+      // Tighter real-world gap (0.94) with dark molded casing gives sharp 3D block separation!
+      const tileW = stepX * 0.94;
       const tileH = Math.max(tileW * 1.44, stepZ * 1.32);
       const tileT = Math.min(stepZ * 0.22, tileH * 0.16);
       const restTilt = 1.43; // ~82° crisp shingled lay exposing full -Z pigment with minimal wood bleed
 
       const neutralRgb = hexToRgb01(spec.neutralFace);
+      const starterAccentRgb = hexToRgb01(spec.starterAccent);
       const { starterRgb, splitterRgb } = extractDominoPalette(data, colorMode, floorId);
 
       instances = [];
@@ -605,7 +620,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           const accW = Math.max(0.135, tileW * 2.1);
           const accH = accW * 1.92;
           const accT = accH * 0.16;
-          const col = k % accentEvery === 0 ? neutralRgb : starterRgb;
+          const col = k % accentEvery === 0 ? starterAccentRgb : starterRgb;
           instances.push({
             x: cur.x,
             z: cur.z,
@@ -741,15 +756,26 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           let fieldT = v;
           let yaw = 0;
           let startT = 0.255;
-          let spanT = 0.64;
+          let spanT = 0.65;
+          let tileFallDur = 0.052;
 
           if (wave === 's_snake') {
-            const evenRow = rz % 2 === 0;
-            const along = evenRow ? u : 1 - u;
-            fieldT = (rz + along) / Math.max(1, rows);
-            yaw = evenRow ? Math.PI * 0.5 : -Math.PI * 0.5;
+            // Genuine crisp single serpentine ribbon (~10–12 non-overlapping horizontal lanes)
+            // instead of 8–12 overlapping rows falling simultaneously!
+            const numBands = Math.max(6, Math.min(12, Math.round(rows / 11)));
+            const bandF = (rz / Math.max(1, rows)) * numBands;
+            const bandIdx = Math.min(numBands - 1, Math.floor(bandF));
+            const rowInBand = bandF - bandIdx;
+            const evenBand = bandIdx % 2 === 0;
+            const along = evenBand ? u : 1 - u;
+            const turnZone = Math.max(0, (along - 0.88) / 0.12);
+            const bandPhase = along * 0.95 + turnZone * rowInBand * 0.05;
+            fieldT = (bandIdx + bandPhase) / numBands;
+            const straightYaw = evenBand ? Math.PI * 0.5 : -Math.PI * 0.5;
+            yaw = THREE.MathUtils.lerp(straightYaw, 0, turnZone * 0.82);
             startT = 0.185;
-            spanT = 0.72;
+            spanT = 0.75;
+            tileFallDur = 0.017;
           } else if (wave === 'spiral_in') {
             const ring = Math.min(cx, rz, cols - 1 - cx, rows - 1 - rz);
             const maxRing = Math.max(1, Math.floor(Math.min(cols, rows) * 0.5));
@@ -807,8 +833,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             x: wx,
             z: wz,
             yaw,
-            trigger: startT + fieldT * spanT + jitter,
-            fallDur: 0.056,
+            trigger: startT + fieldT * spanT + (wave === 's_snake' ? jitter * 0.35 : jitter),
+            fallDur: tileFallDur,
             restTilt,
             scaleW: tileW,
             scaleH: tileH,
@@ -1000,14 +1026,24 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         };
       };
 
-      // Act 2 settles on the +Z front side so standing dominoes face their plain backs toward us
-      // and each falling row flips its painted face UP toward the camera!
+      // Act 1 finishes right as the starter chain arrives; Act 2 settles fast so the ENTIRE
+      // portrait mosaic is squarely framed at ~2–8% fallen instead of 40%!
+      const act1End = activeWave === 'fan_cascade' ? 0.17 : 0.15;
+      const act2End = activeWave === 'fan_cascade' ? 0.27 : 0.25;
+      const act2Y =
+        activeWave === 's_snake'
+          ? Math.max(finalDist * 0.86, dW * 0.96)
+          : Math.max(Math.min(finalDist * 0.84, 34), dW * 0.92);
+      const act2Z =
+        activeWave === 's_snake'
+          ? Math.max(4.5, worldD * 0.36)
+          : Math.max(5.5, worldD * 0.44);
       const act2EndPos = new THREE.Vector3(
-        activeWave === 'double_split' ? 0 : activeWave === 'spiral_in' ? 2.6 : 3.2,
-        Math.min(finalDist * 0.72, 26),
-        Math.max(5.5, worldD * 0.56),
+        activeWave === 'double_split' || activeWave === 's_snake' ? 0 : activeWave === 'spiral_in' ? 2.4 : 2.8,
+        act2Y,
+        act2Z,
       );
-      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.08 : 0);
+      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.06 : 0);
 
       let camPos: THREE.Vector3;
       let lookAt: THREE.Vector3;
@@ -1015,17 +1051,18 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       if (isPreview) {
         camPos = new THREE.Vector3(0, finalDist, 0.01);
         lookAt = new THREE.Vector3(0, 0.02, 0);
-      } else if (rawP < 0.21) {
-        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / 0.21))));
+      } else if (rawP < act1End) {
+        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / act1End))));
         camPos = a1.pos;
         lookAt = a1.look;
-      } else if (rawP < 0.42) {
+      } else if (rawP < act2End) {
         const a1End = evalAct1(1);
-        const e = smooth((rawP - 0.21) / 0.21);
+        const e = smooth((rawP - act1End) / (act2End - act1End));
         camPos = a1End.pos.clone().lerp(act2EndPos, e);
         lookAt = a1End.look.clone().lerp(act2EndLook, e);
       } else {
-        const e = 1 - Math.pow(1 - Math.min(1, (rawP - 0.42) / 0.54), 2.35);
+        const span = Math.max(0.1, 0.95 - act2End);
+        const e = 1 - Math.pow(1 - Math.min(1, (rawP - act2End) / span), 2.15);
         camPos = act2EndPos.clone().lerp(new THREE.Vector3(0, finalDist * 0.99, 0.08), e);
         lookAt = act2EndLook.clone().lerp(new THREE.Vector3(0, 0.0, 0.0), e);
       }
