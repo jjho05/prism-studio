@@ -7,6 +7,7 @@ import {
   type SharedCustomBgSeed,
   type SharedProcessedImageResult,
 } from '../imageFraming';
+import { exportAnimatedGifPipeline } from '../gifEncoder';
 import { drawScene3dTextOverlay } from '../overlay3d';
 import { renderSideBySideCompare } from '../previewCompare';
 import type { ResolvedTheme } from '../theme';
@@ -725,7 +726,7 @@ export class GenerativeLabEngine {
       isPreview,
       resolvedTheme: this.resolvedTheme,
     });
-    if (suppressOverlay) return;
+    if (suppressOverlay || this.renderer.shouldSuppressOverlay?.(this.params)) return;
     const ctx = target.getContext('2d');
     if (ctx) {
       drawScene3dTextOverlay(ctx, target.width, target.height, {
@@ -803,14 +804,62 @@ export class GenerativeLabEngine {
           },
         });
       } else {
-        this.drawSceneWithOverlay(canvas, dur, true);
+        const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+        if (directAspect && directAspect > 0) {
+          this.drawDirectCentered(canvas, dur, true, directAspect);
+        } else {
+          this.drawSceneWithOverlay(canvas, dur, true);
+        }
       }
       // Subtle unused-var guard for holdScaled
       void holdScaled;
       return;
     }
 
-    this.drawSceneWithOverlay(canvas, this.currentTime, false);
+    const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+    if (directAspect && directAspect > 0) {
+      this.drawDirectCentered(canvas, this.currentTime, false, directAspect);
+    } else {
+      this.drawSceneWithOverlay(canvas, this.currentTime, false);
+    }
+  }
+
+  private drawDirectCentered(
+    target: HTMLCanvasElement,
+    timeSec: number,
+    isPreview: boolean,
+    aspectRatio: number,
+  ): void {
+    const ctx = target.getContext('2d');
+    if (!ctx) return;
+    const w = target.width;
+    const h = target.height;
+    ctx.fillStyle = this.resolvedTheme === 'light' ? '#ecebe6' : '#09090d';
+    ctx.fillRect(0, 0, w, h);
+
+    const maxW = w * 0.94;
+    const maxH = h * 0.92;
+    let dw = maxW;
+    let dh = dw / Math.max(0.2, Math.min(5, aspectRatio));
+    if (dh > maxH) {
+      dh = maxH;
+      dw = dh * Math.max(0.2, Math.min(5, aspectRatio));
+    }
+    const iw = Math.max(64, Math.round(dw));
+    const ih = Math.max(64, Math.round(dh));
+    this.offscreenPreview.width = iw;
+    this.offscreenPreview.height = ih;
+    this.drawSceneWithOverlay(this.offscreenPreview, timeSec, isPreview, true);
+    ctx.drawImage(this.offscreenPreview, Math.round((w - iw) * 0.5), Math.round((h - ih) * 0.5), iw, ih);
+  }
+
+  private computeScaledBox(aspectRatio: number, maxSide: number): { width: number; height: number } {
+    const safeA = Math.max(0.25, Math.min(4, aspectRatio));
+    let width = safeA >= 1 ? maxSide : Math.round(maxSide * safeA);
+    let height = safeA >= 1 ? Math.round(maxSide / safeA) : maxSide;
+    width = Math.max(64, width - (width % 2));
+    height = Math.max(64, height - (height % 2));
+    return { width, height };
   }
 
   public async exportPng(): Promise<boolean> {
@@ -818,23 +867,100 @@ export class GenerativeLabEngine {
     if (this.needsRegenerate) {
       await this.prepareRendererForCurrentState(false);
     }
-    const res = getExportResolution(this.config.aspect);
+    const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+    const res = directAspect && directAspect > 0
+      ? this.computeScaledBox(directAspect, 1280)
+      : getExportResolution(this.config.aspect);
     this.offscreenRender.width = res.width;
     this.offscreenRender.height = res.height;
     const t = this.activeViewTab === 'simulation' && this.hasGenerated ? this.currentTime : Math.max(0.2, this.duration || this.computeScaledDuration());
-    this.drawSceneWithOverlay(this.offscreenRender, t, false);
+    this.drawSceneWithOverlay(this.offscreenRender, t, false, Boolean(directAspect));
     return new Promise<boolean>((resolve) => {
       this.offscreenRender.toBlob((blob) => {
         if (!blob) {
           resolve(false);
           return;
         }
-        triggerBlobDownload(blob, `${this.def.exportPrefix}_${this.config.aspect.replace(':', 'x')}.png`);
+        const suffix = directAspect ? 'direct' : this.config.aspect.replace(':', 'x');
+        triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.png`);
         this.hasExportedCurrent = true;
         this.reportNotice('Imagen PNG exportada.', false);
         resolve(true);
       }, 'image/png');
     });
+  }
+
+  public async exportGif(): Promise<void> {
+    if (this.exporting || this.isPreparing || !this.processed) return;
+    this.stopLoop();
+    this.exporting = true;
+    this.abortExport = false;
+    this.exportProgress = 2;
+    this.exportMessage = 'Preparando GIF…';
+    this.emit();
+
+    try {
+      if (!this.hasGenerated || this.needsRegenerate) {
+        await this.prepareRendererForCurrentState(false);
+        this.hasGenerated = true;
+      }
+      if (this.abortExport) throw new Error('Exportación cancelada.');
+
+      const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+      const baseRes = getExportResolution(this.config.aspect);
+      const res = directAspect && directAspect > 0
+        ? this.computeScaledBox(directAspect, 640)
+        : this.computeScaledBox(baseRes.width / Math.max(1, baseRes.height), 560);
+      this.offscreenRender.width = res.width;
+      this.offscreenRender.height = res.height;
+
+      const dur = Math.max(0.8, this.computeScaledDuration());
+      this.duration = dur;
+      // Sample the full reveal animation cleanly into a compact looping GIF (<= 48 frames, ~4s playback)
+      const totalFrames = 42;
+      const gifDurationSec = Math.min(4.8, Math.max(2.6, dur * 0.45));
+      const blob = await exportAnimatedGifPipeline({
+        width: res.width,
+        height: res.height,
+        totalFrames,
+        durationSec: gifDurationSec,
+        canvas: this.offscreenRender,
+        renderFrame: (_idx, gifT) => {
+          const simT = (gifT / gifDurationSec) * dur;
+          this.drawSceneWithOverlay(this.offscreenRender, simT, false, Boolean(directAspect));
+        },
+        shouldAbort: () => this.abortExport,
+        onProgress: (pct, msg) => {
+          this.exportProgress = pct;
+          this.exportMessage = msg;
+          this.emit();
+        },
+      });
+      const suffix = directAspect ? 'direct' : `${res.width}x${res.height}`;
+      triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.gif`);
+      this.hasExportedCurrent = true;
+      this.reportNotice(`GIF animado exportado (${(blob.size / 1024).toFixed(0)} kB).`, false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error exportando GIF.';
+      this.reportNotice(msg, msg !== 'Exportación cancelada.');
+    } finally {
+      this.exporting = false;
+      this.abortExport = false;
+      this.exportProgress = 0;
+      this.exportMessage = '';
+      this.renderCurrentDisplay();
+      this.emit();
+    }
+  }
+
+  public async startOrAbortGifExport(): Promise<void> {
+    if (this.exporting) {
+      this.abortExport = true;
+      this.exportMessage = 'Cancelando…';
+      this.emit();
+      return;
+    }
+    await this.exportGif();
   }
 
   public async exportVideo(format: SharedVideoFormat): Promise<void> {

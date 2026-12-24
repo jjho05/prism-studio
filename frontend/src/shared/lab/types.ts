@@ -126,6 +126,10 @@ export interface LabRendererHandle {
     soundVol: number;
     params: Record<string, unknown>;
   }) => Promise<AudioBuffer | null>;
+  /** Optional: hide reel headers/counters/watermark (e.g. MatrixASCII direct image edit mode) */
+  shouldSuppressOverlay?: (params: Record<string, unknown>) => boolean;
+  /** Optional: return natural image aspect ratio when editing directly edge-to-edge */
+  getDirectAspect?: (params: Record<string, unknown>) => number | null;
   /** Dispose WebGL / GPU resources on suspend or unmount */
   dispose: () => void;
 }

@@ -504,6 +504,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => engine.exportPng()}
+          onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
           footerDot={!snapshot.hasImage ? 'idle' : hasChanges ? 'dirty' : 'ready'}
           footerMeta={
@@ -1145,6 +1146,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 onClick={() => engine.exportPng()}
               >
                 PNG
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={isBusy || !snapshot.hasImage}
+                title="Exportar animación en GIF89a"
+                onClick={() => void engine.startOrAbortGifExport()}
+              >
+                GIF
               </button>
               <select
                 className="select-input"

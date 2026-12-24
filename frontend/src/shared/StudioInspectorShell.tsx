@@ -103,6 +103,7 @@ interface StudioInspectorShellProps {
   videoFormat?: SharedVideoFormat;
   onChangeVideoFormat?: (fmt: SharedVideoFormat) => void;
   onExportPng?: () => void;
+  onExportGif?: () => void;
   onExportVideo?: () => void;
   footerDot?: 'idle' | 'ready' | 'dirty';
   footerMeta?: string;
@@ -134,6 +135,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   videoFormat = 'mp4',
   onChangeVideoFormat,
   onExportPng,
+  onExportGif,
   onExportVideo,
   footerDot = 'idle',
   footerMeta = 'Sin archivo',
@@ -253,6 +255,16 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                 >
                   Descargar captura PNG
                 </button>
+                {onExportGif && (
+                  <button
+                    type="button"
+                    className="macos-btn macos-w-full"
+                    disabled={isBusy || !hasSource}
+                    onClick={() => onExportGif()}
+                  >
+                    Exportar GIF animado (.gif)
+                  </button>
+                )}
                 <button
                   type="button"
                   className="macos-btn macos-w-full is-accent"

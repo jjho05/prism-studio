@@ -25,6 +25,7 @@ const dropMod = await loadBundledTs('src/shared/dropHelper.ts');
 const ditherMod = await loadBundledTs('src/shared/lab/dither.ts');
 const mathMod = await loadBundledTs('src/studies/soundfunc/engine/mathParser.ts');
 const wasmMod = await loadBundledTs('src/shared/wasm/prismCore.ts');
+const gifMod = await loadBundledTs('src/shared/gifEncoder.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -100,4 +101,28 @@ test('prism-core WASM instantiates and matches JS math outputs', async () => {
   assert.ok(blur && blur.every((v) => Math.abs(v - 0.5) < 1e-5));
   assert.equal(wasmMod.wasmBoxBlurSeparable(lum, 4, 4, -1), null);
   assert.equal(wasmMod.wasmQuantizeRgbPalette({ rgb: new Float32Array(3), width: 2, height: 2, palette: [[0, 0, 0]], methodCode: 0, grainStrength: 0.5 }), null);
+});
+
+test('gifEncoder produces valid GIF89a with NETSCAPE2.0 loop and multi-frame LZW stream', () => {
+  const w = 64;
+  const h = 48;
+  const frames = [];
+  for (let f = 0; f < 5; f++) {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        rgba[o] = (x * 4 + f * 37) & 255;
+        rgba[o + 1] = (y * 5 + f * 19) & 255;
+        rgba[o + 2] = ((x ^ y) * 3 + f * 53) & 255;
+        rgba[o + 3] = 255;
+      }
+    }
+    frames.push(rgba);
+  }
+  const bytes = gifMod.encodeGifBytes({ width: w, height: h, frames, delayCs: 8 });
+  assert.equal(String.fromCharCode(...bytes.subarray(0, 6)), 'GIF89a');
+  assert.equal(bytes[bytes.length - 1], 0x3b);
+  assert.ok(Buffer.from(bytes).includes(Buffer.from('NETSCAPE2.0')));
+  assert.ok(bytes.length > 1000);
 });

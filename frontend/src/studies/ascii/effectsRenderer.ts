@@ -28,6 +28,7 @@ export interface AsciiRenderParams {
   fxGlitch: number;
   fxVignette: number;
   fxCurvature: boolean;
+  directFrame?: boolean;
 }
 
 export interface PaletteSpec {
@@ -211,6 +212,10 @@ export class AsciiEffectProcessor {
 
   public getGridInfo(): { cols: number; rows: number } {
     return { cols: this.cols, rows: this.rows };
+  }
+
+  public getSourceAspect(): number {
+    return this.srcW / Math.max(1, this.srcH);
   }
 
   public loadSource(preparedCanvas: HTMLCanvasElement, params: AsciiRenderParams): void {
@@ -1579,30 +1584,44 @@ export class AsciiEffectProcessor {
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Frame matrix comfortably with space for top/bottom overlays
-    const padX = w * 0.055;
-    const maxW = w - padX * 2;
-    const maxH = h * 0.58;
-    const aspect = this.srcW / Math.max(1, this.srcH);
-    let drawW = maxW;
-    let drawH = drawW / Math.max(0.45, Math.min(2.2, aspect));
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * Math.max(0.45, Math.min(2.2, aspect));
+    const direct = Boolean(params.directFrame);
+    let iw: number;
+    let ih: number;
+    let ox: number;
+    let oy: number;
+    if (direct) {
+      iw = w;
+      ih = h;
+      ox = 0;
+      oy = 0;
+    } else {
+      // Frame matrix comfortably with space for top/bottom overlays
+      const padX = w * 0.055;
+      const maxW = w - padX * 2;
+      const maxH = h * 0.58;
+      const aspect = this.srcW / Math.max(1, this.srcH);
+      let drawW = maxW;
+      let drawH = drawW / Math.max(0.45, Math.min(2.2, aspect));
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = drawH * Math.max(0.45, Math.min(2.2, aspect));
+      }
+      iw = Math.round(drawW);
+      ih = Math.round(drawH);
+      ox = Math.round((w - iw) * 0.5);
+      oy = Math.round(h * 0.46 - ih * 0.5);
     }
-    const iw = Math.round(drawW);
-    const ih = Math.round(drawH);
-    const ox = Math.round((w - iw) * 0.5);
-    const oy = Math.round(h * 0.46 - ih * 0.5);
 
     this.ensureBaked(params, iw, ih);
 
-    // Ambient phosphor glow
-    const glow = ctx.createRadialGradient(w * 0.5, oy + ih * 0.5, iw * 0.1, w * 0.5, oy + ih * 0.5, Math.max(iw, ih) * 0.78);
-    glow.addColorStop(0, `${pal.glow}22`);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
+    if (!direct) {
+      // Ambient phosphor glow
+      const glow = ctx.createRadialGradient(w * 0.5, oy + ih * 0.5, iw * 0.1, w * 0.5, oy + ih * 0.5, Math.max(iw, ih) * 0.78);
+      glow.addColorStop(0, `${pal.glow}22`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     const activeDur = Math.max(0.2, durationSec - holdSec);
     const rawP = isPreview ? 1 : clamp01(timeSec / activeDur);
@@ -1799,16 +1818,18 @@ export class AsciiEffectProcessor {
 
     ctx.restore();
 
-    // Crisp outer CRT bezel frame
-    ctx.strokeStyle = `${pal.glow}45`;
-    ctx.lineWidth = params.fxCurvature ? 3 : 1.5;
-    ctx.beginPath();
-    if (params.fxCurvature) {
-      ctx.roundRect(ox - 2, oy - 2, iw + 4, ih + 4, Math.min(iw, ih) * 0.08);
-    } else {
-      ctx.rect(ox - 4, oy - 4, iw + 8, ih + 8);
+    // Crisp outer CRT bezel frame (skip in edge-to-edge direct image mode unless curved)
+    if (!direct || params.fxCurvature) {
+      ctx.strokeStyle = `${pal.glow}45`;
+      ctx.lineWidth = params.fxCurvature ? 3 : 1.5;
+      ctx.beginPath();
+      if (params.fxCurvature) {
+        ctx.roundRect(ox + (direct ? 1 : -2), oy + (direct ? 1 : -2), iw + (direct ? -2 : 4), ih + (direct ? -2 : 4), Math.min(iw, ih) * 0.08);
+      } else {
+        ctx.rect(ox - 4, oy - 4, iw + 8, ih + 8);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
 
     return { lockedCount, totalCells, isReveal, progress: rawP };
   }

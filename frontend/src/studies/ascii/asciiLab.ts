@@ -29,6 +29,7 @@ function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
     fxGlitch: Number(raw.fxGlitch ?? 0),
     fxVignette: Number(raw.fxVignette ?? 0.32),
     fxCurvature: Boolean(raw.fxCurvature ?? false),
+    directFrame: String(raw.canvasMode || 'direct') !== 'reel',
   };
 }
 
@@ -95,6 +96,9 @@ function createAsciiRenderer(): LabRendererHandle {
         wave: 'square',
         chordBaseHz: 523.25,
       }),
+    shouldSuppressOverlay: (params) => String(params.canvasMode || 'direct') !== 'reel',
+    getDirectAspect: (params) =>
+      hasSource && String(params.canvasMode || 'direct') !== 'reel' ? processor.getSourceAspect() : null,
     dispose: () => {
       hasSource = false;
     },
@@ -128,6 +132,7 @@ export const ASCII_LAB: LabDefinition = {
   prepMaxSide: 520,
   rebuildKeys: ['cols'],
   defaultParams: {
+    canvasMode: 'direct',
     effect: 'characters',
     colorMode: 'matrix_green',
     revealMode: 'rain_lock',
@@ -147,6 +152,15 @@ export const ASCII_LAB: LabDefinition = {
     invert: false,
   },
   controls: [
+    {
+      kind: 'select',
+      key: 'canvasMode',
+      label: 'Modo de lienzo',
+      options: [
+        { value: 'direct', label: 'Solo imagen (edición directa)' },
+        { value: 'reel', label: 'Formato Reel (títulos y marca)' },
+      ],
+    },
     {
       kind: 'select',
       key: 'effect',

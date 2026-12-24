@@ -839,7 +839,7 @@ $$
 
 #### Cómo funciona por dentro
 
-Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** agrupados en 10 categorías con búsqueda instantánea, más un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT) que opera de manera ortogonal sobre el lienzo de salida de cualquiera de los 105 efectos base.
+Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** agrupados en 10 categorías con búsqueda instantánea, más un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT) que opera de manera ortogonal sobre el lienzo de salida de cualquiera de los 105 efectos base. Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, sin títulos ni marca de agua, con opción de cambiar a `Formato Reel`) y exportación directa a **`PNG`** o **`GIF89a` animado**.
 
 #### Fundamento matemático ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
 
@@ -1111,6 +1111,7 @@ flowchart TD
 | **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
 | **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
 | **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
+| **GIF animado** *(6 labs procedurales)* | Proporción directa (`≤640 px`) o del lienzo (`≤560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
 
