@@ -117,6 +117,7 @@ const CanvasBgPicker: React.FC<CanvasBgPickerProps> = ({ config, isBusy, onUpdat
           <input
             id="clrCanvasBgCustom"
             type="color"
+            aria-label="Color de fondo personalizado"
             disabled={isBusy}
             value={isCustomCanvasBgHex ? config.canvasBg : config.canvasBgCustomHex}
             onChange={(e) =>
@@ -312,6 +313,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <input
                   id="rngWaveHarmonics"
                   type="range"
+                  aria-label="Armónicos máximos (N)"
                   className="macos-range"
                   style={rangeFillStyle(config.waveMaxHarmonics, 1, 60)}
                   min={1}
@@ -329,6 +331,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </div>
                 <input
                   type="range"
+                  aria-label="Velocidad de oscilación"
                   className="macos-range"
                   style={rangeFillStyle(config.speed, 2, 30)}
                   min={2}
@@ -346,6 +349,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </div>
                 <input
                   type="range"
+                  aria-label="Grosor de trazo"
                   className="macos-range"
                   style={rangeFillStyle(config.strokeWidth, 8, 45)}
                   min={8}
@@ -363,6 +367,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </div>
                 <input
                   type="range"
+                  aria-label="Opacidad de fasores"
                   className="macos-range"
                   style={rangeFillStyle(config.circleAlpha, 0, 100)}
                   min={0}
@@ -493,6 +498,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <input
                     id="rngBgTol"
                     type="range"
+                    aria-label="Tolerancia de fondo"
                     className="macos-range"
                     style={rangeFillStyle(config.bgTol, 5, 90)}
                     min={5}
@@ -579,6 +585,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               <input
                 id="rngMaxArms"
                 type="range"
+                aria-label="Cantidad de brazos"
                 className="macos-range"
                 style={rangeFillStyle(config.maxArms, 2, 48)}
                 min={2}
@@ -637,6 +644,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <input
                   id="clrStrokeCustom"
                   type="color"
+                  aria-label="Color de trazo personalizado"
                   disabled={isBusy}
                   value={config.strokeCustomHex}
                   onChange={(e) =>
@@ -663,6 +671,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               <input
                 id="rngStrokeW"
                 type="range"
+                aria-label="Grosor de línea"
                 className="macos-range"
                 style={rangeFillStyle(config.strokeWidth, 6, 60)}
                 min={6}
@@ -738,6 +747,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <input
                       id="rngFillAlpha"
                       type="range"
+                      aria-label="Opacidad de relleno"
                       className="macos-range"
                       style={rangeFillStyle(config.fillAlpha, 0, 100)}
                       min={0}
@@ -775,6 +785,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <input
               id="rngEdgeDetail"
               type="range"
+              aria-label="Detalle de contornos"
               className="macos-range"
               style={rangeFillStyle(config.edgeDetail, 10, 100)}
               min={10}
@@ -794,6 +805,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <input
               id="rngHarmonics"
               type="range"
+              aria-label="Armónicos activos"
               className="macos-range"
               style={rangeFillStyle(config.harmonicsPct, 1, 100)}
               min={1}
@@ -831,6 +843,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <input
                       id="rngSmooth"
                       type="range"
+                      aria-label="Suavizado previo"
                       className="macos-range"
                       style={rangeFillStyle(config.smoothLevel, 0, 100)}
                       min={0}
@@ -851,6 +864,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <input
                     id="rngCircleAlpha"
                     type="range"
+                    aria-label="Opacidad de epiciclos"
                     className="macos-range"
                     style={rangeFillStyle(config.circleAlpha, 0, 100)}
                     min={0}
@@ -872,6 +886,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <input
                     id="rngSpeed"
                     type="range"
+                    aria-label="Velocidad de trazo"
                     className="macos-range"
                     style={rangeFillStyle(config.speed, 3, 40)}
                     min={3}
@@ -947,6 +962,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     className="macos-textarea"
                     rows={2}
                     placeholder="Título opcional arriba..."
+                    aria-label="Título superior del video"
                     disabled={isBusy}
                     value={config.topText}
                     onChange={(e) => onUpdateConfig({ topText: e.target.value })}
@@ -955,6 +971,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     type="text"
                     className="macos-input"
                     placeholder="Marca de agua opcional (@cuenta)"
+                    aria-label="Marca de agua opcional"
                     disabled={isBusy}
                     value={config.watermark}
                     onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
@@ -995,6 +1012,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <input
                       id="rngSoundVol"
                       type="range"
+                      aria-label="Volumen de audio"
                       className="macos-range"
                       style={rangeFillStyle(config.soundVol, 0, 100)}
                       min={0}

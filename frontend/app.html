@@ -17,7 +17,7 @@
     <script>
       (function () {
         try {
-          var p = localStorage.getItem('prismStudioTheme') || 'auto';
+          var p = localStorage.getItem('prismStudioTheme') || localStorage.getItem('fourierStudioTheme') || 'auto';
           var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
           document.documentElement.setAttribute('data-theme', p === 'light' || (p === 'auto' && light) ? 'light' : 'dark');
         } catch (e) {}

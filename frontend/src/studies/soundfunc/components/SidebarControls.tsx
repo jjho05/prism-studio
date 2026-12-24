@@ -601,6 +601,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </div>
                 <input
                   type="range"
+                  aria-label="Duración barrido de fórmula"
                   className="macos-range"
                   style={rangeFillStyle(config.freeFormulaDurationSec, 3, 20)}
                   min={3}
@@ -964,6 +965,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               step={1}
               disabled={isBusy || !config.soundEnabled}
               value={config.soundVol}
+              aria-label="Nivel de sintetizador"
               onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
             />
 
@@ -1035,6 +1037,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       </div>
                       <input
                         type="range"
+                        aria-label="Inicio del fragmento"
                         className="macos-range"
                         style={rangeFillStyle(config.clipStartSec, 0, Math.max(1, maxClipStart))}
                         min={0}
@@ -1054,6 +1057,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Duración del clip"
                       className="macos-range"
                       style={rangeFillStyle(config.clipDurationSec, 6, 30)}
                       min={6}
@@ -1074,6 +1078,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         </div>
                         <input
                           type="range"
+                          aria-label="Sensibilidad de notas"
                           className="macos-range"
                           style={rangeFillStyle(config.sensitivity, 20, 90)}
                           min={20}

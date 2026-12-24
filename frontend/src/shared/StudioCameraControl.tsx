@@ -59,7 +59,7 @@ export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
             <button
               type="button"
               className="macos-btn macos-btn-xs"
-              style={{ height: 18, padding: '0 6px', fontSize: 10 }}
+              style={{ height: 24, padding: '0 7px', fontSize: 10 }}
               disabled={disabled}
               title="Volver al encuadre base (1.00×)"
               onClick={() => onChange(1.0)}

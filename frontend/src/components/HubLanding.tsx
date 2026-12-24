@@ -7,7 +7,7 @@ import {
   type StudyCategory,
   type StudyId,
 } from '../config/brand';
-import { CloseIcon, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
+import { CloseIcon, STUDY_ACCENT_GRADIENT, STUDY_ICON_INK, StudyLogoIcon } from '../shared/brandIcons';
 import {
   cloneSourceToCanvas,
   readClipboardImageOrUrl,
@@ -104,16 +104,19 @@ const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: st
   {
     num: '05',
     title: 'Enviar imagen entre estudios',
-    detail: 'Cruza la imagen actual hacia cualquiera de los 10 motores sin perder tu sesión',
+    detail: 'Cruza la imagen actual hacia cualquiera de los 9 otros motores de imagen sin perder tu sesión',
     keys: 'ENVIAR IMAGEN ↗',
   },
 ];
 
 /** Short crisp chips derived directly from brand.ts STUDY_CATALOG (single source of truth). */
-function getCardChips(highlights: ReadonlyArray<string>): string[] {
+function getCardChips(highlights: ReadonlyArray<string>): Array<{ label: string; full: string }> {
   return highlights.slice(0, 3).map((h) => {
     const clean = h.split('(')[0].trim();
-    return clean.length > 34 ? `${clean.slice(0, 31).trim()}…` : clean;
+    return {
+      label: clean.length > 34 ? `${clean.slice(0, 31).trim()}…` : clean,
+      full: h,
+    };
   });
 }
 
@@ -370,7 +373,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   >
                     <span
                       className="hub-dock-squircle"
-                      style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
+                      style={{ background: STUDY_ACCENT_GRADIENT[study.id], color: STUDY_ICON_INK[study.id] }}
                     >
                       <StudyLogoIcon id={study.id} size={20} />
                       {activeSession && <span className="hub-dock-live-dot" aria-hidden="true" />}
@@ -380,10 +383,15 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 );
               })}
             </div>
-            <div className="hub-dock-caption" aria-live="polite">
+            <div className="hub-dock-caption">
               {hoveredStudy ? (
                 <>
-                  <strong style={{ color: hoveredStudy.accent }}>{hoveredStudy.name}</strong>
+                  <span
+                    className="hub-dock-caption-dot"
+                    style={{ background: hoveredStudy.accent }}
+                    aria-hidden="true"
+                  />
+                  <strong>{hoveredStudy.name}</strong>
                   <span> · {hoveredStudy.badge}</span>
                 </>
               ) : (
@@ -510,7 +518,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     <div className="hub-card-head">
                       <span
                         className="hub-card-app-icon"
-                        style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
+                        style={{ background: STUDY_ACCENT_GRADIENT[study.id], color: STUDY_ICON_INK[study.id] }}
                       >
                         <StudyLogoIcon id={study.id} size={20} />
                       </span>
@@ -524,8 +532,8 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
                     <div className="hub-cap-list" aria-label="Capacidades">
                       {chips.map((chip) => (
-                        <span key={chip} className="hub-cap-chip">
-                          {chip}
+                        <span key={chip.full} className="hub-cap-chip" title={chip.full}>
+                          {chip.label}
                         </span>
                       ))}
                     </div>
@@ -726,7 +734,11 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     <strong>{sc.title}</strong>
                     <span>{sc.detail}</span>
                   </div>
-                  <kbd className="hub-index-key">{sc.keys}</kbd>
+                  {sc.num === '01' ? (
+                    <kbd className="hub-index-key">{sc.keys}</kbd>
+                  ) : (
+                    <span className="hub-index-key">{sc.keys}</span>
+                  )}
                 </li>
               ))}
             </ul>

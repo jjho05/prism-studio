@@ -426,14 +426,6 @@ body,
   flex-direction: column;
 }
 
-.hub-hero-grid {
-  position: relative;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: 1.35fr 0.9fr;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
 .hub-ambient-canvas {
   position: absolute;
   inset: 0;
@@ -441,23 +433,6 @@ body,
   height: 100%;
   pointer-events: none;
   z-index: 0;
-}
-
-.hub-hero-left {
-  position: relative;
-  z-index: 1;
-  padding: 44px 36px 34px;
-  border-right: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
-}
-
-.hub-hero-top {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .hub-hero-actions {
@@ -519,80 +494,6 @@ body,
   border-color: var(--text-primary);
 }
 
-.hub-title {
-  margin: 0;
-  font-size: clamp(30px, 3.8vw, 46px);
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.06;
-  color: var(--text-primary);
-}
-
-.hub-title em {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  font-size: 1.12em;
-}
-
-.hub-subtitle {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.58;
-  color: var(--text-secondary);
-  width: 100%;
-}
-
-.hub-meta-strip {
-  margin: 6px 0 0;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--border-subtle);
-}
-
-.hub-meta-cell {
-  background: var(--bg-app);
-  padding: 13px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.hub-meta-cell dt {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.hub-meta-cell dd {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-.hub-hero-right {
-  position: relative;
-  z-index: 1;
-  padding: 28px 28px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-  background: var(--bg-card);
-}
-
-.hub-intake-note {
-  margin: 2px 0 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
 /* Marquee Band */
 @keyframes hubMarqueeScroll {
   from { transform: translateX(0); }
@@ -638,13 +539,6 @@ body,
   background: var(--text-muted);
 }
 
-.hub-intake-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .hub-hud-label {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -660,29 +554,14 @@ body,
   color: var(--text-muted);
 }
 
-.hub-drop-card,
 .hub-staged-card {
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--text-primary);
   background: var(--bg-app);
   padding: 16px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.hub-staged-card {
-  border-style: solid;
-  border-color: var(--text-primary);
   flex-direction: row;
   align-items: center;
-}
-
-.hub-staged-thumb {
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border: 1px solid var(--border-strong);
-  flex-shrink: 0;
+  gap: 12px;
 }
 
 .hub-staged-info {
@@ -1394,11 +1273,15 @@ body,
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(245, 158, 11, 0.45);
-  color: var(--warning);
+  color: #b45309;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .confirm-modal-badge {
+  color: var(--warning);
 }
 
 .confirm-modal-title {
@@ -1516,7 +1399,7 @@ body,
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  background: linear-gradient(135deg, #ff2d55, #e11d48);
+  background: linear-gradient(135deg, #be123c, #9f1239);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -1567,13 +1450,6 @@ body,
    Responsive Breakpoints — Mobile Native Scroll + YouTube Player
    ========================================================= */
 @media (max-width: 1020px) {
-  .hub-hero-grid {
-    grid-template-columns: 1fr;
-  }
-  .hub-hero-left {
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-  }
   .hub-cards-grid {
     grid-template-columns: 1fr;
   }
@@ -1617,23 +1493,38 @@ body,
   }
 }
 
-@media (max-width: 980px) and (min-width: 821px) {
+@media (max-width: 1060px) and (min-width: 821px) {
   .suite-navbar {
-    padding: 0 10px;
-    gap: 8px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .suite-brand-name {
+    font-size: 13px;
+  }
+  .suite-nav-right {
+    gap: 6px;
   }
   .suite-theme-seg {
-    min-width: 146px;
+    min-width: 0;
   }
   .suite-theme-btn {
     padding: 5px 6px;
     font-size: 10px;
   }
   .suite-send-btn {
-    padding: 5px 8px;
-    font-size: 10.5px;
+    padding: 5px 7px;
+    font-size: 10px;
+    white-space: nowrap;
   }
   .suite-picker-bar {
+    min-width: 0;
+    max-width: 248px;
+  }
+  .suite-picker-trigger {
+    min-width: 0;
+    padding: 4px 8px;
+  }
+  .suite-picker-label {
     min-width: 0;
   }
 }
@@ -1649,8 +1540,9 @@ body,
   .suite-nav-right {
     justify-self: end;
   }
-  .suite-send-btn span {
-    display: none;
+  .suite-send-btn {
+    padding: 5px 8px;
+    font-size: 10.5px;
   }
   .drop-error-toast {
     top: 146px;
@@ -1671,30 +1563,6 @@ body,
   }
   .hub-frame {
     border-inline: none;
-  }
-  .hub-hero-left {
-    padding: 22px 16px 20px;
-    gap: 16px;
-  }
-  .hub-title {
-    font-size: 26px;
-  }
-  .hub-meta-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1px;
-    padding-top: 0;
-  }
-  .hub-meta-cell {
-    padding: 10px 8px;
-  }
-  .hub-meta-cell dt {
-    font-size: 11.5px;
-  }
-  .hub-meta-cell dd {
-    font-size: 10.5px;
-  }
-  .hub-hero-right {
-    padding: 18px 16px;
   }
   .hub-section-bar {
     padding: 10px 16px;
@@ -1753,21 +1621,6 @@ body,
     min-width: 0;
     width: 100%;
     padding: 10px 8px;
-    font-size: 10.5px;
-  }
-}
-
-/* Mid-width desktop/tablet navbar protection (821px-1060px) */
-@media (max-width: 1060px) and (min-width: 821px) {
-  .suite-navbar {
-    padding: 0 10px;
-    gap: 8px;
-  }
-  .suite-switcher {
-    width: clamp(390px, 44vw, 510px);
-  }
-  .suite-send-btn {
-    padding: 5px 8px;
     font-size: 10.5px;
   }
 }
@@ -1960,10 +1813,25 @@ body,
 }
 
 .hub-dock-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--text-muted);
   min-height: 16px;
+}
+
+.hub-dock-caption strong {
+  color: var(--text-primary);
+}
+
+.hub-dock-caption-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 /* Zero-orphan 3×4 Hairline Grid (11 studies + 1 interactive intake cell) */
@@ -2052,7 +1920,7 @@ body,
   border: 1px solid var(--border-subtle);
 }
 
-@media (max-width: 1020px) {
+@media (max-width: 1120px) {
   .hub-launch-dock {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 12px 6px;
@@ -2104,6 +1972,9 @@ body,
   .suite-send-btn {
     padding: 4px 6px;
     min-height: 26px;
+  }
+  .suite-send-btn span {
+    display: none;
   }
   .suite-send-menu {
     right: -4px;

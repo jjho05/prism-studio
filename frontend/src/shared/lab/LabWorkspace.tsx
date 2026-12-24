@@ -914,10 +914,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               onDoubleClick={handleDoubleClick}
             >
               {snapshot.hasImage && isPreview && (
-                <div className="mask-tools-pill macos-hud-pill">
+                <div className="mask-tools-pill macos-hud-pill" role="toolbar" aria-label="Herramientas de vista previa">
                   <div className="macos-seg">
                     <button
                       type="button"
+                      aria-pressed={snapshot.previewTool === 'eyedropper'}
                       className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
                       onClick={() => engine.setPreviewTool('eyedropper')}
                     >
@@ -926,6 +927,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
+                      aria-pressed={snapshot.previewTool === 'move'}
                       className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
                       onClick={() => engine.setPreviewTool('move')}
                     >
@@ -1013,7 +1015,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       className="origin-pip-frame"
                       aria-label="Ver imagen original en grande"
                       title="Ver imagen original"
-                      onClick={() => engine.setViewTab('preview')}
+                      onClick={() => engine.setViewTab('original')}
                     >
                       <img src={snapshot.sourceThumbUrl} alt="Referencia" draggable={false} />
                     </button>
@@ -1171,6 +1173,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 type="button"
                 className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
                 aria-pressed={isFullscreen}
+                aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
                 onClick={toggleFullscreen}
               >
                 <FullscreenIcon active={isFullscreen} size={13} />
@@ -1269,6 +1273,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                             key={opt.value}
                             type="button"
                             disabled={isBusy}
+                            aria-pressed={active}
                             className={`studio-gallery-tile ${active ? 'is-active' : ''}`}
                             title={opt.label}
                             onClick={() => engine.updateParam(galleryControl.key, opt.value)}

@@ -203,6 +203,20 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   fluid: 'linear-gradient(135deg, #0891b2, #22d3ee)',
 };
 
+export const STUDY_ICON_INK: Record<StudyId, string> = {
+  fourier: '#061526',
+  pixelcut: '#ffffff',
+  paintstroke: '#0d0906',
+  soundfunc: '#031c14',
+  mural: '#ffffff',
+  stringart: '#141103',
+  dicemosaic: '#041d19',
+  rubikmosaic: '#ffffff',
+  dominomosaic: '#ffffff',
+  ascii: '#04140a',
+  fluid: '#03151b',
+};
+
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M8 5v14l11-7z" />
@@ -314,8 +328,9 @@ export function rangeFillStyle(val: number, min: number, max: number): React.CSS
 }
 
 export function formatTimeSec(sec: number): string {
-  const s = Math.max(0, sec);
-  const m = Math.floor(s / 60);
-  const r = (s % 60).toFixed(1).padStart(4, '0');
-  return `${m}:${r}`;
+  const totalTenths = Math.round(Math.max(0, Number.isFinite(sec) ? sec : 0) * 10);
+  const m = Math.floor(totalTenths / 600);
+  const wholeS = Math.floor((totalTenths % 600) / 10);
+  const tenths = totalTenths % 10;
+  return `${m}:${String(wholeS).padStart(2, '0')}.${tenths}`;
 }

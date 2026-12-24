@@ -1,5 +1,5 @@
 import React from 'react';
-import { RestartIcon, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from './brandIcons';
+import { RestartIcon, STUDY_ACCENT_GRADIENT, STUDY_ICON_INK, StudyLogoIcon } from './brandIcons';
 import type { StudyId } from '../config/brand';
 import type { SharedVideoFormat } from './videoExportCore';
 
@@ -151,7 +151,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
           <div className="macos-title-group">
             <span
               className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT[studyId] }}
+              style={{ background: STUDY_ACCENT_GRADIENT[studyId], color: STUDY_ICON_INK[studyId] }}
               aria-hidden="true"
             >
               <StudyLogoIcon id={studyId} size={15} />

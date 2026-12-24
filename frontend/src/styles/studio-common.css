@@ -152,10 +152,6 @@
   background: var(--bg-app);
 }
 
-.study-workspace .studio-shell.has-rail {
-  grid-template-columns: 348px minmax(0, 1fr);
-}
-
 /* ALL 11 labs lock Inspector on the LEFT (348px); optional MatrixASCII gallery docks cleanly on the RIGHT */
 .study-workspace .studio-shell.has-gallery {
   grid-template-columns: 348px minmax(0, 1fr) 264px;
@@ -2350,14 +2346,14 @@
   border-radius: 7px;
   font-size: 12px;
   font-weight: 600;
-  background: linear-gradient(135deg, #ff2d55, #e11d48);
+  background: linear-gradient(135deg, #be123c, #9f1239);
   color: #ffffff;
   border-color: transparent;
 }
 
 .study-workspace .transport-bar .btn.btn-tiktok:hover:not(:disabled) {
   filter: brightness(1.08);
-  background: linear-gradient(135deg, #ff2d55, #e11d48);
+  background: linear-gradient(135deg, #be123c, #9f1239);
 }
 
 .study-workspace .record-dot {
@@ -2389,8 +2385,12 @@
    Responsive Breakpoints — Identical Mobile Flow & Scroll
    ========================================================= */
 @media (max-width: 1020px) {
-  .study-workspace .studio-shell {
+  .study-workspace .studio-shell,
+  .study-workspace .studio-shell.has-gallery.is-gallery-collapsed {
     grid-template-columns: 296px minmax(0, 1fr);
+  }
+  .study-workspace .studio-shell.has-gallery {
+    grid-template-columns: 296px minmax(0, 1fr) 224px;
   }
 }
 
@@ -2501,6 +2501,7 @@
     order: 3;
     height: auto !important;
     max-height: 320px;
+    border-left: 0;
     border-right: 0;
     border-top: 1px solid var(--border-subtle);
   }
@@ -2750,10 +2751,7 @@
 
 .study-workspace .stage-column.is-stage-fullscreen .canvas-frame,
 .study-workspace .stage-column:fullscreen .canvas-frame,
-.study-workspace .stage-column:-webkit-full-screen .canvas-frame,
-.study-workspace .stage-column.is-stage-fullscreen .workspace-artboard,
-.study-workspace .stage-column:fullscreen .workspace-artboard,
-.study-workspace .stage-column:-webkit-full-screen .workspace-artboard {
+.study-workspace .stage-column:-webkit-full-screen .canvas-frame {
   height: min(calc(100cqh - 24px), calc((100cqw - 24px) * var(--frame-h) / var(--frame-w))) !important;
   width: auto !important;
   max-width: 100% !important;

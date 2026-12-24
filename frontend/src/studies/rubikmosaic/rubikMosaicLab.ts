@@ -318,10 +318,15 @@ function createRubikMosaicRenderer(): LabRendererHandle {
 
   const rebuildRackFrame = () => {
     if (!rackGroup) return;
+    const disposedMats = new Set<THREE.Material>();
     while (rackGroup.children.length > 0) {
       const ch = rackGroup.children[0] as THREE.Mesh;
       ch.geometry?.dispose();
-      (ch.material as THREE.Material)?.dispose();
+      const mat = ch.material as THREE.Material | undefined;
+      if (mat && !disposedMats.has(mat)) {
+        disposedMats.add(mat);
+        mat.dispose();
+      }
       rackGroup.remove(ch);
     }
 

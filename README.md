@@ -8,7 +8,7 @@ Suite web unificada que reúne once motores independientes de visualización pro
 1. **Fourier Studio (`FFT & Epiciclos`)** — Vectorización de contornos + FFT 2D, epiciclos multibrazo, `Simulación π`, laboratorio de ondas 1D y fórmula matemática en vivo.
 2. **PixelCut 3D (`Corte Exponencial`)** — Subdivisión 3D `1 → … → 16,384` bloques con cuchillo animado, materiales PBR, quita-fondo por cuentagotas y audio ASMR sintético.
 3. **PaintStroke 3D (`Pintura en Caballete`)** — Pintura 3D progresiva guiada por error residual (Óleo Impasto, Acuarela, Acrílico, Carboncillo/Sepia) con flujo continuo `0% → 100%`.
-4. **Mural 3D (`Ciudad en Cerros`)** — Proyección de imágenes como macromural arquitectónico sobre ladera urbana 3D.
+4. **MacroMural 3D (`Ciudad en Cerros`)** — Proyección de imágenes como macromural arquitectónico sobre ladera urbana 3D.
 5. **SoundFunc (`Funciones Musicales`)** — Convierte presets, audio MP3/WAV, MIDI, clips de YouTube (en modo local con `iniciar.py`) o fórmulas libres en curvas cartesianas animadas y audio sintetizado/mezclado con Piano Roll.
 
 ### Laboratorios procedurales y mosaicos
@@ -17,7 +17,7 @@ Suite web unificada que reúne once motores independientes de visualización pro
 8. **RubikMosaic (`Cubos 3D`)** — Mosaico cuadrado de cubos Rubik 3×3 reales con paleta adaptativa de 6 caras.
 9. **DominoMosaic (`Efecto Dominó`)** — Cascada física en 3 actos sobre duela de maple con divisor piramidal y mosaico denso.
 10. **MatrixASCII (`105 Efectos`)** — Galería buscable de 105 efectos ASCII, semitonos, terminal CRT y postprocesado en tiempo real.
-11. **FluidCanvas (`Fluidos 2D`)** — Simulación de fluidos Navier-Stokes/curl a pantalla completa con advección cromática.
+11. **FluidReveal (`Fluidos 2D`)** — Simulación de fluidos Navier-Stokes/curl a pantalla completa con advección cromática.
 
 ## Capacidades compartidas
 

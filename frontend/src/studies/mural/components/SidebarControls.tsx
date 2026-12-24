@@ -222,6 +222,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               </div>
               <input
                 type="range"
+                aria-label="Tolerancia de recorte"
                 className="macos-range"
                 style={rangeFillStyle(config.bgTol, 8, 100)}
                 min={8}
@@ -280,6 +281,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Margen de imagen"
                       className="macos-range"
                       style={rangeFillStyle(config.imagePaddingPct, 0, 25)}
                       min={0}
@@ -297,6 +299,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Zoom de imagen"
                       className="macos-range"
                       style={rangeFillStyle(config.imageZoom, 0.5, 2.2)}
                       min={0.5}
@@ -317,6 +320,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Mover imagen en X"
                       className="macos-range"
                       style={rangeFillStyle(config.imageOffsetX, -50, 50)}
                       min={-50}
@@ -334,6 +338,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Mover imagen en Y"
                       className="macos-range"
                       style={rangeFillStyle(config.imageOffsetY, -50, 50)}
                       min={-50}
@@ -592,6 +597,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Tamaño del mural"
               className="macos-range"
               style={rangeFillStyle(config.muralScale, 0.4, 2.2)}
               min={0.4}
@@ -610,6 +616,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Borde suave casa por casa"
               className="macos-range"
               style={rangeFillStyle(config.edgeFeather, 0, 1)}
               min={0}
@@ -628,6 +635,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Realismo en fachadas y ventanas"
               className="macos-range"
               style={rangeFillStyle(config.facadeRealism, 0, 1)}
               min={0}
@@ -646,6 +654,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Velocidad de animación"
               className="macos-range"
               style={rangeFillStyle(config.animSpeed, 0.4, 2.5)}
               min={0.4}
@@ -697,6 +706,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </div>
                   <input
                     type="range"
+                    aria-label="Pausa en revelación"
                     className="macos-range"
                     style={rangeFillStyle(config.revealHoldSec, 1.5, 10)}
                     min={1.5}
@@ -744,6 +754,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     </div>
                     <input
                       type="range"
+                      aria-label="Volumen de audio"
                       className="macos-range"
                       style={rangeFillStyle(config.soundVol, 0, 100)}
                       min={0}

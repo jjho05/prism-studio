@@ -31,6 +31,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sendTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerWrapRef = useRef<HTMLDivElement | null>(null);
   const sendWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,9 +54,11 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         const wasPicker = pickerOpen;
+        const wasSend = sendOpen;
         setPickerOpen(false);
         setSendOpen(false);
         if (wasPicker) pickerTriggerRef.current?.focus();
+        else if (wasSend) sendTriggerRef.current?.focus();
       }
     };
     document.addEventListener('pointerdown', onDown);
@@ -111,6 +114,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
             className="suite-nav-arrow"
             aria-label="Estudio anterior"
             title="Estudio anterior"
+            disabled={activeStudyBusy}
             onClick={() => stepStudy(-1)}
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -124,7 +128,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
             className={`suite-picker-trigger ${pickerOpen ? 'is-open' : ''} ${currentStudy ? 'has-study' : ''}`}
             aria-haspopup="menu"
             aria-expanded={pickerOpen}
-            onClick={() => setPickerOpen((v) => !v)}
+            onClick={() => {
+              setSendOpen(false);
+              setPickerOpen((v) => !v);
+            }}
           >
             <span
               className="suite-picker-icon"
@@ -161,6 +168,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
             className="suite-nav-arrow"
             aria-label="Siguiente estudio"
             title="Siguiente estudio"
+            disabled={activeStudyBusy}
             onClick={() => stepStudy(1)}
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -200,6 +208,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                           key={study.id}
                           type="button"
                           role="menuitem"
+                          aria-current={active ? 'page' : undefined}
                           className={`suite-picker-item ${active ? 'is-active' : ''}`}
                           style={{ '--study-accent': study.accent } as React.CSSProperties}
                           onClick={() => {
@@ -229,13 +238,17 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
         {canSendImage && otherImageStudies.length > 0 && (
           <div className="suite-send-wrap" ref={sendWrapRef}>
             <button
+              ref={sendTriggerRef}
               type="button"
               className={`suite-send-btn ${sendOpen ? 'is-open' : ''}`}
               aria-label="Enviar imagen actual a otro estudio"
               aria-haspopup="menu"
               aria-expanded={sendOpen}
               disabled={activeStudyBusy}
-              onClick={() => setSendOpen((v) => !v)}
+              onClick={() => {
+                setPickerOpen(false);
+                setSendOpen((v) => !v);
+              }}
               title="Enviar la imagen actual a otro estudio sin perder tu sesión"
             >
               <span>Enviar imagen</span>

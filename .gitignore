@@ -9,3 +9,6 @@ frontend/.vite/
 *.log
 .env
 .env.*
+*.bak
+*.orig
+*.wav
