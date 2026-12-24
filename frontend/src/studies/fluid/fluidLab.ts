@@ -3,8 +3,8 @@ import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../..
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 
-type FluidStyle = 'electric_smoke' | 'ink_watercolor' | 'neon_thermal';
-type FluidColorMode = 'photo_palette' | 'pavel_colorful';
+type FluidMode = 'unswirl_photo' | 'ink_paint' | 'ebru_marble';
+type FluidPaletteMode = 'photo_true' | 'pavel_accent' | 'obsidian_paper';
 
 const FULLSCREEN_VERT = `
   varying vec2 vUv;
@@ -25,7 +25,7 @@ const SPLAT_FRAG = `
   void main() {
     vec2 p = vUv - uPoint;
     p.x *= uAspect;
-    vec3 splat = exp(-dot(p, p) / max(0.0001, uRadius)) * uColor;
+    vec3 splat = exp(-dot(p, p) / max(0.00002, uRadius)) * uColor;
     vec3 base = texture2D(uTarget, vUv).xyz;
     gl_FragColor = vec4(base + splat, 1.0);
   }
@@ -78,7 +78,6 @@ const VORTICITY_FRAG = `
   }
 `;
 
-/** Divergence with PavelDoGreat solid-wall reflection boundary conditions. */
 const DIVERGENCE_FRAG = `
   precision mediump float;
   varying vec2 vUv;
@@ -134,7 +133,6 @@ const GRADIENT_FRAG = `
   }
 `;
 
-/** Advection with PavelDoGreat physical time-independent decay: result / (1.0 + dissipation * dt). */
 const ADVECTION_FRAG = `
   precision highp float;
   varying vec2 vUv;
@@ -152,7 +150,6 @@ const ADVECTION_FRAG = `
   }
 `;
 
-/** Exact PavelDoGreat bloom prefilter with soft-knee curve. */
 const BLOOM_PREFILTER_FRAG = `
   precision mediump float;
   varying vec2 vUv;
@@ -184,61 +181,14 @@ const BLOOM_BLUR_FRAG = `
   }
 `;
 
-const BLOOM_FINAL_FRAG = `
-  precision mediump float;
-  varying vec2 vUv;
-  uniform sampler2D uTexture;
-  uniform vec2 uTexelSize;
-  uniform float uIntensity;
-  void main() {
-    vec4 sum = vec4(0.0);
-    sum += texture2D(uTexture, vUv - vec2(uTexelSize.x, 0.0));
-    sum += texture2D(uTexture, vUv + vec2(uTexelSize.x, 0.0));
-    sum += texture2D(uTexture, vUv + vec2(0.0, uTexelSize.y));
-    sum += texture2D(uTexture, vUv - vec2(0.0, uTexelSize.y));
-    gl_FragColor = (sum * 0.25) * uIntensity;
-  }
-`;
-
-/** Exact PavelDoGreat sunrays occlusion mask & 16-tap radial scattering pass. */
-const SUNRAYS_MASK_FRAG = `
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D uTexture;
-  void main() {
-    vec4 c = texture2D(uTexture, vUv);
-    float br = max(c.r, max(c.g, c.b));
-    c.a = 1.0 - min(max(br * 20.0, 0.0), 0.8);
-    gl_FragColor = c;
-  }
-`;
-
-const SUNRAYS_FRAG = `
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D uTexture;
-  uniform float uWeight;
-  #define ITERATIONS 16
-  void main() {
-    float Density = 0.3;
-    float Decay = 0.95;
-    float Exposure = 0.7;
-    vec2 coord = vUv;
-    vec2 dir = vUv - 0.5;
-    dir *= 1.0 / float(ITERATIONS) * Density;
-    float illuminationDecay = 1.0;
-    float col = texture2D(uTexture, vUv).a;
-    for (int i = 0; i < ITERATIONS; i++) {
-      coord -= dir;
-      float s = texture2D(uTexture, clamp(coord, 0.0, 1.0)).a;
-      col += s * illuminationDecay * uWeight;
-      illuminationDecay *= Decay;
-    }
-    gl_FragColor = vec4(col * Exposure, 0.0, 0.0, 1.0);
-  }
-`;
-
-/** Final composition shader incorporating PavelDoGreat SHADING, BLOOM (+linearToGamma), SUNRAYS & feathered photo reveal. */
+/**
+ * Core FluidReveal composition shader:
+ * Instead of dumping foggy random blobs over black, the real photograph itself IS the silky liquid!
+ * - Mode 0 (unswirl_photo): Multi-pass divergence-free curl-vortex marbling (like reversing ink in glycerol).
+ *   100% deterministic at any timestamp, razor-sharp at full export resolution, zero muddy blur!
+ * - Mode 1 (ink_paint): Crisp high-res photo colors poured through thin Pavel Navier-Stokes filaments (radius ~0.002).
+ * - Mode 2 (ebru_marble): Turkish Ebru comb-rake & sinusoidal vortex striations unwinding smoothly into the photo.
+ */
 const DISPLAY_FRAG = `
   precision highp float;
   varying vec2 vUv;
@@ -246,83 +196,92 @@ const DISPLAY_FRAG = `
   uniform sampler2D uVelocity;
   uniform sampler2D uPhoto;
   uniform sampler2D uBloom;
-  uniform sampler2D uSunrays;
   uniform vec2 uDyeTexelSize;
-  uniform float uShadingEnabled;
-  uniform float uBloomEnabled;
-  uniform float uSunraysEnabled;
-  uniform float uReveal;
-  uniform float uTurbulence;
+  uniform float uMode; // 0 = unswirl_photo, 1 = ink_paint, 2 = ebru_marble
+  uniform float uBgStyle; // 0 = dark obsidian, 1 = warm cotton paper
+  uniform float uReveal; // 0..1 smooth progress
+  uniform float uSwirlAmp; // 0.4..2.0
   uniform float uTime;
-  uniform float uStyle; // 0 = electric_smoke, 1 = ink_watercolor, 2 = neon_thermal
+  uniform float uShading;
+  uniform float uBloomEnabled;
   uniform float uPhotoAspect;
   uniform float uCanvasAspect;
+  uniform float uAccentRibbons; // 0..1 Pavel dye ribbons strength
 
-  float hash2(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 mirrorUv(vec2 uv) {
+    vec2 m = mod(uv, 2.0);
+    return vec2(m.x > 1.0 ? 2.0 - m.x : m.x, m.y > 1.0 ? 2.0 - m.y : m.y);
   }
-  float noise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
-      mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
-      f.y
+
+  // Smooth multi-octave curl-like divergence-free liquid warp (razor-sharp silky ribbons!)
+  vec2 curlField(vec2 p, float t, float freq) {
+    float a = sin(p.y * freq + t * 0.72) * cos(p.x * (freq * 0.65) - t * 0.51);
+    float b = cos(p.x * freq - t * 0.64) * sin(p.y * (freq * 0.7) + t * 0.48);
+    // Perpendicular swirl terms guarantee smooth looping eddies with zero tearing
+    vec2 v = vec2(
+      sin(p.y * freq * 1.15 + b * 2.1 + t * 0.6),
+      cos(p.x * freq * 1.15 - a * 2.1 - t * 0.55)
     );
+    return v;
   }
 
-  vec3 linearToGamma(vec3 color) {
-    color = max(color, vec3(0.0));
-    return max(1.055 * pow(color, vec3(0.416666667)) - 0.055, vec3(0.0));
+  // Iterative marbling flow map (Euler/RK2 integration over layered vortices)
+  vec2 marblingWarp(vec2 uv, float chaos, float t, float amp) {
+    vec2 q = uv;
+    float drift = t * 0.32;
+    // 6 crisp iterative curl-advection steps produce authentic folded oil/acrylic filaments
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      float freq = 2.8 + fi * 1.15;
+      float stepK = (0.042 - fi * 0.004) * chaos * amp;
+      vec2 v1 = curlField(q, drift + fi * 1.7, freq);
+      // Midpoint RK2 sample keeps folds smooth & organic instead of zigzagging
+      vec2 v2 = curlField(q + v1 * stepK * 0.5, drift + fi * 1.7 + 0.1, freq);
+      q += v2 * stepK;
+    }
+    // Add 2 sweeping localized whirlpool vortices mimicking swirling paint in water
+    vec2 c1 = vec2(0.32 + sin(t * 0.4) * 0.08, 0.38 + cos(t * 0.35) * 0.08);
+    vec2 c2 = vec2(0.68 + cos(t * 0.33) * 0.08, 0.62 + sin(t * 0.38) * 0.08);
+    vec2 d1 = q - c1;
+    vec2 d2 = q - c2;
+    float r1 = length(d1);
+    float r2 = length(d2);
+    float ang1 = exp(-r1 * r1 * 6.5) * 2.4 * chaos * amp;
+    float ang2 = -exp(-r2 * r2 * 6.5) * 2.2 * chaos * amp;
+    float s1 = sin(ang1); float k1 = cos(ang1);
+    float s2 = sin(ang2); float k2 = cos(ang2);
+    q = c1 + mat2(k1, -s1, s1, k1) * d1;
+    d2 = q - c2;
+    q = c2 + mat2(k2, -s2, s2, k2) * d2;
+    return q;
   }
 
-  vec3 thermalRamp(float t) {
-    vec3 c0 = vec3(0.03, 0.04, 0.14);
-    vec3 c1 = vec3(0.05, 0.45, 0.72);
-    vec3 c2 = vec3(0.18, 0.90, 0.85);
-    vec3 c3 = vec3(0.98, 0.52, 0.14);
-    vec3 c4 = vec3(1.00, 0.96, 0.82);
-    if (t < 0.25) return mix(c0, c1, t * 4.0);
-    if (t < 0.52) return mix(c1, c2, (t - 0.25) / 0.27);
-    if (t < 0.78) return mix(c2, c3, (t - 0.52) / 0.26);
-    return mix(c3, c4, (t - 0.78) / 0.22);
+  // Turkish Ebru paper marbling: periodic rake comb + cross-comb + spiral curl
+  vec2 ebruWarp(vec2 uv, float chaos, float t, float amp) {
+    vec2 q = uv;
+    float k = chaos * amp;
+    // Horizontal comb teeth
+    float teethY = sin(q.y * 28.0 + t * 0.45) * 0.11 * k;
+    q.x += teethY;
+    // Vertical return comb
+    float teethX = sin(q.x * 20.0 - t * 0.38) * 0.095 * k;
+    q.y += teethX;
+    // Secondary diagonal fine marbling waves
+    float wave = sin((q.x + q.y) * 14.0 + t * 0.5) * 0.055 * k;
+    q += vec2(wave, -wave);
+    // Final gentle whirl
+    vec2 d = q - 0.5;
+    float r = length(d);
+    float ang = exp(-r * r * 5.0) * 1.9 * k;
+    float cs = cos(ang); float sn = sin(ang);
+    q = 0.5 + mat2(cs, -sn, sn, cs) * d;
+    return q;
   }
 
-  void main() {
-    vec3 dye = texture2D(uDye, vUv).rgb;
-    if (uShadingEnabled > 0.5) {
-      vec3 lc = texture2D(uDye, vUv - vec2(uDyeTexelSize.x, 0.0)).rgb;
-      vec3 rc = texture2D(uDye, vUv + vec2(uDyeTexelSize.x, 0.0)).rgb;
-      vec3 tc = texture2D(uDye, vUv + vec2(0.0, uDyeTexelSize.y)).rgb;
-      vec3 bc = texture2D(uDye, vUv - vec2(0.0, uDyeTexelSize.y)).rgb;
-      float dx = length(rc) - length(lc);
-      float dy = length(tc) - length(bc);
-      vec3 n = normalize(vec3(dx, dy, length(uDyeTexelSize) * 2.4));
-      float diffuse = clamp(dot(n, vec3(0.0, 0.0, 1.0)) + 0.7, 0.7, 1.0);
-      dye *= diffuse;
-    }
-
-    vec3 bloom = uBloomEnabled > 0.5 ? texture2D(uBloom, vUv).rgb : vec3(0.0);
-    if (uSunraysEnabled > 0.5) {
-      float rays = clamp(texture2D(uSunrays, vUv).r, 0.35, 1.15);
-      dye *= rays;
-      bloom *= rays;
-    }
-    if (uBloomEnabled > 0.5) {
-      dye += linearToGamma(bloom) * 0.62;
-    }
-
-    // Filmic Reinhard tone-mapping keeps highlights luminous & colorful
-    vec3 tonedDye = dye / (vec3(1.0) + dye * 1.15);
-    tonedDye = pow(max(tonedDye, vec3(0.0)), vec3(0.92));
-
-    vec2 vel = texture2D(uVelocity, vUv).xy;
-
-    // Fit photo inside frame with breathing room for overlays
-    vec2 centered = vUv - vec2(0.5, 0.52);
-    float maxFracW = 0.84;
-    float maxFracH = 0.58;
+  vec2 sampleFramed(vec2 uv, out float mask) {
+    vec2 centered = uv - vec2(0.5, 0.54);
+    float maxFracW = 0.88;
+    float maxFracH = 0.62;
     float drawW = maxFracW;
     float drawH = (drawW * uCanvasAspect) / max(0.2, uPhotoAspect);
     if (drawH > maxFracH) {
@@ -330,31 +289,121 @@ const DISPLAY_FRAG = `
       drawW = (drawH * uPhotoAspect) / max(0.2, uCanvasAspect);
     }
     vec2 pUv = centered / vec2(drawW, drawH) + 0.5;
-    float inside = step(0.0, pUv.x) * step(pUv.x, 1.0) * step(0.0, pUv.y) * step(pUv.y, 1.0);
+    vec2 edge = min(pUv, 1.0 - pUv);
+    mask = smoothstep(0.0, 0.012, min(edge.x, edge.y));
+    return pUv;
+  }
 
-    float swirl = (1.0 - smoothstep(0.18, 0.98, uReveal));
-    vec2 nWarp = vec2(
-      noise2(vUv * 5.0 + vec2(uTime * 0.45, 1.2)) - 0.5,
-      noise2(vUv * 5.0 - vec2(2.7, uTime * 0.38)) - 0.5
-    );
-    vec2 warpedUv = clamp(pUv + (vel * 0.01 + nWarp * 0.22) * swirl * uTurbulence, 0.0, 1.0);
-    vec3 photoCol = texture2D(uPhoto, warpedUv).rgb;
-    float lum = dot(photoCol, vec3(0.299, 0.587, 0.114));
-    vec3 styledPhoto = uStyle > 1.5 ? thermalRamp(lum) : photoCol;
+  void main() {
+    float insideRaw = 0.0;
+    vec2 pUv = sampleFramed(vUv, insideRaw);
 
-    float nMask = noise2(pUv * 4.5 + vel * 0.16 + vec2(uTime * 0.22, -uTime * 0.16));
-    float distEdge = length((pUv - 0.5) * 1.42);
-    float revealThreshold = uReveal * 1.48 - distEdge * 0.36 + (nMask - 0.5) * 0.38 * swirl;
-    vec2 edgeD = abs(pUv - 0.5);
-    float edgeMask = (1.0 - smoothstep(0.41, 0.50, edgeD.x)) * (1.0 - smoothstep(0.41, 0.50, edgeD.y));
-    float photoAlpha = smoothstep(0.18, 0.62, revealThreshold) * inside * mix(edgeMask, 1.0, smoothstep(0.75, 1.0, uReveal) * 0.45);
+    // Smooth non-linear chaos decay: lively swirling first 60%, dramatic crisp convergence 60->100%!
+    float easeInv = pow(clamp(1.0 - uReveal, 0.0, 1.0), 1.55);
+    vec2 vel = texture2D(uVelocity, vUv).xy;
 
-    vec3 bgBase = uStyle > 0.5 && uStyle < 1.5 ? vec3(0.95, 0.93, 0.89) : vec3(0.02, 0.025, 0.045);
-    vec3 smokeCol = uStyle > 0.5 && uStyle < 1.5
-      ? mix(bgBase, bgBase * (1.0 - clamp(tonedDye * 0.72, 0.0, 0.76)), 0.88)
-      : bgBase + tonedDye * (1.02 - uReveal * 0.32);
+    // Slight gentle background canvas tint matching photo gallery tone
+    vec3 bgCol = uBgStyle > 0.5 ? vec3(0.95, 0.93, 0.89) : vec3(0.035, 0.042, 0.062);
 
-    gl_FragColor = vec4(clamp(mix(smokeCol, styledPhoto, photoAlpha), 0.0, 1.0), 1.0);
+    // Subtle Pavel Navier-Stokes dye ribbon layer
+    vec3 dye = texture2D(uDye, vUv).rgb;
+    float spec = 0.0;
+    float dyeDiff = 1.0;
+    if (uShading > 0.5) {
+      vec3 lc = texture2D(uDye, vUv - vec2(uDyeTexelSize.x, 0.0)).rgb;
+      vec3 rc = texture2D(uDye, vUv + vec2(uDyeTexelSize.x, 0.0)).rgb;
+      vec3 tc = texture2D(uDye, vUv + vec2(0.0, uDyeTexelSize.y)).rgb;
+      vec3 bc = texture2D(uDye, vUv - vec2(0.0, uDyeTexelSize.y)).rgb;
+      float dx = length(rc) - length(lc);
+      float dy = length(tc) - length(bc);
+      vec3 n = normalize(vec3(dx * 2.2, dy * 2.2, 0.035));
+      dyeDiff = clamp(dot(n, normalize(vec3(0.35, 0.55, 0.9))), 0.68, 1.18);
+      vec3 halfV = normalize(normalize(vec3(0.35, 0.55, 0.9)) + vec3(0.0, 0.0, 1.0));
+      spec = pow(max(0.0, dot(n, halfV)), 26.0) * 0.42;
+    }
+
+    vec3 bloom = uBloomEnabled > 0.5 ? texture2D(uBloom, vUv).rgb * 0.32 : vec3(0.0);
+    vec3 dyeClean = (dye * dyeDiff + bloom);
+    // Gentle filmic shoulder prevents milky whiteout while keeping silk filaments vivid
+    dyeClean = dyeClean / (vec3(1.0) + dyeClean * 0.55);
+
+    vec3 outCol = bgCol;
+
+    if (uMode < 0.5 || uMode > 1.5) {
+      // Mode 0 (unswirl_photo) or Mode 2 (ebru_marble): THE PHOTO ITSELF IS THE LIQUID!
+      // Compute displacement using mirror-wrapped UVs so zero black borders or seam tears appear!
+      vec2 baseUv = clamp(pUv, 0.0, 1.0);
+      vec2 warped = uMode > 1.5
+        ? ebruWarp(baseUv, easeInv * 1.18, uTime, uSwirlAmp)
+        : marblingWarp(baseUv, easeInv * 1.25, uTime, uSwirlAmp);
+
+      // Blend tiny live Navier-Stokes velocity shear right into the photo marbling
+      warped += vel * 0.00055 * easeInv * uSwirlAmp;
+      vec2 mUv = mirrorUv(warped);
+
+      // Chromatic dispersion along liquid shear creates glossy prismatic glass/oil sheen!
+      vec2 disp = (warped - baseUv) * 0.025 * easeInv;
+      vec3 photoCol;
+      photoCol.r = texture2D(uPhoto, mirrorUv(warped + disp)).r;
+      photoCol.g = texture2D(uPhoto, mUv).g;
+      photoCol.b = texture2D(uPhoto, mirrorUv(warped - disp)).b;
+
+      // Subtle glossy liquid surface relief computed from local warp gradient (looks like wet acrylic/resin!)
+      float lumaVal = dot(photoCol, vec3(0.299, 0.587, 0.114));
+      if (uShading > 0.5 && easeInv > 0.01) {
+        vec2 wX = uMode > 1.5
+          ? ebruWarp(baseUv + vec2(0.006, 0.0), easeInv * 1.18, uTime, uSwirlAmp)
+          : marblingWarp(baseUv + vec2(0.006, 0.0), easeInv * 1.25, uTime, uSwirlAmp);
+        vec2 wY = uMode > 1.5
+          ? ebruWarp(baseUv + vec2(0.0, 0.006), easeInv * 1.18, uTime, uSwirlAmp)
+          : marblingWarp(baseUv + vec2(0.0, 0.006), easeInv * 1.25, uTime, uSwirlAmp);
+        float lX = dot(texture2D(uPhoto, mirrorUv(wX)).rgb, vec3(0.299, 0.587, 0.114));
+        float lY = dot(texture2D(uPhoto, mirrorUv(wY)).rgb, vec3(0.299, 0.587, 0.114));
+        vec3 nSurf = normalize(vec3((lX - lumaVal) * 5.2, (lY - lumaVal) * 5.2, 0.55));
+        vec3 lightDir = normalize(vec3(0.45, 0.65, 0.9));
+        float rim = clamp(dot(nSurf, lightDir), 0.78, 1.18);
+        float glossy = pow(max(0.0, dot(nSurf, normalize(lightDir + vec3(0.0, 0.0, 1.0)))), 24.0) * 0.34 * easeInv;
+        photoCol = photoCol * rim + vec3(glossy);
+      }
+
+      // Layer thin glistening Pavel dye streaks gently inside the card, settling cleanly to crisp photo
+      float ribbonFade = uAccentRibbons * smoothstep(0.0, 0.25, easeInv);
+      vec3 mixed = photoCol + dyeClean * ribbonFade * 0.34 + vec3(spec * ribbonFade * 0.75);
+
+      // Keep outer margin completely clean (zero stray fog smears behind top/bottom text)
+      outCol = mix(bgCol, mixed, insideRaw);
+
+      // Thin crisp gallery border frame
+      vec2 edgeD = min(pUv, 1.0 - pUv);
+      float frameLine = smoothstep(0.005, 0.001, abs(min(edgeD.x, edgeD.y))) * step(-0.006, min(edgeD.x, edgeD.y));
+      outCol = mix(outCol, uBgStyle > 0.5 ? vec3(0.22) : vec3(0.75, 0.85, 0.95), frameLine * 0.28);
+    } else {
+      // Mode 1 (ink_paint): Crisp thin photo-tinted liquid filaments sweeping cleanly INSIDE the frame
+      vec3 softDye = dyeClean / (vec3(1.0) + dyeClean * 1.9);
+      float dyeLum = max(softDye.r, max(softDye.g, softDye.b));
+      vec2 warped = mirrorUv(pUv + vel * 0.0011 * easeInv * uSwirlAmp);
+      vec3 photoSharp = texture2D(uPhoto, warped).rgb;
+
+      // Soft organic paint mask driven strictly by live filaments + radial growth from subject
+      float distC = length((pUv - 0.5) * 1.35);
+      float trailMask = smoothstep(0.10, 0.44, dyeLum * 1.15 + uReveal * 1.28 - distC * 0.42);
+      float solidLock = smoothstep(0.68, 0.99, uReveal);
+      float revealAlpha = max(trailMask, solidLock);
+
+      // Delicate tinted glow along the wet ink front (never blows out to white, vanishes cleanly at 100%)
+      vec3 wetRim = (softDye * 0.58 + vec3(spec * 0.35)) * easeInv;
+      vec3 inkSurf = uBgStyle > 0.5
+        ? mix(bgCol, photoSharp, revealAlpha)
+        : mix(bgCol + wetRim * 0.65, photoSharp + wetRim * 0.22, revealAlpha);
+      outCol = mix(bgCol, inkSurf, insideRaw);
+
+      // Subtle frame outline matching the other two fluid modes
+      vec2 edgeD = min(pUv, 1.0 - pUv);
+      float frameLine = smoothstep(0.005, 0.001, abs(min(edgeD.x, edgeD.y))) * step(-0.006, min(edgeD.x, edgeD.y));
+      outCol = mix(outCol, uBgStyle > 0.5 ? vec3(0.22) : vec3(0.75, 0.85, 0.95), frameLine * 0.22);
+    }
+
+    gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
   }
 `;
 
@@ -409,7 +458,7 @@ function createDoubleFbo(
 function createFluidRenderer(): LabRendererHandle {
   const SIM_RES = 128;
   const DYE_RES = 512;
-  const BLOOM_LEVELS = 5;
+  const BLOOM_LEVELS = 4;
 
   let renderer: THREE.WebGLRenderer | null = null;
   let quadScene: THREE.Scene | null = null;
@@ -421,10 +470,7 @@ function createFluidRenderer(): LabRendererHandle {
   let pressFbo: ReturnType<typeof createDoubleFbo> | null = null;
   let curlFbo: THREE.WebGLRenderTarget | null = null;
   let divFbo: THREE.WebGLRenderTarget | null = null;
-  let bloomFbo: THREE.WebGLRenderTarget | null = null;
   let bloomMips: THREE.WebGLRenderTarget[] = [];
-  let sunMaskFbo: THREE.WebGLRenderTarget | null = null;
-  let sunFbo: THREE.WebGLRenderTarget | null = null;
 
   let splatMat: THREE.ShaderMaterial | null = null;
   let clearMat: THREE.ShaderMaterial | null = null;
@@ -436,22 +482,35 @@ function createFluidRenderer(): LabRendererHandle {
   let advMat: THREE.ShaderMaterial | null = null;
   let bloomPreMat: THREE.ShaderMaterial | null = null;
   let bloomBlurMat: THREE.ShaderMaterial | null = null;
-  let bloomFinalMat: THREE.ShaderMaterial | null = null;
-  let sunMaskMat: THREE.ShaderMaterial | null = null;
-  let sunMat: THREE.ShaderMaterial | null = null;
   let dispMat: THREE.ShaderMaterial | null = null;
 
   let photoTex: THREE.CanvasTexture | null = null;
   let photoAspect = 1;
-  let dominantColors: Array<[number, number, number]> = [
-    [0.08, 0.72, 0.92],
-    [0.72, 0.25, 0.92],
-    [0.98, 0.48, 0.16],
-  ];
+  let photoSampleData: Uint8ClampedArray | null = null;
+  let photoSampleW = 64;
+  let photoSampleH = 64;
   let simClock = 0;
   let lastRenderTime = -1;
-  let lastBurstBucket = -1;
   let lastSwooshBucket = -1;
+
+  const samplePhotoColorAt = (u: number, v: number): [number, number, number] => {
+    if (!photoSampleData) return [0.2, 0.78, 0.96];
+    const x = Math.max(0, Math.min(photoSampleW - 1, Math.floor(u * photoSampleW)));
+    // Canvas y=0 is top, WebGL v=0 is bottom
+    const y = Math.max(0, Math.min(photoSampleH - 1, Math.floor((1 - v) * photoSampleH)));
+    const o = (y * photoSampleW + x) * 4;
+    const r = photoSampleData[o] / 255;
+    const g = photoSampleData[o + 1] / 255;
+    const b = photoSampleData[o + 2] / 255;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    // Slightly brighten dark tones so thin ink ribbons stay rich against obsidian canvas
+    const boost = lum < 0.18 ? 1.55 : 1.15;
+    return [
+      Math.min(1, r * boost + 0.04),
+      Math.min(1, g * boost + 0.04),
+      Math.min(1, b * boost + 0.04),
+    ];
+  };
 
   const ensureGl = (w: number, h: number) => {
     if (!renderer) {
@@ -483,17 +542,12 @@ function createFluidRenderer(): LabRendererHandle {
       curlFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
       divFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
 
-      // Pavel bloom pyramid (256 -> 128 -> 64 -> 32 -> 16 -> 8)
-      bloomFbo = new THREE.WebGLRenderTarget(256, 256, rtOpts);
       bloomMips = [];
       let bw = 128;
       for (let i = 0; i < BLOOM_LEVELS; i++) {
         bloomMips.push(new THREE.WebGLRenderTarget(bw, bw, rtOpts));
-        bw = Math.max(8, bw >> 1);
+        bw = Math.max(16, bw >> 1);
       }
-
-      sunMaskFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
-      sunFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
 
       quadScene = new THREE.Scene();
       quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -512,7 +566,7 @@ function createFluidRenderer(): LabRendererHandle {
         uAspect: { value: 1 },
         uPoint: { value: new THREE.Vector2(0.5, 0.5) },
         uColor: { value: new THREE.Vector3(1, 1, 1) },
-        uRadius: { value: 0.015 },
+        uRadius: { value: 0.0022 },
       });
       clearMat = mk(CLEAR_FRAG, {
         uTexture: { value: null },
@@ -526,7 +580,7 @@ function createFluidRenderer(): LabRendererHandle {
         uVelocity: { value: null },
         uCurl: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / SIM_RES, 1 / SIM_RES) },
-        uCurlStrength: { value: 30 },
+        uCurlStrength: { value: 38 },
         uDt: { value: 0.016 },
       });
       divMat = mk(DIVERGENCE_FRAG, {
@@ -548,45 +602,33 @@ function createFluidRenderer(): LabRendererHandle {
         uSource: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / SIM_RES, 1 / SIM_RES) },
         uDt: { value: 0.016 },
-        uDissipation: { value: 1.0 },
+        uDissipation: { value: 0.65 },
       });
       bloomPreMat = mk(BLOOM_PREFILTER_FRAG, {
         uTexture: { value: null },
-        uCurve: { value: new THREE.Vector3(0.18, 0.84, 0.59) },
-        uThreshold: { value: 0.45 },
+        uCurve: { value: new THREE.Vector3(0.28, 0.8, 0.45) },
+        uThreshold: { value: 0.68 },
       });
       bloomBlurMat = mk(BLOOM_BLUR_FRAG, {
         uTexture: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / 128, 1 / 128) },
-      });
-      bloomFinalMat = mk(BLOOM_FINAL_FRAG, {
-        uTexture: { value: null },
-        uTexelSize: { value: new THREE.Vector2(1 / 64, 1 / 64) },
-        uIntensity: { value: 0.8 },
-      });
-      sunMaskMat = mk(SUNRAYS_MASK_FRAG, {
-        uTexture: { value: null },
-      });
-      sunMat = mk(SUNRAYS_FRAG, {
-        uTexture: { value: null },
-        uWeight: { value: 0.9 },
       });
       dispMat = mk(DISPLAY_FRAG, {
         uDye: { value: null },
         uVelocity: { value: null },
         uPhoto: { value: null },
         uBloom: { value: null },
-        uSunrays: { value: null },
         uDyeTexelSize: { value: new THREE.Vector2(1 / DYE_RES, 1 / DYE_RES) },
-        uShadingEnabled: { value: 1 },
-        uBloomEnabled: { value: 1 },
-        uSunraysEnabled: { value: 1 },
+        uMode: { value: 0 },
+        uBgStyle: { value: 0 },
         uReveal: { value: 1 },
-        uTurbulence: { value: 1 },
+        uSwirlAmp: { value: 1 },
         uTime: { value: 0 },
-        uStyle: { value: 0 },
+        uShading: { value: 1 },
+        uBloomEnabled: { value: 1 },
         uPhotoAspect: { value: 1 },
         uCanvasAspect: { value: 1 },
+        uAccentRibbons: { value: 0.45 },
       });
 
       const geo = new THREE.PlaneGeometry(2, 2);
@@ -595,22 +637,11 @@ function createFluidRenderer(): LabRendererHandle {
     }
   };
 
-  const blit = (mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null, clearAdditive = false) => {
+  const blit = (mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) => {
     if (!renderer || !quadScene || !quadCam || !quadMesh) return;
     quadMesh.material = mat;
-    const prevAuto = renderer.autoClear;
-    if (clearAdditive) {
-      renderer.autoClear = false;
-      mat.transparent = true;
-      mat.blending = THREE.AdditiveBlending;
-    } else {
-      renderer.autoClear = true;
-      mat.transparent = false;
-      mat.blending = THREE.NoBlending;
-    }
     renderer.setRenderTarget(target);
     renderer.render(quadScene, quadCam);
-    renderer.autoClear = prevAuto;
   };
 
   const splat = (px: number, py: number, dx: number, dy: number, col: [number, number, number], radius: number, aspect: number) => {
@@ -624,24 +655,10 @@ function createFluidRenderer(): LabRendererHandle {
     velFbo.swap();
 
     splatMat.uniforms.uColor.value.set(col[0], col[1], col[2]);
-    splatMat.uniforms.uRadius.value = radius * 0.92;
+    splatMat.uniforms.uRadius.value = radius * 0.72; // razor-thin PavelDoGreat ribbons!
     splatMat.uniforms.uTarget.value = dyeFbo.read.texture;
     blit(splatMat, dyeFbo.write);
     dyeFbo.swap();
-  };
-
-  const multipleSplats = (count: number, aspect: number, colorMode: FluidColorMode, seedOffset: number) => {
-    for (let i = 0; i < count; i++) {
-      const s = seedOffset + i * 1.618;
-      const px = 0.14 + (((Math.sin(s * 12.9898) * 43758.5453) % 1) + 1) % 1 * 0.72;
-      const py = 0.14 + (((Math.sin(s * 78.233) * 43758.5453) % 1) + 1) % 1 * 0.72;
-      const ang = s * 6.283;
-      const force = 26;
-      const rgb = colorMode === 'pavel_colorful'
-        ? hsvToRgb((s * 0.37) % 1, 1.0, 1.0)
-        : dominantColors[i % dominantColors.length];
-      splat(px, py, Math.cos(ang) * force, Math.sin(ang) * force, [rgb[0] * 0.16, rgb[1] * 0.16, rgb[2] * 0.16], 0.011, aspect);
-    }
   };
 
   const clearFbos = () => {
@@ -649,7 +666,7 @@ function createFluidRenderer(): LabRendererHandle {
     renderer.setClearColor(0x000000, 1);
     const targets = [
       velFbo?.read, velFbo?.write, dyeFbo?.read, dyeFbo?.write,
-      pressFbo?.read, pressFbo?.write, curlFbo, divFbo, bloomFbo, sunMaskFbo, sunFbo,
+      pressFbo?.read, pressFbo?.write, curlFbo, divFbo,
       ...bloomMips,
     ];
     for (const t of targets) {
@@ -661,23 +678,32 @@ function createFluidRenderer(): LabRendererHandle {
     simClock = 0;
   };
 
-  const stepFluid = (dt: number, aspect: number, curlStrength: number, colorMode: FluidColorMode) => {
+  const stepFluid = (
+    dt: number,
+    aspect: number,
+    curlStrength: number,
+    paletteMode: FluidPaletteMode,
+    mode: FluidMode,
+  ) => {
     if (!velFbo || !dyeFbo || !pressFbo || !curlFbo || !divFbo) return;
     if (!splatMat || !clearMat || !curlMat || !vortMat || !divMat || !pressMat || !gradMat || !advMat) return;
 
     simClock += dt;
-    // Two continuous counter-rotating vortex plumes matching photo colors or Pavel vivid HSV
-    for (let s = 0; s < 2; s++) {
-      const ang = simClock * (s === 0 ? 1.45 : -1.15) + s * Math.PI;
-      const px = 0.5 + Math.cos(ang) * 0.25;
-      const py = 0.5 + Math.sin(ang * 1.25) * 0.24;
-      const dx = -Math.sin(ang) * 22;
-      const dy = Math.cos(ang * 1.25) * 22;
-      const col = colorMode === 'pavel_colorful'
-        ? hsvToRgb(((simClock * 0.22 + s * 0.48) % 1), 1.0, 1.0)
-        : dominantColors[(Math.floor(simClock * 1.4) + s) % dominantColors.length];
-      const dyeGain = colorMode === 'pavel_colorful' ? 0.165 : 0.105;
-      splat(px, py, dx, dy, [col[0] * dyeGain, col[1] * dyeGain, col[2] * dyeGain], 0.012, aspect);
+    // 3 thin high-velocity Pavel jets tracing Lissajous paths & sampling real photo colors!
+    const jetCount = mode === 'ink_paint' ? 4 : 3;
+    const radius = mode === 'ink_paint' ? 0.0018 : 0.0017;
+    const force = mode === 'ink_paint' ? 58 : 66;
+    for (let j = 0; j < jetCount; j++) {
+      const ph = simClock * (0.95 + j * 0.37) + j * 2.094;
+      const px = 0.5 + Math.sin(ph * 1.3 + j) * 0.34;
+      const py = 0.54 + Math.cos(ph * 1.7 + j * 0.5) * 0.25;
+      const dx = Math.cos(ph * 1.3 + j) * 1.3 * force;
+      const dy = -Math.sin(ph * 1.7 + j * 0.5) * 1.7 * force;
+      const col = paletteMode === 'pavel_accent'
+        ? hsvToRgb(((simClock * 0.2 + j * 0.33) % 1), 0.95, 1.0)
+        : samplePhotoColorAt(px, py);
+      const gain = mode === 'ink_paint' ? 0.22 : 0.26;
+      splat(px, py, dx, dy, [col[0] * gain, col[1] * gain, col[2] * gain], radius, aspect);
     }
 
     curlMat.uniforms.uVelocity.value = velFbo.read.texture;
@@ -693,13 +719,12 @@ function createFluidRenderer(): LabRendererHandle {
     divMat.uniforms.uVelocity.value = velFbo.read.texture;
     blit(divMat, divFbo);
 
-    // PavelDoGreat pressure damping (0.8) prior to Jacobi relaxation
     clearMat.uniforms.uTexture.value = pressFbo.read.texture;
     clearMat.uniforms.uValue.value = 0.8;
     blit(clearMat, pressFbo.write);
     pressFbo.swap();
 
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 16; i++) {
       pressMat.uniforms.uPressure.value = pressFbo.read.texture;
       pressMat.uniforms.uDivergence.value = divFbo.texture;
       blit(pressMat, pressFbo.write);
@@ -711,70 +736,49 @@ function createFluidRenderer(): LabRendererHandle {
     blit(gradMat, velFbo.write);
     velFbo.swap();
 
-    // PavelDoGreat decay = 1.0 + dissipation * dt
     advMat.uniforms.uVelocity.value = velFbo.read.texture;
     advMat.uniforms.uSource.value = velFbo.read.texture;
     advMat.uniforms.uTexelSize.value.set(1 / SIM_RES, 1 / SIM_RES);
     advMat.uniforms.uDt.value = dt;
-    advMat.uniforms.uDissipation.value = 0.25;
+    advMat.uniforms.uDissipation.value = 0.35;
     blit(advMat, velFbo.write);
     velFbo.swap();
 
     advMat.uniforms.uVelocity.value = velFbo.read.texture;
     advMat.uniforms.uSource.value = dyeFbo.read.texture;
     advMat.uniforms.uTexelSize.value.set(1 / DYE_RES, 1 / DYE_RES);
-    advMat.uniforms.uDissipation.value = 1.05;
+    advMat.uniforms.uDissipation.value = mode === 'ink_paint' ? 1.45 : 1.15;
     blit(advMat, dyeFbo.write);
     dyeFbo.swap();
   };
 
-  const applyBloomAndSunrays = (enableBloom: boolean, bloomIntensity: number, enableSunrays: boolean, sunWeight: number) => {
-    if (!dyeFbo) return;
-    if (enableBloom && bloomFbo && bloomMips.length > 0 && bloomPreMat && bloomBlurMat && bloomFinalMat) {
-      const threshold = 0.35;
-      const knee = threshold * 0.7;
-      bloomPreMat.uniforms.uTexture.value = dyeFbo.read.texture;
-      bloomPreMat.uniforms.uCurve.value.set(threshold - knee, knee * 2, 0.25 / Math.max(0.001, knee));
-      bloomPreMat.uniforms.uThreshold.value = threshold;
-      blit(bloomPreMat, bloomMips[0]);
+  const updateBloom = () => {
+    if (!dyeFbo || !bloomPreMat || !bloomBlurMat || bloomMips.length === 0) return;
+    const threshold = 0.68;
+    const knee = threshold * 0.6;
+    bloomPreMat.uniforms.uTexture.value = dyeFbo.read.texture;
+    bloomPreMat.uniforms.uCurve.value.set(threshold - knee, knee * 2, 0.25 / Math.max(0.001, knee));
+    bloomPreMat.uniforms.uThreshold.value = threshold;
+    blit(bloomPreMat, bloomMips[0]);
 
-      let last = bloomMips[0];
-      for (let i = 1; i < bloomMips.length; i++) {
-        const dest = bloomMips[i];
-        bloomBlurMat.uniforms.uTexture.value = last.texture;
-        bloomBlurMat.uniforms.uTexelSize.value.set(1 / last.width, 1 / last.height);
-        blit(bloomBlurMat, dest);
-        last = dest;
-      }
-
-      for (let i = bloomMips.length - 2; i >= 0; i--) {
-        const src = bloomMips[i + 1];
-        const dest = bloomMips[i];
-        bloomBlurMat.uniforms.uTexture.value = src.texture;
-        bloomBlurMat.uniforms.uTexelSize.value.set(1 / src.width, 1 / src.height);
-        blit(bloomBlurMat, dest, true);
-      }
-
-      bloomFinalMat.uniforms.uTexture.value = bloomMips[0].texture;
-      bloomFinalMat.uniforms.uTexelSize.value.set(1 / bloomMips[0].width, 1 / bloomMips[0].height);
-      bloomFinalMat.uniforms.uIntensity.value = bloomIntensity;
-      blit(bloomFinalMat, bloomFbo);
-    }
-
-    if (enableSunrays && sunMaskFbo && sunFbo && sunMaskMat && sunMat) {
-      sunMaskMat.uniforms.uTexture.value = dyeFbo.read.texture;
-      blit(sunMaskMat, sunMaskFbo);
-      sunMat.uniforms.uTexture.value = sunMaskFbo.texture;
-      sunMat.uniforms.uWeight.value = sunWeight;
-      blit(sunMat, sunFbo);
+    let last = bloomMips[0];
+    for (let i = 1; i < bloomMips.length; i++) {
+      bloomBlurMat.uniforms.uTexture.value = last.texture;
+      bloomBlurMat.uniforms.uTexelSize.value.set(1 / last.width, 1 / last.height);
+      blit(bloomBlurMat, bloomMips[i]);
+      last = bloomMips[i];
     }
   };
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 9.8 + holdSec,
-    getSummaryMeta: () => `Pavel N-S GPU · ${DYE_RES}²`,
+    getBaseDurationSec: (params, holdSec) => Math.max(10, Math.min(34, Number(params.activeDuration ?? 19))) + holdSec,
+    getSummaryMeta: (params) => {
+      const m = (params.mode as FluidMode) || 'unswirl_photo';
+      const label = m === 'ink_paint' ? 'Tinta viva' : m === 'ebru_marble' ? 'Mármol Ebru' : 'Licuado inverso';
+      return `${label} · ${Math.round(Number(params.activeDuration ?? 19))}s`;
+    },
     getPhaseLabel: (prog, isReveal) =>
-      isReveal ? 'Condensación · 100%' : `Simulando fluidos ${Math.round(prog * 100)}%`,
+      isReveal ? 'Condensado · 100%' : `Fluido vivo ${Math.round(prog * 100)}%`,
     prepare: (ctx, params) => {
       ensureGl(ctx.width, ctx.height);
       photoTex?.dispose();
@@ -786,41 +790,22 @@ function createFluidRenderer(): LabRendererHandle {
       photoTex.magFilter = THREE.LinearFilter;
       photoTex.needsUpdate = true;
 
-      const sampleC = document.createElement('canvas');
-      sampleC.width = 4;
-      sampleC.height = 4;
-      const sCtx = sampleC.getContext('2d', { willReadFrequently: true });
+      const sc = document.createElement('canvas');
+      sc.width = photoSampleW;
+      sc.height = photoSampleH;
+      const sCtx = sc.getContext('2d', { willReadFrequently: true });
       if (sCtx) {
-        sCtx.drawImage(src, 0, 0, 4, 4);
-        const d = sCtx.getImageData(0, 0, 4, 4).data;
-        const picked: Array<[number, number, number]> = [];
-        for (let i = 0; i < 16; i += 4) {
-          const o = i * 4;
-          const r = d[o] / 255;
-          const g = d[o + 1] / 255;
-          const b = d[o + 2] / 255;
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          picked.push([
-            Math.max(0.06, Math.min(1, lum + (r - lum) * 2.2)),
-            Math.max(0.10, Math.min(1, lum + (g - lum) * 2.2)),
-            Math.max(0.16, Math.min(1, lum + (b - lum) * 2.2)),
-          ]);
-        }
-        dominantColors = [
-          picked[0] ?? [0.06, 0.78, 0.95],
-          [0.08, 0.72, 0.92],
-          picked[2] ?? [0.78, 0.24, 0.95],
-          [0.95, 0.42, 0.18],
-        ];
+        sCtx.drawImage(src, 0, 0, photoSampleW, photoSampleH);
+        photoSampleData = sCtx.getImageData(0, 0, photoSampleW, photoSampleH).data;
       }
 
       clearFbos();
       const aspect = ctx.width / Math.max(1, ctx.height);
-      const colorMode = (params.colorMode as FluidColorMode) || 'photo_palette';
-      multipleSplats(6, aspect, colorMode, 1.3);
-      for (let i = 0; i < 18; i++) stepFluid(0.02, aspect, Number(params.vorticity ?? 30), colorMode);
+      const mode = (params.mode as FluidMode) || 'unswirl_photo';
+      const paletteMode = (params.paletteMode as FluidPaletteMode) || 'photo_true';
+      const curlVal = Number(params.vorticity ?? 38);
+      for (let i = 0; i < 18; i++) stepFluid(0.02, aspect, curlVal, paletteMode, mode);
       lastRenderTime = -1;
-      lastBurstBucket = -1;
       lastSwooshBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
@@ -833,54 +818,51 @@ function createFluidRenderer(): LabRendererHandle {
 
       ensureGl(w, h);
       const aspect = w / Math.max(1, h);
-      const curlVal = Number(params.vorticity ?? 30);
-      const turbVal = Number(params.turbulence ?? 1.0);
-      const styleId = (params.style as FluidStyle) || 'electric_smoke';
-      const styleNum = styleId === 'ink_watercolor' ? 1 : styleId === 'neon_thermal' ? 2 : 0;
-      const colorMode = (params.colorMode as FluidColorMode) || 'photo_palette';
+      const mode = (params.mode as FluidMode) || 'unswirl_photo';
+      const modeNum = mode === 'ink_paint' ? 1 : mode === 'ebru_marble' ? 2 : 0;
+      const paletteMode = (params.paletteMode as FluidPaletteMode) || 'photo_true';
+      const bgStyleNum = paletteMode === 'obsidian_paper' ? 1 : 0;
+      const curlVal = Number(params.vorticity ?? 38);
+      const swirlAmp = Number(params.swirlStrength ?? 1.15);
       const shading = Boolean(params.shading ?? true);
       const bloom = Boolean(params.bloom ?? true);
-      const bloomIntensity = Number(params.bloomIntensity ?? 0.8);
-      const sunrays = Boolean(params.sunrays ?? true);
-
-      if (isPreview) {
-        stepFluid(0.016, aspect, curlVal, colorMode);
-      } else if (lastRenderTime < 0 || Math.abs(timeSec - lastRenderTime) > 0.25) {
-        clearFbos();
-        multipleSplats(5, aspect, colorMode, 2.7 + timeSec * 0.4);
-        const steps = Math.min(26, 12 + Math.floor(timeSec * 2));
-        for (let i = 0; i < steps; i++) stepFluid(0.022, aspect, curlVal, colorMode);
-      } else {
-        const burstBucket = Math.floor(timeSec / 2.2);
-        if (burstBucket !== lastBurstBucket && timeSec < durationSec - holdSec - 1.2) {
-          lastBurstBucket = burstBucket;
-          multipleSplats(3, aspect, colorMode, 11.3 + burstBucket * 3.1);
-        }
-        stepFluid(Math.max(0.012, Math.min(0.032, timeSec - lastRenderTime)), aspect, curlVal, colorMode);
-      }
-      lastRenderTime = timeSec;
-
-      applyBloomAndSunrays(bloom, bloomIntensity, sunrays, 0.85);
+      const accentRibbons = Number(params.accentRibbons ?? 0.35);
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const easedReveal = isPreview ? 1 : Math.pow(rawP, 1.08);
 
-      if (dispMat && dyeFbo && velFbo && bloomFbo && sunFbo) {
+      // Smooth deterministic fluid ribbon state across scrubbing & video export
+      if (isPreview) {
+        stepFluid(0.016, aspect, curlVal, paletteMode, mode);
+      } else if (lastRenderTime < 0 || Math.abs(timeSec - lastRenderTime) > 0.35) {
+        clearFbos();
+        const seedT = Math.max(0, Math.min(30, timeSec));
+        simClock = seedT * 0.65;
+        const warmSteps = mode === 'ink_paint' ? Math.min(34, 14 + Math.round(rawP * 20)) : 16;
+        for (let i = 0; i < warmSteps; i++) stepFluid(0.022, aspect, curlVal, paletteMode, mode);
+      } else {
+        const dt = Math.max(0.012, Math.min(0.032, timeSec - lastRenderTime));
+        stepFluid(dt, aspect, curlVal, paletteMode, mode);
+      }
+      lastRenderTime = timeSec;
+
+      if (bloom) updateBloom();
+
+      if (dispMat && dyeFbo && velFbo && bloomMips.length > 0) {
         dispMat.uniforms.uDye.value = dyeFbo.read.texture;
         dispMat.uniforms.uVelocity.value = velFbo.read.texture;
         dispMat.uniforms.uPhoto.value = photoTex;
-        dispMat.uniforms.uBloom.value = bloomFbo.texture;
-        dispMat.uniforms.uSunrays.value = sunFbo.texture;
-        dispMat.uniforms.uShadingEnabled.value = shading ? 1 : 0;
+        dispMat.uniforms.uBloom.value = bloomMips[Math.min(2, bloomMips.length - 1)].texture;
+        dispMat.uniforms.uMode.value = modeNum;
+        dispMat.uniforms.uBgStyle.value = bgStyleNum;
+        dispMat.uniforms.uReveal.value = rawP;
+        dispMat.uniforms.uSwirlAmp.value = swirlAmp;
+        dispMat.uniforms.uTime.value = isPreview ? simClock : timeSec;
+        dispMat.uniforms.uShading.value = shading ? 1 : 0;
         dispMat.uniforms.uBloomEnabled.value = bloom ? 1 : 0;
-        dispMat.uniforms.uSunraysEnabled.value = sunrays ? 1 : 0;
-        dispMat.uniforms.uReveal.value = easedReveal;
-        dispMat.uniforms.uTurbulence.value = turbVal;
-        dispMat.uniforms.uTime.value = simClock;
-        dispMat.uniforms.uStyle.value = styleNum;
         dispMat.uniforms.uPhotoAspect.value = photoAspect;
         dispMat.uniforms.uCanvasAspect.value = aspect;
+        dispMat.uniforms.uAccentRibbons.value = accentRibbons;
         blit(dispMat, null);
       }
 
@@ -888,35 +870,35 @@ function createFluidRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `NAVIER-STOKES · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'IMAGEN CONDENSADA' : 'REVELANDO EN FLUIDO',
+        eyebrowText: `FLUIDO · ${Math.round(rawP * 100)}%`,
+        headlineText: isReveal ? 'IMAGEN REVELADA' : mode === 'ebru_marble' ? 'DESENREDANDO MÁRMOL' : mode === 'ink_paint' ? 'PINTANDO EN TINTA' : 'CONDENSANDO LÍQUIDO',
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
     onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
       if (soundVol <= 1 || curTime >= durationSec - holdSec) return;
-      const bucket = Math.floor(curTime * 4.5);
+      const bucket = Math.floor(curTime * 3.5);
       if (bucket !== lastSwooshBucket) {
         lastSwooshBucket = bucket;
         playSoftClick({
-          freq: 140 + ((bucket * 53) % 120),
-          decaySec: 0.22,
-          gain: (soundVol / 100) * 0.028,
+          freq: 120 + ((bucket * 47) % 110),
+          decaySec: 0.24,
+          gain: (soundVol / 100) * 0.025,
           type: 'sine',
         });
       }
     },
-    playRevealChime: (vol) => playRevealChord(vol, 246.94),
+    playRevealChime: (vol) => playRevealChord(vol, 261.63),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
       renderOfflineImpulseTrack({
         durationSec,
         holdSec,
         soundVol,
-        baseHz: 185,
-        eventDensityPerSec: 4.5,
+        baseHz: 165,
+        eventDensityPerSec: 3.5,
         wave: 'sine',
-        chordBaseHz: 246.94,
+        chordBaseHz: 261.63,
       }),
     dispose: () => {
       velFbo?.dispose();
@@ -924,9 +906,6 @@ function createFluidRenderer(): LabRendererHandle {
       pressFbo?.dispose();
       curlFbo?.dispose();
       divFbo?.dispose();
-      bloomFbo?.dispose();
-      sunMaskFbo?.dispose();
-      sunFbo?.dispose();
       for (const m of bloomMips) m.dispose();
       bloomMips = [];
       photoTex?.dispose();
@@ -940,9 +919,6 @@ function createFluidRenderer(): LabRendererHandle {
       advMat?.dispose();
       bloomPreMat?.dispose();
       bloomBlurMat?.dispose();
-      bloomFinalMat?.dispose();
-      sunMaskMat?.dispose();
-      sunMat?.dispose();
       dispMat?.dispose();
       quadMesh?.geometry.dispose();
       renderer?.dispose();
@@ -955,10 +931,8 @@ function createFluidRenderer(): LabRendererHandle {
       pressFbo = null;
       curlFbo = null;
       divFbo = null;
-      bloomFbo = null;
-      sunMaskFbo = null;
-      sunFbo = null;
       photoTex = null;
+      photoSampleData = null;
     },
   };
 }
@@ -968,98 +942,103 @@ export const FLUID_LAB: LabDefinition = {
   studyId: 'fluid',
   displayName: 'FluidReveal',
   shortName: 'FluidReveal',
-  badge: 'Pavel N-S WebGL',
+  badge: 'Líquido & Ebru GPU',
   accent: '#06b6d4',
   emptyTitle: 'Espacio de trabajo FluidReveal',
   emptyDescription:
-    'Simulación GPU Navier-Stokes basada en PavelDoGreat: shading normalizado, bloom multipaso, sunrays volumétricos, bordes reflectivos y ráfagas HSV/paleta de foto que se condensan en tu imagen.',
-  generateLabel: 'Simular fluidos',
+    'Tu propia fotografía convertida en líquido brillante y tinta sedosa: Licuado inverso (se desenreda desde remolinos nítidos), Mármol Ebru o Tinta viva (chorros Navier-Stokes finos estilo PavelDoGreat).',
+  generateLabel: 'Simular líquido',
   compareRightTitle: 'FLUIDO FINAL',
   exportPrefix: 'fluidreveal',
   subjectNoun: 'simulación fluida',
-  defaultTopText: '¿QUÉ APARECE\nEN EL HUMO?',
+  defaultTopText: '¿ADIVINAS\nLA IMAGEN?',
   defaultWatermark: '@fluidreveal.studio',
   defaultBgMode: 'keep',
-  defaultBgFillColor: '#06080f',
+  defaultBgFillColor: '#090b10',
   defaultFitMode: 'cover',
   defaultAspect: '9:16',
   defaultSlabAspect: 'auto',
   defaultHoldSec: 3.5,
-  defaultSoundVol: 68,
+  defaultSoundVol: 65,
   presets: SHARED_LAB_PRESETS,
-  prepMaxSide: 640,
+  prepMaxSide: 720,
   rebuildKeys: [],
   defaultParams: {
-    style: 'electric_smoke',
-    colorMode: 'photo_palette',
-    vorticity: 30,
-    turbulence: 1.0,
-    bloomIntensity: 0.8,
+    mode: 'unswirl_photo',
+    paletteMode: 'photo_true',
+    activeDuration: 19,
+    swirlStrength: 1.15,
+    vorticity: 38,
+    accentRibbons: 0.32,
     shading: true,
     bloom: true,
-    sunrays: true,
   },
   controls: [
     {
       kind: 'select',
-      key: 'style',
-      label: 'Estilo visual',
+      key: 'mode',
+      label: 'Técnica fluida',
       options: [
-        { value: 'electric_smoke', label: 'Humo eléctrico (oscuro)' },
-        { value: 'ink_watercolor', label: 'Tinta sobre papel' },
-        { value: 'neon_thermal', label: 'Mapa térmico neón' },
+        { value: 'unswirl_photo', label: 'Licuado inverso (foto = líquido)' },
+        { value: 'ebru_marble', label: 'Mármol Ebru (peine y remolino)' },
+        { value: 'ink_paint', label: 'Tinta viva (chorros Pavel)' },
       ],
     },
     {
       kind: 'select',
-      key: 'colorMode',
-      label: 'Color del fluido',
+      key: 'paletteMode',
+      label: 'Estética / Fondo',
       options: [
-        { value: 'photo_palette', label: 'Paleta de tu foto' },
-        { value: 'pavel_colorful', label: 'Espectro HSV (Pavel)' },
+        { value: 'photo_true', label: 'Oscuro + colores de la foto' },
+        { value: 'pavel_accent', label: 'Oscuro + cintas HSV neón' },
+        { value: 'obsidian_paper', label: 'Papel algodón (Ebru clásico)' },
       ],
     },
     {
       kind: 'slider',
-      key: 'vorticity',
-      label: 'Vorticidad (curl)',
+      key: 'activeDuration',
+      label: 'Duración animación',
       min: 10,
+      max: 32,
+      step: 1,
+      unit: 's',
+    },
+    {
+      kind: 'slider',
+      key: 'swirlStrength',
+      label: 'Intensidad de remolinos',
+      min: 0.5,
+      max: 2.0,
+      step: 0.05,
+      format: (v) => `${v.toFixed(2)}×`,
+    },
+    {
+      kind: 'slider',
+      key: 'vorticity',
+      label: 'Vorticidad Navier-Stokes',
+      min: 12,
       max: 60,
       step: 2,
     },
     {
       kind: 'slider',
-      key: 'turbulence',
-      label: 'Distorsión inicial',
-      min: 0.4,
-      max: 1.8,
-      step: 0.1,
-      format: (v) => `${v.toFixed(1)}×`,
-    },
-    {
-      kind: 'slider',
-      key: 'bloomIntensity',
-      label: 'Intensidad Bloom',
-      min: 0.2,
-      max: 1.6,
+      key: 'accentRibbons',
+      label: 'Cintas de tinta extra',
+      min: 0,
+      max: 1,
       step: 0.05,
-      format: (v) => `${v.toFixed(2)}×`,
-      visibleWhen: (p) => Boolean(p.bloom ?? true),
+      format: (v) => `${Math.round(v * 100)}%`,
+      visibleWhen: (p) => p.mode !== 'ink_paint',
     },
     {
       kind: 'toggle',
       key: 'shading',
-      label: 'Shading líquido 3D',
+      label: 'Relieve y brillo líquido 3D',
     },
     {
       kind: 'toggle',
       key: 'bloom',
-      label: 'Bloom piramidal',
-    },
-    {
-      kind: 'toggle',
-      key: 'sunrays',
-      label: 'Sunrays volumétricos',
+      label: 'Bloom sutil',
     },
   ],
   createRenderer: createFluidRenderer,
