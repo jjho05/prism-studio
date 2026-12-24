@@ -239,9 +239,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
   const handleResetParams = useCallback(() => {
     if (snapshot.exporting || snapshot.isPreparing) return;
+    const patch: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(def.defaultParams)) {
-      if (params[k] !== v) engine.updateParam(k, v);
+      if (params[k] !== v) patch[k] = v;
     }
+    if (Object.keys(patch).length > 0) engine.updateParams(patch);
     engine.reportNotice('Ajustes restablecidos a los valores base.', false);
   }, [def.defaultParams, engine, params, snapshot.exporting, snapshot.isPreparing]);
 
@@ -529,7 +531,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             </button>
           }
         >
-          {activeTab === 'source' && (
+          <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
             <StudioSourceSection
               hasImage={snapshot.hasImage}
               imageName={snapshot.imageName}
@@ -626,7 +628,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 />
               </div>
             </StudioSourceSection>
-          )}
+          </div>
 
           {activeTab === 'motor' && (
             <>

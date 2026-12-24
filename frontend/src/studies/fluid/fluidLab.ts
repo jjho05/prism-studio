@@ -471,7 +471,7 @@ interface StrokeState {
 function createFluidRenderer(): LabRendererHandle {
   const SIM_RES = 128;
   const DYE_RES = 512;
-  const BLOOM_LEVELS = 5;
+  const BLOOM_LEVELS = 3;
 
   let renderer: THREE.WebGLRenderer | null = null;
   let quadScene: THREE.Scene | null = null;
@@ -555,12 +555,17 @@ function createFluidRenderer(): LabRendererHandle {
         powerPreference: 'high-performance',
       });
     }
-    renderer.setSize(w, h, false);
+    if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+      renderer.setSize(w, h, false);
+    }
     renderer.setPixelRatio(1);
 
     if (!quadScene) {
-      const isWebGL2 = renderer.capabilities.isWebGL2;
-      const fboType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+      const gl = renderer.getContext();
+      const canHalfFloat =
+        renderer.capabilities.isWebGL2 &&
+        Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+      const fboType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
       const rtOpts: THREE.RenderTargetOptions = {
         type: fboType,
         format: THREE.RGBAFormat,
@@ -907,11 +912,11 @@ function createFluidRenderer(): LabRendererHandle {
       resetStrokes(3.14);
       const aspect = ctx.width / Math.max(1, ctx.height);
       const colorTheme = (params.colorTheme as FluidColorTheme) || 'pavel_hsv';
-      const curlVal = Number(params.vorticity ?? 38);
-      // Warm up with Pavel-style random splat bursts so frame 0 opens in dramatic living chaos!
+      const curlVal = Number(params.vorticity ?? 40);
+      // Warm up with Pavel-style random splat bursts and preserve frame 0 state (lastRenderTime = 0)
       multipleSplats(10, aspect, colorTheme, 1.7);
       for (let i = 0; i < 20; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
-      lastRenderTime = -1;
+      lastRenderTime = 0;
       lastSwooshBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
@@ -927,29 +932,29 @@ function createFluidRenderer(): LabRendererHandle {
       const mode = (params.mode as FluidMode) || 'pavel_chaos';
       const modeNum = mode === 'ebru_full' ? 2 : mode === 'unswirl_full' ? 1 : 0;
       const colorTheme = (params.colorTheme as FluidColorTheme) || 'pavel_hsv';
-      const curlVal = Number(params.vorticity ?? 38);
-      const swirlAmp = Number(params.swirlStrength ?? 1.25);
+      const curlVal = Number(params.vorticity ?? 40);
+      const swirlAmp = Number(params.swirlStrength ?? 1.3);
       const shading = Boolean(params.shading ?? true);
       const bloom = Boolean(params.bloom ?? true);
       const sunrays = Boolean(params.sunrays ?? true);
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const energy = isPreview ? 0.15 : Math.max(0, 1 - rawP * 0.92);
+      const rawP = isPreview ? 0.54 : Math.max(0, Math.min(1, timeSec / activeDur));
+      const energy = isPreview ? 0.45 : Math.max(0, 1 - rawP * 0.92);
 
       if (isPreview) {
-        stepFluid(0.016, aspect, curlVal, colorTheme, 0.25);
-      } else if (lastRenderTime < 0 || Math.abs(timeSec - lastRenderTime) > 0.35) {
+        stepFluid(0.016, aspect, curlVal, colorTheme, 0.45);
+      } else if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01 || timeSec - lastRenderTime > 0.35) {
         clearFbos();
         resetStrokes(3.14 + Math.floor(timeSec * 0.5) * 2.1);
         multipleSplats(11, aspect, colorTheme, 4.3 + timeSec * 0.7);
         const steps = 22;
         for (let i = 0; i < steps; i++) stepFluid(0.02, aspect, curlVal, colorTheme, Math.max(0.35, energy));
-      } else {
-        const dt = Math.max(0.012, Math.min(0.032, timeSec - lastRenderTime));
+      } else if (timeSec - lastRenderTime > 1e-4) {
+        const dt = Math.max(0.012, Math.min(0.0334, timeSec - lastRenderTime));
         stepFluid(dt, aspect, curlVal, colorTheme, energy);
       }
-      lastRenderTime = timeSec;
+      if (!isPreview) lastRenderTime = timeSec;
 
       updatePost(bloom, sunrays);
 
@@ -1073,7 +1078,7 @@ export const FLUID_LAB: LabDefinition = {
   defaultSoundVol: 65,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 720,
-  rebuildKeys: [],
+  rebuildKeys: ['activeDuration'],
   defaultParams: {
     mode: 'pavel_chaos',
     colorTheme: 'pavel_hsv',

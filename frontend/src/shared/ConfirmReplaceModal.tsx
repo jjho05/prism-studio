@@ -44,6 +44,8 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   useEffect(() => {
     if (!isOpen) return undefined;
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
     const getFocusable = (): HTMLElement[] => {
       if (!dialogRef.current) return [];
@@ -89,10 +91,13 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
     window.addEventListener('keydown', onKeyDown, true);
     const focusables = getFocusable();
     const primaryBtn = dialogRef.current?.querySelector<HTMLElement>('[data-primary-confirm="true"]');
-    (primaryBtn && !primaryBtn.hasAttribute('disabled') ? primaryBtn : focusables[0])?.focus();
+    const targetFocus =
+      primaryBtn && !primaryBtn.hasAttribute('disabled') ? primaryBtn : focusables[0] || dialogRef.current;
+    targetFocus?.focus();
 
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
+      document.body.style.overflow = prevOverflow;
       const prev = prevFocusRef.current;
       prevFocusRef.current = null;
       if (prev && document.contains(prev)) {
@@ -120,6 +125,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         className="confirm-modal"
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         aria-describedby={descId}
       >

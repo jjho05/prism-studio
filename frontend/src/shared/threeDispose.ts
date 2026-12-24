@@ -7,6 +7,21 @@ function disposeMaterial(mat: THREE.Material, sharedTextures?: Set<THREE.Texture
       val.dispose();
     }
   }
+  const uniforms = (mat as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms;
+  if (uniforms && typeof uniforms === 'object') {
+    for (const u of Object.values(uniforms)) {
+      const uv = u?.value;
+      if (uv instanceof THREE.Texture && !sharedTextures?.has(uv)) {
+        uv.dispose();
+      } else if (Array.isArray(uv)) {
+        for (const item of uv) {
+          if (item instanceof THREE.Texture && !sharedTextures?.has(item)) {
+            item.dispose();
+          }
+        }
+      }
+    }
+  }
   mat.dispose();
 }
 

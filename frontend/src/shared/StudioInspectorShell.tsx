@@ -217,8 +217,8 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
           </div>
 
           <div className="macos-inspector-scroll">
-            {activeTab === 'export' && canExportTab ? (
-              <div className="macos-section macos-section-last">
+            {canExportTab && (
+              <div className={`macos-section macos-section-last ${activeTab === 'export' ? '' : 'studio-tab-hidden'}`}>
                 <div className="studio-field-stack">
                   <span className="studio-field-label">Formato de salida</span>
                   <div className="studio-export-grid" role="group" aria-label="Formato de exportación">
@@ -264,9 +264,10 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                     : `Exportar video ${videoFormat.toUpperCase()}`}
                 </button>
               </div>
-            ) : (
-              children
             )}
+            <div className={activeTab === 'export' && canExportTab ? 'studio-tab-hidden' : undefined}>
+              {children}
+            </div>
           </div>
 
           {(footerCta || footerMeta) && (

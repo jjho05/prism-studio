@@ -443,7 +443,7 @@ function createRubikMosaicRenderer(): LabRendererHandle {
         cubesX: Number(params.cubesX ?? 18),
         paletteId: ((params.palette as RubikPaletteId) || 'adaptive_6'),
         ditherMethod: ((params.ditherMethod as DitherMethod) || 'error_diffusion'),
-        ditherGrain: Number(params.ditherGrain ?? 0.45),
+        ditherGrain: Number(params.ditherGrain ?? 0.44),
         saturation: Number(params.saturation ?? 1.18),
       });
       tilesX = q.tilesX;
@@ -506,9 +506,14 @@ function createRubikMosaicRenderer(): LabRendererHandle {
         rebuildRackFrame();
         rebuildMeshes();
       } else {
-        renderer.setSize(w, h, false);
-        camera.aspect = w / Math.max(1, h);
-        camera.updateProjectionMatrix();
+        if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+          renderer.setSize(w, h, false);
+        }
+        const nextAspect = w / Math.max(1, h);
+        if (Math.abs(camera.aspect - nextAspect) > 1e-4) {
+          camera.aspect = nextAspect;
+          camera.updateProjectionMatrix();
+        }
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
@@ -600,7 +605,13 @@ function createRubikMosaicRenderer(): LabRendererHandle {
       // Dramatic 3/4 gallery angle showing TRUE 1:1:1 cubic depth -> crisp frontal hero reveal!
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
-      const fitDist = Math.max(worldW, worldH * (w / Math.max(1, h))) * (isPortrait ? 3.1 : 2.38);
+      const aspect = w / Math.max(1, h);
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov ?? 36) * 0.5));
+      const safeW = isPortrait ? 0.78 : 0.72;
+      const safeH = isPortrait ? 0.54 : 0.62;
+      const dW = (worldW * 0.5) / (tanHalfFov * aspect * safeW);
+      const dH = (worldH * 0.5) / (tanHalfFov * safeH);
+      const fitDist = Math.max(dW, dH);
       const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
 
       let yaw = 0, camPitch = 0, dist = finalDist;
@@ -719,7 +730,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 72,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cubesX', 'palette', 'ditherMethod', 'ditherGrain', 'saturation', 'order'],
+  rebuildKeys: ['cubesX', 'palette', 'ditherMethod', 'ditherGrain', 'saturation', 'order', 'activeDuration'],
   defaultParams: {
     cubesX: 18,
     palette: 'adaptive_6',

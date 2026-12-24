@@ -637,9 +637,14 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         ensureScene(w, h, theme);
         rebuildDiceMesh(theme);
       } else {
-        renderer.setSize(w, h, false);
-        camera.aspect = w / Math.max(1, h);
-        camera.updateProjectionMatrix();
+        if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+          renderer.setSize(w, h, false);
+        }
+        const nextAspect = w / Math.max(1, h);
+        if (Math.abs(camera.aspect - nextAspect) > 1e-4) {
+          camera.aspect = nextAspect;
+          camera.updateProjectionMatrix();
+        }
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);

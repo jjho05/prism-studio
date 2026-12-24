@@ -53,9 +53,12 @@ export function useGuardedSourceAction(params: {
     }
   };
 
+  const confirmBusyRef = useRef(false);
+  confirmBusyRef.current = confirmBusy;
+
   const requestAction = useCallback((action: PendingSourceAction): Promise<void> => {
     const cur = latestRef.current;
-    if (cur.isBusy) {
+    if (cur.isBusy || confirmBusyRef.current) {
       cur.onBusyNotice('Espera a que termine la operación actual antes de cambiar de imagen.');
       return Promise.resolve();
     }
@@ -76,9 +79,9 @@ export function useGuardedSourceAction(params: {
     if (!pendingAction || confirmBusy) return;
     const act = pendingAction;
     setConfirmBusy(true);
-    setPendingAction(null);
     try {
       await act.execute();
+      setPendingAction(null);
     } catch (err) {
       reportError(err);
     } finally {

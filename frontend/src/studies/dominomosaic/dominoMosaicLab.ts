@@ -159,6 +159,9 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let camera: THREE.PerspectiveCamera | null = null;
   let floorMesh: THREE.Mesh | null = null;
   let floorTex: THREE.CanvasTexture | null = null;
+  let hemiLight: THREE.HemisphereLight | null = null;
+  let keyLight: THREE.DirectionalLight | null = null;
+  let rimLight: THREE.DirectionalLight | null = null;
   let dominoMesh: THREE.InstancedMesh | null = null;
   let dominoGeo: THREE.BoxGeometry | null = null;
   let dominoMat: THREE.MeshPhysicalMaterial | null = null;
@@ -204,26 +207,26 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       scene.environment = envRT.texture;
       scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
 
-      const hemi = new THREE.HemisphereLight('#fffdf8', '#8f7d67', floorId === 'slate_dark' ? 0.6 : 0.95);
-      scene.add(hemi);
+      hemiLight = new THREE.HemisphereLight('#fffdf8', '#8f7d67', floorId === 'slate_dark' ? 0.6 : 0.95);
+      scene.add(hemiLight);
 
-      const key = new THREE.DirectionalLight('#fff6e5', floorId === 'slate_dark' ? 2.15 : 1.75);
-      key.position.set(12, 16, 10);
-      key.castShadow = true;
-      key.shadow.mapSize.set(2048, 2048);
-      key.shadow.camera.left = -12;
-      key.shadow.camera.right = 12;
-      key.shadow.camera.top = 12;
-      key.shadow.camera.bottom = -14;
-      key.shadow.camera.near = 2;
-      key.shadow.camera.far = 48;
-      key.shadow.bias = -0.00035;
-      key.shadow.normalBias = 0.018;
-      scene.add(key);
+      keyLight = new THREE.DirectionalLight('#fff6e5', floorId === 'slate_dark' ? 2.15 : 1.75);
+      keyLight.position.set(12, 16, 10);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.camera.left = -12;
+      keyLight.shadow.camera.right = 12;
+      keyLight.shadow.camera.top = 12;
+      keyLight.shadow.camera.bottom = -14;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 48;
+      keyLight.shadow.bias = -0.00035;
+      keyLight.shadow.normalBias = 0.018;
+      scene.add(keyLight);
 
-      const rim = new THREE.DirectionalLight('#dbeafe', floorId === 'slate_dark' ? 0.65 : 0.45);
-      rim.position.set(-14, 9, -12);
-      scene.add(rim);
+      rimLight = new THREE.DirectionalLight('#dbeafe', floorId === 'slate_dark' ? 0.65 : 0.45);
+      rimLight.position.set(-14, 9, -12);
+      scene.add(rimLight);
 
       const fGeo = new THREE.PlaneGeometry(90, 90);
       fGeo.rotateX(-Math.PI / 2);
@@ -249,6 +252,9 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       scene.background = new THREE.Color(spec.bg);
       scene.fog = new THREE.Fog(spec.fog, 22, 68);
       scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
+      if (hemiLight) hemiLight.intensity = floorId === 'slate_dark' ? 0.6 : 0.95;
+      if (keyLight) keyLight.intensity = floorId === 'slate_dark' ? 2.15 : 1.75;
+      if (rimLight) rimLight.intensity = floorId === 'slate_dark' ? 0.65 : 0.45;
       curFloor = floorId;
     }
 
@@ -542,9 +548,14 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         ensureScene(w, h, floorId);
         rebuildMesh(floorId);
       } else {
-        renderer.setSize(w, h, false);
-        camera.aspect = w / Math.max(1, h);
-        camera.updateProjectionMatrix();
+        if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+          renderer.setSize(w, h, false);
+        }
+        const nextAspect = w / Math.max(1, h);
+        if (Math.abs(camera.aspect - nextAspect) > 1e-4) {
+          camera.aspect = nextAspect;
+          camera.updateProjectionMatrix();
+        }
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
@@ -581,7 +592,13 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       // ─── 3-Act Cinematic Tracking Camera (Hevesh5 Drone Choreography!) ───
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
-      const fitDist = Math.max(worldW, worldD * (w / Math.max(1, h))) * (isPortrait ? 3.12 : 2.32);
+      const aspect = w / Math.max(1, h);
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov ?? 36) * 0.5));
+      const safeW = isPortrait ? 0.78 : 0.72;
+      const safeH = isPortrait ? 0.50 : 0.60;
+      const dW = (worldW * 0.5) / (tanHalfFov * aspect * safeW);
+      const dH = (worldD * 0.5) / (tanHalfFov * safeH);
+      const fitDist = Math.max(dW, dH);
       const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
 
       let camX = 0, camY = finalDist, camZ = 0.01;
@@ -720,7 +737,7 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 75,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cols', 'colorMode', 'floor', 'wave'],
+  rebuildKeys: ['cols', 'colorMode', 'floor', 'wave', 'activeDuration'],
   defaultParams: {
     cols: 120,
     colorMode: 'full_color',

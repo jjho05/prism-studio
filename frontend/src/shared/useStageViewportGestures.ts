@@ -100,12 +100,19 @@ export function useStageViewportGestures(params: {
     [maxZoom, minZoom],
   );
 
-  // Smooth wheel zoom anchored under pointer
+  // Smooth wheel zoom anchored under pointer (skips Piano Roll scrolling & non-pinch mobile scroll)
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return undefined;
 
     const handleWheel = (e: WheelEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target && target.closest('.sf-pianoroll-scroll, .sf-pianoroll-wrap')) {
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && window.innerWidth <= 960 && !el.closest('.is-stage-fullscreen')) {
+        return;
+      }
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       const cx = rect.width * 0.5;
@@ -113,8 +120,14 @@ export function useStageViewportGestures(params: {
       const mx = e.clientX - rect.left - cx;
       const my = e.clientY - rect.top - cy;
 
+      const deltaY =
+        e.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? e.deltaY * 16
+          : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? e.deltaY * 400
+            : e.deltaY;
       const intensity = e.ctrlKey ? 0.009 : 0.0018;
-      const factor = Math.exp(-e.deltaY * intensity);
+      const factor = Math.exp(-deltaY * intensity);
       const prevZoom = zoomRef.current;
       const nextZoom = Math.max(minZoom, Math.min(maxZoom, prevZoom * factor));
       const ratio = nextZoom / prevZoom;
@@ -130,9 +143,23 @@ export function useStageViewportGestures(params: {
       setPan(nextPan);
     };
 
+    const handleLostCapture = () => {
+      if (dragRef.current.active) {
+        dragRef.current.active = false;
+        dragRef.current.capturing = false;
+        dragRef.current.pointerId = -1;
+        setIsPanning(false);
+        onCustomDragEnd?.();
+      }
+    };
+
     el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleWheel);
-  }, [hostRef, maxZoom, minZoom]);
+    el.addEventListener('lostpointercapture', handleLostCapture);
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('lostpointercapture', handleLostCapture);
+    };
+  }, [hostRef, maxZoom, minZoom, onCustomDragEnd]);
 
   const shouldIgnoreStageTarget = (target: HTMLElement): boolean =>
     Boolean(
@@ -167,7 +194,11 @@ export function useStageViewportGestures(params: {
     };
 
     if (shouldCapture) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        dragRef.current.capturing = false;
+      }
     }
   };
 

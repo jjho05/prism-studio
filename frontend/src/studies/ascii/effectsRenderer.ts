@@ -181,6 +181,8 @@ export class AsciiEffectProcessor {
   private bloomCtx: CanvasRenderingContext2D;
   private fxCanvas: HTMLCanvasElement;
   private fxCtx: CanvasRenderingContext2D;
+  private rgbCanvas: HTMLCanvasElement | null = null;
+  private rgbCtx: CanvasRenderingContext2D | null = null;
   private bakedEffectCanvas: HTMLCanvasElement;
   private bakedKey = '';
 
@@ -685,7 +687,7 @@ export class AsciiEffectProcessor {
             const sx = Math.min(this.srcW - 1, Math.max(0, Math.floor((px / w) * this.srcW)));
             const sy = Math.min(this.srcH - 1, Math.max(0, Math.floor((py / h) * this.srcH)));
             const o = (sy * this.srcW + sx) * 4;
-            const ink = clamp01(sc.pick(this.srcPixels[o], this.srcPixels[o + 1], this.srcPixels[o + 2]));
+            const ink = clamp01(sc.pick(tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]));
             const rad = step * 0.56 * Math.sqrt(ink) * Math.min(1.2, strength);
             if (rad < 0.7) continue;
             ctx.beginPath();
@@ -1025,7 +1027,7 @@ export class AsciiEffectProcessor {
       for (let q = 0; q < 4; q++) {
         const [darkC, lightC] = quads[q];
         for (let i = 0; i < this.srcW * this.srcH; i++) {
-          const lum = clamp01(this.srcLum[i]);
+          const lum = clamp01(tonedLum[i]);
           const poster = lum < 0.35 ? 0 : lum < 0.65 ? 0.52 : 1.0;
           const o = i * 4;
           out[o] = darkC[0] + (lightC[0] - darkC[0]) * poster;
@@ -1423,7 +1425,16 @@ export class AsciiEffectProcessor {
         } else if (eff === 'hammered' || eff === 'jello') {
           sx = x + Math.sin(x * 0.16) * Math.cos(y * 0.14) * 10 * strength;
           sy = y + Math.cos(x * 0.13) * Math.sin(y * 0.17) * 10 * strength;
-        } else if (eff === 'diamond_glass' || eff === 'hexagon_glass' || eff === 'chevron_prism') {
+        } else if (eff === 'hexagon_glass') {
+          const hexS = Math.max(12, 22 / Math.max(0.6, strength * 0.75));
+          const rowH = hexS * 0.866;
+          const hr = Math.round(y / rowH);
+          const xOff = (hr & 1) * hexS * 0.5;
+          const cxHex = Math.round((x - xOff) / hexS) * hexS + xOff;
+          const cyHex = hr * rowH;
+          sx = cxHex + (x - cxHex) * 0.35 * strength;
+          sy = cyHex + (y - cyHex) * 0.35 * strength;
+        } else if (eff === 'diamond_glass' || eff === 'chevron_prism') {
           const pSize = 18;
           const px = ((x + (eff === 'chevron_prism' ? Math.abs((y % 36) - 18) : 0)) % pSize) / pSize - 0.5;
           const py = ((y % pSize) / pSize) - 0.5;
@@ -1597,9 +1608,11 @@ export class AsciiEffectProcessor {
     const rawP = isPreview ? 1 : clamp01(timeSec / activeDur);
     const isReveal = rawP >= 0.999;
 
-    // Compose reveal into fxCanvas before Post-FX stack
-    this.fxCanvas.width = iw;
-    this.fxCanvas.height = ih;
+    // Compose reveal into fxCanvas before Post-FX stack (avoid reallocating when unchanged)
+    if (this.fxCanvas.width !== iw || this.fxCanvas.height !== ih) {
+      this.fxCanvas.width = iw;
+      this.fxCanvas.height = ih;
+    }
     const fCtx = this.fxCtx;
     fCtx.fillStyle = pal.bg;
     fCtx.fillRect(0, 0, iw, ih);
@@ -1680,8 +1693,12 @@ export class AsciiEffectProcessor {
       ctx.clip();
     }
 
-    // 1. Glitch tear bands
+    // 1. Glitch tear bands (clipped cleanly to viewport rect)
     if (params.fxGlitch > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, iw, ih);
+      ctx.clip();
       ctx.drawImage(this.fxCanvas, ox, oy);
       const tick = Math.floor(timeSec * 12);
       const slices = Math.ceil(params.fxGlitch * 10);
@@ -1693,26 +1710,52 @@ export class AsciiEffectProcessor {
           ctx.drawImage(this.fxCanvas, 0, sy, iw, sh, ox + shift, oy + sy, iw, sh);
         }
       }
+      ctx.restore();
     } else {
       ctx.drawImage(this.fxCanvas, ox, oy);
     }
 
-    // 2. RGB Split / Chromatic Aberration overlay
+    // 2. Real horizontal R/B channel chromatic aberration
     if (params.fxRgbSplit > 0.5) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(0.45, params.fxRgbSplit / 28);
-      ctx.drawImage(this.fxCanvas, ox + params.fxRgbSplit, oy);
-      ctx.drawImage(this.fxCanvas, ox - params.fxRgbSplit, oy);
-      ctx.restore();
+      const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
+      if (!this.rgbCanvas) {
+        this.rgbCanvas = document.createElement('canvas');
+        this.rgbCtx = this.rgbCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (this.rgbCanvas.width !== iw || this.rgbCanvas.height !== ih) {
+        this.rgbCanvas.width = iw;
+        this.rgbCanvas.height = ih;
+      }
+      if (this.rgbCtx) {
+        const srcImg = fCtx.getImageData(0, 0, iw, ih);
+        const sData = srcImg.data;
+        const dstImg = this.rgbCtx.createImageData(iw, ih);
+        const dData = dstImg.data;
+        for (let y = 0; y < ih; y++) {
+          const rowBase = y * iw;
+          for (let x = 0; x < iw; x++) {
+            const idx = (rowBase + x) * 4;
+            const rx = Math.min(iw - 1, x + off);
+            const bx = Math.max(0, x - off);
+            dData[idx] = sData[(rowBase + rx) * 4];
+            dData[idx + 1] = sData[idx + 1];
+            dData[idx + 2] = sData[(rowBase + bx) * 4 + 2];
+            dData[idx + 3] = sData[idx + 3];
+          }
+        }
+        this.rgbCtx.putImageData(dstImg, 0, 0);
+        ctx.drawImage(this.rgbCanvas, ox, oy);
+      }
     }
 
     // 3. Additive Bloom glow
     if (params.fxBloom > 0.02) {
       const bw = Math.max(64, Math.round(iw / 6));
       const bh = Math.max(64, Math.round(ih / 6));
-      this.bloomCanvas.width = bw;
-      this.bloomCanvas.height = bh;
+      if (this.bloomCanvas.width !== bw || this.bloomCanvas.height !== bh) {
+        this.bloomCanvas.width = bw;
+        this.bloomCanvas.height = bh;
+      }
       this.bloomCtx.clearRect(0, 0, bw, bh);
       this.bloomCtx.drawImage(this.fxCanvas, 0, 0, bw, bh);
       ctx.save();

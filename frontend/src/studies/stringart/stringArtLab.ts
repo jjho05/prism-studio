@@ -94,7 +94,7 @@ function createStringArtRenderer(): LabRendererHandle {
   return {
     getBaseDurationSec: (_params, holdSec) => 12.5 + holdSec,
     getSummaryMeta: (params) => {
-      const n = plan?.chords.length ?? Number(params.lineCount || 2400);
+      const n = plan?.chords.length ?? Number(params.lineCount || 2600);
       return `${params.nailCount} clavos · ${n} cuerdas`;
     },
     getPhaseLabel: (prog, isReveal) =>
@@ -109,7 +109,7 @@ function createStringArtRenderer(): LabRendererHandle {
         frame: (params.frame as StringArtFrame) || 'rect_auto',
         mode: (params.mode as StringArtMode) || 'black_on_white',
         solverMode: (params.solverMode as StringArtSolverMode) || 'avg',
-        contrastBoost: Number(params.contrast ?? 1.25),
+        contrastBoost: Number(params.contrast ?? 1.28),
         threadOpacity: Number(params.threadOpacity ?? 0.24),
       });
       cachedPlanRef = null;
@@ -239,6 +239,8 @@ function createStringArtRenderer(): LabRendererHandle {
     dispose: () => {
       plan = null;
       cachedPlanRef = null;
+      cacheCanvas.width = 0;
+      cacheCanvas.height = 0;
     },
   };
 }

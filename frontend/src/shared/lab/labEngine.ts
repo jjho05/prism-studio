@@ -60,6 +60,7 @@ export class GenerativeLabEngine {
   private imageName = '';
   private activePresetId = '';
   private sourceSeq = 0;
+  private loadSeq = 0;
 
   private activeViewTab: LabStageTab = 'preview';
   private compareOriginal = false;
@@ -87,6 +88,7 @@ export class GenerativeLabEngine {
   private dragBaseY = 0;
   private dragAccumX = 0;
   private dragAccumY = 0;
+  private dragActive = false;
 
   constructor(def: LabDefinition) {
     this.def = def;
@@ -216,7 +218,7 @@ export class GenerativeLabEngine {
 
   private computeScaledDuration(): number {
     const base = this.renderer.getBaseDurationSec(this.params, this.config.revealHoldSec);
-    return Math.max(2.0, base / Math.max(0.3, this.config.animSpeed));
+    return Math.max(2.0, base / Math.max(0.25, this.config.animSpeed));
   }
 
   private rebuildProcessedImage(): void {
@@ -314,11 +316,14 @@ export class GenerativeLabEngine {
 
   public async loadImageFile(file: File): Promise<void> {
     if (this.exporting) return;
+    const seq = ++this.loadSeq;
     const url = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(url, false);
+      if (seq !== this.loadSeq || this.exporting) return;
       this.applyNewSourceCanvas(cloneSourceToCanvas(img), file.name, '');
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.reportNotice(err instanceof Error ? err.message : 'No se pudo leer el archivo.', true);
     } finally {
       URL.revokeObjectURL(url);
@@ -329,6 +334,7 @@ export class GenerativeLabEngine {
     if (this.exporting) return;
     const clean = unwrapClientImageUrl(raw.trim());
     if (!clean) return;
+    const seq = ++this.loadSeq;
     const isData = /^data:image\//i.test(clean);
     const label = isData
       ? 'imagen_portapapeles.png'
@@ -336,13 +342,17 @@ export class GenerativeLabEngine {
     this.reportNotice('Cargando enlace…', false);
     try {
       const img = await loadImageElement(clean, !isData);
+      if (seq !== this.loadSeq || this.exporting) return;
       this.applyNewSourceCanvas(cloneSourceToCanvas(img), label, '');
     } catch {
+      if (seq !== this.loadSeq) return;
       if (!isData && /^https?:\/\//i.test(clean)) {
         try {
           const resp = await fetch(clean, { mode: 'cors' });
+          if (seq !== this.loadSeq || this.exporting) return;
           if (!resp.ok) throw new Error('Error de red');
           const blob = await resp.blob();
+          if (seq !== this.loadSeq || this.exporting) return;
           const f = new File([blob], label, { type: blob.type || 'image/png' });
           await this.loadImageFile(f);
           return;
@@ -350,6 +360,7 @@ export class GenerativeLabEngine {
           // fall through
         }
       }
+      if (seq !== this.loadSeq) return;
       this.reportNotice('URL bloqueada por CORS o inválida; descarga la foto o pégala con Cmd/Ctrl+V.', true);
     }
   }
@@ -457,9 +468,22 @@ export class GenerativeLabEngine {
   }
 
   public updateParam(key: string, value: unknown): void {
+    this.updateParams({ [key]: value });
+  }
+
+  public updateParams(patch: Record<string, unknown>): void {
     if (this.exporting) return;
-    this.params = { ...this.params, [key]: value };
-    if (this.sourceCanvas && this.def.rebuildKeys.includes(key)) {
+    const keys = Object.keys(patch);
+    if (keys.length === 0) return;
+    this.params = { ...this.params, ...patch };
+    const affectsDuration = keys.includes('activeDuration');
+    if (affectsDuration && this.sourceCanvas) {
+      this.duration = this.computeScaledDuration();
+      this.currentTime = Math.min(this.currentTime, this.duration);
+    }
+    const needsRebuild =
+      this.sourceCanvas && keys.some((k) => this.def.rebuildKeys.includes(k));
+    if (needsRebuild) {
       if (this.activeViewTab === 'preview') {
         void this.prepareRendererForCurrentState(false);
       } else {
@@ -484,7 +508,7 @@ export class GenerativeLabEngine {
     if (tab !== 'preview') this.compareOriginal = false;
     if (tab !== 'simulation') this.pause();
     this.renderCurrentDisplay();
-    this.emit();
+    if (tab === 'simulation') this.emit();
   }
 
   public toggleCompareOriginal(): void {
@@ -542,9 +566,12 @@ export class GenerativeLabEngine {
   }
 
   public nudgeImageOffsetFromDrag(dx: number, dy: number, rectW: number, rectH: number): void {
-    if (this.dragAccumX === 0 && this.dragAccumY === 0) {
+    if (!this.dragActive) {
+      this.dragActive = true;
       this.dragBaseX = this.config.imageOffsetX;
       this.dragBaseY = this.config.imageOffsetY;
+      this.dragAccumX = 0;
+      this.dragAccumY = 0;
     }
     this.dragAccumX += dx;
     this.dragAccumY += dy;
@@ -560,6 +587,7 @@ export class GenerativeLabEngine {
   }
 
   public endImageOffsetDrag(): void {
+    this.dragActive = false;
     this.dragAccumX = 0;
     this.dragAccumY = 0;
     if (this.sourceCanvas && this.activeViewTab === 'preview') {
@@ -786,7 +814,10 @@ export class GenerativeLabEngine {
   }
 
   public async exportPng(): Promise<boolean> {
-    if (!this.processed) return false;
+    if (!this.processed || this.exporting || this.isPreparing) return false;
+    if (this.needsRegenerate) {
+      await this.prepareRendererForCurrentState(false);
+    }
     const res = getExportResolution(this.config.aspect);
     this.offscreenRender.width = res.width;
     this.offscreenRender.height = res.height;
@@ -807,11 +838,7 @@ export class GenerativeLabEngine {
   }
 
   public async exportVideo(format: SharedVideoFormat): Promise<void> {
-    if (this.exporting || !this.processed) return;
-    if (!this.hasGenerated) {
-      await this.prepareRendererForCurrentState(false);
-      this.hasGenerated = true;
-    }
+    if (this.exporting || this.isPreparing || !this.processed) return;
     this.stopLoop();
     this.exporting = true;
     this.abortExport = false;
@@ -819,16 +846,24 @@ export class GenerativeLabEngine {
     this.exportMessage = 'Preparando render…';
     this.emit();
 
-    const res = getExportResolution(this.config.aspect);
-    this.offscreenRender.width = res.width;
-    this.offscreenRender.height = res.height;
-    const fps = 30;
-    const dur = this.computeScaledDuration();
-    this.duration = dur;
-    const totalFrames = Math.max(30, Math.round(dur * fps));
-    const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
-
     try {
+      if (!this.hasGenerated || this.needsRegenerate) {
+        await this.prepareRendererForCurrentState(false);
+        this.hasGenerated = true;
+      }
+      if (this.abortExport) {
+        throw new Error('Exportación cancelada.');
+      }
+
+      const res = getExportResolution(this.config.aspect);
+      this.offscreenRender.width = res.width;
+      this.offscreenRender.height = res.height;
+      const fps = 30;
+      const dur = this.computeScaledDuration();
+      this.duration = dur;
+      const totalFrames = Math.max(30, Math.round(dur * fps));
+      const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
+
       const result = await exportEncodedVideoPipeline({
         width: res.width,
         height: res.height,
@@ -889,6 +924,13 @@ export class GenerativeLabEngine {
 
   public dispose(): void {
     this.stopLoop();
+    this.sourceCanvas = null;
+    this.processed = null;
+    this.compareSourcePreview = null;
+    this.offscreenPreview.width = 0;
+    this.offscreenPreview.height = 0;
+    this.offscreenRender.width = 0;
+    this.offscreenRender.height = 0;
     this.renderer.dispose();
   }
 }
