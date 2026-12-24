@@ -1,4 +1,5 @@
-import { quantizeRgbPalette, type DitherMethod } from '../../shared/lab/dither';
+import { pickClosestRgbIndex, quantizeRgbPalette, type DitherMethod } from '../../shared/lab/dither';
+import { ASCII_CHARSET_PRESETS, ASCII_RETRO_PALETTES } from './asciiPresets';
 
 export type AsciiColorMode =
   | 'matrix_green'
@@ -41,6 +42,9 @@ export interface AsciiRenderParams {
   fxVignette: number;
   fxCurvature: boolean;
   directFrame?: boolean;
+  charSet?: string;
+  customChars?: string;
+  retroPalette?: string;
 }
 
 export interface PaletteSpec {
@@ -230,6 +234,15 @@ export class AsciiEffectProcessor {
     return this.srcW / Math.max(1, this.srcH);
   }
 
+  public getTextGrid(): { cols: number; rows: number; cellLum: Float32Array; cellRgb: Uint8Array } {
+    return {
+      cols: this.cols,
+      rows: this.rows,
+      cellLum: this.cellLum,
+      cellRgb: this.bakedRgb,
+    };
+  }
+
   public loadSource(preparedCanvas: HTMLCanvasElement, params: AsciiRenderParams): void {
     const aspect = preparedCanvas.width / Math.max(1, preparedCanvas.height);
     const maxDim = 360;
@@ -276,7 +289,7 @@ export class AsciiEffectProcessor {
   }
 
   private getParamKey(p: AsciiRenderParams): string {
-    return `${p.effect}|${p.colorMode}|${p.cols}|${p.strength.toFixed(2)}|${p.contrast.toFixed(2)}|${p.saturation.toFixed(2)}|${p.brightness.toFixed(2)}|${p.invert ? 1 : 0}|${p.ditherMethod}`;
+    return `${p.effect}|${p.colorMode}|${p.cols}|${p.strength.toFixed(2)}|${p.contrast.toFixed(2)}|${p.saturation.toFixed(2)}|${p.brightness.toFixed(2)}|${p.invert ? 1 : 0}|${p.ditherMethod}|${p.charSet || 'auto'}|${p.customChars || ''}|${p.retroPalette || 'auto'}`;
   }
 
   private ensureBaked(p: AsciiRenderParams, targetW: number, targetH: number): void {
@@ -376,13 +389,24 @@ export class AsciiEffectProcessor {
     const cellW = w / cols;
     const cellH = h / rows;
 
+    const activeRetro =
+      p.retroPalette && p.retroPalette !== 'auto'
+        ? ASCII_RETRO_PALETTES.find((rp) => rp.id === p.retroPalette)?.colors ?? null
+        : null;
+
     const sampleCell = (c: number, r: number): { r: number; g: number; b: number; l: number } => {
       const sx = Math.min(this.srcW - 1, Math.max(0, Math.floor(((c + 0.5) / cols) * this.srcW)));
       const sy = Math.min(this.srcH - 1, Math.max(0, Math.floor(((r + 0.5) / rows) * this.srcH)));
       const o = (sy * this.srcW + sx) * 4;
-      const rr = tonedPixels[o];
-      const gg = tonedPixels[o + 1];
-      const bb = tonedPixels[o + 2];
+      let rr = tonedPixels[o];
+      let gg = tonedPixels[o + 1];
+      let bb = tonedPixels[o + 2];
+      if (activeRetro && activeRetro.length >= 2) {
+        const pi = pickClosestRgbIndex(rr, gg, bb, activeRetro);
+        rr = activeRetro[pi][0];
+        gg = activeRetro[pi][1];
+        bb = activeRetro[pi][2];
+      }
       return { r: rr, g: gg, b: bb, l: luma(rr, gg, bb) / 255 };
     };
 
@@ -454,7 +478,11 @@ export class AsciiEffectProcessor {
     }
 
     if (eff in CHARSETS) {
-      const glyphs = CHARSETS[eff];
+      const custom = (p.customChars || '').trim();
+      const preset = p.charSet && p.charSet !== 'auto'
+        ? ASCII_CHARSET_PRESETS.find((cs) => cs.id === p.charSet)
+        : null;
+      const glyphs = custom.length >= 2 ? custom : (preset && preset.chars.length >= 2 ? preset.chars : CHARSETS[eff]);
       const fontSize = Math.max(7, Math.min(28, Math.min(cellW * 1.45, cellH * 1.08)));
       ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
@@ -1189,7 +1217,14 @@ export class AsciiEffectProcessor {
         rgb[i * 3 + 1] = tonedPixels[i * 4 + 1];
         rgb[i * 3 + 2] = tonedPixels[i * 4 + 2];
       }
-      const pal: Array<[number, number, number]> = p.colorMode === 'true_color'
+      const retro =
+        p.retroPalette && p.retroPalette !== 'auto'
+          ? ASCII_RETRO_PALETTES.find((rp) => rp.id === p.retroPalette)?.colors
+          : null;
+      const pal: Array<[number, number, number]> =
+        retro && retro.length >= 2
+          ? retro.map((c) => [c[0], c[1], c[2]])
+          : p.colorMode === 'true_color'
         ? [
             [14, 18, 28],
             [236, 240, 246],

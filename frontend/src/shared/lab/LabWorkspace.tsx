@@ -29,7 +29,33 @@ import { useStageFullscreen } from '../useStageFullscreen';
 import { useStageViewportGestures } from '../useStageViewportGestures';
 import type { SharedCanvasAspect, SharedVideoFormat } from '../videoExportCore';
 import type { GenerativeLabEngine } from './labEngine';
+import { StyleGalleryThumb } from './StyleGalleryThumb';
 import type { LabBaseConfig, LabControlDef, LabControlOption, LabSnapshot, LabStageTab } from './types';
+
+interface SavedUserRecipe {
+  id: string;
+  name: string;
+  subtitle: string;
+  accent: string;
+  params: Record<string, unknown>;
+}
+
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors (private mode / file://)
+  }
+}
 
 interface LabWorkspaceProps {
   engine: GenerativeLabEngine;
@@ -68,6 +94,55 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const [galleryCollapsed, setGalleryCollapsed] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
   const [galleryCategory, setGalleryCategory] = useState('ALL');
+  const [galleryMode, setGalleryMode] = useState<'explore' | 'favorites' | 'recipes'>('explore');
+  const favStorageKey = `prism_${def.id}_favs_v1`;
+  const recipeStorageKey = `prism_${def.id}_recipes_v1`;
+  const [favorites, setFavorites] = useState<string[]>(() => readJsonStorage<string[]>(favStorageKey, []));
+  const [userRecipes, setUserRecipes] = useState<SavedUserRecipe[]>(() =>
+    readJsonStorage<SavedUserRecipe[]>(recipeStorageKey, []),
+  );
+
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      setFavorites((prev) => {
+        const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+        writeJsonStorage(favStorageKey, next);
+        return next;
+      });
+    },
+    [favStorageKey],
+  );
+
+  const handleSaveCurrentRecipe = useCallback(() => {
+    const count = userRecipes.length + 1;
+    const effectVal = String(params.effect ?? def.shortName);
+    const nextRecipe: SavedUserRecipe = {
+      id: `user_${Date.now()}`,
+      name: `Receta #${count}`,
+      subtitle: `${effectVal} · guardada`,
+      accent: def.accent,
+      params: { ...params },
+    };
+    setUserRecipes((prev) => {
+      const next = [nextRecipe, ...prev].slice(0, 24);
+      writeJsonStorage(recipeStorageKey, next);
+      return next;
+    });
+    engine.reportNotice(`"${nextRecipe.name}" guardada en Recetas.`, false);
+  }, [def.accent, def.shortName, engine, params, recipeStorageKey, userRecipes.length]);
+
+  const handleDeleteUserRecipe = useCallback(
+    (id: string) => {
+      setUserRecipes((prev) => {
+        const next = prev.filter((r) => r.id !== id);
+        writeJsonStorage(recipeStorageKey, next);
+        return next;
+      });
+    },
+    [recipeStorageKey],
+  );
+
+  const isBusyRef = useRef(false);
 
   const stageColumnRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +158,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     }
     return null;
   }, [def.controls]);
+
+  const handleShuffleStyle = useCallback(() => {
+    if (!galleryControl || isBusyRef.current) return;
+    const opts = galleryControl.options;
+    if (opts.length === 0) return;
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    engine.updateParam(galleryControl.key, pick.value);
+    engine.reportNotice(`Estilo aleatorio: ${pick.label.split(' (')[0]}`, false);
+  }, [engine, galleryControl]);
 
   const galleryGroups = useMemo(() => {
     if (!galleryControl) return [] as Array<{ name: string; items: LabControlOption[] }>;
@@ -310,6 +394,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   } as React.CSSProperties;
 
   const isBusy = snapshot.exporting || snapshot.isPreparing;
+  isBusyRef.current = isBusy;
   const maxDur = Math.max(0.1, snapshot.duration);
   const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
   const hasChanges = snapshot.hasGenerated && snapshot.needsRegenerate;
@@ -400,6 +485,24 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               if (!isBusy && defVal !== null) engine.updateParam(ctrl.key, defVal);
             }}
             onChange={(e) => engine.updateParam(ctrl.key, parseFloat(e.target.value))}
+          />
+        </div>
+      );
+    }
+    if (ctrl.kind === 'text') {
+      return (
+        <div className="studio-field-stack" key={ctrl.key}>
+          <label className="studio-field-label" htmlFor={`${def.id}_${ctrl.key}`}>
+            {ctrl.label}
+          </label>
+          <input
+            id={`${def.id}_${ctrl.key}`}
+            type="text"
+            className="macos-input"
+            disabled={isBusy}
+            placeholder={ctrl.placeholder}
+            value={String(val ?? '')}
+            onChange={(e) => engine.updateParam(ctrl.key, e.target.value)}
           />
         </div>
       );
@@ -521,6 +624,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           onExportPng={() => engine.exportPng()}
           onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
+          extraExports={def.extraExports}
+          onExtraExport={(id) => engine.exportExtra(id)}
           footerDot={!snapshot.hasImage ? 'idle' : hasChanges ? 'dirty' : 'ready'}
           footerMeta={
             !snapshot.hasImage
@@ -1247,80 +1352,206 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           </footer>
         </main>
 
-        {/* Right-docked searchable gallery for huge catalogs (MatrixASCII 105 effects) */}
+        {/* Right-docked searchable visual gallery (Explore / Favorites / Recipes + live thumbnails) */}
         {galleryControl && !galleryCollapsed && (
           <aside className="studio-gallery-pane" aria-label={`Estilos de ${def.displayName}`}>
             <div className="studio-gallery-head">
               <span className="studio-gallery-title">
                 Estilos <span className="studio-gallery-count">{galleryControl.options.length}</span>
               </span>
-              <button
-                type="button"
-                className="macos-icon-btn"
-                aria-label="Ocultar galería de estilos"
-                title="Ocultar galería"
-                onClick={() => setGalleryCollapsed(true)}
-              >
-                <CloseIcon size={12} />
-              </button>
-            </div>
-
-            <div className="studio-gallery-search-wrap">
-              <svg className="studio-gallery-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="M20 20l-3.5-3.5" />
-              </svg>
-              <input
-                type="text"
-                className="studio-gallery-search"
-                placeholder="Buscar efecto o categoría…"
-                aria-label="Buscar efecto"
-                value={galleryQuery}
-                onChange={(e) => setGalleryQuery(e.target.value)}
-              />
-              {galleryQuery && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <button
                   type="button"
-                  className="studio-gallery-search-clear"
-                  aria-label="Limpiar búsqueda"
-                  onClick={() => setGalleryQuery('')}
+                  className="macos-btn macos-btn-xs"
+                  disabled={isBusy}
+                  title="Probar estilo aleatorio"
+                  onClick={handleShuffleStyle}
                 >
-                  <CloseIcon size={11} />
+                  Aleatorio
+                </button>
+                <button
+                  type="button"
+                  className="macos-icon-btn"
+                  aria-label="Ocultar galería de estilos"
+                  title="Ocultar galería"
+                  onClick={() => setGalleryCollapsed(true)}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </div>
+            </div>
+
+            <div className="studio-gallery-mode-tabs" role="tablist" aria-label="Sección de galería">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={galleryMode === 'explore'}
+                className={`studio-gallery-mode-tab ${galleryMode === 'explore' ? 'is-active' : ''}`}
+                onClick={() => setGalleryMode('explore')}
+              >
+                Explorar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={galleryMode === 'favorites'}
+                className={`studio-gallery-mode-tab ${galleryMode === 'favorites' ? 'is-active' : ''}`}
+                onClick={() => setGalleryMode('favorites')}
+              >
+                ★ {favorites.length}
+              </button>
+              {def.recipes && def.recipes.length > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={galleryMode === 'recipes'}
+                  className={`studio-gallery-mode-tab ${galleryMode === 'recipes' ? 'is-active' : ''}`}
+                  onClick={() => setGalleryMode('recipes')}
+                >
+                  Recetas
                 </button>
               )}
             </div>
 
-            <div className="studio-gallery-cats" role="tablist" aria-label="Categorías">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={galleryCategory === 'ALL'}
-                className={`studio-gallery-cat-chip ${galleryCategory === 'ALL' ? 'is-active' : ''}`}
-                onClick={() => setGalleryCategory('ALL')}
-              >
-                Todo
-              </button>
-              {galleryGroups.map((g) => (
-                <button
-                  key={g.name}
-                  type="button"
-                  role="tab"
-                  aria-selected={galleryCategory === g.name}
-                  className={`studio-gallery-cat-chip ${galleryCategory === g.name ? 'is-active' : ''}`}
-                  onClick={() => setGalleryCategory(g.name)}
-                >
-                  {g.name}
-                </button>
-              ))}
-            </div>
+            {galleryMode !== 'recipes' && (
+              <>
+                <div className="studio-gallery-search-wrap">
+                  <svg className="studio-gallery-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                  </svg>
+                  <input
+                    type="text"
+                    className="studio-gallery-search"
+                    placeholder="Buscar efecto o categoría…"
+                    aria-label="Buscar efecto"
+                    value={galleryQuery}
+                    onChange={(e) => setGalleryQuery(e.target.value)}
+                  />
+                  {galleryQuery && (
+                    <button
+                      type="button"
+                      className="studio-gallery-search-clear"
+                      aria-label="Limpiar búsqueda"
+                      onClick={() => setGalleryQuery('')}
+                    >
+                      <CloseIcon size={11} />
+                    </button>
+                  )}
+                </div>
+
+                {galleryMode === 'explore' && (
+                  <div className="studio-gallery-cats" role="tablist" aria-label="Categorías">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={galleryCategory === 'ALL'}
+                      className={`studio-gallery-cat-chip ${galleryCategory === 'ALL' ? 'is-active' : ''}`}
+                      onClick={() => setGalleryCategory('ALL')}
+                    >
+                      Todo
+                    </button>
+                    {galleryGroups.map((g) => (
+                      <button
+                        key={g.name}
+                        type="button"
+                        role="tab"
+                        aria-selected={galleryCategory === g.name}
+                        className={`studio-gallery-cat-chip ${galleryCategory === g.name ? 'is-active' : ''}`}
+                        onClick={() => setGalleryCategory(g.name)}
+                      >
+                        {g.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
 
             <div className="studio-gallery-scroll">
-              {filteredGalleryGroups.length === 0 ? (
-                <p className="macos-caption" style={{ textAlign: 'center', paddingTop: 20 }}>
-                  Sin resultados para "{galleryQuery}"
-                </p>
-              ) : (
-                filteredGalleryGroups.map((g) => (
+              {galleryMode === 'recipes' && def.recipes ? (
+                <div className="studio-recipes-list">
+                  <button
+                    type="button"
+                    className="macos-btn macos-w-full is-accent"
+                    disabled={isBusy}
+                    onClick={handleSaveCurrentRecipe}
+                  >
+                    + Guardar configuración actual
+                  </button>
+                  {userRecipes.length > 0 && (
+                    <>
+                      <div className="studio-gallery-group-label">
+                        <span>Mis recetas</span>
+                        <span>{userRecipes.length}</span>
+                      </div>
+                      {userRecipes.map((rec) => (
+                        <div key={rec.id} className="studio-recipe-card" style={{ borderLeftColor: rec.accent }}>
+                          <button
+                            type="button"
+                            className="studio-recipe-apply"
+                            disabled={isBusy}
+                            onClick={() => {
+                              engine.updateParams(rec.params);
+                              engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
+                            }}
+                          >
+                            <strong>{rec.name}</strong>
+                            <span>{rec.subtitle}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="studio-recipe-del"
+                            aria-label={`Eliminar ${rec.name}`}
+                            onClick={() => handleDeleteUserRecipe(rec.id)}
+                          >
+                            <CloseIcon size={11} />
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  <div className="studio-gallery-group-label">
+                    <span>Recetas curadas</span>
+                    <span>{def.recipes.length}</span>
+                  </div>
+                  {def.recipes.map((rec) => (
+                    <div key={rec.id} className="studio-recipe-card" style={{ borderLeftColor: rec.accent }}>
+                      <button
+                        type="button"
+                        className="studio-recipe-apply"
+                        disabled={isBusy}
+                        onClick={() => {
+                          engine.updateParams(rec.params);
+                          engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
+                        }}
+                      >
+                        <strong>{rec.name}</strong>
+                        <span>{rec.subtitle}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (() => {
+                const groupsToShow =
+                  galleryMode === 'favorites'
+                    ? filteredGalleryGroups
+                        .map((g) => ({ ...g, items: g.items.filter((it) => favorites.includes(it.value)) }))
+                        .filter((g) => g.items.length > 0)
+                    : filteredGalleryGroups;
+
+                if (groupsToShow.length === 0) {
+                  return (
+                    <p className="macos-caption" style={{ textAlign: 'center', paddingTop: 20 }}>
+                      {galleryMode === 'favorites'
+                        ? 'Pulsa ★ en cualquier estilo para guardarlo aquí.'
+                        : `Sin resultados para "${galleryQuery}"`}
+                    </p>
+                  );
+                }
+
+                const srcCanvas = engine.getSourcePreviewCanvas();
+                return groupsToShow.map((g) => (
                   <div key={g.name}>
                     <div className="studio-gallery-group-label">
                       <span>{g.name}</span>
@@ -1329,27 +1560,55 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     <div className="studio-gallery-grid">
                       {g.items.map((opt) => {
                         const active = activeGalleryVal === opt.value;
+                        const isFav = favorites.includes(opt.value);
                         const shortTitle = opt.label.split(' (')[0];
                         const subMatch = opt.label.match(/\(([^)]+)\)/);
                         return (
-                          <button
+                          <div
                             key={opt.value}
-                            type="button"
-                            disabled={isBusy}
-                            aria-pressed={active}
-                            className={`studio-gallery-tile ${active ? 'is-active' : ''}`}
-                            title={opt.label}
-                            onClick={() => engine.updateParam(galleryControl.key, opt.value)}
+                            className={`studio-gallery-tile-wrap ${active ? 'is-active' : ''}`}
                           >
-                            <span className="studio-gallery-tile-name">{shortTitle}</span>
-                            <span className="studio-gallery-tile-sub">{subMatch ? subMatch[1] : g.name}</span>
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              aria-pressed={active}
+                              className={`studio-gallery-tile ${active ? 'is-active' : ''} ${def.renderStyleThumb ? 'has-thumb' : ''}`}
+                              title={opt.label}
+                              onClick={() => engine.updateParam(galleryControl.key, opt.value)}
+                            >
+                              {def.renderStyleThumb && (
+                                <StyleGalleryThumb
+                                  effectId={opt.value}
+                                  sourceCanvas={srcCanvas}
+                                  params={params}
+                                  sourceSeq={snapshot.sourceSeq}
+                                  renderThumb={def.renderStyleThumb}
+                                />
+                              )}
+                              <span className="studio-gallery-tile-meta">
+                                <span className="studio-gallery-tile-name">{shortTitle}</span>
+                                <span className="studio-gallery-tile-sub">{subMatch ? subMatch[1] : g.name}</span>
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className={`studio-gallery-fav ${isFav ? 'is-fav' : ''}`}
+                              aria-label={isFav ? `Quitar ${shortTitle} de favoritos` : `Guardar ${shortTitle} en favoritos`}
+                              title={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavorite(opt.value);
+                              }}
+                            >
+                              {isFav ? '★' : '☆'}
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
           </aside>
         )}

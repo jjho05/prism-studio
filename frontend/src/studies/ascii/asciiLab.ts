@@ -2,6 +2,8 @@ import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../..
 import { DITHER_METHOD_OPTIONS, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
+import { buildAsciiHtmlDocument, buildAsciiPlainText, buildAsciiSvg } from './asciiExport';
+import { ASCII_BUILT_IN_RECIPES, ASCII_CHARSET_PRESETS, ASCII_RETRO_PALETTES } from './asciiPresets';
 import { ASCII_EFFECT_MAP, ASCII_EFFECT_OPTIONS, ASCII_EFFECTS } from './effectsCatalog';
 import {
   AsciiEffectProcessor,
@@ -9,6 +11,86 @@ import {
   type AsciiRenderParams,
   type AsciiRevealMode,
 } from './effectsRenderer';
+
+let thumbProc: AsciiEffectProcessor | null = null;
+let thumbSourceRef: HTMLCanvasElement | null = null;
+let thumbSourceKey = '';
+let fallbackSampleCanvas: HTMLCanvasElement | null = null;
+
+function getFallbackThumbSource(): HTMLCanvasElement {
+  if (fallbackSampleCanvas) return fallbackSampleCanvas;
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 104;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 160, 104);
+  g.addColorStop(0, '#0f172a');
+  g.addColorStop(0.5, '#1d4ed8');
+  g.addColorStop(1, '#f97316');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 160, 104);
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(80, 44, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.ellipse(80, 96, 46, 32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(124, 24, 11, 0, Math.PI * 2);
+  ctx.fill();
+  fallbackSampleCanvas = c;
+  return c;
+}
+
+function renderAsciiStyleThumb(opts: {
+  effectId: string;
+  sourceCanvas: HTMLCanvasElement | null;
+  params: Record<string, unknown>;
+  targetCanvas: HTMLCanvasElement;
+}): void {
+  if (!thumbProc) thumbProc = new AsciiEffectProcessor();
+  const src = opts.sourceCanvas ?? getFallbackThumbSource();
+  const sKey = `${src.width}x${src.height}`;
+  const tp: AsciiRenderParams = {
+    effect: opts.effectId,
+    colorMode: ((opts.params.colorMode as AsciiColorMode) || 'matrix_green'),
+    revealMode: 'rain_lock',
+    cols: 34,
+    strength: 1.05,
+    contrast: 1.32,
+    saturation: 1.2,
+    brightness: 0.08,
+    invert: false,
+    ditherMethod: 'ordered',
+    fxScanlines: 0,
+    fxRgbSplit: 0,
+    fxBloom: 0.08,
+    fxGrain: 0,
+    fxGlitch: 0,
+    fxVignette: 0.2,
+    fxCurvature: false,
+    directFrame: true,
+    charSet: 'auto',
+    customChars: '',
+    retroPalette: 'auto',
+  };
+  if (thumbSourceRef !== src || thumbSourceKey !== sKey) {
+    thumbSourceRef = src;
+    thumbSourceKey = sKey;
+    thumbProc.loadSource(src, tp);
+  }
+  thumbProc.renderFrame({
+    canvas: opts.targetCanvas,
+    timeSec: 1,
+    durationSec: 1,
+    holdSec: 0,
+    params: tp,
+    isPreview: true,
+  });
+}
 
 function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
   return {
@@ -30,6 +112,9 @@ function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
     fxVignette: Number(raw.fxVignette ?? 0.32),
     fxCurvature: Boolean(raw.fxCurvature ?? false),
     directFrame: String(raw.canvasMode || 'direct') !== 'reel',
+    charSet: String(raw.charSet || 'auto'),
+    customChars: String(raw.customChars || ''),
+    retroPalette: String(raw.retroPalette || 'auto'),
   };
 }
 
@@ -99,6 +184,39 @@ function createAsciiRenderer(): LabRendererHandle {
     shouldSuppressOverlay: (params) => String(params.canvasMode || 'direct') !== 'reel',
     getDirectAspect: (params) =>
       hasSource && String(params.canvasMode || 'direct') !== 'reel' ? processor.getSourceAspect() : null,
+    exportExtra: (id, params) => {
+      if (!hasSource) return null;
+      const rp = readRenderParams(params);
+      const grid = processor.getTextGrid();
+      const base = {
+        effect: rp.effect,
+        charSet: rp.charSet || 'auto',
+        customChars: rp.customChars || '',
+        invert: rp.invert,
+      };
+      if (id === 'txt') {
+        return {
+          filename: `matrixascii_${rp.effect}.txt`,
+          content: buildAsciiPlainText(grid, base),
+          mime: 'text/plain;charset=utf-8',
+        };
+      }
+      if (id === 'html') {
+        return {
+          filename: `matrixascii_${rp.effect}.html`,
+          content: buildAsciiHtmlDocument(grid, { ...base, colorMode: rp.colorMode }),
+          mime: 'text/html;charset=utf-8',
+        };
+      }
+      if (id === 'svg') {
+        return {
+          filename: `matrixascii_${rp.effect}.svg`,
+          content: buildAsciiSvg(grid, { ...base, colorMode: rp.colorMode }),
+          mime: 'image/svg+xml;charset=utf-8',
+        };
+      }
+      return null;
+    },
     dispose: () => {
       hasSource = false;
     },
@@ -134,6 +252,9 @@ export const ASCII_LAB: LabDefinition = {
   defaultParams: {
     canvasMode: 'direct',
     effect: 'characters',
+    charSet: 'auto',
+    customChars: '',
+    retroPalette: 'auto',
     colorMode: 'matrix_green',
     revealMode: 'rain_lock',
     cols: 84,
@@ -170,9 +291,33 @@ export const ASCII_LAB: LabDefinition = {
     {
       kind: 'select',
       key: 'ditherMethod',
-      label: 'Algoritmo Dither',
+      label: 'Algoritmo Dither (11 métodos)',
       options: DITHER_METHOD_OPTIONS,
       visibleWhen: (p) => p.effect === 'dither',
+    },
+    {
+      kind: 'select',
+      key: 'retroPalette',
+      label: 'Paleta retro (16)',
+      options: ASCII_RETRO_PALETTES.map((rp) => ({ value: rp.id, label: rp.label })),
+      visibleWhen: (p) =>
+        p.effect === 'dither' || p.effect === 'pixel_art' || p.effect === 'mosaic' || p.effect === 'led_matrix' || p.effect === 'hex_mosaic',
+    },
+    {
+      kind: 'select',
+      key: 'charSet',
+      label: 'Juego de caracteres (17)',
+      options: ASCII_CHARSET_PRESETS.map((c) => ({ value: c.id, label: c.label })),
+      visibleWhen: (p) =>
+        ['characters', 'ascii_studio', 'keycap_ascii', 'block', 'mixed', 'katakana', 'binary'].includes(String(p.effect)),
+    },
+    {
+      kind: 'text',
+      key: 'customChars',
+      label: 'Caracteres propios',
+      placeholder: 'Ej: .:-=+*#%@',
+      visibleWhen: (p) =>
+        ['characters', 'ascii_studio', 'keycap_ascii', 'block', 'mixed', 'katakana', 'binary'].includes(String(p.effect)),
     },
     {
       kind: 'select',
@@ -315,5 +460,12 @@ export const ASCII_LAB: LabDefinition = {
       label: 'Invertir luminancia',
     },
   ],
+  recipes: ASCII_BUILT_IN_RECIPES,
+  extraExports: [
+    { id: 'txt', label: 'Texto', ext: '.txt' },
+    { id: 'html', label: 'HTML', ext: '.html' },
+    { id: 'svg', label: 'Vector SVG', ext: '.svg' },
+  ],
+  renderStyleThumb: renderAsciiStyleThumb,
   createRenderer: createAsciiRenderer,
 };

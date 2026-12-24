@@ -71,6 +71,13 @@ export type LabControlDef =
       key: string;
       label: string;
       visibleWhen?: (params: Record<string, unknown>) => boolean;
+    }
+  | {
+      kind: 'text';
+      key: string;
+      label: string;
+      placeholder?: string;
+      visibleWhen?: (params: Record<string, unknown>) => boolean;
     };
 
 export interface LabOverlayMeta {
@@ -130,6 +137,11 @@ export interface LabRendererHandle {
   shouldSuppressOverlay?: (params: Record<string, unknown>) => boolean;
   /** Optional: return natural image aspect ratio when editing directly edge-to-edge */
   getDirectAspect?: (params: Record<string, unknown>) => number | null;
+  /** Optional: extra code/text exports (e.g. TXT, HTML, SVG in MatrixASCII) */
+  exportExtra?: (
+    id: string,
+    params: Record<string, unknown>,
+  ) => { filename: string; content: string; mime: string } | null;
   /** Dispose WebGL / GPU resources on suspend or unmount */
   dispose: () => void;
 }
@@ -181,6 +193,23 @@ export interface LabDefinition {
   previewInstantKeys?: ReadonlyArray<string>;
   /** Processing resolution for buildAdaptedSurfaceImage */
   prepMaxSide?: number;
+  /** Optional curated multi-param recipes displayed in the gallery Recetas tab */
+  recipes?: ReadonlyArray<{
+    id: string;
+    name: string;
+    subtitle: string;
+    accent: string;
+    params: Record<string, unknown>;
+  }>;
+  /** Optional extra export buttons shown under the Export tab (TXT / HTML / SVG) */
+  extraExports?: ReadonlyArray<{ id: string; label: string; ext: string }>;
+  /** Optional live miniature preview renderer for searchable style gallery tiles */
+  renderStyleThumb?: (opts: {
+    effectId: string;
+    sourceCanvas: HTMLCanvasElement | null;
+    params: Record<string, unknown>;
+    targetCanvas: HTMLCanvasElement;
+  }) => void;
   /** Optional factory */
   createRenderer: () => LabRendererHandle;
 }

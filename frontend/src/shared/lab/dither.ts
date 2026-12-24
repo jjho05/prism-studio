@@ -5,15 +5,53 @@
 
 import { wasmQuantizeRgbPalette, wasmQuantizeScalarRamp } from '../wasm/prismCore';
 
-export type DitherMethod = 'error_diffusion' | 'atkinson' | 'ordered' | 'closest' | 'gradient';
+export type DitherMethod =
+  | 'error_diffusion'
+  | 'atkinson'
+  | 'stucki'
+  | 'burkes'
+  | 'sierra_lite'
+  | 'ordered'
+  | 'bayer_2'
+  | 'bayer_8'
+  | 'white_noise'
+  | 'closest'
+  | 'gradient';
 
 export const DITHER_METHOD_OPTIONS: ReadonlyArray<{ value: DitherMethod; label: string }> = [
-  { value: 'error_diffusion', label: 'Floyd-Steinberg (Error Diffusion)' },
+  { value: 'error_diffusion', label: 'Floyd–Steinberg (Error Diffusion)' },
   { value: 'atkinson', label: 'Atkinson (Puntada suave)' },
-  { value: 'ordered', label: 'Ordered (Matriz Bayer 4×4)' },
+  { value: 'stucki', label: 'Stucki (Difusión amplia /42)' },
+  { value: 'burkes', label: 'Burkes (Rápido /32)' },
+  { value: 'sierra_lite', label: 'Sierra Lite (Ligero /4)' },
+  { value: 'bayer_2', label: 'Ordered (Bayer 2×2)' },
+  { value: 'ordered', label: 'Ordered (Bayer 4×4)' },
+  { value: 'bayer_8', label: 'Ordered (Bayer 8×8)' },
+  { value: 'white_noise', label: 'Ruido blanco estocástico' },
   { value: 'closest', label: 'Color más cercano (sin tramado)' },
   { value: 'gradient', label: 'Gradiente tonal (rostros)' },
 ];
+
+/** Recursive Bayer threshold matrix generator (n = 2, 4, 8, 16) */
+function makeBayer(n: number): number[][] {
+  if (n === 2) return [[0, 2], [3, 1]];
+  const prev = makeBayer(n >> 1);
+  const h = n >> 1;
+  const out: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < h; x++) {
+      const v = prev[y][x] * 4;
+      out[y][x] = v;
+      out[y][x + h] = v + 2;
+      out[y + h][x] = v + 3;
+      out[y + h][x + h] = v + 1;
+    }
+  }
+  return out;
+}
+
+const BAYER_2X2 = makeBayer(2);
+const BAYER_8X8 = makeBayer(8);
 
 /** Exact 4×4 Bayer threshold matrix from bestsiteever.net/mosaic/js/ditheralgs.js */
 export const BAYER_4X4: ReadonlyArray<ReadonlyArray<number>> = [
@@ -66,7 +104,12 @@ export function quantizeRgbPalette(opts: {
   const N = width * height;
   const out = new Uint8Array(N);
 
-  if (method !== 'gradient') {
+  if (
+    method === 'closest' ||
+    method === 'ordered' ||
+    method === 'error_diffusion' ||
+    method === 'atkinson'
+  ) {
     const methodCode =
       method === 'closest' ? 0 : method === 'ordered' ? 1 : method === 'error_diffusion' ? 2 : 3;
     const wasmOut = wasmQuantizeRgbPalette({
@@ -78,6 +121,35 @@ export function quantizeRgbPalette(opts: {
       grainStrength: grain,
     });
     if (wasmOut) return wasmOut;
+  }
+
+  if (method === 'bayer_2' || method === 'bayer_8' || method === 'white_noise') {
+    const mat = method === 'bayer_2' ? BAYER_2X2 : BAYER_8X8;
+    const sz = method === 'bayer_2' ? 2 : 8;
+    const denom = sz * sz;
+    const amp = 22 + grain * 66;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const o = i * 3;
+        let t = 0;
+        if (method === 'white_noise') {
+          let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+          t = ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5;
+        } else {
+          t = (mat[y % sz][x % sz] + 0.5) / denom - 0.5;
+        }
+        const bias = t * amp;
+        out[i] = pickClosestRgbIndex(
+          Math.max(0, Math.min(255, rgb[o] + bias)),
+          Math.max(0, Math.min(255, rgb[o + 1] + bias)),
+          Math.max(0, Math.min(255, rgb[o + 2] + bias)),
+          palette,
+        );
+      }
+    }
+    return out;
   }
 
   if (method === 'gradient') {
@@ -162,6 +234,23 @@ export function quantizeRgbPalette(opts: {
         addErr(x, y + 1, er, eg, eb, ratio);
         addErr(x + 1, y + 1, er, eg, eb, ratio);
         addErr(x, y + 2, er, eg, eb, ratio);
+      } else if (method === 'stucki') {
+        const s = (0.45 + grain * 0.55) / 42;
+        addErr(x + 1, y, er, eg, eb, s * 8); addErr(x + 2, y, er, eg, eb, s * 4);
+        addErr(x - 2, y + 1, er, eg, eb, s * 2); addErr(x - 1, y + 1, er, eg, eb, s * 4);
+        addErr(x, y + 1, er, eg, eb, s * 8); addErr(x + 1, y + 1, er, eg, eb, s * 4); addErr(x + 2, y + 1, er, eg, eb, s * 2);
+        addErr(x - 2, y + 2, er, eg, eb, s * 1); addErr(x - 1, y + 2, er, eg, eb, s * 2);
+        addErr(x, y + 2, er, eg, eb, s * 4); addErr(x + 1, y + 2, er, eg, eb, s * 2); addErr(x + 2, y + 2, er, eg, eb, s * 1);
+      } else if (method === 'burkes') {
+        const s = (0.45 + grain * 0.55) / 32;
+        addErr(x + 1, y, er, eg, eb, s * 8); addErr(x + 2, y, er, eg, eb, s * 4);
+        addErr(x - 2, y + 1, er, eg, eb, s * 2); addErr(x - 1, y + 1, er, eg, eb, s * 4);
+        addErr(x, y + 1, er, eg, eb, s * 8); addErr(x + 1, y + 1, er, eg, eb, s * 4); addErr(x + 2, y + 1, er, eg, eb, s * 2);
+      } else if (method === 'sierra_lite') {
+        const s = (0.45 + grain * 0.55) / 4;
+        addErr(x + 1, y, er, eg, eb, s * 2);
+        addErr(x - 1, y + 1, er, eg, eb, s);
+        addErr(x, y + 1, er, eg, eb, s);
       } else {
         addErr(x + 1, y, er, eg, eb, ratio * 7);
         addErr(x - 1, y + 1, er, eg, eb, ratio * 3);
@@ -255,7 +344,12 @@ export function quantizeScalarRamp(opts: {
   const k = levels.length;
   if (k === 0) return out;
 
-  if (method !== 'gradient') {
+  if (
+    method === 'closest' ||
+    method === 'ordered' ||
+    method === 'error_diffusion' ||
+    method === 'atkinson'
+  ) {
     const methodCode =
       method === 'closest' ? 0 : method === 'ordered' ? 1 : method === 'error_diffusion' ? 2 : 3;
     const wasmOut = wasmQuantizeScalarRamp({

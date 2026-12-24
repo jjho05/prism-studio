@@ -412,15 +412,52 @@
 .study-workspace .studio-gallery-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 6px;
+}
+
+.study-workspace .studio-gallery-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.study-workspace .studio-gallery-mode-tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.study-workspace .studio-gallery-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+.study-workspace .studio-gallery-mode-tab.is-active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.study-workspace .studio-gallery-tile-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .study-workspace .studio-gallery-tile {
   appearance: none;
   position: relative;
   text-align: left;
-  padding: 7px 8px;
-  border-radius: 5px;
+  width: 100%;
+  padding: 6px 7px;
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-card);
   color: var(--text-secondary);
@@ -429,7 +466,131 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow: hidden;
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.study-workspace .studio-gallery-tile.has-thumb {
+  padding: 0;
+  gap: 0;
+}
+
+.study-workspace .studio-gallery-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 120 / 76;
+  background: #06090e;
+  border-bottom: 1px solid var(--border-subtle);
+  object-fit: cover;
+}
+
+.study-workspace .studio-gallery-tile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 6px 6px;
+  min-width: 0;
+}
+
+.study-workspace .studio-gallery-tile:not(.has-thumb) .studio-gallery-tile-meta {
+  padding: 0;
+}
+
+.study-workspace .studio-gallery-fav {
+  appearance: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 10, 14, 0.72);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.study-workspace .studio-gallery-tile-wrap:hover .studio-gallery-fav,
+.study-workspace .studio-gallery-fav.is-fav {
+  opacity: 1;
+}
+
+.study-workspace .studio-gallery-fav.is-fav {
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.study-workspace .studio-recipes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.study-workspace .studio-recipe-card {
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+
+.study-workspace .studio-recipe-apply {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.study-workspace .studio-recipe-apply:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+}
+
+.study-workspace .studio-recipe-apply strong {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.study-workspace .studio-recipe-apply span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.study-workspace .studio-recipe-del {
+  appearance: none;
+  width: 26px;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.study-workspace .studio-recipe-del:hover {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
 }
 
 .study-workspace .studio-gallery-tile:hover:not(:disabled) {

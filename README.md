@@ -839,7 +839,7 @@ $$
 
 #### Cómo funciona por dentro
 
-Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** agrupados en 10 categorías con búsqueda instantánea, más un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT) que opera de manera ortogonal sobre el lienzo de salida de cualquiera de los 105 efectos base. Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, sin títulos ni marca de agua, con opción de cambiar a `Formato Reel`) y exportación directa a **`PNG`** o **`GIF89a` animado**.
+Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** en 10 categorías con **miniaturas renderizadas en vivo** (`IntersectionObserver`), pestañas **`Explorar` / `★ Favoritos` / `Recetas`** (`10` recetas curadas + guardar tus propias en `localStorage`), botón **`Aleatorio`**, `17` charsets + cadena personalizada, `16` paletas retro, `11` algoritmos dither y un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT). Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, con selector `Solo imagen | Reel`), **`12` animaciones de revelado** (`17.6 s` activos por defecto) y exportación a **`PNG`**, **`GIF89a` animado**, **`MP4/MOV/WebM`**, **`.txt`**, **`.html`** y **`.svg`**.
 
 #### Fundamento matemático ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
 

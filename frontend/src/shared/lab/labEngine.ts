@@ -939,6 +939,23 @@ export class GenerativeLabEngine {
     }
   }
 
+  public getSourcePreviewCanvas(): HTMLCanvasElement | null {
+    return this.processed?.preparedCanvas ?? this.sourceCanvas;
+  }
+
+  public exportExtra(id: string): boolean {
+    if (!this.processed || this.exporting || this.isPreparing || !this.renderer.exportExtra) return false;
+    const result = this.renderer.exportExtra(id, this.params);
+    if (!result) {
+      this.reportNotice('No se pudo exportar este formato.', true);
+      return false;
+    }
+    const blob = new Blob([result.content], { type: result.mime });
+    triggerBlobDownload(blob, result.filename);
+    this.reportNotice(`Archivo ${result.filename} descargado.`, false);
+    return true;
+  }
+
   public async startOrAbortGifExport(): Promise<void> {
     if (this.exporting) {
       this.abortExport = true;

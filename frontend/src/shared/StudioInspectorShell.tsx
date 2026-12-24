@@ -105,6 +105,8 @@ interface StudioInspectorShellProps {
   onExportPng?: () => void;
   onExportGif?: () => void;
   onExportVideo?: () => void;
+  extraExports?: ReadonlyArray<{ id: string; label: string; ext: string }>;
+  onExtraExport?: (id: string) => void;
   footerDot?: 'idle' | 'ready' | 'dirty';
   footerMeta?: string;
   footerRight?: string;
@@ -137,6 +139,8 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   onExportPng,
   onExportGif,
   onExportVideo,
+  extraExports,
+  onExtraExport,
   footerDot = 'idle',
   footerMeta = 'Sin archivo',
   footerRight,
@@ -264,6 +268,25 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                   >
                     Exportar GIF animado (.gif)
                   </button>
+                )}
+                {extraExports && extraExports.length > 0 && onExtraExport && (
+                  <div className="studio-field-stack" style={{ marginTop: 6 }}>
+                    <span className="studio-field-label">Exportar como código</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, extraExports.length)}, 1fr)`, gap: 6 }}>
+                      {extraExports.map((ex) => (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          className="macos-btn macos-btn-xs"
+                          disabled={isBusy || !hasSource}
+                          title={`${ex.label} (${ex.ext})`}
+                          onClick={() => onExtraExport(ex.id)}
+                        >
+                          {ex.ext}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
                 <button
                   type="button"
