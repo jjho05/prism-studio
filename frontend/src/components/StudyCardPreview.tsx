@@ -974,6 +974,13 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
     };
 
+    let stringArtCache: {
+      w: number;
+      h: number;
+      nails: Array<[number, number]>;
+      chords: Array<[number, number]>;
+    } | null = null;
+
     const drawStringArtDemo = (tSec: number, w: number, h: number) => {
       // Matches real default: rectangular adapted board (rect_auto), black thread on warm paper + yellow active chord
       ctx.fillStyle = isLight ? '#e8e2d5' : '#181612';
@@ -993,52 +1000,58 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.lineWidth = 1.5;
       ctx.strokeRect(ox - 5, oy - 5, bw + 10, bh + 10);
 
-      // Perimeter pins matching rect_auto
-      const nails: Array<[number, number]> = [];
-      const nx = 26;
-      const ny = 18;
-      for (let i = 0; i < nx; i++) nails.push([ox + (i / nx) * bw, oy]);
-      for (let i = 0; i < ny; i++) nails.push([ox + bw, oy + (i / ny) * bh]);
-      for (let i = 0; i < nx; i++) nails.push([ox + bw - (i / nx) * bw, oy + bh]);
-      for (let i = 0; i < ny; i++) nails.push([ox, oy + bh - (i / ny) * bh]);
-
-      // Portrait silhouette shadow guidance for realistic weaving feel
-      const cx = ox + bw * 0.5;
-      const cy = oy + bh * 0.45;
       const total = 260;
-      const maxLines = Math.floor((((tSec * 0.16) % 1.0) * 0.65 + 0.35) * total);
-      let cur = 0;
-      ctx.lineWidth = 0.7;
-      ctx.strokeStyle = 'rgba(18,18,22,0.28)';
-      let lastNext = 0;
-      for (let i = 0; i < maxLines; i++) {
-        // Choose chords crossing denser outer frame / shoulders while keeping face highlight lighter
-        let best = (cur + 31) % nails.length;
-        let bestScore = -1e9;
-        for (let step = 11; step < nails.length - 11; step += 5) {
-          const cand = (cur + step + (i % 4)) % nails.length;
-          const mx = (nails[cur][0] + nails[cand][0]) * 0.5;
-          const my = (nails[cur][1] + nails[cand][1]) * 0.5;
-          const dHead = Math.hypot((mx - cx) / (bw * 0.16), (my - (cy - bh * 0.05)) / (bh * 0.2));
-          const dBody = Math.hypot((mx - cx) / (bw * 0.3), (my - (cy + bh * 0.38)) / (bh * 0.32));
-          const score =
-            (dHead < 1.15 && dHead > 0.45 ? 1.8 : 0) +
-            (dBody < 1.0 ? 0.9 : 0) -
-            Math.abs(dHead - 0.85) * 0.3 +
-            Math.sin(i * 1.7 + cand * 0.5) * 0.4;
-          if (score > bestScore) {
-            bestScore = score;
-            best = cand;
+      if (!stringArtCache || stringArtCache.w !== w || stringArtCache.h !== h) {
+        const nails: Array<[number, number]> = [];
+        const nx = 26;
+        const ny = 18;
+        for (let i = 0; i < nx; i++) nails.push([ox + (i / nx) * bw, oy]);
+        for (let i = 0; i < ny; i++) nails.push([ox + bw, oy + (i / ny) * bh]);
+        for (let i = 0; i < nx; i++) nails.push([ox + bw - (i / nx) * bw, oy + bh]);
+        for (let i = 0; i < ny; i++) nails.push([ox, oy + bh - (i / ny) * bh]);
+
+        const cx = ox + bw * 0.5;
+        const cy = oy + bh * 0.45;
+        const chords: Array<[number, number]> = [];
+        let cur = 0;
+        for (let i = 0; i < total; i++) {
+          let best = (cur + 31) % nails.length;
+          let bestScore = -1e9;
+          for (let step = 11; step < nails.length - 11; step += 5) {
+            const cand = (cur + step + (i % 4)) % nails.length;
+            const mx = (nails[cur][0] + nails[cand][0]) * 0.5;
+            const my = (nails[cur][1] + nails[cand][1]) * 0.5;
+            const dHead = Math.hypot((mx - cx) / (bw * 0.16), (my - (cy - bh * 0.05)) / (bh * 0.2));
+            const dBody = Math.hypot((mx - cx) / (bw * 0.3), (my - (cy + bh * 0.38)) / (bh * 0.32));
+            const score =
+              (dHead < 1.15 && dHead > 0.45 ? 1.8 : 0) +
+              (dBody < 1.0 ? 0.9 : 0) -
+              Math.abs(dHead - 0.85) * 0.3 +
+              Math.sin(i * 1.7 + cand * 0.5) * 0.4;
+            if (score > bestScore) {
+              bestScore = score;
+              best = cand;
+            }
           }
+          chords.push([cur, best]);
+          cur = best;
         }
-        ctx.beginPath();
-        ctx.moveTo(nails[cur][0], nails[cur][1]);
-        ctx.lineTo(nails[best][0], nails[best][1]);
-        ctx.stroke();
-        lastNext = best;
-        cur = best;
+        stringArtCache = { w, h, nails, chords };
       }
 
+      const { nails, chords } = stringArtCache;
+      const maxLines = Math.max(1, Math.floor((((tSec * 0.16) % 1.0) * 0.65 + 0.35) * chords.length));
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = 'rgba(18,18,22,0.28)';
+      ctx.beginPath();
+      for (let i = 0; i < maxLines; i++) {
+        const [a, b] = chords[i];
+        ctx.moveTo(nails[a][0], nails[a][1]);
+        ctx.lineTo(nails[b][0], nails[b][1]);
+      }
+      ctx.stroke();
+
+      const lastNext = chords[maxLines - 1][1];
       // Active golden chord
       ctx.strokeStyle = '#eab308';
       ctx.lineWidth = 1.6;
@@ -1284,23 +1297,21 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const drawFluidDemo = (tSec: number, w: number, h: number) => {
-      // Matches real default: full-bleed PavelDoGreat chaotic HSV curl ribbons (no pulsing circle ring!)
+      // Matches real default: full-bleed PavelDoGreat chaotic HSV curl ribbons (no slow ctx.filter blur!)
       ctx.fillStyle = '#03050a';
       ctx.fillRect(0, 0, w, h);
       const ribbons = [
-        { col: 'rgba(6,182,212,0.56)', amp: 95, freq: 2.3, ph: 0.0, y0: 0.36, lw: 38 },
-        { col: 'rgba(139,92,246,0.52)', amp: 105, freq: 1.9, ph: 1.7, y0: 0.56, lw: 44 },
-        { col: 'rgba(244,63,94,0.46)', amp: 85, freq: 2.6, ph: 3.2, y0: 0.44, lw: 34 },
-        { col: 'rgba(16,185,129,0.42)', amp: 72, freq: 2.1, ph: 4.8, y0: 0.64, lw: 30 },
-        { col: 'rgba(250,204,21,0.34)', amp: 60, freq: 3.1, ph: 2.3, y0: 0.32, lw: 22 },
+        { rgb: '6,182,212', amp: 95, freq: 2.3, ph: 0.0, y0: 0.36, lw: 38 },
+        { rgb: '139,92,246', amp: 105, freq: 1.9, ph: 1.7, y0: 0.56, lw: 44 },
+        { rgb: '244,63,94', amp: 85, freq: 2.6, ph: 3.2, y0: 0.44, lw: 34 },
+        { rgb: '16,185,129', amp: 72, freq: 2.1, ph: 4.8, y0: 0.64, lw: 30 },
+        { rgb: '250,204,21', amp: 60, freq: 3.1, ph: 2.3, y0: 0.32, lw: 22 },
       ];
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.filter = 'blur(14px)';
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       for (const r of ribbons) {
-        ctx.strokeStyle = r.col;
-        ctx.lineWidth = r.lw;
         ctx.beginPath();
         for (let i = 0; i <= 28; i++) {
           const u = i / 28;
@@ -1312,6 +1323,14 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
+        ctx.strokeStyle = `rgba(${r.rgb},0.14)`;
+        ctx.lineWidth = r.lw * 1.9;
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(${r.rgb},0.26)`;
+        ctx.lineWidth = r.lw * 1.05;
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(${r.rgb},0.46)`;
+        ctx.lineWidth = r.lw * 0.36;
         ctx.stroke();
       }
       ctx.restore();

@@ -576,7 +576,7 @@ export class PaintStrokeScene3D {
     this.brush.position.set(brushPose.x, brushPose.y, brushPose.z);
     this.brush.rotation.set(brushPose.tiltX, brushPose.spinY * 0.04, brushPose.tiltZ);
     const [br, bg, bb] = brushPose.bristleColor;
-    this.bristleTipMat.color.setRGB(br / 255, bg / 255, bb / 255);
+    this.bristleTipMat.color.setRGB(br / 255, bg / 255, bb / 255, THREE.SRGBColorSpace);
 
     this.renderer.render(this.scene, this.camera);
   }

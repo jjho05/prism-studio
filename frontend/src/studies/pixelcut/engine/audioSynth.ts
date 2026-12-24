@@ -286,7 +286,10 @@ export async function renderAsmrAudioTrackOffline(
     }
     const lastCut = plan.cuts[plan.cuts.length - 1];
     const lastPause = plan.pauses[plan.pauses.length - 1];
-    const revealAt = lastPause && lastPause.endTime > lastCut.endTime ? lastPause.endTime : lastCut?.endTime;
+    const revealAt =
+      lastPause && (!lastCut || lastPause.endTime > lastCut.endTime)
+        ? lastPause.endTime
+        : lastCut?.endTime;
     if (revealAt !== undefined) {
       scheduleRevealAt(offline, comp, revealAt + 0.04, vol);
     }

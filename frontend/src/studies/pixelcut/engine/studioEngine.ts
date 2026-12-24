@@ -510,7 +510,7 @@ export class PixelCutStudioEngine {
       ...this.config,
       topText: preset.topText,
       slabAspect: 'auto',
-      fitMode: 'cover',
+      fitMode: 'contain',
       imagePaddingPct: 0,
       imageZoom: 1,
       imageOffsetX: 0,
@@ -699,7 +699,10 @@ export class PixelCutStudioEngine {
     this.activeViewTab = 'simulation';
     const lastCut = this.plan.cuts[this.plan.cuts.length - 1];
     const lastPause = this.plan.pauses[this.plan.pauses.length - 1];
-    const revealStart = lastPause && lastPause.endTime > lastCut.endTime ? lastPause.endTime : lastCut?.endTime ?? 0;
+    const revealStart =
+      lastPause && (!lastCut || lastPause.endTime > lastCut.endTime)
+        ? lastPause.endTime
+        : lastCut?.endTime ?? 0;
     this.currentTime = revealStart + 0.05;
     this.playing = true;
     this.lastRafMs = performance.now();

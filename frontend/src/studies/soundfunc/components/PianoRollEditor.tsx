@@ -27,10 +27,18 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
   playing,
 }) => {
   const activeNotes = score.melodyMidi.filter((n): n is number => n !== null);
-  const rawMin = activeNotes.length > 0 ? Math.min(...activeNotes) : 60;
-  const rawMax = activeNotes.length > 0 ? Math.max(...activeNotes) : 76;
-  const minPitch = Math.max(48, Math.min(rawMin - 2, 60));
-  const maxPitch = Math.min(90, Math.max(rawMax + 2, minPitch + 15));
+  let rawMin = 60;
+  let rawMax = 76;
+  if (activeNotes.length > 0) {
+    rawMin = Infinity;
+    rawMax = -Infinity;
+    for (const n of activeNotes) {
+      if (n < rawMin) rawMin = n;
+      if (n > rawMax) rawMax = n;
+    }
+  }
+  const minPitch = Math.max(24, Math.min(rawMin - 2, 60));
+  const maxPitch = Math.min(108, Math.max(rawMax + 2, minPitch + 15));
 
   const pitchRows: number[] = [];
   for (let p = maxPitch; p >= minPitch; p--) {

@@ -47,7 +47,7 @@ const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
   { label: 'Libre', text: '' },
 ];
 
-const VISIBLE_FORMULA_PRESETS = FORMULA_PRESETS.slice(0, 4);
+const VISIBLE_FORMULA_PRESETS = FORMULA_PRESETS;
 
 export const SidebarControls: React.FC<SidebarControlsProps> = ({
   config,
@@ -1130,7 +1130,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                             disabled={isBusy}
                             title="Mitad de tempo"
                             onClick={() =>
-                              onUpdateConfig({ bpmOverride: Math.max(45, Math.round((snapshot.bpm * 0.5) * 10) / 10) })
+                              onUpdateConfig({ bpmOverride: Math.max(30, Math.round((snapshot.bpm * 0.5) * 10) / 10) })
                             }
                           >
                             ÷2
@@ -1141,7 +1141,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                             disabled={isBusy}
                             title="Doble de tempo"
                             onClick={() =>
-                              onUpdateConfig({ bpmOverride: Math.min(200, Math.round(snapshot.bpm * 2 * 10) / 10) })
+                              onUpdateConfig({ bpmOverride: Math.min(260, Math.round(snapshot.bpm * 2 * 10) / 10) })
                             }
                           >
                             ×2

@@ -531,7 +531,7 @@ export class LiveScoreAudioController {
 
     const src = audio.ctx.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(2.5, playbackRate)), audio.ctx.currentTime);
+    src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(3.0, playbackRate)), audio.ctx.currentTime);
 
     const g = audio.ctx.createGain();
     const now = audio.ctx.currentTime;
@@ -575,14 +575,20 @@ export class LiveScoreAudioController {
     const now = audio.ctx.currentTime;
 
     if (curStep !== this.lastTriggeredStep) {
+      const startStep =
+        this.lastTriggeredStep >= 0 && curStep > this.lastTriggeredStep && curStep - this.lastTriggeredStep <= 4
+          ? this.lastTriggeredStep + 1
+          : curStep;
       if (this.lastTriggeredStep >= 0 && curStep < this.lastTriggeredStep) {
         this.lastTriggeredBassIdx = -1;
       }
       this.lastTriggeredStep = curStep;
 
-      const mel = score.melodyMidi[curStep];
-      if (mel !== null && mel !== undefined) {
-        scheduleMelodyVoice(audio.ctx, audio.dest, mel, now, stepDurSec, timbre, volNorm);
+      for (let st = startStep; st <= curStep; st++) {
+        const mel = score.melodyMidi[st];
+        if (mel !== null && mel !== undefined) {
+          scheduleMelodyVoice(audio.ctx, audio.dest, mel, now, stepDurSec, timbre, volNorm);
+        }
       }
 
       const bassIdx = score.bassSpans.findIndex(
@@ -698,7 +704,7 @@ export async function renderSoundFuncAudioOffline(params: {
   if (originalBuffer && (mixMode === 'original' || mixMode === 'blend')) {
     const origSrc = offline.createBufferSource();
     origSrc.buffer = originalBuffer;
-    const rate = Math.max(0.25, Math.min(2.5, playbackSpeed));
+    const rate = Math.max(0.25, Math.min(3.0, playbackSpeed));
     origSrc.playbackRate.setValueAtTime(rate, 0);
     const g = offline.createGain();
     const baseVol = Math.max(0, Math.min(1, originalVol / 100));

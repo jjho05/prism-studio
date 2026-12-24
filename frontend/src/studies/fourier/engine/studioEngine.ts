@@ -1015,7 +1015,7 @@ export class FourierStudioEngine {
     this.lastMaskViewLayout = null;
     this.syncLiveCanvasDimensions(false);
     this.emitSnapshot();
-    if (this.hasGenerated && this.source) {
+    if (this.hasGenerated && this.source && this.activeViewTab !== 'waves') {
       const keepTab = this.activeViewTab;
       void this.generateSimulation(false).then(() => {
         if (keepTab !== 'simulation') {
@@ -1645,6 +1645,13 @@ export class FourierStudioEngine {
   }
 
   async startOrAbortVideoExport(format: VideoFormat): Promise<void> {
+    if (this.activeViewTab === 'waves') {
+      this.urlFeedback = 'La exportación de video está disponible en la pestaña Simulación; en Ondas usa PNG.';
+      this.urlFeedbackError = true;
+      this.emitSnapshot();
+      return;
+    }
+
     if (!this.source || !this.hasGenerated || this.timelineStages.length === 0) {
       this.urlFeedback = 'Carga una imagen y pulsa Generar Simulación antes de exportar el video.';
       this.urlFeedbackError = true;
@@ -1764,8 +1771,9 @@ export class FourierStudioEngine {
       const chunks = this.recordedChunks;
       this.recordedChunks = [];
       if (chunks.length > 0) {
-        const ext = mime && mime.includes('mp4') ? 'mp4' : 'webm';
-        triggerBlobDownload(new Blob(chunks, { type: mime || 'video/mp4' }), `fourier_studio_${Date.now()}.${ext}`);
+        const finalMime = mime || 'video/webm';
+        const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
+        triggerBlobDownload(new Blob(chunks, { type: finalMime }), `fourier_studio_${Date.now()}.${ext}`);
         this.hasExportedCurrent = true;
       }
       this.fallbackMediaRecorder = null;

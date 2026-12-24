@@ -327,6 +327,7 @@ export class PaintStrokeStudioEngine {
       const previewPlan = buildPainterlyTimeline({
         sourceCanvas: src,
         paintStyle: this.config.paintStyle,
+        paintOrder: this.config.paintOrder,
         detailLevel: this.config.detailLevel,
         paintSpeed: 1,
         stagePauseSec: 0,

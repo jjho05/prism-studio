@@ -67,11 +67,14 @@ def validate_youtube_url(raw_url: str) -> str:
 
 def format_section_ts(seconds: float) -> str:
     """Format seconds as HH:MM:SS.mmm for yt-dlp --download-sections."""
-    clamped = max(0.0, seconds)
-    hrs = int(clamped // 3600)
-    mins = int((clamped % 3600) // 60)
-    secs = clamped % 60.0
-    return f"{hrs:02d}:{mins:02d}:{secs:06.3f}"
+    total_ms = round(max(0.0, seconds) * 1000.0)
+    hrs = total_ms // 3_600_000
+    rem = total_ms % 3_600_000
+    mins = rem // 60_000
+    rem %= 60_000
+    secs = rem // 1000
+    ms = rem % 1000
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}.{ms:03d}"
 
 
 def find_free_port(preferred: int = 4198) -> int:

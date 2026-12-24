@@ -232,6 +232,7 @@ export class MuralStudioEngine {
   }
 
   public setViewTab(tab: StageTab): void {
+    if (this.exporting || !this.rawSource) return;
     if (tab === 'simulation' && !this.hasGenerated) return;
     this.activeViewTab = tab;
     if (tab !== 'simulation') {
@@ -370,6 +371,8 @@ export class MuralStudioEngine {
 
   public clearSource(): void {
     if (this.exporting) return;
+    this.loadSeq++;
+    this.sourceSeq++;
     this.rawSource = null;
     this.processed = null;
     this.plan = null;
@@ -391,8 +394,12 @@ export class MuralStudioEngine {
   }
 
   public updateConfig(patch: Partial<StudioConfig>): void {
+    if (this.exporting) return;
     const prev = this.config;
     this.config = { ...this.config, ...patch };
+    if (this.hasGenerated) {
+      this.hasExportedCurrent = false;
+    }
 
     const imageKeys: Array<keyof StudioConfig> = [
       'slabAspect',
@@ -558,8 +565,8 @@ export class MuralStudioEngine {
     const nx = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetX + this.dragAccumX)));
     const ny = Math.max(-50, Math.min(50, Math.round(this.config.imageOffsetY + this.dragAccumY)));
     if (nx !== this.config.imageOffsetX || ny !== this.config.imageOffsetY) {
-      this.dragAccumX = 0;
-      this.dragAccumY = 0;
+      this.dragAccumX -= nx - this.config.imageOffsetX;
+      this.dragAccumY -= ny - this.config.imageOffsetY;
       this.updateConfig({ imageOffsetX: nx, imageOffsetY: ny });
     }
   }
@@ -635,7 +642,8 @@ export class MuralStudioEngine {
   public seek(tSec: number): void {
     if (!this.plan || this.exporting) return;
     this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, tSec));
-    this.lastPulseIdx = this.plan.paintPulseTimes.findIndex((p) => p > this.currentTime) - 1;
+    const idx = this.plan.paintPulseTimes.findIndex((p) => p > this.currentTime);
+    this.lastPulseIdx = idx < 0 ? this.plan.paintPulseTimes.length - 1 : idx - 1;
     this.revealSoundPlayed = this.currentTime >= this.plan.holdStartSec;
     if (!this.playing) silenceLiveAudio();
     this.renderCurrentDisplay();
@@ -656,7 +664,8 @@ export class MuralStudioEngine {
   }
 
   public exportPng(): boolean {
-    if (!this.displayCanvas || !this.processed) return false;
+    if (!this.displayCanvas || !this.processed || this.exporting) return false;
+    if (this.scene3d?.isContextLost?.()) return false;
     this.renderCurrentDisplay();
     const url = this.displayCanvas.toDataURL('image/png');
     const a = document.createElement('a');
@@ -672,7 +681,7 @@ export class MuralStudioEngine {
 
   public async exportVideo(format: VideoFormat): Promise<void> {
     if (!this.processed || this.exporting) return;
-    if (!this.plan) {
+    if (!this.hasGenerated || this.needsRegenerate || !this.plan) {
       this.generateSimulation();
     }
     if (!this.plan || !this.processed) return;

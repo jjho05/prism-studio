@@ -26,7 +26,7 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 export function toDescriptionBytes(desc: AllowSharedBufferSource): Uint8Array {
@@ -417,11 +417,11 @@ export async function findSupportedAvcConfig(
   return null;
 }
 
-function pickSupportedWebmMime(withAudio: boolean): string | null {
+function pickSupportedFallbackMime(withAudio: boolean): { mime: string; ext: 'webm' | 'mp4' } | null {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
     return null;
   }
-  const candidates = withAudio
+  const webmCandidates = withAudio
     ? [
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
@@ -429,8 +429,14 @@ function pickSupportedWebmMime(withAudio: boolean): string | null {
         'video/webm',
       ]
     : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-  for (const m of candidates) {
-    if (MediaRecorder.isTypeSupported(m)) return m;
+  for (const m of webmCandidates) {
+    if (MediaRecorder.isTypeSupported(m)) return { mime: m, ext: 'webm' };
+  }
+  const mp4Candidates = withAudio
+    ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4']
+    : ['video/mp4;codecs=avc1', 'video/mp4'];
+  for (const m of mp4Candidates) {
+    if (MediaRecorder.isTypeSupported(m)) return { mime: m, ext: 'mp4' };
   }
   return null;
 }
@@ -586,6 +592,9 @@ export async function exportEncodedVideoPipeline(params: {
                 const blockFrames = 1024;
                 for (let off = 0; off < audioBuf.length; off += blockFrames) {
                   if (shouldAbort() || aEncodeErr) break;
+                  while (aEnc.encodeQueueSize > 16 && !shouldAbort() && !aEncodeErr) {
+                    await new Promise((r) => window.setTimeout(r, 4));
+                  }
                   const count = Math.min(blockFrames, audioBuf.length - off);
                   const planar = new Float32Array(count * audioChannels);
                   planar.set(ch0.subarray(off, off + count), 0);
@@ -665,8 +674,8 @@ export async function exportEncodedVideoPipeline(params: {
     }
   }
 
-  // Fallback / explicit WebM via MediaRecorder (includes offline audio stream when enabled)
-  onProgress(8, 'Preparando grabación WebM...');
+  // Fallback / explicit WebM (or MP4 on Safari/iOS WebKit) via MediaRecorder
+  onProgress(8, 'Preparando grabación...');
   let audioBuf: AudioBuffer | null = null;
   if (audioEnabled && renderAudioBuffer) {
     try {
@@ -677,12 +686,18 @@ export async function exportEncodedVideoPipeline(params: {
   }
   if (shouldAbort()) throw new Error('Exportación cancelada.');
 
-  const mime = pickSupportedWebmMime(Boolean(audioBuf));
-  if (!mime) {
+  const picked = pickSupportedFallbackMime(Boolean(audioBuf));
+  if (!picked) {
     throw new Error('Este navegador no soporta exportación de video MP4/WebM.');
   }
+  const { mime, ext } = picked;
+  const labelFmt = ext.toUpperCase();
 
-  const videoStream = canvas.captureStream(fps);
+  // Prefer captureStream(0) + manual requestFrame() so slow renders stay frame-locked
+  const capFn = (canvas as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream;
+  const videoStream = capFn.call(canvas, 0);
+  const videoTrack = videoStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+  const hasManualFrame = Boolean(videoTrack && typeof videoTrack.requestFrame === 'function');
   const combinedStream = new MediaStream(videoStream.getVideoTracks());
   let liveAudioCtx: AudioContext | null = null;
   let audioSrc: AudioBufferSourceNode | null = null;
@@ -691,14 +706,22 @@ export async function exportEncodedVideoPipeline(params: {
     try {
       liveAudioCtx = new AudioContext({ sampleRate: audioBuf.sampleRate });
       if (liveAudioCtx.state === 'suspended') {
-        await liveAudioCtx.resume();
+        await Promise.race([
+          liveAudioCtx.resume(),
+          new Promise<void>((r) => window.setTimeout(r, 1500)),
+        ]);
       }
-      const dest = liveAudioCtx.createMediaStreamDestination();
-      audioSrc = liveAudioCtx.createBufferSource();
-      audioSrc.buffer = audioBuf;
-      audioSrc.connect(dest);
-      for (const track of dest.stream.getAudioTracks()) {
-        combinedStream.addTrack(track);
+      if (liveAudioCtx.state === 'running') {
+        const dest = liveAudioCtx.createMediaStreamDestination();
+        audioSrc = liveAudioCtx.createBufferSource();
+        audioSrc.buffer = audioBuf;
+        audioSrc.connect(dest);
+        for (const track of dest.stream.getAudioTracks()) {
+          combinedStream.addTrack(track);
+        }
+      } else {
+        await liveAudioCtx.close().catch(() => undefined);
+        liveAudioCtx = null;
       }
     } catch {
       liveAudioCtx = null;
@@ -716,16 +739,19 @@ export async function exportEncodedVideoPipeline(params: {
   };
 
   const donePromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
-    recorder.onerror = () => reject(new Error('Error grabando el stream WebM.'));
+    recorder.onstop = () => resolve(new Blob(chunks, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
+    recorder.onerror = () => reject(new Error(`Error grabando el stream ${labelFmt}.`));
   });
 
   try {
+    // Draw frame 0 BEFORE starting recorder/audio so A/V start cleanly aligned
+    renderFrame(0, 0);
     recorder.start();
+    if (hasManualFrame) videoTrack!.requestFrame!();
     if (audioSrc) audioSrc.start();
     const startMs = performance.now();
 
-    for (let f = 0; f < totalFrames; f++) {
+    for (let f = 1; f < totalFrames; f++) {
       if (shouldAbort()) {
         if (recorder.state !== 'inactive') recorder.stop();
         await donePromise.catch(() => null);
@@ -733,7 +759,8 @@ export async function exportEncodedVideoPipeline(params: {
       }
       const t = f / fps;
       renderFrame(f, t);
-      onProgress(10 + Math.round((f / totalFrames) * 85), `Grabando WebM ${f + 1}/${totalFrames}...`);
+      if (hasManualFrame) videoTrack!.requestFrame!();
+      onProgress(10 + Math.round((f / totalFrames) * 85), `Grabando ${labelFmt} ${f + 1}/${totalFrames}...`);
 
       const targetElapsedMs = ((f + 1) * 1000) / fps;
       const waitMs = Math.max(0, Math.round(targetElapsedMs - (performance.now() - startMs)));
@@ -742,11 +769,11 @@ export async function exportEncodedVideoPipeline(params: {
 
     if (recorder.state !== 'inactive') recorder.stop();
     const blob = await donePromise;
-    onProgress(100, '¡Video WebM listo!');
+    onProgress(100, `¡Video ${labelFmt} listo!`);
     return {
       blob,
-      filename: `${filenamePrefix}.webm`,
-      actualFormat: 'webm',
+      filename: `${filenamePrefix}.${ext}`,
+      actualFormat: ext,
     };
   } finally {
     try {

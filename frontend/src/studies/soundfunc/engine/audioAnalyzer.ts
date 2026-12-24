@@ -115,8 +115,8 @@ function detectBpmFromMono(mono: Float32Array, fs: number): number {
   for (let i = 0; i < env.length; i++) env[i] -= mean;
 
   const framesPerSec = fs / hop;
-  let bestBpm = 112;
-  let bestScore = -Infinity;
+  let bestBpm = 120;
+  let bestScore = 0;
 
   for (let bpm = 68; bpm <= 168; bpm += 1) {
     const lag = Math.round((60 / bpm) * framesPerSec);

@@ -76,11 +76,14 @@ function validateYoutubeUrl(rawUrl: string): string {
 }
 
 function formatSectionTs(seconds: number): string {
-  const clamped = Math.max(0, seconds);
-  const hrs = Math.floor(clamped / 3600);
-  const mins = Math.floor((clamped % 3600) / 60);
-  const secs = (clamped % 60).toFixed(3).padStart(6, '0');
-  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${secs}`;
+  const totalMs = Math.round(Math.max(0, seconds) * 1000);
+  const hrs = Math.floor(totalMs / 3_600_000);
+  const rem = totalMs % 3_600_000;
+  const mins = Math.floor(rem / 60_000);
+  const secRem = rem % 60_000;
+  const secs = Math.floor(secRem / 1000);
+  const ms = secRem % 1000;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {

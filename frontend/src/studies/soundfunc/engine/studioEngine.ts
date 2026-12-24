@@ -1162,7 +1162,7 @@ export class SoundFuncStudioEngine {
     const ctx = out.getContext('2d');
     if (!ctx) return false;
 
-    const snapTimeSec = this.currentTime > 0.02 ? this.currentTime : this.model.getDurationSec();
+    const snapTimeSec = this.currentTime;
     renderSoundFuncFrame({
       ctx,
       width: out.width,

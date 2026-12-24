@@ -1217,9 +1217,9 @@ function drawPreviewStageShapesAndArms(
   const hideStroke = !noFill && colorPref === 'none';
   if (hideStroke) return;
 
-  const boxW = ctx.canvas.width;
-  const boxH = ctx.canvas.height;
-  const jumpThresh = Math.max(48 * uiScale, Math.min(boxW, boxH) * 0.14);
+  const boxW = ctx.canvas.width / Math.max(0.1, uiScale);
+  const boxH = ctx.canvas.height / Math.max(0.1, uiScale);
+  const jumpThresh = Math.max(48, Math.min(boxW, boxH) * 0.14) * uiScale;
   const baseLw = Math.max(0.9 * uiScale, strokeW * uiScale);
 
   ctx.save();

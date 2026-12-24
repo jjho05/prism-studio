@@ -210,7 +210,10 @@ export function parseMidiBufferToScore(params: {
   }
 
   const effectiveBpm = bpmOverride > 0 ? bpmOverride : detectedBpm;
-  const maxBeatAll = Math.max(...events.map((e) => e.endBeat));
+  let maxBeatAll = 0;
+  for (let i = 0; i < events.length; i++) {
+    if (events[i].endBeat > maxBeatAll) maxBeatAll = events[i].endBeat;
+  }
   const totalAudioSec = (maxBeatAll * 60) / effectiveBpm;
 
   const startBeat = Math.max(0, (startSec * effectiveBpm) / 60);

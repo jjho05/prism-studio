@@ -109,6 +109,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           id="btnToggleLoop"
           type="button"
           aria-pressed={loopPlayback}
+          disabled={snapshot.isRecording}
           title={
             loopPlayback
               ? 'Reproducción en bucle activada (se repite al terminar)'
@@ -129,6 +130,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           id="btnToggleSound"
           type="button"
           aria-pressed={soundEnabled}
+          disabled={snapshot.isRecording}
           title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
           className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
           onClick={() => engine.toggleSound()}
