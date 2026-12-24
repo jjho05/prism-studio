@@ -1817,11 +1817,11 @@
   box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--accent);
 }
 
-/* Sliders — Hairline 2px instrument tracks */
+/* Sliders — Hairline visual tracks with generous 20px drag hitboxes */
 .study-workspace .macos-slider-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 
 .study-workspace .macos-slider-head {
@@ -1837,19 +1837,21 @@
 .study-workspace .macos-range {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
   width: 100%;
-  height: 2px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--accent) 0%,
-    var(--accent) var(--range-pct, 50%),
-    rgba(148, 163, 184, 0.22) var(--range-pct, 50%),
-    rgba(148, 163, 184, 0.22) 100%
-  );
+  background: transparent;
   outline: none;
-  margin: 6px 0;
-  cursor: ew-resize;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.study-workspace .macos-range:active:not(:disabled) {
+  cursor: grabbing;
 }
 
 .study-workspace .macos-range:disabled {
@@ -1858,47 +1860,67 @@
 }
 
 .study-workspace .macos-range::-webkit-slider-runnable-track {
-  height: 2px;
+  width: 100%;
+  height: 3px;
   border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent) var(--range-pct, 50%),
+    rgba(148, 163, 184, 0.24) var(--range-pct, 50%),
+    rgba(148, 163, 184, 0.24) 100%
+  );
+  transition: height 120ms ease;
 }
 
 .study-workspace .macos-range::-moz-range-track {
-  height: 2px;
+  width: 100%;
+  height: 3px;
   border-radius: 999px;
-  background: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent) var(--range-pct, 50%),
+    rgba(148, 163, 184, 0.24) var(--range-pct, 50%),
+    rgba(148, 163, 184, 0.24) 100%
+  );
 }
 
 .study-workspace .macos-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 9px;
-  height: 9px;
-  margin-top: -3.5px;
-  border-radius: 2px;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 3px;
   background: var(--text-primary);
   border: 1px solid var(--bg-panel);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
-  transition: transform 0.1s ease, background 0.1s ease;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.32);
+  transition: transform 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
 }
 
-.study-workspace .macos-range:hover:not(:disabled)::-webkit-slider-thumb {
+.study-workspace .macos-range:hover:not(:disabled)::-webkit-slider-thumb,
+.study-workspace .macos-range:active:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.22);
   background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .study-workspace .macos-range::-moz-range-thumb {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
   background: var(--text-primary);
   border: 1px solid var(--bg-panel);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
-  transition: transform 0.1s ease, background 0.1s ease;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.32);
+  transition: transform 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
 }
 
-.study-workspace .macos-range:hover:not(:disabled)::-moz-range-thumb {
+.study-workspace .macos-range:hover:not(:disabled)::-moz-range-thumb,
+.study-workspace .macos-range:active:not(:disabled)::-moz-range-thumb {
   transform: scale(1.22);
   background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 /* Disclosure Group — aligned to StudioAccordion instrument chrome across all 11 labs */
@@ -2514,12 +2536,21 @@
 
 .study-workspace .transport-bar .scrub-wrap .macos-range {
   position: absolute;
-  top: -1px;
+  top: -8px;
   left: 0;
   right: 0;
   width: 100%;
-  height: 3px;
+  height: 16px;
   margin: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 5;
+}
+
+.study-workspace .transport-bar .scrub-wrap .macos-range::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 3px;
   border-radius: 0;
   background: linear-gradient(
     90deg,
@@ -2528,21 +2559,33 @@
     rgba(148, 163, 184, 0.22) var(--range-pct, 0%),
     rgba(148, 163, 184, 0.22) 100%
   );
-  cursor: pointer;
-  z-index: 5;
-  transition: height 120ms ease, top 120ms ease;
+  transition: height 120ms ease;
 }
 
-.study-workspace .transport-bar .scrub-wrap .macos-range:hover:not(:disabled),
-.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled),
-.study-workspace .transport-bar .scrub-wrap .macos-range:focus-visible:not(:disabled) {
-  top: -2px;
+.study-workspace .transport-bar .scrub-wrap .macos-range:hover:not(:disabled)::-webkit-slider-runnable-track,
+.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled)::-webkit-slider-runnable-track,
+.study-workspace .transport-bar .scrub-wrap .macos-range:focus-visible:not(:disabled)::-webkit-slider-runnable-track {
   height: 5px;
 }
 
-.study-workspace .transport-bar .scrub-wrap .macos-range::-webkit-slider-runnable-track {
-  height: 100%;
-  background: transparent;
+.study-workspace .transport-bar .scrub-wrap .macos-range::-moz-range-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 0;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent) var(--range-pct, 0%),
+    rgba(148, 163, 184, 0.22) var(--range-pct, 0%),
+    rgba(148, 163, 184, 0.22) 100%
+  );
+  transition: height 120ms ease;
+}
+
+.study-workspace .transport-bar .scrub-wrap .macos-range:hover:not(:disabled)::-moz-range-track,
+.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled)::-moz-range-track,
+.study-workspace .transport-bar .scrub-wrap .macos-range:focus-visible:not(:disabled)::-moz-range-track {
+  height: 5px;
 }
 
 .study-workspace .transport-bar .scrub-wrap .macos-range::-webkit-slider-thumb {
@@ -2550,21 +2593,32 @@
   appearance: none;
   width: 12px;
   height: 12px;
-  margin-top: -4px;
+  margin-top: -4.5px;
   border-radius: 999px;
   background: var(--accent);
   border: 2px solid #09090d;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: transform 120ms ease, opacity 120ms ease;
+  transition: transform 120ms ease, opacity 120ms ease, margin-top 120ms ease;
 }
 
 .study-workspace .transport-bar .scrub-wrap .macos-range:hover:not(:disabled)::-webkit-slider-thumb,
-.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled)::-webkit-slider-thumb {
+.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled)::-webkit-slider-thumb,
+.study-workspace .transport-bar .scrub-wrap .macos-range:focus-visible:not(:disabled)::-webkit-slider-thumb {
+  margin-top: -3.5px;
   transform: scale(1.18);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .study-workspace .transport-bar .scrub-wrap .macos-range:disabled {
   cursor: default;
+  background: transparent;
+}
+
+.study-workspace .transport-bar .scrub-wrap .macos-range:disabled::-webkit-slider-runnable-track {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.study-workspace .transport-bar .scrub-wrap .macos-range:disabled::-moz-range-track {
   background: rgba(148, 163, 184, 0.14);
 }
 
@@ -2579,6 +2633,14 @@
   border-radius: 999px;
   background: var(--accent);
   border: 2px solid #09090d;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.study-workspace .transport-bar .scrub-wrap .macos-range:hover:not(:disabled)::-moz-range-thumb,
+.study-workspace .transport-bar .scrub-wrap .macos-range:active:not(:disabled)::-moz-range-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .study-workspace .transport-bar .scrub-wrap .macos-range:disabled::-moz-range-thumb {

@@ -71,6 +71,8 @@ export class GenerativeLabEngine {
   private needsRegenerate = false;
   private isPreparing = false;
   private prepareSeq = 0;
+  private prepareTimer = 0;
+  private pendingRebuildProcessed = false;
 
   private playing = false;
   private currentTime = 0;
@@ -204,6 +206,34 @@ export class GenerativeLabEngine {
     }
   }
 
+  private clearPendingPrepare(): void {
+    if (this.prepareTimer) {
+      window.clearTimeout(this.prepareTimer);
+      this.prepareTimer = 0;
+    }
+  }
+
+  private schedulePreviewPrepare(rebuildProcessed: boolean): void {
+    if (rebuildProcessed) {
+      this.pendingRebuildProcessed = true;
+    }
+    this.clearPendingPrepare();
+    this.prepareTimer = window.setTimeout(() => {
+      this.prepareTimer = 0;
+      if (!this.sourceCanvas || this.exporting) return;
+      if (this.pendingRebuildProcessed) {
+        this.pendingRebuildProcessed = false;
+        this.rebuildProcessedImage();
+      }
+      if (this.activeViewTab === 'preview') {
+        void this.prepareRendererForCurrentState(false);
+      } else {
+        this.needsRegenerate = true;
+        this.emit();
+      }
+    }, 60);
+  }
+
   public reportNotice(msg: string, isError: boolean): void {
     this.clearNoticeTimer();
     this.urlFeedback = msg;
@@ -293,6 +323,11 @@ export class GenerativeLabEngine {
   }
 
   private async prepareRendererForCurrentState(autoPlayAfter = false): Promise<void> {
+    this.clearPendingPrepare();
+    if (this.pendingRebuildProcessed && this.sourceCanvas) {
+      this.pendingRebuildProcessed = false;
+      this.rebuildProcessedImage();
+    }
     if (!this.processed) return;
     const seq = ++this.prepareSeq;
     this.isPreparing = true;
@@ -333,6 +368,8 @@ export class GenerativeLabEngine {
   }
 
   private applyNewSourceCanvas(canvas: HTMLCanvasElement, name: string, presetId: string): void {
+    this.clearPendingPrepare();
+    this.pendingRebuildProcessed = false;
     this.stopLoop();
     const trimmed = trimTransparentOuterPadding(canvas);
     this.sourceCanvas = trimmed instanceof HTMLCanvasElement ? trimmed : cloneSourceToCanvas(trimmed);
@@ -498,10 +535,10 @@ export class GenerativeLabEngine {
     }
 
     if (this.sourceCanvas && nextFraming !== prevFraming) {
-      this.rebuildProcessedImage();
       if (this.activeViewTab === 'preview') {
-        void this.prepareRendererForCurrentState(false);
+        this.schedulePreviewPrepare(true);
       } else {
+        this.rebuildProcessedImage();
         this.needsRegenerate = true;
       }
     } else {
@@ -528,7 +565,8 @@ export class GenerativeLabEngine {
       this.sourceCanvas && keys.some((k) => this.def.rebuildKeys.includes(k));
     if (needsRebuild) {
       if (this.activeViewTab === 'preview') {
-        void this.prepareRendererForCurrentState(false);
+        this.schedulePreviewPrepare(false);
+        this.emit();
       } else {
         this.needsRegenerate = true;
         this.emit();
@@ -1080,11 +1118,14 @@ export class GenerativeLabEngine {
 
   public suspend(): void {
     this.clearNoticeTimer();
+    this.clearPendingPrepare();
     this.stopLoop();
   }
 
   public dispose(): void {
     this.clearNoticeTimer();
+    this.clearPendingPrepare();
+    this.pendingRebuildProcessed = false;
     this.stopLoop();
     this.sourceCanvas = null;
     this.processed = null;

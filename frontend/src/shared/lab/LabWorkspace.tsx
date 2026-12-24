@@ -400,6 +400,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
   } as React.CSSProperties;
 
+  const isExporting = snapshot.exporting;
   const isBusy = snapshot.exporting || snapshot.isPreparing;
   isBusyRef.current = isBusy;
 
@@ -490,11 +491,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             min={ctrl.min}
             max={ctrl.max}
             step={ctrl.step}
-            disabled={isBusy}
+            disabled={isExporting}
             title={defVal !== null ? 'Doble clic para restablecer' : undefined}
             value={numVal}
             onDoubleClick={() => {
-              if (!isBusy && defVal !== null) engine.updateParam(ctrl.key, defVal);
+              if (!isExporting && defVal !== null) engine.updateParam(ctrl.key, defVal);
             }}
             onChange={(e) => engine.updateParam(ctrl.key, parseFloat(e.target.value))}
           />
@@ -752,10 +753,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   min={0.5}
                   max={2.2}
                   step={0.02}
-                  disabled={isBusy}
+                  disabled={isExporting}
                   value={config.imageZoom}
                   onDoubleClick={() => {
-                    if (!isBusy) engine.updateConfig({ imageZoom: 1 });
+                    if (!isExporting) engine.updateConfig({ imageZoom: 1 });
                   }}
                   onChange={(e) => engine.updateConfig({ imageZoom: parseFloat(e.target.value) })}
                 />
@@ -940,10 +941,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     min={0.4}
                     max={2.4}
                     step={0.1}
-                    disabled={isBusy}
+                    disabled={isExporting}
                     value={config.animSpeed}
                     onDoubleClick={() => {
-                      if (!isBusy) engine.updateConfig({ animSpeed: 1.0 });
+                      if (!isExporting) engine.updateConfig({ animSpeed: 1.0 });
                     }}
                     onChange={(e) => engine.updateConfig({ animSpeed: parseFloat(e.target.value) })}
                   />
@@ -961,10 +962,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     min={1.0}
                     max={8.0}
                     step={0.5}
-                    disabled={isBusy}
+                    disabled={isExporting}
                     value={config.revealHoldSec}
                     onDoubleClick={() => {
-                      if (!isBusy) engine.updateConfig({ revealHoldSec: def.defaultHoldSec });
+                      if (!isExporting) engine.updateConfig({ revealHoldSec: def.defaultHoldSec });
                     }}
                     onChange={(e) => engine.updateConfig({ revealHoldSec: parseFloat(e.target.value) })}
                   />
@@ -982,10 +983,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     min={0}
                     max={100}
                     step={1}
-                    disabled={isBusy}
+                    disabled={isExporting}
                     value={config.soundVol}
                     onDoubleClick={() => {
-                      if (!isBusy) engine.updateConfig({ soundVol: def.defaultSoundVol });
+                      if (!isExporting) engine.updateConfig({ soundVol: def.defaultSoundVol });
                     }}
                     onChange={(e) => engine.updateConfig({ soundVol: parseInt(e.target.value, 10) })}
                   />
@@ -1343,7 +1344,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 min={0}
                 max={maxDur}
                 step={0.02}
-                disabled={isBusy || !snapshot.hasGenerated}
+                disabled={isExporting || !snapshot.hasGenerated}
                 value={snapshot.currentTime}
                 aria-label="Progreso de animación"
                 onChange={(e) => engine.seek(parseFloat(e.target.value))}
