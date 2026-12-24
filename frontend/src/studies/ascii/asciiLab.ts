@@ -1,224 +1,77 @@
 import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { DITHER_METHOD_OPTIONS, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
+import { ASCII_EFFECT_MAP, ASCII_EFFECT_OPTIONS, ASCII_EFFECTS } from './effectsCatalog';
+import {
+  AsciiEffectProcessor,
+  type AsciiColorMode,
+  type AsciiRenderParams,
+  type AsciiRevealMode,
+} from './effectsRenderer';
 
-type AsciiCharset = 'ascii_dense' | 'katakana' | 'blocks' | 'binary';
-type AsciiColorMode = 'matrix_green' | 'amber_crt' | 'cyber_cyan' | 'true_color';
-type AsciiRevealMode = 'rain_lock' | 'scanline' | 'decrypt';
-
-const CHARSETS: Record<AsciiCharset, string> = {
-  ascii_dense: ' .`:-=+*#%@',
-  katakana: ' .:-=アイウエオカキクケコサシスセソ',
-  blocks: ' ░▒▓█',
-  binary: ' 01',
-};
-
-const PALETTES: Record<Exclude<AsciiColorMode, 'true_color'>, { bg: string; glow: string; base: [number, number, number]; head: string }> = {
-  matrix_green: { bg: '#030a05', glow: '#22c55e', base: [34, 215, 98], head: '#dcfce7' },
-  amber_crt: { bg: '#0c0802', glow: '#f59e0b', base: [245, 165, 32], head: '#fef3c7' },
-  cyber_cyan: { bg: '#02090e', glow: '#06b6d4', base: [34, 211, 238], head: '#cffafe' },
-};
+function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
+  return {
+    effect: String(raw.effect || 'characters'),
+    colorMode: (raw.colorMode as AsciiColorMode) || 'matrix_green',
+    revealMode: (raw.revealMode as AsciiRevealMode) || 'rain_lock',
+    cols: Number(raw.cols ?? 84),
+    strength: Number(raw.strength ?? 1.0),
+    contrast: Number(raw.contrast ?? 1.24),
+    saturation: Number(raw.saturation ?? 1.15),
+    brightness: Number(raw.brightness ?? 0.0),
+    invert: Boolean(raw.invert ?? false),
+    ditherMethod: (raw.ditherMethod as DitherMethod) || 'error_diffusion',
+    fxScanlines: Number(raw.fxScanlines ?? 0.35),
+    fxRgbSplit: Number(raw.fxRgbSplit ?? 0),
+    fxBloom: Number(raw.fxBloom ?? 0.18),
+    fxGrain: Number(raw.fxGrain ?? 0),
+    fxGlitch: Number(raw.fxGlitch ?? 0),
+    fxVignette: Number(raw.fxVignette ?? 0.32),
+    fxCurvature: Boolean(raw.fxCurvature ?? false),
+  };
+}
 
 function createAsciiRenderer(): LabRendererHandle {
-  let cols = 0;
-  let rows = 0;
-  let lumGrid: Float32Array = new Float32Array(0);
-  let rgbGrid: Uint8Array = new Uint8Array(0);
-  let colDelay: Float32Array = new Float32Array(0);
-  let cellRand: Float32Array = new Float32Array(0);
+  const processor = new AsciiEffectProcessor();
+  let hasSource = false;
   let lastTickBucket = -1;
 
   return {
     getBaseDurationSec: (_params, holdSec) => 8.8 + holdSec,
-    getSummaryMeta: () =>
-      cols > 0 ? `${cols}×${rows} (${(cols * rows).toLocaleString('en-US')} glifos)` : 'Listo',
-    getPhaseLabel: (prog, isReveal) =>
-      isReveal
-        ? `Compilado · ${(cols * rows).toLocaleString('en-US')} glifos`
-        : `Decodificando ${Math.round(prog * 100)}%`,
+    getSummaryMeta: (params) => {
+      const meta = ASCII_EFFECT_MAP.get(String(params.effect || 'characters'));
+      const g = processor.getGridInfo();
+      return meta && hasSource ? `${meta.categoryLabel} · ${g.cols}×${g.rows}` : `${ASCII_EFFECTS.length} efectos`;
+    },
+    getPhaseLabel: (prog, isReveal, params) => {
+      const meta = ASCII_EFFECT_MAP.get(String(params.effect || 'characters'));
+      const tag = meta ? meta.label.split(' (')[0] : 'ASCII';
+      return isReveal ? `${tag} · 100%` : `Renderizando ${tag} ${Math.round(prog * 100)}%`;
+    },
     prepare: (ctx, params) => {
-      const aspect = ctx.processed.preparedCanvas.width / Math.max(1, ctx.processed.preparedCanvas.height);
-      cols = Math.max(36, Math.min(130, Math.round(Number(params.cols ?? 84))));
-      // Monospace glyphs are ~1.7x taller than wide, so divide rows to preserve true photo geometry!
-      rows = Math.max(18, Math.min(110, Math.round(cols / Math.max(0.45, Math.min(2.2, aspect)) / 1.18)));
-      const N = cols * rows;
-
-      const tmp = document.createElement('canvas');
-      tmp.width = cols;
-      tmp.height = rows;
-      const tCtx = tmp.getContext('2d', { willReadFrequently: true })!;
-      tCtx.drawImage(ctx.processed.preparedCanvas, 0, 0, cols, rows);
-      const data = tCtx.getImageData(0, 0, cols, rows).data;
-
-      const rawLum = new Float32Array(N);
-      rgbGrid = new Uint8Array(N * 3);
-      for (let i = 0; i < N; i++) {
-        const o = i * 4;
-        rgbGrid[i * 3] = data[o];
-        rgbGrid[i * 3 + 1] = data[o + 1];
-        rgbGrid[i * 3 + 2] = data[o + 2];
-        rawLum[i] = (0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]) / 255;
-      }
-
-      // Percentile auto-contrast so backlit portraits stay crisp
-      const sorted = Array.from(rawLum).sort((a, b) => a - b);
-      const lo = sorted[Math.floor(N * 0.03)] ?? 0;
-      const hi = sorted[Math.floor(N * 0.97)] ?? 1;
-      const span = Math.max(0.1, hi - lo);
-      const contrast = Number(params.contrast ?? 1.25);
-      const invert = Boolean(params.invert ?? false);
-
-      lumGrid = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        let v = Math.max(0, Math.min(1, (rawLum[i] - lo) / span));
-        v = Math.max(0, Math.min(1, (v - 0.5) * contrast + 0.5));
-        lumGrid[i] = invert ? 1 - v : v;
-      }
-
-      colDelay = new Float32Array(cols);
-      for (let c = 0; c < cols; c++) {
-        colDelay[c] = ((c * 37 + 13) % 23) / 68; // 0..0.34 jitter per rain column
-      }
-      cellRand = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        cellRand[i] = ((i * 2654435761) >>> 0) / 4294967296;
-      }
+      processor.loadSource(ctx.processed.preparedCanvas, readRenderParams(params));
+      hasSource = true;
       lastTickBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
-      const ctx = canvas.getContext('2d');
-      const w = canvas.width;
-      const h = canvas.height;
-      if (!ctx || cols === 0) {
+      if (!hasSource) {
         return { eyebrowText: 'MATRIX ASCII', headlineText: 'LISTO' };
       }
-
-      const colorMode = (params.colorMode as AsciiColorMode) || 'matrix_green';
-      const charsetId = (params.charset as AsciiCharset) || 'ascii_dense';
-      const revealMode = (params.revealMode as AsciiRevealMode) || 'rain_lock';
-      const scanlines = Boolean(params.scanlines ?? true);
-      const glyphs = CHARSETS[charsetId];
-      const pal = colorMode === 'true_color' ? PALETTES.matrix_green : PALETTES[colorMode];
-
-      ctx.fillStyle = colorMode === 'true_color' ? '#05070b' : pal.bg;
-      ctx.fillRect(0, 0, w, h);
-
-      // Fit character matrix neatly leaving breathing room for top/bottom text overlays
-      const padX = w * 0.06;
-      const maxMatW = w - padX * 2;
-      const maxMatH = h * 0.58;
-      const cellRatio = 0.85; // slightly vertical crisp CRT glyph aspect
-      let cellW = maxMatW / cols;
-      let cellH = cellW / cellRatio;
-      if (cellH * rows > maxMatH) {
-        cellH = maxMatH / rows;
-        cellW = cellH * cellRatio;
-      }
-      const matW = cellW * cols;
-      const matH = cellH * rows;
-      const ox = (w - matW) * 0.5;
-      const oy = h * 0.455 - matH * 0.5;
-
-      // Subtle CRT outer frame + soft phosphor backdrop glow
-      const glow = ctx.createRadialGradient(w * 0.5, oy + matH * 0.5, matW * 0.1, w * 0.5, oy + matH * 0.5, Math.max(matW, matH) * 0.72);
-      glow.addColorStop(0, colorMode === 'true_color' ? 'rgba(56,189,248,0.08)' : `${pal.glow}18`);
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h);
-
-      const fontSize = Math.max(7, Math.min(28, cellH * 1.02));
-      ctx.font = `700 ${fontSize.toFixed(1)}px "Geist Mono", "JetBrains Mono", ui-monospace, monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
+      const rp = readRenderParams(params);
+      const res = processor.renderFrame({ canvas, timeSec, durationSec, holdSec, params: rp, isPreview });
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const frameTick = Math.floor(timeSec * 14);
-      let lockedCount = 0;
-
-      for (let r = 0; r < rows; r++) {
-        const y = oy + (r + 0.5) * cellH;
-        const rowNorm = r / Math.max(1, rows - 1);
-        for (let c = 0; c < cols; c++) {
-          const i = r * cols + c;
-          const x = ox + (c + 0.5) * cellW;
-          const lum = lumGrid[i];
-
-          let locked = false;
-          let headGlow = false;
-          if (isPreview || rawP >= 0.999) {
-            locked = true;
-          } else if (revealMode === 'scanline') {
-            const beam = rawP * 1.06;
-            locked = rowNorm <= beam;
-            headGlow = Math.abs(rowNorm - beam) < 0.028;
-          } else if (revealMode === 'decrypt') {
-            locked = rawP >= cellRand[i] * 0.92;
-            headGlow = !locked && rawP >= cellRand[i] * 0.92 - 0.06;
-          } else {
-            // Falling rain head locking into portrait character
-            const colHead = (rawP * 1.42) - colDelay[c];
-            locked = rowNorm <= colHead;
-            headGlow = Math.abs(rowNorm - colHead) < 0.045;
-          }
-
-          if (locked) {
-            lockedCount++;
-            const gi = Math.max(0, Math.min(glyphs.length - 1, Math.round(lum * (glyphs.length - 1))));
-            const ch = glyphs[gi];
-            if (ch === ' ' && !headGlow) continue;
-            if (colorMode === 'true_color') {
-              const rr = rgbGrid[i * 3];
-              const gg = rgbGrid[i * 3 + 1];
-              const bb = rgbGrid[i * 3 + 2];
-              ctx.fillStyle = headGlow ? '#ffffff' : `rgb(${rr},${gg},${bb})`;
-            } else {
-              const alpha = Math.max(0.12, Math.min(1, 0.16 + lum * 0.88));
-              ctx.fillStyle = headGlow
-                ? pal.head
-                : `rgba(${pal.base[0]},${pal.base[1]},${pal.base[2]},${alpha.toFixed(2)})`;
-            }
-            ctx.fillText(ch, x, y);
-          } else if (headGlow || ((c * 13 + r * 7 + frameTick) % 9 === 0)) {
-            const gi = 1 + ((c * 19 + r * 29 + frameTick * 3) % Math.max(1, glyphs.length - 1));
-            const ch = glyphs[gi];
-            if (ch === ' ') continue;
-            ctx.fillStyle = headGlow
-              ? pal.head
-              : `rgba(${pal.base[0]},${pal.base[1]},${pal.base[2]},0.22)`;
-            ctx.fillText(ch, x, y);
-          }
-        }
-      }
-
-      if (revealMode === 'scanline' && !isPreview && rawP < 0.995) {
-        const beamY = oy + Math.min(1, rawP * 1.06) * matH;
-        ctx.fillStyle = `${pal.glow}66`;
-        ctx.fillRect(ox - 8, beamY - 2, matW + 16, 4);
-      }
-
-      // Authentic CRT horizontal scanlines + subtle bezel
-      if (scanlines) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-        for (let sy = 0; sy < h; sy += 4) {
-          ctx.fillRect(0, sy, w, 1.5);
-        }
-      }
-
-      ctx.strokeStyle = colorMode === 'true_color' ? 'rgba(255,255,255,0.16)' : `${pal.glow}38`;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(ox - 8, oy - 8, matW + 16, matH + 16);
-
-      const isReveal = rawP >= 0.999;
+      const meta = ASCII_EFFECT_MAP.get(rp.effect);
+      const shortEffect = (meta?.label.split(' (')[0] ?? rp.effect).toUpperCase();
       return {
-        eyebrowText: `${lockedCount.toLocaleString('en-US')} / ${(cols * rows).toLocaleString('en-US')} GLIFOS`,
-        headlineText: isReveal ? 'IMAGEN COMPILADA' : `${Math.round(rawP * 100)}% DECODIFICADO`,
-        highlightHeadline: isReveal,
-        milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
+        eyebrowText: `${shortEffect} · ${res.lockedCount.toLocaleString('en-US')} / ${res.totalCells.toLocaleString('en-US')}`,
+        headlineText: res.isReveal ? 'IMAGEN COMPILADA' : `${Math.round(res.progress * 100)}% DECODIFICADO`,
+        highlightHeadline: res.isReveal,
+        milestonePop: res.isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
     onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
-      if (soundVol <= 1 || cols === 0) return;
+      if (soundVol <= 1 || !hasSource) return;
       if (curTime >= durationSec - holdSec) return;
       const bucket = Math.floor(curTime * 18);
       if (bucket !== lastTickBucket) {
@@ -243,8 +96,7 @@ function createAsciiRenderer(): LabRendererHandle {
         chordBaseHz: 523.25,
       }),
     dispose: () => {
-      lumGrid = new Float32Array(0);
-      rgbGrid = new Uint8Array(0);
+      hasSource = false;
     },
   };
 }
@@ -254,15 +106,15 @@ export const ASCII_LAB: LabDefinition = {
   studyId: 'ascii',
   displayName: 'MatrixASCII',
   shortName: 'MatrixASCII',
-  badge: 'Terminal & CRT',
+  badge: `${ASCII_EFFECTS.length} Efectos`,
   accent: '#22c55e',
   emptyTitle: 'Espacio de trabajo MatrixASCII',
   emptyDescription:
-    'Compila cualquier fotografía en lluvia de caracteres ASCII, Katakana Matrix, bloques Unicode o binario con barrido CRT y scanlines. Arrastra una foto, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
-  generateLabel: 'Compilar terminal',
+    'Estudio completo inspirado en ASCII Magic con 105 efectos reales en 10 categorías: ASCII, Braille 2×4, LEGO, Voxel, Risograph, Warhol, Comic, Blueprint, Pixel Sort, Cristal acanalado, Voronoi y Post-FX CRT apilable.',
+  generateLabel: 'Compilar efecto',
   compareRightTitle: 'SALIDA ASCII',
   exportPrefix: 'matrixascii',
-  subjectNoun: 'animación ASCII',
+  subjectNoun: 'animación de efecto',
   defaultTopText: '¿DECODIFICAS\nLA IMAGEN?',
   defaultWatermark: '@matrixascii.studio',
   defaultBgMode: 'keep',
@@ -274,37 +126,51 @@ export const ASCII_LAB: LabDefinition = {
   defaultSoundVol: 65,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cols', 'contrast', 'invert'],
+  rebuildKeys: ['cols'],
   defaultParams: {
-    charset: 'ascii_dense',
+    effect: 'characters',
     colorMode: 'matrix_green',
     revealMode: 'rain_lock',
-    cols: 86,
-    contrast: 1.28,
+    cols: 84,
+    strength: 1.0,
+    contrast: 1.24,
+    saturation: 1.15,
+    brightness: 0.0,
+    ditherMethod: 'error_diffusion',
+    fxScanlines: 0.0,
+    fxRgbSplit: 0,
+    fxBloom: 0.14,
+    fxGrain: 0,
+    fxGlitch: 0,
+    fxVignette: 0.32,
+    fxCurvature: false,
     invert: false,
-    scanlines: true,
   },
   controls: [
     {
       kind: 'select',
-      key: 'charset',
-      label: 'Conjunto de caracteres',
-      options: [
-        { value: 'ascii_dense', label: 'ASCII clásico (. : - = + * # % @)' },
-        { value: 'katakana', label: 'Matrix Katakana' },
-        { value: 'blocks', label: 'Bloques Unicode (░▒▓█)' },
-        { value: 'binary', label: 'Binario (0 / 1)' },
-      ],
+      key: 'effect',
+      label: `Efecto (${ASCII_EFFECTS.length} estilos)`,
+      options: ASCII_EFFECT_OPTIONS,
+    },
+    {
+      kind: 'select',
+      key: 'ditherMethod',
+      label: 'Algoritmo Dither',
+      options: DITHER_METHOD_OPTIONS,
+      visibleWhen: (p) => p.effect === 'dither',
     },
     {
       kind: 'select',
       key: 'colorMode',
-      label: 'Fósforo / Color',
+      label: 'Paleta / Fósforo',
       options: [
         { value: 'matrix_green', label: 'Verde Matrix CRT' },
+        { value: 'true_color', label: 'Color Original' },
         { value: 'amber_crt', label: 'Ámbar Terminal' },
         { value: 'cyber_cyan', label: 'Cian Eléctrico' },
-        { value: 'true_color', label: 'Color Original' },
+        { value: 'synthwave', label: 'Synthwave (Magenta/Cian)' },
+        { value: 'monochrome', label: 'Monocromo Galería' },
       ],
     },
     {
@@ -313,31 +179,114 @@ export const ASCII_LAB: LabDefinition = {
       label: 'Animación de revelado',
       options: [
         { value: 'rain_lock', label: 'Lluvia Matrix que fija' },
-        { value: 'scanline', label: 'Barrido CRT línea por línea' },
+        { value: 'scanline', label: 'Barrido CRT línea a línea' },
         { value: 'decrypt', label: 'Desencriptado aleatorio' },
+        { value: 'pixel_wave', label: 'Ola diagonal' },
+        { value: 'radial_iris', label: 'Iris radial' },
       ],
     },
     {
       kind: 'slider',
       key: 'cols',
-      label: 'Columnas (resolución)',
-      min: 40,
-      max: 124,
+      label: 'Resolución / Celdas',
+      min: 32,
+      max: 128,
       step: 4,
+    },
+    {
+      kind: 'slider',
+      key: 'strength',
+      label: 'Intensidad efecto',
+      min: 0.3,
+      max: 1.6,
+      step: 0.05,
+      format: (v) => `${v.toFixed(2)}×`,
     },
     {
       kind: 'slider',
       key: 'contrast',
       label: 'Contraste',
-      min: 0.7,
-      max: 1.9,
+      min: 0.6,
+      max: 2.0,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,
     },
     {
+      kind: 'slider',
+      key: 'saturation',
+      label: 'Saturación',
+      min: 0.0,
+      max: 2.0,
+      step: 0.05,
+      format: (v) => `${v.toFixed(2)}×`,
+    },
+    {
+      kind: 'slider',
+      key: 'brightness',
+      label: 'Brillo',
+      min: -0.35,
+      max: 0.35,
+      step: 0.02,
+      format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'fxScanlines',
+      label: 'Post-FX: Scanlines',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'fxRgbSplit',
+      label: 'Post-FX: RGB Split',
+      min: 0,
+      max: 18,
+      step: 1,
+      unit: ' px',
+    },
+    {
+      kind: 'slider',
+      key: 'fxBloom',
+      label: 'Post-FX: Bloom Glow',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'fxGrain',
+      label: 'Post-FX: Film Grain',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'fxGlitch',
+      label: 'Post-FX: Glitch Tear',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'fxVignette',
+      label: 'Post-FX: Viñeta',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
       kind: 'toggle',
-      key: 'scanlines',
-      label: 'Scanlines CRT',
+      key: 'fxCurvature',
+      label: 'Marco CRT curvo',
     },
     {
       kind: 'toggle',

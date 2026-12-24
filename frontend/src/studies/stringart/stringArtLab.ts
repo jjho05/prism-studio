@@ -1,7 +1,13 @@
 import { playPluckTone, playRevealChord, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
-import { solveStringArt, type StringArtFrame, type StringArtMode, type StringArtPlan } from './algorithm';
+import {
+  solveStringArt,
+  type StringArtFrame,
+  type StringArtMode,
+  type StringArtPlan,
+  type StringArtSolverMode,
+} from './algorithm';
 
 function createStringArtRenderer(): LabRendererHandle {
   let plan: StringArtPlan | null = null;
@@ -83,6 +89,7 @@ function createStringArtRenderer(): LabRendererHandle {
         lineCount: Number(params.lineCount ?? 2600),
         frame: (params.frame as StringArtFrame) || 'circle',
         mode: (params.mode as StringArtMode) || 'black_on_white',
+        solverMode: (params.solverMode as StringArtSolverMode) || 'avg',
         contrastBoost: Number(params.contrast ?? 1.25),
         threadOpacity: Number(params.threadOpacity ?? 0.24),
       });
@@ -245,10 +252,11 @@ export const STRING_ART_LAB: LabDefinition = {
   defaultSoundVol: 70,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 480,
-  rebuildKeys: ['frame', 'mode', 'nailCount', 'lineCount', 'contrast', 'threadOpacity'],
+  rebuildKeys: ['frame', 'mode', 'solverMode', 'nailCount', 'lineCount', 'contrast', 'threadOpacity'],
   defaultParams: {
     frame: 'circle',
     mode: 'black_on_white',
+    solverMode: 'avg',
     nailCount: 220,
     lineCount: 2600,
     contrast: 1.28,
@@ -271,7 +279,17 @@ export const STRING_ART_LAB: LabDefinition = {
       options: [
         { value: 'black_on_white', label: 'Hilo negro / Papel' },
         { value: 'white_on_black', label: 'Hilo blanco / Oscuro' },
-        { value: 'color_rgb', label: 'Multicolor RGB' },
+        { value: 'adaptive_color', label: 'Color adaptativo (Roy Hachnochi)' },
+        { value: 'color_rgb', label: 'Multicolor CMYK' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'solverMode',
+      label: 'Optimizador',
+      options: [
+        { value: 'avg', label: 'Promedio balanceado (retratos)' },
+        { value: 'sum', label: 'Suma total (fjzll clamp 0–255)' },
       ],
     },
     {

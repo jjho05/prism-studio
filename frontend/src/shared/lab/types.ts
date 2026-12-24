@@ -38,6 +38,7 @@ export interface LabBaseConfig {
 export interface LabControlOption {
   value: string;
   label: string;
+  group?: string;
 }
 
 export type LabControlDef =
@@ -46,6 +47,7 @@ export type LabControlDef =
       key: string;
       label: string;
       options: ReadonlyArray<LabControlOption>;
+      visibleWhen?: (params: Record<string, unknown>) => boolean;
     }
   | {
       kind: 'slider';
@@ -56,16 +58,19 @@ export type LabControlDef =
       step: number;
       unit?: string;
       format?: (v: number) => string;
+      visibleWhen?: (params: Record<string, unknown>) => boolean;
     }
   | {
       kind: 'toggle';
       key: string;
       label: string;
+      visibleWhen?: (params: Record<string, unknown>) => boolean;
     }
   | {
       kind: 'color';
       key: string;
       label: string;
+      visibleWhen?: (params: Record<string, unknown>) => boolean;
     };
 
 export interface LabOverlayMeta {

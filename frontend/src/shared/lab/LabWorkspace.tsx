@@ -219,7 +219,40 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const toastMessage = dropError || (showEngineFeedback ? snapshot.urlFeedback : '');
   const toastIsError = Boolean(dropError) || (showEngineFeedback && snapshot.urlFeedbackError);
 
+  const renderSelectOptions = (options: ReadonlyArray<{ value: string; label: string; group?: string }>) => {
+    const hasGroups = options.some((o) => Boolean(o.group));
+    if (!hasGroups) {
+      return options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ));
+    }
+    const groups: Array<{ name: string; items: typeof options }> = [];
+    const map = new Map<string, Array<{ value: string; label: string; group?: string }>>();
+    for (const o of options) {
+      const gName = o.group || 'Otros';
+      let bucket = map.get(gName);
+      if (!bucket) {
+        bucket = [];
+        map.set(gName, bucket);
+        groups.push({ name: gName, items: bucket });
+      }
+      bucket.push(o);
+    }
+    return groups.map((g) => (
+      <optgroup key={g.name} label={g.name}>
+        {g.items.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </optgroup>
+    ));
+  };
+
   const renderControl = (ctrl: LabControlDef) => {
+    if (ctrl.visibleWhen && !ctrl.visibleWhen(params)) return null;
     const val = params[ctrl.key];
     if (ctrl.kind === 'select') {
       return (
@@ -235,11 +268,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               value={String(val ?? '')}
               onChange={(e) => engine.updateParam(ctrl.key, e.target.value)}
             >
-              {ctrl.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+              {renderSelectOptions(ctrl.options)}
             </select>
           </div>
         </div>
@@ -476,7 +505,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 <span className="macos-meta-label">{def.badge}</span>
               </div>
               {def.controls.filter((c) => c.kind !== 'toggle').map(renderControl)}
-              {def.controls.some((c) => c.kind === 'toggle') && (
+              {def.controls.some((c) => c.kind === 'toggle' && (!c.visibleWhen || c.visibleWhen(params))) && (
                 <div className="macos-toggle-group">
                   {def.controls.filter((c) => c.kind === 'toggle').map(renderControl)}
                 </div>

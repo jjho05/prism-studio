@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { DITHER_METHOD_OPTIONS, quantizeScalarLevels, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
@@ -128,7 +129,7 @@ function createDiceAtlasTexture(pal: DicePalette): THREE.CanvasTexture {
 function quantizeToDice(opts: {
   sourceCanvas: HTMLCanvasElement;
   cols: number;
-  dither: boolean;
+  ditherMethod: DitherMethod;
   contrast: number;
   invertLum: boolean;
 }): { cols: number; rows: number; pips: Uint8Array; order: Float32Array; pattern: DicePattern } {
@@ -152,33 +153,23 @@ function quantizeToDice(opts: {
     vals[i] = opts.invertLum ? 1 - lum : lum;
   }
 
-  // Percentile auto-levels so dark portraits and bright photos both use all 1..6 faces
   const sorted = Array.from(vals).sort((a, b) => a - b);
   const pLo = sorted[Math.floor(N * 0.03)] ?? 0;
   const pHi = sorted[Math.floor(N * 0.97)] ?? 1;
   const span = Math.max(0.1, pHi - pLo);
   for (let i = 0; i < N; i++) {
-    vals[i] = Math.max(0, Math.min(1, (vals[i] - pLo) / span)) * 5; // 0..5 -> pips 1..6
+    vals[i] = Math.max(0, Math.min(1, (vals[i] - pLo) / span)) * 5;
   }
 
+  const qLevels = quantizeScalarLevels({
+    values: vals,
+    width: cols,
+    height: rows,
+    maxLevel: 5,
+    method: opts.ditherMethod,
+  });
   const pips = new Uint8Array(N);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const idx = r * cols + c;
-      const oldV = vals[idx];
-      const q = Math.max(0, Math.min(5, Math.round(oldV)));
-      pips[idx] = q + 1;
-      if (opts.dither) {
-        const err = oldV - q;
-        if (c + 1 < cols) vals[idx + 1] += err * (7 / 16);
-        if (r + 1 < rows) {
-          if (c > 0) vals[idx + cols - 1] += err * (3 / 16);
-          vals[idx + cols] += err * (5 / 16);
-          if (c + 1 < cols) vals[idx + cols + 1] += err * (1 / 16);
-        }
-      }
-    }
-  }
+  for (let i = 0; i < N; i++) pips[i] = qLevels[i] + 1;
 
   return { cols, rows, pips, order: new Float32Array(N), pattern: 'wave' };
 }
@@ -348,7 +339,7 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       const q = quantizeToDice({
         sourceCanvas: ctx.processed.preparedCanvas,
         cols: Number(params.cols ?? 42),
-        dither: Boolean(params.dither ?? true),
+        ditherMethod: ((params.ditherMethod as DitherMethod) || 'error_diffusion'),
         contrast: Number(params.contrast ?? 1.2),
         invertLum: pal.invertLum,
       });
@@ -527,13 +518,13 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 72,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cols', 'theme', 'dither', 'contrast', 'pattern'],
+  rebuildKeys: ['cols', 'theme', 'ditherMethod', 'contrast', 'pattern'],
   defaultParams: {
     theme: 'obsidian_white',
     cols: 50,
     pattern: 'wave',
+    ditherMethod: 'error_diffusion',
     contrast: 1.38,
-    dither: true,
     camZoom: 1.0,
   },
   controls: [
@@ -547,6 +538,12 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
         { value: 'casino_red', label: 'Casino rubí' },
         { value: 'brass_gold', label: 'Latón dorado' },
       ],
+    },
+    {
+      kind: 'select',
+      key: 'ditherMethod',
+      label: 'Algoritmo Dither',
+      options: DITHER_METHOD_OPTIONS,
     },
     {
       kind: 'slider',
@@ -583,11 +580,6 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
       max: 1.4,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,
-    },
-    {
-      kind: 'toggle',
-      key: 'dither',
-      label: 'Dithering Floyd-Steinberg',
     },
   ],
   createRenderer: createDiceMosaicRenderer,

@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { DITHER_METHOD_OPTIONS, quantizeRgbPalette, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
 
-type RubikPaletteId = 'wca_classic' | 'high_contrast' | 'pastel_pop';
+type RubikPaletteId = 'wca_classic' | 'wca_no_green' | 'high_contrast' | 'pastel_pop';
 type RubikOrder = 'cubes' | 'diagonal' | 'random';
 
 const RUBIK_PALETTES: Record<RubikPaletteId, string[]> = {
   // Real classic 6-color WCA Rubik's cube palette
   wca_classic: ['#f8fafc', '#ffd500', '#ff5800', '#c41e3a', '#009b48', '#0046ad'],
+  // Roman-/mosaic portrait trick: drop harsh Green (flagged tryDitherWo: true in palette.js)
+  wca_no_green: ['#f8fafc', '#ffd500', '#ff5800', '#c41e3a', '#0046ad'],
   // High-contrast gallery cube (swaps green for obsidian black — killer for dark portraits!)
   high_contrast: ['#f8fafc', '#ffd500', '#ff5800', '#b71234', '#0046ad', '#14161c'],
   // Soft modern matte speedcube tones
@@ -23,25 +26,6 @@ function hexToRgb(hex: string): [number, number, number] {
     parseInt(h.slice(2, 4), 16),
     parseInt(h.slice(4, 6), 16),
   ];
-}
-
-/** Perceptual redmean color distance for sharp Rubik's skin-tone & shadow matching. */
-function pickClosestPaletteIndex(r: number, g: number, b: number, pal: Array<[number, number, number]>): number {
-  let best = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < pal.length; i++) {
-    const [pr, pg, pb] = pal[i];
-    const rMean = (r + pr) * 0.5;
-    const dr = r - pr;
-    const dg = g - pg;
-    const db = b - pb;
-    const d = (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db;
-    if (d < bestDist) {
-      bestDist = d;
-      best = i;
-    }
-  }
-  return best;
 }
 
 /** Glossy rounded sticker tile texture giving unmistakable physical Rubik's sheen & rounded black edge. */
@@ -59,7 +43,6 @@ function createStickerTileTexture(): THREE.CanvasTexture {
   ctx.roundRect(9, 9, s - 18, s - 18, 20);
   ctx.fill();
 
-  // Subtle plastic bevel inner sheen
   const g = ctx.createLinearGradient(0, 10, s, s - 10);
   g.addColorStop(0, 'rgba(255,255,255,0.0)');
   g.addColorStop(0.5, 'rgba(255,255,255,0.08)');
@@ -78,7 +61,8 @@ function quantizeToRubik(opts: {
   sourceCanvas: HTMLCanvasElement;
   cubesX: number;
   paletteId: RubikPaletteId;
-  dither: boolean;
+  ditherMethod: DitherMethod;
+  ditherGrain: number;
   saturation: number;
 }): {
   tilesX: number;
@@ -104,52 +88,33 @@ function quantizeToRubik(opts: {
   tCtx.drawImage(opts.sourceCanvas, 0, 0, tilesX, tilesY);
   const img = tCtx.getImageData(0, 0, tilesX, tilesY).data;
 
-  const bufR = new Float32Array(N);
-  const bufG = new Float32Array(N);
-  const bufB = new Float32Array(N);
+  const rgb = new Float32Array(N * 3);
   const sat = Math.max(0.6, Math.min(1.8, opts.saturation));
-
   for (let i = 0; i < N; i++) {
     const o = i * 4;
     const r = img[o];
     const g = img[o + 1];
     const b = img[o + 2];
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    bufR[i] = Math.max(0, Math.min(255, lum + (r - lum) * sat));
-    bufG[i] = Math.max(0, Math.min(255, lum + (g - lum) * sat));
-    bufB[i] = Math.max(0, Math.min(255, lum + (b - lum) * sat));
+    rgb[i * 3] = Math.max(0, Math.min(255, lum + (r - lum) * sat));
+    rgb[i * 3 + 1] = Math.max(0, Math.min(255, lum + (g - lum) * sat));
+    rgb[i * 3 + 2] = Math.max(0, Math.min(255, lum + (b - lum) * sat));
   }
 
-  const targetIdx = new Uint8Array(N);
-  const scrambledIdx = new Uint8Array(N);
-  const errScale = opts.dither ? 0.42 : 0;
+  const targetIdx = quantizeRgbPalette({
+    rgb,
+    width: tilesX,
+    height: tilesY,
+    palette: palRgb,
+    method: opts.ditherMethod,
+    grainStrength: opts.ditherGrain,
+  });
 
+  const scrambledIdx = new Uint8Array(N);
   for (let y = 0; y < tilesY; y++) {
     for (let x = 0; x < tilesX; x++) {
       const i = y * tilesX + x;
-      const r = Math.max(0, Math.min(255, bufR[i]));
-      const g = Math.max(0, Math.min(255, bufG[i]));
-      const b = Math.max(0, Math.min(255, bufB[i]));
-      const best = pickClosestPaletteIndex(r, g, b, palRgb);
-      targetIdx[i] = best;
-      scrambledIdx[i] = (x * 7 + y * 13 + best * 3 + Math.floor((x * y) / 5)) % palRgb.length;
-
-      if (errScale > 0) {
-        const er = (r - palRgb[best][0]) * errScale;
-        const eg = (g - palRgb[best][1]) * errScale;
-        const eb = (b - palRgb[best][2]) * errScale;
-        const spread = (ni: number, w: number) => {
-          bufR[ni] += er * w;
-          bufG[ni] += eg * w;
-          bufB[ni] += eb * w;
-        };
-        if (x + 1 < tilesX) spread(i + 1, 7 / 16);
-        if (y + 1 < tilesY) {
-          if (x > 0) spread(i + tilesX - 1, 3 / 16);
-          spread(i + tilesX, 5 / 16);
-          if (x + 1 < tilesX) spread(i + tilesX + 1, 1 / 16);
-        }
-      }
+      scrambledIdx[i] = (x * 7 + y * 13 + targetIdx[i] * 3 + Math.floor((x * y) / 5)) % palRgb.length;
     }
   }
 
@@ -265,7 +230,8 @@ function createRubikMosaicRenderer(): LabRendererHandle {
         sourceCanvas: ctx.processed.preparedCanvas,
         cubesX: Number(params.cubesX ?? 18),
         paletteId: ((params.palette as RubikPaletteId) || 'wca_classic'),
-        dither: Boolean(params.dither ?? true),
+        ditherMethod: ((params.ditherMethod as DitherMethod) || 'error_diffusion'),
+        ditherGrain: Number(params.ditherGrain ?? 0.5),
         saturation: Number(params.saturation ?? 1.25),
       });
       tilesX = q.tilesX;
@@ -458,25 +424,43 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 72,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cubesX', 'palette', 'dither', 'saturation', 'order'],
+  rebuildKeys: ['cubesX', 'palette', 'ditherMethod', 'ditherGrain', 'saturation', 'order'],
   defaultParams: {
     cubesX: 22,
     palette: 'wca_classic',
+    ditherMethod: 'error_diffusion',
+    ditherGrain: 0.48,
     order: 'cubes',
     saturation: 1.32,
-    dither: true,
     camZoom: 1.0,
   },
   controls: [
     {
       kind: 'select',
       key: 'palette',
-      label: 'Paleta 6 colores',
+      label: 'Paleta de cubos',
       options: [
-        { value: 'wca_classic', label: 'Clásica WCA (Blanco/Amarillo/Naranja/Rojo/Verde/Azul)' },
+        { value: 'wca_classic', label: 'Clásica WCA (6 colores)' },
+        { value: 'wca_no_green', label: 'WCA sin Verde (ideal retratos)' },
         { value: 'high_contrast', label: 'Alto contraste (incluye Negro)' },
         { value: 'pastel_pop', label: 'Speedcube pastel' },
       ],
+    },
+    {
+      kind: 'select',
+      key: 'ditherMethod',
+      label: 'Algoritmo (Roman-/mosaic)',
+      options: DITHER_METHOD_OPTIONS,
+    },
+    {
+      kind: 'slider',
+      key: 'ditherGrain',
+      label: 'Grano de tramado',
+      min: 0.1,
+      max: 1.0,
+      step: 0.05,
+      format: (v) => `${Math.round(v * 100)}%`,
+      visibleWhen: (p) => p.ditherMethod !== 'closest' && p.ditherMethod !== 'gradient',
     },
     {
       kind: 'slider',
@@ -513,11 +497,6 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       max: 1.4,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,
-    },
-    {
-      kind: 'toggle',
-      key: 'dither',
-      label: 'Dithering perceptual',
     },
   ],
   createRenderer: createRubikMosaicRenderer,

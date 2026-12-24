@@ -1,0 +1,222 @@
+/**
+ * Quantization & dithering algorithms adapted from Roman-/mosaic (bestsiteever.net/mosaic/js/ditheralgs.js)
+ * originally based on ditherjs. Supports both arbitrary RGB palettes (RubikMosaic) and scalar tonal ramps (DiceMosaic).
+ */
+
+export type DitherMethod = 'error_diffusion' | 'atkinson' | 'ordered' | 'closest' | 'gradient';
+
+export const DITHER_METHOD_OPTIONS: ReadonlyArray<{ value: DitherMethod; label: string }> = [
+  { value: 'error_diffusion', label: 'Floyd-Steinberg (Error Diffusion)' },
+  { value: 'atkinson', label: 'Atkinson (Puntada suave)' },
+  { value: 'ordered', label: 'Ordered (Matriz Bayer 4×4)' },
+  { value: 'closest', label: 'Color más cercano (sin tramado)' },
+  { value: 'gradient', label: 'Gradiente tonal (rostros)' },
+];
+
+/** Exact 4×4 Bayer threshold matrix from bestsiteever.net/mosaic/js/ditheralgs.js */
+export const BAYER_4X4: ReadonlyArray<ReadonlyArray<number>> = [
+  [1, 9, 3, 11],
+  [13, 5, 15, 7],
+  [4, 12, 2, 10],
+  [16, 8, 14, 6],
+];
+
+/** Perceptual redmean color distance for accurate skin tones and dark shadows. */
+export function pickClosestRgbIndex(
+  r: number,
+  g: number,
+  b: number,
+  palette: ReadonlyArray<[number, number, number]>,
+): number {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < palette.length; i++) {
+    const [pr, pg, pb] = palette[i];
+    const rMean = (r + pr) * 0.5;
+    const dr = r - pr;
+    const dg = g - pg;
+    const db = b - pb;
+    const d = (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db;
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * Quantizes an RGB buffer into palette indices using Roman's exact 5 methods.
+ * @param rgb Float32Array length width*height*3 in [0..255]
+ * @param palette Array of [r,g,b] colors in [0..255]
+ * @param grainStrength 0..1 (maps cleanly onto Roman's ratioDenom / ordered ratio)
+ */
+export function quantizeRgbPalette(opts: {
+  rgb: Float32Array;
+  width: number;
+  height: number;
+  palette: ReadonlyArray<[number, number, number]>;
+  method: DitherMethod;
+  grainStrength?: number;
+}): Uint8Array {
+  const { rgb, width, height, palette, method } = opts;
+  const grain = Math.max(0.05, Math.min(1.0, opts.grainStrength ?? 0.55));
+  const N = width * height;
+  const out = new Uint8Array(N);
+
+  if (method === 'gradient') {
+    // Sort palette indices darker-to-brighter and map grayscale tone directly across equal/balanced bands
+    const sortedIndices = palette
+      .map((c, idx) => ({ idx, lum: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] }))
+      .sort((a, b) => a.lum - b.lum)
+      .map((item) => item.idx);
+
+    const lumVals = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      lumVals[i] = (rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3;
+    }
+    const sample = Array.from(lumVals).sort((a, b) => a - b);
+    const pLo = sample[Math.floor(N * 0.04)] ?? 0;
+    const pHi = sample[Math.floor(N * 0.96)] ?? 255;
+    const span = Math.max(12, pHi - pLo);
+    const k = sortedIndices.length;
+    for (let i = 0; i < N; i++) {
+      const t = Math.max(0, Math.min(0.9999, (lumVals[i] - pLo) / span));
+      out[i] = sortedIndices[Math.floor(t * k)];
+    }
+    return out;
+  }
+
+  if (method === 'closest') {
+    for (let i = 0; i < N; i++) {
+      const o = i * 3;
+      out[i] = pickClosestRgbIndex(rgb[o], rgb[o + 1], rgb[o + 2], palette);
+    }
+    return out;
+  }
+
+  if (method === 'ordered') {
+    // Roman's exact Bayer 4x4 ordered dither: ratio typically 0..5 (scaled around grain)
+    const ratio = 1.4 + grain * 4.2;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const o = i * 3;
+        const bias = (BAYER_4X4[x & 3][y & 3] - 8.5) * ratio;
+        out[i] = pickClosestRgbIndex(
+          Math.max(0, Math.min(255, rgb[o] + bias)),
+          Math.max(0, Math.min(255, rgb[o + 1] + bias)),
+          Math.max(0, Math.min(255, rgb[o + 2] + bias)),
+          palette,
+        );
+      }
+    }
+    return out;
+  }
+
+  const work = new Float32Array(rgb);
+  const ratio = method === 'atkinson' ? 0.08 + grain * 0.075 : 0.024 + grain * 0.036; // ~1/8 Atkinson, ~1/16 FS
+
+  const addErr = (nx: number, ny: number, er: number, eg: number, eb: number, weight: number) => {
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+    const o = (ny * width + nx) * 3;
+    work[o] += er * weight;
+    work[o + 1] += eg * weight;
+    work[o + 2] += eb * weight;
+  };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const o = i * 3;
+      const r = Math.max(0, Math.min(255, work[o]));
+      const g = Math.max(0, Math.min(255, work[o + 1]));
+      const b = Math.max(0, Math.min(255, work[o + 2]));
+      const best = pickClosestRgbIndex(r, g, b, palette);
+      out[i] = best;
+
+      const er = r - palette[best][0];
+      const eg = g - palette[best][1];
+      const eb = b - palette[best][2];
+
+      if (method === 'atkinson') {
+        addErr(x + 1, y, er, eg, eb, ratio);
+        addErr(x + 2, y, er, eg, eb, ratio);
+        addErr(x - 1, y + 1, er, eg, eb, ratio);
+        addErr(x, y + 1, er, eg, eb, ratio);
+        addErr(x + 1, y + 1, er, eg, eb, ratio);
+        addErr(x, y + 2, er, eg, eb, ratio);
+      } else {
+        addErr(x + 1, y, er, eg, eb, ratio * 7);
+        addErr(x - 1, y + 1, er, eg, eb, ratio * 3);
+        addErr(x, y + 1, er, eg, eb, ratio * 5);
+        addErr(x + 1, y + 1, er, eg, eb, ratio * 1);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Quantizes a scalar tonal field (0..maxLevel, e.g. 0..5 for dice faces 1..6) using Roman's dithering algorithms.
+ */
+export function quantizeScalarLevels(opts: {
+  values: Float32Array;
+  width: number;
+  height: number;
+  maxLevel: number;
+  method: DitherMethod;
+}): Uint8Array {
+  const { width, height, maxLevel, method } = opts;
+  const N = width * height;
+  const out = new Uint8Array(N);
+
+  if (method === 'closest' || method === 'gradient') {
+    for (let i = 0; i < N; i++) {
+      out[i] = Math.max(0, Math.min(maxLevel, Math.round(opts.values[i])));
+    }
+    return out;
+  }
+
+  if (method === 'ordered') {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const bayer = (BAYER_4X4[x & 3][y & 3] / 17 - 0.5) * 0.92;
+        out[i] = Math.max(0, Math.min(maxLevel, Math.round(opts.values[i] + bayer)));
+      }
+    }
+    return out;
+  }
+
+  const work = new Float32Array(opts.values);
+  const spread = (nx: number, ny: number, w: number, err: number) => {
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+    work[ny * width + nx] += err * w;
+  };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const oldV = work[i];
+      const q = Math.max(0, Math.min(maxLevel, Math.round(oldV)));
+      out[i] = q;
+      const err = oldV - q;
+
+      if (method === 'atkinson') {
+        spread(x + 1, y, 1 / 8, err);
+        spread(x + 2, y, 1 / 8, err);
+        spread(x - 1, y + 1, 1 / 8, err);
+        spread(x, y + 1, 1 / 8, err);
+        spread(x + 1, y + 1, 1 / 8, err);
+        spread(x, y + 2, 1 / 8, err);
+      } else {
+        spread(x + 1, y, 7 / 16, err);
+        spread(x - 1, y + 1, 3 / 16, err);
+        spread(x, y + 1, 5 / 16, err);
+        spread(x + 1, y + 1, 1 / 16, err);
+      }
+    }
+  }
+  return out;
+}
