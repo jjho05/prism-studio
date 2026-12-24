@@ -13,7 +13,7 @@ export type PencilMedium =
   | 'night_chalk'
   | 'color_pencil';
 
-export type PencilTechnique = 'crosshatch' | 'flow_contour' | 'scribble' | 'stipple';
+export type PencilTechnique = 'sketch_natural' | 'crosshatch' | 'flow_contour' | 'scribble' | 'stipple';
 
 /**
  * 0 = HB construction contour
@@ -22,8 +22,9 @@ export type PencilTechnique = 'crosshatch' | 'flow_contour' | 'scribble' | 'stip
  * 3 = 6B deep core shadow
  * 4 = 6B dark focal contour reinforcement
  * 5 = White chalk / kneaded eraser highlight
+ * 6 = Loose 2H ghost sketch under-line
  */
-export type StrokeKind = 0 | 1 | 2 | 3 | 4 | 5;
+export type StrokeKind = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface SketchStroke {
   kind: StrokeKind;
@@ -547,12 +548,13 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     if (a > 0.25 && i % 4 === 0) validLums.push(effLum);
   }
 
-  // Gentle adaptive level stretch so flat photos still achieve velvety 6B blacks and crisp whites
+  // Gentle adaptive level stretch keeping bright highlights PURE white cotton paper
   const sortedLum = Float32Array.from(validLums).sort();
-  const pLo = Math.min(0.28, percentile(sortedLum, 0.03));
-  const pHi = Math.max(pLo + 0.35, percentile(sortedLum, 0.97));
+  const pLo = Math.min(0.24, percentile(sortedLum, 0.02));
+  const pHi = Math.max(pLo + 0.35, percentile(sortedLum, 0.94));
   const invRange = 1 / Math.max(0.2, pHi - pLo);
 
+  const isNatural = technique === 'sketch_natural';
   const lum = new Float32Array(n);
   const darkness = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -563,12 +565,15 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
       continue;
     }
     const stretched = clamp01((rawLum[i] - pLo) * invRange);
-    // Blend 65% stretched + 35% natural value to retain true photographic mood
-    const eff = rawLum[i] * 0.35 + stretched * 0.65;
+    // Natural sketchbook look stretches slightly harder so light walls & skin stay crisp white paper
+    const eff = isNatural ? rawLum[i] * 0.22 + stretched * 0.78 : rawLum[i] * 0.32 + stretched * 0.68;
     lum[i] = eff;
-    // Keep true paper highlights clean while pushing mid/dark tones into velvety 6B richness
-    const baseDark = clamp01((1 - eff - 0.04) / 0.94);
-    const shaped = clamp01(Math.pow(baseDark, 1.0 / Math.max(0.7, contrast * 0.88)) * Math.min(1.42, contrast * 0.98));
+    // White-paper floor: anything lighter than ~0.78 (natural) or ~0.88 (classic) stays untouched!
+    const whiteFloor = isNatural ? 0.16 : 0.06;
+    const baseDark = clamp01((1 - eff - whiteFloor) / (1 - whiteFloor));
+    const shaped = clamp01(
+      Math.pow(baseDark, 1.0 / Math.max(0.7, contrast * 0.88)) * Math.min(1.48, contrast * 1.02),
+    );
     darkness[i] = shaped * a;
   }
 
@@ -733,23 +738,51 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     return orderStrokesNN(out, focalX, focalY);
   };
 
-  // --- STAGE 1: HB Construction Contours ---
+  // --- STAGE 1: 2H loose ghost under-sketch + HB Construction Contours ---
   const visitedPrimary = new Uint8Array(n);
-  const seedT1 = Math.max(0.15, 0.31 - detailLevel * 0.09);
-  const maxChains1 = Math.round(780 + detailLevel * 1050);
-  const stage1 = traceContours(
+  const seedT1 = Math.max(0.14, (isNatural ? 0.27 : 0.31) - detailLevel * 0.09);
+  const maxChains1 = Math.round((isNatural ? 920 : 780) + detailLevel * 1050);
+  const primaryContours = traceContours(
     0,
     seedT1,
-    seedT1 * 0.50,
+    seedT1 * 0.48,
     detailLevel > 1.28 ? 2 : 3,
-    30,
-    5,
-    1.02,
-    0.78,
+    isNatural ? 36 : 30,
+    isNatural ? 4 : 5,
+    isNatural ? 1.26 : 1.02,
+    isNatural ? 0.88 : 0.78,
     maxChains1,
     visitedPrimary,
     0,
   );
+
+  // In natural sketchbook mode, add loose 2H construction flick lines for true human hand-drawn feel
+  const stage1: SketchStroke[] = [];
+  if (isNatural) {
+    const ghostCap = Math.min(primaryContours.length, 320);
+    for (let i = 0; i < ghostCap; i++) {
+      if (i % 3 !== 0) continue;
+      const src = primaryContours[i];
+      if (src.pts.length < 6) continue;
+      const oxG = (rng() - 0.5) * 0.008;
+      const oyG = (rng() - 0.5) * 0.008;
+      const pts = new Float32Array(src.pts.length);
+      for (let k = 0; k < src.pts.length; k += 2) {
+        pts[k] = src.pts[k] + oxG + (rng() - 0.5) * 0.0022;
+        pts[k + 1] = src.pts[k + 1] + oyG + (rng() - 0.5) * 0.0022;
+      }
+      stage1.push({
+        kind: 6,
+        pts,
+        weight: 0.62,
+        alpha: 0.22,
+        r: src.r,
+        g: src.g,
+        b: src.b,
+      });
+    }
+  }
+  for (let i = 0; i < primaryContours.length; i++) stage1.push(primaryContours[i]);
 
   // --- STAGES 2 & 3: Directional Shading Layers ---
   const stage2: SketchStroke[] = [];
@@ -1009,7 +1042,16 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
 
   const dScale = 1 / Math.max(0.55, hatchDensity);
 
-  if (technique === 'crosshatch') {
+  if (technique === 'sketch_natural') {
+    // Authentic artist sketchbook value bands (like hand-drawn manga/portrait pencil art):
+    // Band 0 (highlights) stays 100% pure bare white cotton paper!
+    // Stage 2: Clean parallel diagonal HB/2B shading across midtones (e.g. clothing, lit shadows)
+    generateDiagonalHatch(stage2, 1, 0.88, 3.6 * dScale, 0.22, 0.72, 0.92, 0.36, 40);
+    // Stage 3: Tighter directional 4B shadow plane + solid scrubbed 6B/8B blacks (hair, deep folds)
+    generateDiagonalHatch(stage3, 2, -0.74, 3.1 * dScale, 0.44, 0.88, 1.12, 0.48, 32);
+    generateDiagonalHatch(stage3, 3, 0.96, 2.35 * dScale, 0.68, 1.0, 1.52, 0.68, 30);
+    generateDiagonalHatch(stage3, 3, 0.16, 2.55 * dScale, 0.78, 1.0, 1.62, 0.72, 26);
+  } else if (technique === 'crosshatch') {
     // Stage 2: 2B primary diagonal hatching
     generateDiagonalHatch(stage2, 1, 0.72, 4.1 * dScale, 0.14, 0.85, 0.90, 0.30, 34);
     // Stage 3: 4B counter-hatch, 6B shadow core, 6B ultra-deep blacks
@@ -1034,21 +1076,21 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     if (stage3.length > 28000) stage3.length = 28000;
   }
 
-  // Deep focal contour reinforcement at the end of stage 3 (6B eyes, lips, sharpest creases)
+  // Deep focal contour reinforcement at the end of stage 3 (6B eyes, lips, sharpest silhouettes)
   const visitedAccent = new Uint8Array(n);
-  const seedT4 = Math.max(0.24, 0.40 - detailLevel * 0.09);
+  const seedT4 = Math.max(0.20, (isNatural ? 0.34 : 0.40) - detailLevel * 0.09);
   const accentContours = traceContours(
     4,
     seedT4,
-    seedT4 * 0.56,
+    seedT4 * 0.52,
     2,
-    24,
-    5,
-    1.52,
-    0.92,
-    Math.round(520 + detailLevel * 650),
+    isNatural ? 30 : 24,
+    isNatural ? 4 : 5,
+    isNatural ? 1.92 : 1.52,
+    isNatural ? 0.96 : 0.92,
+    Math.round((isNatural ? 760 : 520) + detailLevel * 720),
     visitedAccent,
-    0.26,
+    isNatural ? 0.16 : 0.26,
   );
   for (let i = 0; i < accentContours.length; i++) stage3.push(accentContours[i]);
 
@@ -1240,11 +1282,17 @@ export function buildToothToneCanvas(
       const crease = plan.xdog[i];
       const toothVal = paper.tooth[py * paper.w + px];
 
-      // Natural graphite tooth physics: low pressure catches ridges; heavy fills valleys
+      // Natural graphite tooth physics: pure bare highlights, ridges in midtones, velvety 6B valleys in darks
+      const isNaturalTone = plan.technique === 'sketch_natural';
+      const dkGated = isNaturalTone
+        ? clamp01((dk - 0.22) / 0.72)
+        : clamp01((dk - 0.08) / 0.90);
       const toothCatch = clamp01(
-        (toothVal * (0.58 + toothInfluence * 0.40) + dk * 0.92 - 0.10) / 0.80,
+        (toothVal * (0.62 + toothInfluence * 0.42) + dkGated * 0.96 - 0.14) / 0.82,
       );
-      const toneVal = clamp01(Math.pow(dk, 0.88) * 1.04 + crease * 0.42);
+      const toneVal = isNaturalTone
+        ? clamp01(Math.pow(dkGated, 1.15) * 1.10 + crease * 0.22 * dkGated)
+        : clamp01(Math.pow(dk, 0.88) * 1.04 + crease * 0.42);
 
       const o = i * 4;
       if (palette.isDarkPaper) {

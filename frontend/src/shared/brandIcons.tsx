@@ -172,7 +172,7 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   dominomosaic: `DominoMosaic 3D — ${STUDIO_BRAND.name}`,
   ascii: `MatrixASCII — ${STUDIO_BRAND.name}`,
   fluid: `FluidReveal — ${STUDIO_BRAND.name}`,
-  pencilsketch: `PencilSketch — ${STUDIO_BRAND.name}`,
+  pencilsketch: `PencilSketch 3D — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView): void {

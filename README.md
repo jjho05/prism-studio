@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-12-f97316?style=flat-square" alt="12 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~827%20kB-06b6d4?style=flat-square" alt="Build ~827 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~833%20kB-06b6d4?style=flat-square" alt="Build ~833 kB gzip" />
   <img src="https://img.shields.io/badge/Rust%20WASM-39.7%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 39.7 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
@@ -58,7 +58,7 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.36 MB` sin comprimir / **`~827 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.38 MB` sin comprimir / **`~833 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
@@ -994,17 +994,17 @@ $$
 
 ---
 
-### 12 · PencilSketch
+### 12 · PencilSketch 3D
 
-> **Arte & Simulación** · Ruta `#pencilsketch` · `4` estilos de trazo · `7` papeles y técnicas · Lápiz animado + tortillón al grano · Audio ASMR
+> **Arte & Simulación** · Ruta `#pencilsketch` · `4` entornos 3D + hoja plana · `5` estilos de trazo · `7` papeles · Lápiz 3D con sombras + audio ASMR
 
-<img src="./docs/screenshots/lab-pencilsketch.jpg" alt="PencilSketch dibujando La joven de la perla en sanguina renacentista con lápiz animado" width="100%" />
+<img src="./docs/screenshots/lab-pencilsketch.jpg" alt="PencilSketch 3D dibujando a Nikola Tesla con tiza blanca en un cuaderno espiral 3D sobre nogal oscuro" width="100%" />
 
-<sub><em>Ejemplo real: <code>La joven de la perla</code> (Vermeer, dominio público) en modo <strong>Sanguina renacentista</strong> con achurado cruzado HB–6B y lápiz animado durante la etapa de capas profundas (<code>6,660 trazos · 75%</code>).</em></sub>
+<sub><em>Ejemplo real: <code>Nikola Tesla</code> (dominio público) en modo <strong>Tiza blanca sobre plano azul</strong> dentro del <strong>Cuaderno espiral 3D</strong> sobre escritorio de nogal oscuro con lápices de repuesto, goma, sacapuntas y lápiz 3D animado (<code>3,287 trazos · 64%</code>).</em></sub>
 
 #### Cómo funciona por dentro
 
-A diferencia de un filtro de bordes en escala de grises, **PencilSketch** reconstruye un **plan vectorial completo de trazos** ordenado en cuatro etapas auténticas de taller (`0 → 20%` contornos `HB`, `20 → 46%` sombreado base `2B`, `46 → 82%` capas densas `4B/6B` + refuerzo de líneas focales, y `82 → 100%` difuminado con tortillón modulado por el grano del papel + luces de goma/tiza blanca). Reutiliza los kernels **Rust/WASM** de `prism-core` (`paint_gradient_field`, `box_blur_sep` y `paint_nn_order`) con fallback automático a TypeScript, caché incremental offscreen `O(Δtrazos)` por cuadro y síntesis de audio ASMR de grafito sobre papel en vivo y offline (`48 kHz`).
+A diferencia de un filtro de bordes en escala de grises, **PencilSketch 3D** reconstruye un **plan vectorial completo de trazos** ordenado en cuatro etapas reales de taller (`0 → 22%` boceto guía `2H` suelto + contornos `HB` ahusados, `22 → 48%` sombreado base `2B`, `48 → 84%` capas densas `4B/6B` + refuerzo de líneas focales oscuras, y `84 → 100%` difuminado sutil *tortillón* modulado por el grano del papel + luces de goma/tiza blanca). El estilo por defecto **`sketch_natural`** deja el papel completamente blanco en luces, aplica trazos paralelos limpios en medios tonos y negros aterciopelados `6B/8B` sin lavado gris de filtro. La hoja se proyecta en tiempo real sobre una malla **Three.js WebGL2** ligeramente curvada en **4 entornos físicos** (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, más `flat_sheet` 2D) con un **lápiz hexagonal 3D** que arroja sombras reales (`PCFSoftShadowMap`), `4` superficies de escritorio, `4` modos de cámara cinematográfica y audio ASMR de grafito (`48 kHz`).
 
 #### Fundamento matemático ([`sketchEngine.ts`](./frontend/src/studies/pencilsketch/sketchEngine.ts) y [`pencilSketchLab.ts`](./frontend/src/studies/pencilsketch/pencilSketchLab.ts))
 
@@ -1038,7 +1038,7 @@ $$
 
 En **Lápiz de color y grafito**, cada trazo conserva el croma muestreado con realce de saturación (`1.52×`) mientras los contornos `HB/6B` mantienen grafito oscuro; en **Tiza blanca sobre plano azul / negro**, el pase tonal invierte la luminancia (`1 − d`) en modo `screen`.
 
-**Parámetros reales**: `medium` (`graphite_cream`, `graphite_white`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`crosshatch`, `flow_contour`, `scribble`, `stipple`), `sheetMode` (`framed`, `full_bleed`), `activeDuration` (`10–60 s`, def. `24 s`), `detailLevel` (`0.5–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `68%`), `paperGrain` (`0–100%`, def. `55%`), toggles `showPencil` y `showHighlights`.
+**Parámetros reales**: `environment` (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, `flat_sheet`), `deskSurface` (`oak_wood`, `dark_walnut`, `studio_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`, `orbit_reveal`), `cameraZoom` (`0.65×–1.65×`), `medium` (`graphite_white`, `graphite_cream`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`sketch_natural`, `crosshatch`, `flow_contour`, `scribble`, `stipple`), `activeDuration` (`10–60 s`, def. `24 s`), `detailLevel` (`0.5–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `26%`), `paperGrain` (`0–100%`, def. `42%`), toggles `showPencil`, `showProps` y `showHighlights`.
 
 ---
 
@@ -1057,7 +1057,7 @@ En **Lápiz de color y grafito**, cada trazo conserva el croma muestreado con re
 | **DominoMosaic 3D** | $O(C \cdot R)$ layout (`≤23k`) | GPU `InstancedMesh` + `2048²` shadow | Instancias + `RoomEnvironment` |
 | **MatrixASCII** | $O(\text{cols} \cdot \text{rows})$ | $O(\text{celdas})$ + Post-FX | Canvas offscreen de efecto |
 | **FluidReveal** | 20 pasos precalentamiento FBO | $O(\text{SIM}^2 \cdot 18 + \text{DYE}^2)$ GPU | 2× vel + 2× press + 2× dye + bloom |
-| **PencilSketch** | $O(W \cdot H)$ XDoG/tensor + trazos | $O(\Delta\text{trazos})$ caché offscreen | Array `SketchStroke` + textura de papel |
+| **PencilSketch 3D** | $O(W \cdot H)$ XDoG/tensor + trazos | $O(\Delta\text{trazos})$ + WebGL `PCFSoftShadowMap` | Textura `≤960 px` + mallas `Instanced/3D` + `RoomEnvironment` |
 
 ---
 
@@ -1307,7 +1307,8 @@ prism-studio/
 **Atajos**: `Espacio` reproducir / pausar · `Cmd / Ctrl + V` pegar imagen/enlace global · `Esc` cerrar menús, salir de pantalla completa o cancelar reemplazo · `Rueda` zoom anclado al cursor (respeta Piano Roll y scroll móvil) · `Doble clic` en slider procedural restablece valor por defecto · `Atrás / Adelante` historial real `#hash`.
 
 **Hitos recientes (`85+` commits)**:
-- **`PencilSketch` (12º lab)** · Motor vectorial de dibujo realista a lápiz paso a paso (`crosshatch`, `flow_contour`, `scribble`, `stipple`), `7` papeles y técnicas, XDoG + trazado RK2 vía Rust/WASM, física *paper tooth*, lápiz hexagonal animado, tortillón, audio ASMR de grafito y cuadrícula `3×4` + barra `Entrada rápida` en el Hub.
+- **`PencilSketch 3D` (evolución 3D + trazo natural)** · Estilo **`sketch_natural`** (papel blanco puro en luces, contornos ahusados con boceto `2H`, planos de achurado limpios y negros `6B/8B` sin lavado gris) + **Three.js WebGL2** con `4` entornos físicos (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, más `flat_sheet` 2D), `4` escritorios, `4` cámaras y lápiz hexagonal 3D con sombras reales.
+- **`b11fcae`** · Incorporación inicial de `PencilSketch` como 12º laboratorio (`crosshatch`, `flow_contour`, `scribble`, `stipple`, `7` papeles, audio ASMR de grafito y cuadrícula `3×4` + barra `Entrada rápida` en el Hub).
 - **`1004052`** · `FluidReveal`: curva de caos tardía con `5` vórtices contrarrotativos y energía sostenida más allá del `60%` para evitar spoilear la foto antes del remate.
 - **`c6a9151` / `50d82be`** · `RubikCube 3D` (un único cubo gigante `N×N×N` con giros enteros exactos de `90°` y reversión limpia) y `DominoMosaic 3D` (cámara dron continua $C^1$ + `6` patrones reales de caída).
 - **`d647d58` → `7dd66eb`** · Homogenización de chrome/controles en los estudios, atajo global `Espacio`, toasts centrados con auto-cierre, `StringArt` con solver RGB conjunto en Rust/WASM y duración `2×`, controles `Auto`/fijos de color y velocidad `2×` en `DiceMosaic`.

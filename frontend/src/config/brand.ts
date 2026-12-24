@@ -256,19 +256,19 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
   {
     id: 'pencilsketch',
     category: 'art',
-    name: 'PencilSketch',
+    name: 'PencilSketch 3D',
     shortName: 'PencilSketch',
-    badge: 'Grafito y Papel',
+    badge: 'Cuaderno 3D · Grafito',
     accent: '#94a3b8',
     inputKind: 'image',
-    tagline: 'Dibujo realista a lápiz paso a paso con achurado, tortillón y tiza blanca',
+    tagline: 'Dibujo natural a lápiz sobre cuaderno espiral, hoja gigante o diario en 3D',
     description:
-      'Convierte cualquier imagen en un timelapse de dibujo sobre papel de algodón: contornos HB, sombreado 2B/4B/6B (cruzado, flujo, gestual o punteado), difuminado fiel al grano del papel y lápiz animado.',
+      'Trazo manual variable HB–6B sobre papel limpio (sin look de filtro): se dibuja en vivo dentro de un cuaderno espiral, hoja gigante con pinzas o diario abierto en 3D con lápiz físico, accesorios y audio ASMR.',
     highlights: [
-      '4 estilos: achurado, flujo, gestual y punteado',
-      '7 papeles y técnicas (grafito, kraft, sanguina, color)',
-      'Lápiz animado, tortillón al grano y audio ASMR',
+      'Entornos 3D: cuaderno espiral, hoja gigante y diario',
+      'Estilo lápiz natural + achurado, flujo, gestual y punteado',
+      'Cámara 3D macro + lápiz físico con sombras reales',
     ],
-    idealFor: 'Retratos en timelapse, arte clásico y reels de dibujo realista',
+    idealFor: 'Retratos en timelapse, ilustraciones estilo manga y reels 3D',
   },
 ];

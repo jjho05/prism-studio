@@ -14,6 +14,12 @@ import {
   type SketchPlan,
   type SketchStroke,
 } from './sketchEngine';
+import {
+  SketchScene3DController,
+  type SketchCameraMode,
+  type SketchDeskSurface,
+  type SketchEnvironment3D,
+} from './sketchScene3d';
 
 let cachedNoiseBuf: AudioBuffer | null = null;
 let cachedNoiseSr = 0;
@@ -25,7 +31,6 @@ function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const len = Math.floor(ctx.sampleRate * 1.2);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const ch = buf.getChannelData(0);
-  // Gently pink-tilted noise sounds far closer to dry graphite than harsh white static
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -92,10 +97,10 @@ async function renderOfflineGraphiteAudio(opts: {
   let idx = 0;
   for (let t = 0.04; t < activeDur - 0.08; ) {
     const p = t / activeDur;
-    const isContour = p < 0.18;
-    const isBlend = p >= 0.80;
+    const isContour = p < 0.20;
+    const isBlend = p >= 0.82;
     const dur = isBlend ? 0.18 : isContour ? 0.075 : 0.095 + ((idx * 13) % 5) * 0.015;
-    const freq = isBlend ? 1250 : isContour ? 3250 : p < 0.44 ? 2450 : 1820;
+    const freq = isBlend ? 1250 : isContour ? 3250 : p < 0.46 ? 2450 : 1820;
     const q = isBlend ? 1.1 : isContour ? 3.2 : 2.1;
 
     const src = ctx.createBufferSource();
@@ -114,14 +119,13 @@ async function renderOfflineGraphiteAudio(opts: {
     src.connect(filt);
     filt.connect(env);
     env.connect(ctx.destination);
-    const off = ((idx * 0.17) % Math.max(0.1, noiseBuf.duration - dur - 0.02));
+    const off = (idx * 0.17) % Math.max(0.1, noiseBuf.duration - dur - 0.02);
     src.start(t, off, Math.min(dur + 0.01, Math.max(0.02, total - t)));
 
     t += isBlend ? 0.14 : isContour ? 0.085 : 0.078 + ((idx * 7) % 4) * 0.018;
     idx++;
   }
 
-  // Gentle completion chime
   const chordStart = Math.max(0.1, activeDur);
   [261.63, 329.63, 392.0, 523.25].forEach((f, ci) => {
     const start = chordStart + ci * 0.06;
@@ -142,8 +146,100 @@ async function renderOfflineGraphiteAudio(opts: {
   return ctx.startRendering();
 }
 
-/** Smooth hexagonal graphite pencil rendered cleanly over the live drawing point. */
-function drawPencilCursor(
+function rgbStr(rgb: [number, number, number], alpha: number): string {
+  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+}
+
+function strokeStyleFor(
+  s: SketchStroke,
+  pal: MediumPalette,
+  leadOverride?: [number, number, number],
+  deepOverride?: [number, number, number],
+): string {
+  if (s.kind === 5) {
+    return rgbStr(pal.highlightRgb, s.alpha);
+  }
+  if (pal.usesColor) {
+    if (s.kind === 0 || s.kind === 4 || s.kind === 6) {
+      const darkRgb: [number, number, number] = [
+        Math.round(s.r * 0.30 + 18),
+        Math.round(s.g * 0.30 + 18),
+        Math.round(s.b * 0.30 + 22),
+      ];
+      return rgbStr(darkRgb, s.alpha * (s.kind === 4 ? 0.96 : s.kind === 6 ? 0.8 : 0.88));
+    }
+    return rgbStr([s.r, s.g, s.b], Math.min(0.95, s.alpha * 1.65));
+  }
+  const baseLead = leadOverride ?? pal.leadRgb;
+  const baseDeep = deepOverride ?? pal.deepRgb;
+  if (s.kind === 6) return rgbStr(baseLead, s.alpha * 0.72);
+  if (s.kind === 3 || s.kind === 4) return rgbStr(baseDeep, s.alpha);
+  return rgbStr(baseLead, s.alpha);
+}
+
+/**
+ * Draws a stroke onto the sheet canvas. Contours (kind 0 & 4) taper smoothly from
+ * fine entry -> bold hand-pressured body -> fine exit for unmistakable hand-inked character!
+ */
+function paintStrokeOnCtx(
+  ctx: CanvasRenderingContext2D,
+  s: SketchStroke,
+  drawW: number,
+  drawH: number,
+  baseLineW: number,
+  pal: MediumPalette,
+  showHighlights: boolean,
+  leadOverride?: [number, number, number],
+  deepOverride?: [number, number, number],
+): void {
+  if (s.kind === 5 && !showHighlights) return;
+  const pts = s.pts;
+  const count = pts.length / 2;
+  if (count < 2) return;
+
+  ctx.strokeStyle = strokeStyleFor(s, pal, leadOverride, deepOverride);
+
+  // Variable-pressure tapered hand-drawn contours
+  if ((s.kind === 0 || s.kind === 4) && count >= 4) {
+    const segs = Math.min(5, count - 1);
+    const step = (count - 1) / segs;
+    const peakW = Math.max(0.65, baseLineW * s.weight);
+    for (let seg = 0; seg < segs; seg++) {
+      const i0 = Math.floor(seg * step);
+      const i1 = seg === segs - 1 ? count - 1 : Math.floor((seg + 1) * step);
+      if (i1 <= i0) continue;
+      const uMid = (seg + 0.5) / segs;
+      const pressure = 0.38 + 0.78 * Math.sin(uMid * Math.PI);
+      ctx.lineWidth = Math.max(0.55, peakW * pressure);
+      ctx.beginPath();
+      ctx.moveTo(pts[i0 * 2] * drawW, pts[i0 * 2 + 1] * drawH);
+      for (let i = i0 + 1; i <= i1; i++) {
+        ctx.lineTo(pts[i * 2] * drawW, pts[i * 2 + 1] * drawH);
+      }
+      ctx.stroke();
+    }
+    return;
+  }
+
+  ctx.lineWidth = Math.max(0.55, baseLineW * s.weight);
+  ctx.beginPath();
+  ctx.moveTo(pts[0] * drawW, pts[1] * drawH);
+  if (count === 2) {
+    ctx.lineTo(pts[2] * drawW, pts[3] * drawH);
+  } else {
+    for (let i = 1; i < count - 1; i++) {
+      const mx = (pts[i * 2] + pts[(i + 1) * 2]) * 0.5 * drawW;
+      const my = (pts[i * 2 + 1] + pts[(i + 1) * 2 + 1]) * 0.5 * drawH;
+      ctx.quadraticCurveTo(pts[i * 2] * drawW, pts[i * 2 + 1] * drawH, mx, my);
+    }
+    const last = (count - 1) * 2;
+    ctx.lineTo(pts[last] * drawW, pts[last + 1] * drawH);
+  }
+  ctx.stroke();
+}
+
+/** Flat 2D hexagonal pencil cursor used exclusively in `flat_sheet` mode. */
+function drawFlatPencilCursor(
   ctx: CanvasRenderingContext2D,
   tipX: number,
   tipY: number,
@@ -162,11 +258,10 @@ function drawPencilCursor(
   const liftOffset = liftFactor * halfW * 3.2;
 
   ctx.save();
-  // Cast directional shadow onto the cotton sheet
   ctx.save();
   ctx.translate(tipX + halfW * 1.2 + liftOffset * 1.1, tipY + halfW * 1.8 + liftOffset * 1.35);
   ctx.rotate(angle);
-  ctx.fillStyle = `rgba(0,0,0,${Math.max(0.08, 0.24 - liftFactor * 0.10).toFixed(3)})`;
+  ctx.fillStyle = `rgba(0,0,0,${Math.max(0.08, 0.24 - liftFactor * 0.1).toFixed(3)})`;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(tipLen, -halfW);
@@ -177,11 +272,8 @@ function drawPencilCursor(
   ctx.fill();
   ctx.restore();
 
-  // Pencil body elevated by liftOffset
   ctx.translate(tipX - liftOffset * 0.25, tipY - liftOffset);
   ctx.rotate(angle);
-
-  // Shaved pale basswood cone
   ctx.fillStyle = '#e5cfa9';
   ctx.beginPath();
   ctx.moveTo(0, 0);
@@ -189,16 +281,6 @@ function drawPencilCursor(
   ctx.lineTo(tipLen, halfW);
   ctx.closePath();
   ctx.fill();
-  // Wood cone underside shading
-  ctx.fillStyle = 'rgba(110,72,32,0.28)';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(tipLen, 0);
-  ctx.lineTo(tipLen, halfW);
-  ctx.closePath();
-  ctx.fill();
-
-  // Sharp graphite / chalk lead point
   ctx.fillStyle = leadHex;
   ctx.beginPath();
   ctx.moveTo(0, 0);
@@ -206,174 +288,49 @@ function drawPencilCursor(
   ctx.lineTo(tipLen * 0.32, halfW * 0.32);
   ctx.closePath();
   ctx.fill();
-
-  // Hexagonal painted barrel (3 distinct value facets)
-  const bodyLen = len - tipLen;
-  // Top highlight facet
   ctx.fillStyle = barrelHex;
-  ctx.fillRect(tipLen, -halfW, bodyLen, halfW * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.26)';
-  ctx.fillRect(tipLen, -halfW, bodyLen, halfW * 0.62);
-  // Bottom shadow facet
-  ctx.fillStyle = 'rgba(0,0,0,0.26)';
-  ctx.fillRect(tipLen, halfW * 0.38, bodyLen, halfW * 0.62);
-
-  // Subtle crimped seam between wood and lacquer
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(tipLen - 0.8, -halfW, 1.4, halfW * 2);
-
-  // Brass/silver ferrule collar
-  const fStart = len;
-  const gradF = ctx.createLinearGradient(0, -halfW, 0, halfW);
-  gradF.addColorStop(0, '#f1f5f9');
-  gradF.addColorStop(0.32, '#94a3b8');
-  gradF.addColorStop(0.7, '#cbd5e1');
-  gradF.addColorStop(1, '#475569');
-  ctx.fillStyle = gradF;
-  ctx.fillRect(fStart, -halfW * 1.03, ferruleLen, halfW * 2.06);
-
-  // Crimped ferrule ribs
-  ctx.fillStyle = 'rgba(15,23,42,0.32)';
-  ctx.fillRect(fStart + ferruleLen * 0.25, -halfW * 1.03, halfW * 0.16, halfW * 2.06);
-  ctx.fillRect(fStart + ferruleLen * 0.72, -halfW * 1.03, halfW * 0.16, halfW * 2.06);
-
-  // Soft coral eraser cap
-  const eStart = fStart + ferruleLen;
+  ctx.fillRect(tipLen, -halfW, len - tipLen, halfW * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.24)';
+  ctx.fillRect(tipLen, -halfW, len - tipLen, halfW * 0.6);
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  ctx.fillRect(tipLen, halfW * 0.4, len - tipLen, halfW * 0.6);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(len, -halfW * 1.03, ferruleLen, halfW * 2.06);
   ctx.fillStyle = '#e58c8a';
   ctx.beginPath();
-  ctx.roundRect(eStart, -halfW * 0.94, eraserLen, halfW * 1.88, [0, halfW * 0.45, halfW * 0.45, 0]);
+  ctx.roundRect(len + ferruleLen, -halfW * 0.94, eraserLen, halfW * 1.88, [0, halfW * 0.45, halfW * 0.45, 0]);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.28)';
-  ctx.fillRect(eStart, -halfW * 0.94, eraserLen * 0.75, halfW * 0.48);
-
-  ctx.restore();
-}
-
-function rgbStr(rgb: [number, number, number], alpha: number): string {
-  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
-}
-
-function strokeStyleFor(
-  s: SketchStroke,
-  pal: MediumPalette,
-  leadOverride?: [number, number, number],
-  deepOverride?: [number, number, number],
-): string {
-  if (s.kind === 5) {
-    return rgbStr(pal.highlightRgb, s.alpha);
-  }
-  if (pal.usesColor) {
-    // Graphite contours stay rich dark slate; shading strokes carry sampled colored-pencil pigment
-    if (s.kind === 0 || s.kind === 4) {
-      const darkRgb: [number, number, number] = [
-        Math.round(s.r * 0.35 + 20),
-        Math.round(s.g * 0.35 + 20),
-        Math.round(s.b * 0.35 + 24),
-      ];
-      return rgbStr(darkRgb, s.alpha * (s.kind === 4 ? 0.95 : 0.85));
-    }
-    return rgbStr([s.r, s.g, s.b], Math.min(0.95, s.alpha * 1.65));
-  }
-  const baseLead = leadOverride ?? pal.leadRgb;
-  const baseDeep = deepOverride ?? pal.deepRgb;
-  if (s.kind === 3 || s.kind === 4) return rgbStr(baseDeep, s.alpha);
-  return rgbStr(baseLead, s.alpha);
-}
-
-function paintStrokeOnCtx(
-  ctx: CanvasRenderingContext2D,
-  s: SketchStroke,
-  drawW: number,
-  drawH: number,
-  baseLineW: number,
-  pal: MediumPalette,
-  showHighlights: boolean,
-  leadOverride?: [number, number, number],
-  deepOverride?: [number, number, number],
-): void {
-  if (s.kind === 5 && !showHighlights) return;
-  const pts = s.pts;
-  const count = pts.length / 2;
-  if (count < 2) return;
-
-  ctx.strokeStyle = strokeStyleFor(s, pal, leadOverride, deepOverride);
-  ctx.lineWidth = Math.max(0.55, baseLineW * s.weight);
-  ctx.beginPath();
-  ctx.moveTo(pts[0] * drawW, pts[1] * drawH);
-  if (count === 2) {
-    ctx.lineTo(pts[2] * drawW, pts[3] * drawH);
-  } else {
-    for (let i = 1; i < count - 1; i++) {
-      const mx = ((pts[i * 2] + pts[(i + 1) * 2]) * 0.5) * drawW;
-      const my = ((pts[i * 2 + 1] + pts[(i + 1) * 2 + 1]) * 0.5) * drawH;
-      ctx.quadraticCurveTo(pts[i * 2] * drawW, pts[i * 2 + 1] * drawH, mx, my);
-    }
-    const last = (count - 1) * 2;
-    ctx.lineTo(pts[last] * drawW, pts[last + 1] * drawH);
-  }
-  ctx.stroke();
-}
-
-function drawDraftingTape(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, angle: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = 'rgba(232,220,192,0.34)';
-  ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
   ctx.restore();
 }
 
 function createPencilSketchRenderer(): LabRendererHandle {
   let plan: SketchPlan | null = null;
   let lastAudioBucket = -1;
+  let scene3d: SketchScene3DController | null = null;
 
-  // Cached offscreen assets to guarantee silky 60fps incremental playback
+  // Offscreen high-res drawing texture fed to both 3D sheet mesh AND flat 2D mode
   const paperCanvas = document.createElement('canvas');
   const strokeCanvas = document.createElement('canvas');
+  const compositeSheetCanvas = document.createElement('canvas');
   let paperAssets: PaperAssets | null = null;
   let toneCanvas: HTMLCanvasElement | null = null;
 
   let cachedPlanRef: SketchPlan | null = null;
-  let cachedW = 0;
-  let cachedH = 0;
   let cachedSheetW = 0;
   let cachedSheetH = 0;
   let cachedMedium: PencilMedium = 'graphite_cream';
   let cachedGrain = 55;
   let cachedHighlights = true;
   let cachedBgKey = 'auto';
-  let cachedSheetMode = 'framed';
+  let cachedEnv = 'sketchbook_spiral';
   let cachedCount = -1;
+  let lastToneAlpha = -1;
 
-  const computeSheetMetrics = (
-    w: number,
-    h: number,
-    curPlan: SketchPlan,
-    sheetMode: string,
-  ) => {
-    const aspect = curPlan.gridW / Math.max(1, curPlan.gridH);
-    if (sheetMode === 'full_bleed') {
-      return { ox: 0, oy: 0, drawW: w, drawH: h, isFramed: false };
-    }
-    const maxW = w * 0.84;
-    const maxH = h * 0.45;
-    let drawW = maxW;
-    let drawH = drawW / aspect;
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * aspect;
-    }
-    drawW = Math.round(drawW);
-    drawH = Math.round(drawH);
-    const ox = Math.round((w - drawW) * 0.5);
-    const oy = Math.round(h * 0.46 - drawH * 0.5);
-    return { ox, oy, drawW, drawH, isFramed: true };
+  const ensureScene3D = () => {
+    if (!scene3d) scene3d = new SketchScene3DController();
+    return scene3d;
   };
 
-  /** Maps normalized active progress [0..1] onto stroke count + tonal tortillón alpha. */
   const evaluateProgress = (rawP: number, curPlan: SketchPlan) => {
     const s1 = curPlan.stage1End;
     const s2 = curPlan.stage2End;
@@ -384,23 +341,23 @@ function createPencilSketchRenderer(): LabRendererHandle {
     let toneProgress = 0;
     let stageCode: 1 | 2 | 3 | 4 = 1;
 
-    if (rawP < 0.20) {
-      const u = rawP / 0.20;
+    if (rawP < 0.22) {
+      const u = rawP / 0.22;
       targetCount = Math.round(u * s1);
       toneProgress = 0;
       stageCode = 1;
-    } else if (rawP < 0.46) {
-      const u = (rawP - 0.20) / 0.26;
+    } else if (rawP < 0.48) {
+      const u = (rawP - 0.22) / 0.26;
       targetCount = s1 + Math.round(u * (s2 - s1));
-      toneProgress = u * 0.16;
+      toneProgress = u * 0.14;
       stageCode = 2;
-    } else if (rawP < 0.82) {
-      const u = (rawP - 0.46) / 0.36;
+    } else if (rawP < 0.84) {
+      const u = (rawP - 0.48) / 0.36;
       targetCount = s2 + Math.round(u * (s3 - s2));
-      toneProgress = 0.16 + u * 0.34;
+      toneProgress = 0.14 + u * 0.36;
       stageCode = 3;
     } else {
-      const u = Math.min(1, (rawP - 0.82) / 0.18);
+      const u = Math.min(1, (rawP - 0.84) / 0.16);
       const eased = u * u * (3 - 2 * u);
       targetCount = s3 + Math.round(eased * (total - s3));
       toneProgress = 0.50 + eased * 0.50;
@@ -421,60 +378,65 @@ function createPencilSketchRenderer(): LabRendererHandle {
     getSummaryMeta: (params) => {
       const n = plan?.strokes.length ?? 0;
       const techMap: Record<string, string> = {
+        sketch_natural: 'Lápiz natural',
         crosshatch: 'Achurado',
         flow_contour: 'Flujo',
         scribble: 'Gestual',
         stipple: 'Punteado',
       };
-      const t = techMap[String(params.technique ?? 'crosshatch')] ?? 'Achurado';
+      const t = techMap[String(params.technique ?? 'sketch_natural')] ?? 'Lápiz natural';
       return n > 0 ? `${t} · ${n.toLocaleString('en-US')} trazos` : t;
     },
     getPhaseLabel: (prog, isReveal) => {
       if (isReveal) return `Dibujo completado · ${plan?.strokes.length.toLocaleString('en-US') ?? 0} trazos`;
-      if (prog < 0.20) return `Trazo guía HB · ${Math.round(prog * 100)}%`;
-      if (prog < 0.46) return `Sombreado 2B · ${Math.round(prog * 100)}%`;
-      if (prog < 0.82) return `Capas 4B/6B · ${Math.round(prog * 100)}%`;
+      if (prog < 0.22) return `Trazo guía HB · ${Math.round(prog * 100)}%`;
+      if (prog < 0.48) return `Sombreado 2B · ${Math.round(prog * 100)}%`;
+      if (prog < 0.84) return `Capas 4B/6B · ${Math.round(prog * 100)}%`;
       return `Difuminado y luces · ${Math.round(prog * 100)}%`;
     },
     prepare: async (ctx, params) => {
       plan = solvePencilSketch({
         sourceCanvas: ctx.processed.preparedCanvas,
-        technique: (params.technique as PencilTechnique) || 'crosshatch',
+        technique: (params.technique as PencilTechnique) || 'sketch_natural',
         detailLevel: Number(params.detailLevel ?? 1.15),
-        hatchDensity: Number(params.hatchDensity ?? 1.10),
-        contrast: Number(params.contrast ?? 1.22),
+        hatchDensity: Number(params.hatchDensity ?? 1.12),
+        contrast: Number(params.contrast ?? 1.24),
         maxSide: 420,
       });
       cachedPlanRef = null;
       cachedCount = -1;
+      lastToneAlpha = -1;
       lastAudioBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
-      const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      if (!ctx || !plan) {
-        return { eyebrowText: 'PENCILSKETCH', headlineText: 'LISTO' };
+      if (!plan) {
+        return { eyebrowText: 'PENCILSKETCH 3D', headlineText: 'LISTO' };
       }
 
-      const medium = ((params.medium as PencilMedium) || 'graphite_cream') as PencilMedium;
-      const basePal = MEDIUM_PALETTES[medium] ?? MEDIUM_PALETTES.graphite_cream;
-      const sheetMode = String(params.sheetMode ?? 'framed');
-      const grainPct = Math.max(0, Math.min(100, Number(params.paperGrain ?? 55)));
-      const blendPct = Math.max(0, Math.min(100, Number(params.blendStrength ?? 48)));
+      const medium = ((params.medium as PencilMedium) || 'graphite_white') as PencilMedium;
+      const basePal = MEDIUM_PALETTES[medium] ?? MEDIUM_PALETTES.graphite_white;
+      const env = ((params.environment as SketchEnvironment3D) || 'sketchbook_spiral') as SketchEnvironment3D;
+      const deskSurface = ((params.deskSurface as SketchDeskSurface) || 'oak_wood') as SketchDeskSurface;
+      const cameraMode = ((params.cameraMode as SketchCameraMode) || 'artist_macro') as SketchCameraMode;
+      const cameraZoom = Math.max(0.6, Math.min(1.8, Number(params.cameraZoom ?? 1.0)));
+      const showProps = Boolean(params.showProps ?? true);
+      const grainPct = Math.max(0, Math.min(100, Number(params.paperGrain ?? 42)));
+      const blendPct = Math.max(0, Math.min(100, Number(params.blendStrength ?? 26)));
       const showPencil = Boolean(params.showPencil ?? true);
       const showHighlights = Boolean(params.showHighlights ?? true);
       const bgKey = config.sceneBgColor || 'auto';
       const hasCustomBg = bgKey !== 'auto';
 
-      // When full-bleed AND custom bg hex is explicitly picked, tint paper & adapt lead polarity
-      const paperHex = !sheetMode || sheetMode === 'framed' ? basePal.paperHex : hasCustomBg ? bgKey : basePal.paperHex;
-      const effectiveDarkPaper = !sheetMode || sheetMode === 'framed' ? basePal.isDarkPaper : !isLightHex(paperHex);
+      const isFlat = env === 'flat_sheet';
+      const paperHex = isFlat && hasCustomBg ? bgKey : basePal.paperHex;
+      const effectiveDarkPaper = isFlat && hasCustomBg ? !isLightHex(paperHex) : basePal.isDarkPaper;
       const leadOverride: [number, number, number] | undefined =
-        sheetMode === 'full_bleed' && hasCustomBg && effectiveDarkPaper !== basePal.isDarkPaper
+        isFlat && hasCustomBg && effectiveDarkPaper !== basePal.isDarkPaper
           ? effectiveDarkPaper
             ? [226, 232, 240]
-            : [30, 32, 36]
+            : [26, 28, 32]
           : undefined;
       const deepOverride: [number, number, number] | undefined =
         leadOverride ? (effectiveDarkPaper ? [252, 252, 255] : [12, 13, 16]) : undefined;
@@ -483,68 +445,76 @@ function createPencilSketchRenderer(): LabRendererHandle {
           ? basePal
           : { ...basePal, isDarkPaper: effectiveDarkPaper, paperHex };
 
-      const { ox, oy, drawW, drawH, isFramed } = computeSheetMetrics(w, h, plan, sheetMode);
-
-      const rebuildAll =
-        cachedPlanRef !== plan ||
-        cachedW !== w ||
-        cachedH !== h ||
-        cachedSheetW !== drawW ||
-        cachedSheetH !== drawH ||
-        cachedMedium !== medium ||
-        cachedGrain !== grainPct ||
-        cachedHighlights !== showHighlights ||
-        cachedBgKey !== bgKey ||
-        cachedSheetMode !== sheetMode;
+      const aspect = plan.gridW / Math.max(1, plan.gridH);
+      const maxTex = isFlat ? Math.max(w, h) : 960;
+      let texW = maxTex;
+      let texH = Math.round(texW / aspect);
+      if (texH > maxTex) {
+        texH = maxTex;
+        texW = Math.round(texH * aspect);
+      }
 
       const activeDur = Math.max(0.4, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
       const { targetCount, toneProgress, stageCode } = evaluateProgress(rawP, plan);
 
-      if (rebuildAll || targetCount < cachedCount || cachedCount < 0) {
-        paperAssets = buildPaperAssets(drawW, drawH, paperHex, grainPct);
-        paperCanvas.width = drawW;
-        paperCanvas.height = drawH;
-        const pCtx = paperCanvas.getContext('2d')!;
-        pCtx.drawImage(paperAssets.canvas, 0, 0, drawW, drawH);
+      const rebuildAll =
+        cachedPlanRef !== plan ||
+        cachedSheetW !== texW ||
+        cachedSheetH !== texH ||
+        cachedMedium !== medium ||
+        cachedGrain !== grainPct ||
+        cachedHighlights !== showHighlights ||
+        cachedBgKey !== bgKey ||
+        cachedEnv !== env;
 
-        // Subtle inner sheet edge vignette for tactile cotton feel
+      let drawingDirty = false;
+      if (rebuildAll || targetCount < cachedCount || cachedCount < 0) {
+        paperAssets = buildPaperAssets(texW, texH, paperHex, grainPct);
+        paperCanvas.width = texW;
+        paperCanvas.height = texH;
+        const pCtx = paperCanvas.getContext('2d')!;
+        pCtx.drawImage(paperAssets.canvas, 0, 0, texW, texH);
+
+        // Very gentle warm inner margin tone only near edges (keeps paper white & clean!)
         const sv = pCtx.createRadialGradient(
-          drawW * 0.5,
-          drawH * 0.5,
-          Math.min(drawW, drawH) * 0.25,
-          drawW * 0.5,
-          drawH * 0.5,
-          Math.max(drawW, drawH) * 0.72,
+          texW * 0.5,
+          texH * 0.5,
+          Math.min(texW, texH) * 0.34,
+          texW * 0.5,
+          texH * 0.5,
+          Math.max(texW, texH) * 0.74,
         );
         sv.addColorStop(0, 'rgba(0,0,0,0)');
-        sv.addColorStop(1, effectivePal.isDarkPaper ? 'rgba(0,0,0,0.28)' : 'rgba(62,48,30,0.10)');
+        sv.addColorStop(1, effectivePal.isDarkPaper ? 'rgba(0,0,0,0.22)' : 'rgba(65,50,32,0.06)');
         pCtx.fillStyle = sv;
-        pCtx.fillRect(0, 0, drawW, drawH);
+        pCtx.fillRect(0, 0, texW, texH);
 
         toneCanvas = buildToothToneCanvas(plan, effectivePal, paperAssets, grainPct, leadOverride);
 
-        strokeCanvas.width = drawW;
-        strokeCanvas.height = drawH;
-        const sCtx = strokeCanvas.getContext('2d')!;
-        sCtx.clearRect(0, 0, drawW, drawH);
+        strokeCanvas.width = texW;
+        strokeCanvas.height = texH;
+        strokeCanvas.getContext('2d')!.clearRect(0, 0, texW, texH);
+
+        compositeSheetCanvas.width = texW;
+        compositeSheetCanvas.height = texH;
 
         cachedPlanRef = plan;
-        cachedW = w;
-        cachedH = h;
-        cachedSheetW = drawW;
-        cachedSheetH = drawH;
+        cachedSheetW = texW;
+        cachedSheetH = texH;
         cachedMedium = medium;
         cachedGrain = grainPct;
         cachedHighlights = showHighlights;
         cachedBgKey = bgKey;
-        cachedSheetMode = sheetMode;
+        cachedEnv = env;
         cachedCount = 0;
+        lastToneAlpha = -1;
+        drawingDirty = true;
       }
 
-      // Incremental stroke draw: O(delta strokes) per frame!
+      // Incremental stroke render: O(delta strokes) per frame!
       const sCtx = strokeCanvas.getContext('2d')!;
-      const baseLineW = Math.max(0.75, Math.min(drawW, drawH) / 680);
+      const baseLineW = Math.max(0.85, Math.min(texW, texH) / 600);
       if (targetCount > cachedCount) {
         sCtx.save();
         sCtx.lineCap = 'round';
@@ -553,8 +523,8 @@ function createPencilSketchRenderer(): LabRendererHandle {
           paintStrokeOnCtx(
             sCtx,
             plan.strokes[i],
-            drawW,
-            drawH,
+            texW,
+            texH,
             baseLineW,
             effectivePal,
             showHighlights,
@@ -564,106 +534,101 @@ function createPencilSketchRenderer(): LabRendererHandle {
         }
         sCtx.restore();
         cachedCount = targetCount;
+        drawingDirty = true;
       }
 
-      // --- Composite studio desk backdrop ---
-      const deskHex = hasCustomBg ? bgKey : effectivePal.deskHex;
-      ctx.fillStyle = deskHex;
-      ctx.fillRect(0, 0, w, h);
+      const toneAlpha = Math.max(
+        0,
+        Math.min(1, (blendPct / 100) * toneProgress * (effectivePal.isDarkPaper ? 0.90 : 0.86)),
+      );
+      if (Math.abs(toneAlpha - lastToneAlpha) > 0.004) {
+        drawingDirty = true;
+        lastToneAlpha = toneAlpha;
+      }
 
-      if (isFramed) {
-        // Overhead studio lamp pool & soft vignette
-        const lamp = ctx.createRadialGradient(
-          w * 0.42,
-          h * 0.34,
-          Math.min(w, h) * 0.08,
-          w * 0.5,
-          h * 0.48,
-          Math.max(w, h) * 0.78,
-        );
-        if (hasCustomBg) {
-          lamp.addColorStop(0, 'rgba(255,255,255,0.06)');
-          lamp.addColorStop(1, 'rgba(0,0,0,0.22)');
-        } else {
-          lamp.addColorStop(0, 'rgba(255,246,230,0.08)');
-          lamp.addColorStop(1, 'rgba(0,0,0,0.52)');
+      if (drawingDirty) {
+        const cCtx = compositeSheetCanvas.getContext('2d')!;
+        cCtx.clearRect(0, 0, texW, texH);
+        cCtx.drawImage(paperCanvas, 0, 0);
+
+        if (toneCanvas && toneAlpha > 0.004) {
+          cCtx.save();
+          cCtx.globalAlpha = toneAlpha;
+          cCtx.globalCompositeOperation = effectivePal.isDarkPaper ? 'screen' : 'multiply';
+          cCtx.drawImage(toneCanvas, 0, 0, texW, texH);
+          cCtx.restore();
         }
-        ctx.fillStyle = lamp;
-        ctx.fillRect(0, 0, w, h);
 
-        // Soft cast shadow under cotton sheet
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.58)';
-        ctx.shadowBlur = Math.max(20, Math.min(w, h) * 0.045);
-        ctx.shadowOffsetX = Math.max(4, Math.min(w, h) * 0.008);
-        ctx.shadowOffsetY = Math.max(8, Math.min(w, h) * 0.016);
-        ctx.fillStyle = paperHex;
-        ctx.fillRect(ox, oy, drawW, drawH);
-        ctx.restore();
+        cCtx.drawImage(strokeCanvas, 0, 0);
+
+        if (grainPct > 0) {
+          cCtx.save();
+          cCtx.globalAlpha = Math.min(0.14, (grainPct / 100) * 0.12);
+          cCtx.globalCompositeOperation = 'overlay';
+          cCtx.drawImage(paperCanvas, 0, 0);
+          cCtx.restore();
+        }
       }
 
-      // Draw sheet paper substrate
-      ctx.drawImage(paperCanvas, ox, oy, drawW, drawH);
-
-      // Clip strokes + tonal blending neatly inside paper boundaries
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(ox, oy, drawW, drawH);
-      ctx.clip();
-
-      // Gradual tooth-aware tortillón tonal shading pass underneath/blended with live strokes
-      if (toneCanvas && blendPct > 0 && toneProgress > 0) {
-        const effAlpha = (blendPct / 100) * toneProgress * (effectivePal.isDarkPaper ? 0.94 : 0.92);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, effAlpha));
-        ctx.globalCompositeOperation = effectivePal.isDarkPaper ? 'screen' : 'multiply';
-        ctx.drawImage(toneCanvas, ox, oy, drawW, drawH);
-        ctx.restore();
-      }
-
-      // Crisp incremental vector pencil strokes right on top of paper tooth
-      ctx.drawImage(strokeCanvas, ox, oy, drawW, drawH);
-
-      // Very subtle overlaid cotton tooth micro-relief so heavy 6B lines feel physically embedded
-      if (grainPct > 0) {
-        ctx.save();
-        ctx.globalAlpha = Math.min(0.16, (grainPct / 100) * 0.14);
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.drawImage(paperCanvas, ox, oy, drawW, drawH);
-        ctx.restore();
-      }
-
-      ctx.restore();
-
-      // Crisp archival sheet rim + tiny drafting-tape strips holding corners in framed mode
-      if (isFramed) {
-        ctx.strokeStyle = effectivePal.isDarkPaper ? 'rgba(255,255,255,0.12)' : 'rgba(60,48,32,0.22)';
-        ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.0022);
-        ctx.strokeRect(ox, oy, drawW, drawH);
-
-        const tapeW = Math.max(28, drawW * 0.088);
-        const tapeH = Math.max(10, drawW * 0.025);
-        drawDraftingTape(ctx, ox + tapeW * 0.18, oy + tapeH * 0.18, tapeW, tapeH, -0.78);
-        drawDraftingTape(ctx, ox + drawW - tapeW * 0.18, oy + tapeH * 0.18, tapeW, tapeH, 0.78);
-        drawDraftingTape(ctx, ox + tapeW * 0.18, oy + drawH - tapeH * 0.18, tapeW, tapeH, 0.78);
-        drawDraftingTape(ctx, ox + drawW - tapeW * 0.18, oy + drawH - tapeH * 0.18, tapeW, tapeH, -0.78);
-      }
-
-      // Live animated wooden pencil cursor tracking current stroke endpoint!
-      if (showPencil && !isPreview && rawP < 0.996 && targetCount > 0) {
+      // Active pencil tip tracking
+      let tipNormX = 0.5;
+      let tipNormY = 0.5;
+      let leadRgb: [number, number, number] = leadOverride ?? effectivePal.leadRgb;
+      if (targetCount > 0) {
         const lastIdx = Math.min(plan.strokes.length - 1, targetCount - 1);
         const lastStroke = plan.strokes[lastIdx];
         const pts = lastStroke.pts;
-        const tipX = ox + pts[pts.length - 2] * drawW;
-        const tipY = oy + pts[pts.length - 1] * drawH;
-        const lift = rawP > 0.94 ? (rawP - 0.94) / 0.056 : 0;
-        const leadRgb =
-          lastStroke.kind === 5
-            ? effectivePal.highlightRgb
-            : leadOverride ?? effectivePal.leadRgb;
-        const leadHex = `rgb(${leadRgb[0]},${leadRgb[1]},${leadRgb[2]})`;
-        const wobble = Math.sin(timeSec * 14.5) * 0.032 + Math.cos(timeSec * 6.3) * 0.022;
-        drawPencilCursor(ctx, tipX, tipY, Math.min(w, h), effectivePal.barrelHex, leadHex, lift, wobble);
+        tipNormX = pts[pts.length - 2];
+        tipNormY = pts[pts.length - 1];
+        if (lastStroke.kind === 5) leadRgb = effectivePal.highlightRgb;
+      }
+      const lift = rawP > 0.94 ? (rawP - 0.94) / 0.056 : 0;
+      const leadHex = `#${leadRgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
+      if (isFlat) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(compositeSheetCanvas, 0, 0, w, h);
+          if (showPencil && !isPreview && rawP < 0.996 && targetCount > 0) {
+            const wobble = Math.sin(timeSec * 14.5) * 0.032 + Math.cos(timeSec * 6.3) * 0.022;
+            drawFlatPencilCursor(
+              ctx,
+              tipNormX * w,
+              tipNormY * h,
+              Math.min(w, h),
+              effectivePal.barrelHex,
+              leadHex,
+              lift,
+              wobble,
+            );
+          }
+        }
+      } else {
+        const s3d = ensureScene3D();
+        s3d.render({
+          targetCanvas: canvas,
+          drawingCanvas: compositeSheetCanvas,
+          drawingDirty,
+          env,
+          deskSurface,
+          cameraMode,
+          cameraZoom,
+          bgOverrideHex: bgKey,
+          paperHex,
+          isDarkPaper: effectivePal.isDarkPaper,
+          aspect,
+          showProps,
+          showPencil,
+          pencilBarrelHex: effectivePal.barrelHex,
+          pencilLeadHex: leadHex,
+          tipNormX,
+          tipNormY,
+          pencilLift: lift,
+          rawP,
+          timeSec,
+          isPreview,
+        });
       }
 
       const isReveal = rawP >= 0.999;
@@ -692,10 +657,10 @@ function createPencilSketchRenderer(): LabRendererHandle {
       const bucket = Math.floor(curTime * 11.5);
       if (bucket !== lastAudioBucket) {
         lastAudioBucket = bucket;
-        const isContour = rawP < 0.20;
-        const isBlend = rawP >= 0.82;
+        const isContour = rawP < 0.22;
+        const isBlend = rawP >= 0.84;
         playGraphiteScratch({
-          freqHz: isBlend ? 1250 : isContour ? 3300 : rawP < 0.46 ? 2450 : 1850,
+          freqHz: isBlend ? 1250 : isContour ? 3300 : rawP < 0.48 ? 2450 : 1850,
           q: isBlend ? 1.15 : isContour ? 3.2 : 2.1,
           durSec: isBlend ? 0.14 : isContour ? 0.075 : 0.095,
           gain: (soundVol / 100) * (isBlend ? 0.036 : 0.048),
@@ -706,6 +671,8 @@ function createPencilSketchRenderer(): LabRendererHandle {
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
       renderOfflineGraphiteAudio({ durationSec, holdSec, soundVol }),
     dispose: () => {
+      scene3d?.dispose();
+      scene3d = null;
       plan = null;
       cachedPlanRef = null;
       paperAssets = null;
@@ -714,28 +681,32 @@ function createPencilSketchRenderer(): LabRendererHandle {
       paperCanvas.height = 0;
       strokeCanvas.width = 0;
       strokeCanvas.height = 0;
+      compositeSheetCanvas.width = 0;
+      compositeSheetCanvas.height = 0;
     },
   };
 }
 
+const is3DEnv = (p: Record<string, unknown>) => String(p.environment ?? 'sketchbook_spiral') !== 'flat_sheet';
+
 export const PENCIL_SKETCH_LAB: LabDefinition = {
   id: 'pencilsketch',
   studyId: 'pencilsketch',
-  displayName: 'PencilSketch',
+  displayName: 'PencilSketch 3D',
   shortName: 'PencilSketch',
-  badge: 'Grafito y Papel',
+  badge: 'Cuaderno 3D · Grafito',
   accent: '#94a3b8',
-  emptyTitle: 'Espacio de trabajo PencilSketch',
+  emptyTitle: 'Espacio de trabajo PencilSketch 3D',
   emptyDescription:
-    'Reconstruye cualquier foto como un dibujo real a lápiz paso a paso: trazo guía HB, achurado 2B/4B/6B, difuminado con tortillón y luces de tiza blanca sobre papel de algodón.',
-  generateLabel: 'Dibujar a lápiz',
+    'Dibujo natural a lápiz sobre un cuaderno espiral, hoja gigante o diario abierto en 3D con lápiz real, sombras suaves, papel prensado y audio ASMR.',
+  generateLabel: 'Dibujar a lápiz 3D',
   compareRightTitle: 'DIBUJO FINAL',
-  exportPrefix: 'pencilsketch',
+  exportPrefix: 'pencilsketch3d',
   subjectNoun: 'dibujo',
   defaultTopText: '¿RECONOCES\nEL DIBUJO?',
   defaultWatermark: '@pencilsketch.studio',
   defaultBgMode: 'keep',
-  defaultBgFillColor: '#f3ede0',
+  defaultBgFillColor: '#f8f8f6',
   defaultFitMode: 'cover',
   defaultAspect: '9:16',
   defaultSlabAspect: 'auto',
@@ -743,29 +714,94 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
   defaultSoundVol: 70,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 460,
+  supportsCameraZoom: true,
+  cameraZoomMin: 0.65,
+  cameraZoomMax: 1.65,
   rebuildKeys: ['technique', 'detailLevel', 'hatchDensity', 'contrast'],
-  previewInstantKeys: ['medium', 'sheetMode', 'activeDuration', 'blendStrength', 'paperGrain', 'showPencil', 'showHighlights'],
+  previewInstantKeys: [
+    'environment',
+    'deskSurface',
+    'cameraMode',
+    'cameraZoom',
+    'showProps',
+    'medium',
+    'activeDuration',
+    'blendStrength',
+    'paperGrain',
+    'showPencil',
+    'showHighlights',
+  ],
   defaultParams: {
-    medium: 'graphite_cream',
-    technique: 'crosshatch',
-    sheetMode: 'framed',
+    environment: 'sketchbook_spiral',
+    deskSurface: 'oak_wood',
+    cameraMode: 'artist_macro',
+    cameraZoom: 1.0,
+    showProps: true,
+    medium: 'graphite_white',
+    technique: 'sketch_natural',
     activeDuration: 24,
     detailLevel: 1.15,
-    hatchDensity: 1.10,
-    contrast: 1.22,
-    blendStrength: 68,
-    paperGrain: 55,
+    hatchDensity: 1.12,
+    contrast: 1.24,
+    blendStrength: 26,
+    paperGrain: 42,
     showPencil: true,
     showHighlights: true,
   },
   controls: [
     {
       kind: 'select',
+      key: 'environment',
+      label: 'Entorno 3D',
+      options: [
+        { value: 'sketchbook_spiral', label: 'Cuaderno espiral 3D' },
+        { value: 'giant_poster', label: 'Hoja gigante / restirador 3D' },
+        { value: 'open_journal', label: 'Cuaderno abierto (doble página)' },
+        { value: 'clipboard_wood', label: 'Tabla de dibujo con pinza' },
+        { value: 'flat_sheet', label: 'Hoja plana 2D (pantalla completa)' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'deskSurface',
+      label: 'Superficie del escritorio',
+      visibleWhen: is3DEnv,
+      options: [
+        { value: 'oak_wood', label: 'Madera de roble' },
+        { value: 'dark_walnut', label: 'Nogal oscuro' },
+        { value: 'studio_slate', label: 'Pizarra mate' },
+        { value: 'white_marble', label: 'Mármol blanco' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'cameraMode',
+      label: 'Cámara 3D',
+      visibleWhen: is3DEnv,
+      options: [
+        { value: 'artist_macro', label: 'Acercamiento + hero final' },
+        { value: 'overhead_desk', label: 'Cenital de estudio' },
+        { value: 'hero_angle', label: 'Perspectiva 3/4' },
+        { value: 'orbit_reveal', label: 'Órbita suave 3D' },
+      ],
+    },
+    {
+      kind: 'slider',
+      key: 'cameraZoom',
+      label: 'Zoom de cámara 3D',
+      min: 0.65,
+      max: 1.65,
+      step: 0.05,
+      format: (v) => `${v.toFixed(2)}×`,
+      visibleWhen: is3DEnv,
+    },
+    {
+      kind: 'select',
       key: 'medium',
       label: 'Papel y técnica',
       options: [
+        { value: 'graphite_white', label: 'Grafito limpio sobre blanco' },
         { value: 'graphite_cream', label: 'Grafito sobre papel crema' },
-        { value: 'graphite_white', label: 'Grafito clásico sobre blanco' },
         { value: 'charcoal_kraft', label: 'Carboncillo y tiza (Kraft)' },
         { value: 'sanguine', label: 'Sanguina renacentista' },
         { value: 'blueprint_white', label: 'Tiza blanca sobre plano azul' },
@@ -778,19 +814,11 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
       key: 'technique',
       label: 'Estilo de trazo',
       options: [
-        { value: 'crosshatch', label: 'Achurado cruzado (HB–6B)' },
+        { value: 'sketch_natural', label: 'Lápiz natural (estilo cuaderno)' },
+        { value: 'crosshatch', label: 'Achurado cruzado realista' },
         { value: 'flow_contour', label: 'Flujo de contorno (grabado)' },
         { value: 'scribble', label: 'Boceto gestual (loops)' },
         { value: 'stipple', label: 'Punteado fino (puntillismo)' },
-      ],
-    },
-    {
-      kind: 'select',
-      key: 'sheetMode',
-      label: 'Encuadre de hoja',
-      options: [
-        { value: 'framed', label: 'Hoja sobre escritorio' },
-        { value: 'full_bleed', label: 'Papel a pantalla completa' },
       ],
     },
     {
@@ -850,7 +878,13 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
     {
       kind: 'toggle',
       key: 'showPencil',
-      label: 'Mostrar lápiz animado',
+      label: 'Mostrar lápiz 3D animado',
+    },
+    {
+      kind: 'toggle',
+      key: 'showProps',
+      label: 'Accesorios de escritorio (lápices / goma)',
+      visibleWhen: is3DEnv,
     },
     {
       kind: 'toggle',

@@ -1346,22 +1346,40 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const drawPencilSketchDemo = (tSec: number, w: number, h: number) => {
-      // Overhead dark studio desk + framed cream cotton sheet with animated cross-hatching & mini pencil
-      ctx.fillStyle = '#15171c';
+      // Overhead warm oak desk + 3D spiral sketchbook sheet with animated cross-hatching & mini pencil
+      ctx.fillStyle = '#3a2b1e';
       ctx.fillRect(0, 0, w, h);
-      const pw = Math.min(w * 0.72, h * 0.84 * 1.15);
-      const ph = Math.min(h * 0.82, pw / 1.15);
-      const ox = (w - pw) * 0.5;
+      ctx.strokeStyle = 'rgba(20,12,6,0.28)';
+      ctx.lineWidth = 1;
+      for (let py = 0; py < h; py += 26) {
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(w, py);
+        ctx.stroke();
+      }
+      const pw = Math.min(w * 0.68, h * 0.80 * 1.15);
+      const ph = Math.min(h * 0.78, pw / 1.15);
+      const ox = (w - pw) * 0.5 + 4;
       const oy = (h - ph) * 0.5;
 
-      // Sheet shadow & cotton fill
+      // Hardcover backing peeking underneath
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowColor = 'rgba(0,0,0,0.58)';
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 6;
-      ctx.fillStyle = '#f3ede0';
-      ctx.fillRect(ox, oy, pw, ph);
+      ctx.fillStyle = '#25262b';
+      ctx.fillRect(ox - 8, oy - 5, pw + 14, ph + 10);
       ctx.restore();
+
+      ctx.fillStyle = '#f8f8f6';
+      ctx.fillRect(ox, oy, pw, ph);
+
+      // Black metal twin-wire spiral binding along left spine
+      ctx.fillStyle = '#181a1f';
+      for (let i = 0; i < 11; i++) {
+        const sy = oy + 10 + (i / 10) * (ph - 20);
+        ctx.fillRect(ox - 9, sy - 1.5, 13, 3);
+      }
 
       // Subtle paper grain dots
       ctx.save();
