@@ -68,6 +68,7 @@
 | **13** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
 | **14** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit |
 | **15** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
+| **16** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `12` motores |
 
 ### Directorio de laboratorios (`01`–`12`)
 
@@ -141,6 +142,8 @@ Antes de entrar a cada laboratorio, este mapa resume de qué **rama o materia ma
 | **12 · PencilSketch 3D** | Cálculo Multivariable · EDO · Geometría Diferencial · Ruido Procedural · DSP | XDoG acotado, tensor `2×2`, RK2, *paper tooth* 3 octavas, mallas curvas 3D, ruido rosa filtrado |
 
 Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y [`frontend/src/shared/imageFraming.ts`](./frontend/src/shared/imageFraming.ts).
+
+- **Colorimetría y cuantización** (referencias base): [ITU-R BT.601 / BT.709], [IEC 61966-2-1], [Floyd & Steinberg, 1976], [Bayer, 1973] y [Arthur & Vassilvitskii, 2007]; ver la sección [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes).
 
 ### 1. Luminancia perceptual y transferencia de color
 
@@ -673,9 +676,9 @@ $$
 w_c(\mathbf{x}) = \exp\!\left(-\frac{\|\mathbf{x} - \mathbf{c}\|_2}{128}\right)
 $$
 
-  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`).
+  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`). Además, en `color_rgb` y `adaptive_color` se dispone del solver conjunto `source-over` en Rust/WASM (`stringart_solve_rgb_greedy`) con paleta adaptativa agrupada por tono HSV (*hue-binned*), distancia mínima entre clavos `minDist = 0.065 N` y duración extendida (`28.5 s` activos + pausa final).
 
-**Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`100–280`, paso `10`, def. `220`), `lineCount` (`600–4,200`, paso `100`, def. `2,600`), `contrast` (`0.80×–1.80×`), `threadOpacity` (`14%–42%`).
+**Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`120–280`, paso `10`, def. `280`), `lineCount` (`800–6,800`, paso `100`, def. `4,800`), `contrast` (`0.80×–1.90×`, def. `1.25×`), `threadOpacity` (`12%–40%`, def. `22%`).
 
 ---
 
@@ -820,14 +823,14 @@ La inicialización determinista ancla el píxel más oscuro `L₆₀₁`, escoge
 
 ```mermaid
 flowchart LR
-    A["Acto 1: Cadena curva inicial"] --> B["Acto 2: Divisor piramidal (8 niveles)"]
+    A["Acto 1: Cadena curva inicial"] --> B["Acto 2: Divisor piramidal (12 niveles)"]
     B --> C["Acto 3: Cascada 11k–23k fichas"]
     C --> D["Grúa cenital + Reveal final"]
 ```
 
 #### Cómo funciona por dentro
 
-Coreografía física en 3 actos estilo *Hevesh5* con sombras suaves `PCFSoftShadowMap` (`2048×2048`), reflejos `PMREM` (`RoomEnvironment`) y texturas procedurales `512×512` con filtrado anisotrópico (`anisotropy = 4`) para los 3 pisos (`wood_gym`, `concrete_studio`, `slate_dark`). La escena arranca siguiendo una fila curva de dominós individuales, atraviesa un divisor piramidal de `8` niveles y desencadena la cascada de `11,000–23,000` fichas que revelan la imagen al caer, rematando con un plano cenital de grúa.
+Coreografía física en 3 actos estilo *Hevesh5* con sombras suaves `PCFSoftShadowMap` (`2048×2048`), reflejos `PMREM` (`RoomEnvironment`) y texturas procedurales `512×512` con filtrado anisotrópico (`anisotropy = 4`) para los 3 pisos (`wood_gym`, `concrete_studio`, `slate_dark`). La escena arranca siguiendo una fila curva de dominós con cámara dron continua $C^1$, atraviesa un divisor piramidal de `12` niveles y desencadena la cascada de `11,000–23,000` fichas bajo **`6` patrones reales de caída** que revelan la imagen, rematando con un plano cenital de grúa.
 
 #### Fundamento matemático ([`dominoMosaicLab.ts`](./frontend/src/studies/dominomosaic/dominoMosaicLab.ts))
 
@@ -863,9 +866,9 @@ $$
 x(u) = 1.45\sin(1.35\pi u)\,(1 - 0.88\,u)
 $$
 
-- **Divisor piramidal**: `tiers = 8` niveles expanden progresivamente el frente de onda desde un único punto central hasta cubrir la anchura completa `worldW` del mosaico, garantizando propagación simétrica hacia las columnas de la imagen.
+- **Divisor piramidal**: `tiers = 12` niveles expanden progresivamente el frente de onda desde el vértice central hasta cubrir la anchura completa `worldW` del mosaico, garantizando propagación simétrica hacia las columnas de la imagen.
 
-**Parámetros reales**: `floor` (`wood_gym`, `concrete_studio`, `slate_dark`), `colorMode` (`full_color`, `two_tone`, `neon_indigo`), `cols` (`48–160`, paso `4`, def. `120`), `wave` (`fan_cascade`, `radial`, `diagonal`), `activeDuration` (`14–55 s`, def. `34 s`), `camZoom` (`0.80×–1.40×`).
+**Parámetros reales**: `floor` (`wood_gym`, `concrete_studio`, `slate_dark`), `colorMode` (`full_color`, `two_tone`, `neon_indigo`), `cols` (`48–160`, paso `4`, def. `120`), `wave` (`fan_cascade`, `s_snake`, `spiral_in`, `double_split`, `radial`, `diagonal`), `activeDuration` (`14–55 s`, def. `34 s`), `camZoom` (`0.80×–1.40×`).
 
 ---
 
@@ -1023,13 +1026,15 @@ $$
 \mathbf{q}(\mathbf{x},\, t + \Delta t) = \frac{\mathbf{q}\big(\mathbf{x} - \Delta t\,\mathbf{u}(\mathbf{x}),\, t\big)}{1 + \lambda\,\Delta t}
 $$
 
-**3. Curvas de transición caos → fotografía y Post-FX GPU**
+**3. Curvas de transición caos → fotografía, 5 vórtices y Post-FX GPU**
 
-Con `uReveal = p ∈ [0, 1]`, la turbulencia decae con exponente `1.32` mientras la imagen real emerge suavemente mediante `smoothstep` escalados (`s_{a,b}`):
+Con `uReveal = p ∈ [0, 1]`, la curva de turbulencia sostiene caos intenso más allá del `60%` mediante `9` pasadas *curl* y `5` vórtices contrarrotativos (`c_1..c_5`) antes de condensar la imagen real en la recta final (`72% → 99%`). La mezcla de tinta usa `smoothstep` escalados (`s_{a,b}`):
 
 $$
-\mathrm{chaos}(p) = \Big(\mathrm{clamp}\big(1 - s_{0.06,\,0.96}(p),\,0,\,1\big)\Big)^{1.32}, \qquad \mathrm{revealBase}(p) = s_{0.22,\,0.92}(p)
+\mathrm{chaos}(p) = \Big(\mathrm{clamp}\big(1 - s_{0.38,\,0.99}(p),\,0,\,1\big)\Big)^{0.78}, \qquad \mathrm{revealBase}(p) = s_{0.52,\,0.97}(p)
 $$
+
+Las estelas neón siguen activas entre `70%` y `85%` (`dyeFade = s_{0.70,\,0.99}(p)` y `dyeRevealBoost` con peso `0.58` sobre `s_{0.38,\,0.84}(p)`), mientras la energía de inyección Navier–Stokes solo decae desde `p = 0.55`.
 
 - **Bloom piramidal (`3` niveles)**: aplica umbral cuadrático *soft-knee* (`threshold = 0.6`) y desenfoque/recombinación aditiva.
 - **Rayos volumétricos (*sunrays*)**: *ray marching* radial de `16` muestras por píxel con atenuación geométrica (`density = 0.3`, `decay = 0.95`, `exposure = 0.72`, `weight = 0.85`).
@@ -1264,7 +1269,7 @@ flowchart TD
 | **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
 | **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
 | **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
-| **GIF animado** *(todos los 11 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
+| **GIF animado** *(todos los 12 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
 
@@ -1399,7 +1404,7 @@ prism-studio/
 - **¿Por qué falla una imagen cargada por URL?** Los navegadores bloquean lectura de píxeles si el servidor remoto no envía cabeceras CORS. Como no se usa proxy externo, usa `Copiar imagen` + `Cmd / Ctrl + V` o arrastra el archivo descargado.
 - **¿Puedo extraer YouTube desde GitHub Pages?** No. Requiere `python3 iniciar.py` o `npm run dev` en local con `yt-dlp` y `ffmpeg` instalados.
 - **¿Qué cambia al abrir con `Abrir_PrismStudio.command`?** Corre en `file://`: funcionan los 11 labs de imagen y SoundFunc local/MIDI/fórmulas, pero sin puente YouTube y algunos navegadores restringen `navigator.clipboard.read()`.
-- **¿Cómo acelerar vistas con `18k` dados o `23k` dominós?** Reduce temporalmente `cols` (o usa `Media ~8,000` en MacroMural) al ajustar encuadre y súbelo justo antes de exportar. Los 7 labs WebGL liberan contexto y texturas al salir.
+- **¿Cómo acelerar vistas con `18k` dados o `23k` dominós?** Reduce temporalmente `cols` (o usa `Media ~8,000` en MacroMural) al ajustar encuadre y súbelo justo antes de exportar. Los `8` labs WebGL liberan contexto y texturas al salir.
 - **¿Cómo renombro la suite?** Edita `STUDIO_BRAND` y `STUDY_CATALOG` en [`frontend/src/config/brand.ts`](./frontend/src/config/brand.ts) y recompila con `cd frontend && npm run build`.
 - **¿Qué licencia aplica?** El repositorio actualmente **no incluye archivo `LICENSE`** en la raíz; no se declara una licencia open-source explícita hasta que el autor publique una.
 
@@ -1432,4 +1437,68 @@ prism-studio/
 
 ## Stack técnico
 
-React `19` · TypeScript `5.8` (`strict: true`) · Rust (`wasm32-unknown-unknown`, cero crates externos) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF propio · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `node:test` · GitHub Actions CI · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
+React `19` · TypeScript `5.8` (`strict: true`) · Rust (`wasm32-unknown-unknown`, cero crates externos) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF propio · `GIF89a` propio (`median-cut` + LZW) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `node:test` · GitHub Actions CI · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
+
+---
+
+## Referencias bibliográficas y fuentes
+
+Las siguientes publicaciones científicas, especificaciones técnicas y proyectos abiertos respaldan los algoritmos, modelos físicos, espacios de color y contenedores multimedia implementados en Prism Studio.
+
+### Procesamiento de señales, transformadas y audio
+
+1. **Cooley, J. W., & Tukey, J. W. (1965).** *An algorithm for the machine calculation of complex Fourier series.* Mathematics of Computation, 19(90), 297–301. DOI: [10.1090/S0025-5718-1965-0178586-1](https://doi.org/10.1090/S0025-5718-1965-0178586-1) — Base de `fft_radix2` en `Fourier Studio` (`prism-core/src/fft.rs`).
+2. **de Cheveigné, A., & Kawahara, H. (2002).** *YIN, a fundamental frequency estimator for speech and music.* The Journal of the Acoustical Society of America (JASA), 111(4), 1917–1930. DOI: [10.1121/1.1458024](https://doi.org/10.1121/1.1458024) — Fundamento de `yin_detect_pitch` y CMND en `SoundFunc` (`prism-core/src/audio.rs`).
+3. **Mallat, S. G., & Zhang, Z. (1993).** *Matching Pursuits with Time-Frequency Dictionaries.* IEEE Transactions on Signal Processing, 41(12), 3397–3415. — Inspiración teórica de la selección voraz iterativa sobre diccionario de cuerdas en `StringArt`.
+
+### Procesamiento de imágenes, renderizado no fotorrealista (NPR) y color
+
+4. **Sobel, I., & Feldman, G. (1968).** *A 3×3 Isotropic Gradient Operator for Image Processing.* Stanford Artificial Intelligence Project (SAIL). — Operadores discretos `G_x`, `G_y` en `PaintStroke 3D`, `MatrixASCII` y `PencilSketch 3D`.
+5. **Hertzmann, A. (1998).** *Painterly Rendering with Curved Brush Strokes of Multiple Sizes.* Proceedings of the 25th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH '98), ACM. — Base conceptual de capas grueso-a-fino alineadas al gradiente en `PaintStroke 3D`.
+6. **Kyprianidis, J. E., Kang, H., & Döllner, J. (2009).** *Image and Video Abstraction by Anisotropic Kuwahara Filtering.* Computer Graphics Forum, 28(7), 1955–1963. — Orientación anisotrópica basada en tensor de estructura `2×2` empleada en `PaintStroke 3D` y `PencilSketch 3D`.
+7. **Winnemöller, H., Kyprianidis, J. E., & Olsen, S. C. (2012).** *XDoG: An eXtended Difference-of-Gaussians Compendium including Advanced Image Stylization.* Computers & Graphics, 36(6), 740–753. (Extensión de NPAR 2011.) — Base de la detección de contornos y pliegues con suavizado por umbral en `PencilSketch 3D`.
+8. **Bresenham, J. E. (1965).** *Algorithm for computer control of a digital plotter.* IBM Systems Journal, 4(1), 25–30. — Rasterización entera de segmentos de cuerda (`stringart.rs`).
+9. **Floyd, R. W., & Steinberg, L. (1976).** *An adaptive algorithm for spatial grey scale.* Proceedings of the Society for Information Display (SID), 17(2), 75–77. — Difusión de error clásica compartida en `dither.ts` / `dither.rs`.
+10. **Bayer, B. E. (1973).** *An optimum method for two-level rendition of continuous-tone pictures.* IEEE International Conference on Communications (ICC '73), pp. 26.11–26.15. — Matrices recursivas de tramado ordenado `2ⁿ×2ⁿ` en `DiceMosaic 3D`, `RubikCube 3D` y `MatrixASCII`.
+11. **Atkinson, B. (década de 1980).** *Atkinson dithering algorithm.* Apple Computer (nota técnica clásica de Macintosh). — Variante de alto contraste que difunde `6/8` del error hacia `6` vecinos (`dither.ts` / `dither.rs`).
+
+### Simulación física, fluidos en GPU y geometría analítica
+
+12. **Chorin, A. J. (1968).** *Numerical solution of the Navier-Stokes equations.* Mathematics of Computation, 22(104), 745–762. — Método de pasos fraccionados (proyección velocidad–presión) y ecuación elíptica de Poisson en `FluidReveal`.
+13. **Stam, J. (1999).** *Stable Fluids.* Proceedings of the 26th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH '99), pp. 121–128. DOI: [10.1145/311535.311548](https://doi.org/10.1145/311535.311548) — Advección semi-lagrangiana incondicionalmente estable.
+14. **Fedkiw, R., Stam, J., & Jensen, H. W. (2001).** *Visual Simulation of Smoke.* Proceedings of SIGGRAPH '01, ACM. — Confinamiento de vorticidad para preservar energía en remolinos pequeños (`FluidReveal`).
+15. **Stam, J. (2003).** *Real-Time Fluid Dynamics for Games.* Proceedings of the Game Developers Conference (GDC '03). — Formulación euleriana compacta para tiempo real en rejilla discreta.
+16. **Harris, M. J. (2004).** *Fast Fluid Dynamics Simulation on the GPU.* En R. Fernando (Ed.), *GPU Gems* (Vol. 1, cap. 38), Addison-Wesley. — Implementación mediante *fragment shaders* y *framebuffers* `ping-pong` (Jacobi, divergencia, sustracción de gradiente).
+17. **Quilez, I. (s. f.).** *2D Distance Functions.* Artículos técnicos de referencia en gráficos en tiempo real. — Campos de distancia con signo (**SDF**) para el *shader* analítico de dados y biseles en `DiceMosaic 3D`.
+
+### Aprendizaje automático, cuantización y compresión
+
+18. **Arthur, D., & Vassilvitskii, S. (2007).** *k-means++: The Advantages of Careful Seeding.* Proceedings of the 18th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA '07), pp. 1027–1035. — Inicialización de centroides alejados aplicada en forma determinista en `rubik_kmeans` (`RubikCube 3D`).
+19. **Heckbert, P. S. (1982).** *Color image quantization for frame buffer display.* ACM SIGGRAPH Computer Graphics, 16(3), 297–307. DOI: [10.1145/965145.801294](https://doi.org/10.1145/965145.801294) — Algoritmo *median-cut* de `256` colores empleado por el codificador local `GIF89a` (`gifEncoder.ts`).
+20. **Welch, T. A. (1984).** *A Technique for High-Performance Data Compression.* IEEE Computer, 17(6), 8–19. — Compresión de diccionario dinámico **LZW** implementada en `gifEncoder.ts`.
+
+### Estándares técnicos, formatos y proyectos de referencia
+
+21. **ITU-R BT.601 & ITU-R BT.709.** *Studio encoding parameters of digital television* (`BT.601`) y *Parameter values for the HDTV standards* (`BT.709`). — Coeficientes convexos de luminancia perceptual (`Rec. 601` y `Rec. 709`).
+22. **IEC 61966-2-1.** *Multimedia systems and equipment — Colour measurement and management — Part 2-1: Colour management — Default RGB colour space — sRGB.* — Curva de transferencia electro-óptica linealización ↔ sRGB.
+23. **ISO/IEC 14496-12.** *Information technology — Coding of audio-visual objects — Part 12: ISO Base Media File Format (ISOBMFF).* — Estructura de cajas `ftyp`, `moov`, `trak`, `stbl` y `mdat` del muxer MP4/MOV propio (`videoExportCore.ts`).
+24. **CompuServe Incorporated (1990).** *Graphics Interchange Format, Version 89a (GIF89a).* — Especificación del contenedor animado y bloque de extensión de bucle `NETSCAPE2.0`.
+25. **W3C Media Working Group.** *WebCodecs API Specification* — Interfaz nativa del navegador para `VideoEncoder` / `AudioEncoder` en exportación acelerada H.264/AAC.
+26. **Vrellis, P. (2016).** *A New Way to Knit* (algoritmo de retratos continuos en bastidor circular) y referencias abiertas **`PavelDoGreat/WebGL-Fluid-Simulation`** (referente visual y de *post-processing* de `FluidReveal`).
+
+### Mapa rápido de fuentes por laboratorio
+
+| Estudio / Módulo | Referencias clave |
+| :--- | :--- |
+| **Matemáticas compartidas & Export** | `[9]`, `[10]`, `[11]`, `[19]`, `[20]`, `[21]`, `[22]`, `[23]`, `[24]`, `[25]` |
+| **01 · Fourier Studio** | `[1]` |
+| **03 · PaintStroke 3D** | `[4]`, `[5]`, `[6]` |
+| **04 · SoundFunc** | `[2]` |
+| **06 · StringArt** | `[3]`, `[8]`, `[26]` |
+| **07 · DiceMosaic 3D** | `[9]`, `[10]`, `[11]`, `[17]`, `[21]`, `[22]` |
+| **08 · RubikCube 3D** | `[9]`, `[10]`, `[18]`, `[21]` |
+| **10 · MatrixASCII** | `[4]`, `[9]`, `[10]`, `[11]`, `[21]` |
+| **11 · FluidReveal** | `[12]`, `[13]`, `[14]`, `[15]`, `[16]`, `[26]` |
+| **12 · PencilSketch 3D** | `[4]`, `[6]`, `[7]`, `[21]` |
+
+> **Nota sobre créditos de imágenes de prueba**: todas las capturas en [`docs/screenshots/`](./docs/screenshots/) usan exclusivamente fotografías y obras de dominio público (Wikimedia Commons, NASA / Apollo 17 y JWST / ESA / CSA / STScI).
