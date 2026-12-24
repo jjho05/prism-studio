@@ -1,0 +1,313 @@
+import { playPluckTone, playRevealChord, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
+import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
+import { solveStringArt, type StringArtFrame, type StringArtMode, type StringArtPlan } from './algorithm';
+
+function createStringArtRenderer(): LabRendererHandle {
+  let plan: StringArtPlan | null = null;
+  let lastPluckIdx = -1;
+
+  // Incremental offscreen cache so live 60fps animation runs in O(delta lines) instead of redrawing 3000 chords!
+  const cacheCanvas = document.createElement('canvas');
+  let cachedW = 0;
+  let cachedH = 0;
+  let cachedCount = -1;
+  let cachedPlanRef: StringArtPlan | null = null;
+
+  const paintBaseBoard = (
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    curPlan: StringArtPlan,
+  ): { ox: number; oy: number; drawSize: number; scale: number } => {
+    const isDark = curPlan.mode === 'white_on_black';
+    ctx.fillStyle = isDark ? '#07080b' : '#ebe6dc';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle matte gallery vignette
+    const vg = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.12, w * 0.5, h * 0.48, Math.max(w, h) * 0.72);
+    vg.addColorStop(0, isDark ? 'rgba(30,36,48,0.22)' : 'rgba(255,255,255,0.45)');
+    vg.addColorStop(1, isDark ? 'rgba(0,0,0,0.65)' : 'rgba(130,115,92,0.22)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+
+    const maxBoard = Math.min(w * 0.78, h * 0.56);
+    const drawSize = Math.round(maxBoard);
+    const ox = Math.round((w - drawSize) * 0.5);
+    const oy = Math.round(h * 0.46 - drawSize * 0.5);
+    const scale = drawSize / curPlan.gridSize;
+
+    // Backing wooden/paper board shadow & plate
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = Math.max(16, drawSize * 0.05);
+    ctx.shadowOffsetY = Math.max(6, drawSize * 0.018);
+    ctx.fillStyle = curPlan.bgHex;
+    ctx.beginPath();
+    if (curPlan.frame === 'circle') {
+      ctx.arc(ox + drawSize * 0.5, oy + drawSize * 0.5, drawSize * 0.505, 0, Math.PI * 2);
+    } else {
+      ctx.roundRect(ox - 8, oy - 8, drawSize + 16, drawSize + 16, 12);
+    }
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle rim bevel
+    ctx.strokeStyle = isDark ? 'rgba(234,179,8,0.34)' : 'rgba(72,58,42,0.28)';
+    ctx.lineWidth = Math.max(2, drawSize * 0.006);
+    ctx.beginPath();
+    if (curPlan.frame === 'circle') {
+      ctx.arc(ox + drawSize * 0.5, oy + drawSize * 0.5, drawSize * 0.505, 0, Math.PI * 2);
+    } else {
+      ctx.roundRect(ox - 8, oy - 8, drawSize + 16, drawSize + 16, 12);
+    }
+    ctx.stroke();
+
+    return { ox, oy, drawSize, scale };
+  };
+
+  return {
+    getBaseDurationSec: (_params, holdSec) => 12.5 + holdSec,
+    getSummaryMeta: (params) => {
+      const n = plan?.chords.length ?? Number(params.lineCount || 2400);
+      return `${params.nailCount} clavos · ${n} cuerdas`;
+    },
+    getPhaseLabel: (prog, isReveal) =>
+      isReveal
+        ? `Hilorama listo · ${plan?.chords.length ?? 0} cuerdas`
+        : `Tejiendo ${Math.round(prog * 100)}%`,
+    prepare: (ctx, params) => {
+      plan = solveStringArt({
+        sourceCanvas: ctx.processed.preparedCanvas,
+        nailCount: Number(params.nailCount ?? 220),
+        lineCount: Number(params.lineCount ?? 2600),
+        frame: (params.frame as StringArtFrame) || 'circle',
+        mode: (params.mode as StringArtMode) || 'black_on_white',
+        contrastBoost: Number(params.contrast ?? 1.25),
+        threadOpacity: Number(params.threadOpacity ?? 0.24),
+      });
+      cachedPlanRef = null;
+      cachedCount = -1;
+      lastPluckIdx = -1;
+    },
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, isPreview }) => {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      if (!ctx || !plan) {
+        return { eyebrowText: 'STRINGART', headlineText: 'LISTO' };
+      }
+
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
+      // Smooth ease-out-in pacing so the early skeleton draws calmly then accelerates into detail
+      const eased = rawP < 0.15 ? (rawP / 0.15) * 0.08 : 0.08 + ((rawP - 0.15) / 0.85) * 0.92;
+      const total = plan.chords.length;
+      const targetCount = Math.max(0, Math.min(total, Math.round(eased * total)));
+
+      if (cachedPlanRef !== plan || cachedW !== w || cachedH !== h || targetCount < cachedCount || cachedCount < 0) {
+        cacheCanvas.width = w;
+        cacheCanvas.height = h;
+        const cCtx = cacheCanvas.getContext('2d')!;
+        paintBaseBoard(cCtx, w, h, plan);
+        cachedPlanRef = plan;
+        cachedW = w;
+        cachedH = h;
+        cachedCount = 0;
+      }
+
+      const maxBoard = Math.min(w * 0.78, h * 0.56);
+      const drawSize = Math.round(maxBoard);
+      const ox = Math.round((w - drawSize) * 0.5);
+      const oy = Math.round(h * 0.46 - drawSize * 0.5);
+      const scale = drawSize / plan.gridSize;
+      const cCtx = cacheCanvas.getContext('2d')!;
+
+      if (targetCount > cachedCount) {
+        cCtx.save();
+        cCtx.lineWidth = Math.max(0.62, drawSize / 980);
+        cCtx.lineCap = 'round';
+        for (let i = cachedCount; i < targetCount; i++) {
+          const ch = plan.chords[i];
+          const a = plan.nails[ch.from];
+          const b = plan.nails[ch.to];
+          cCtx.strokeStyle = ch.color;
+          cCtx.globalAlpha = ch.alpha;
+          cCtx.beginPath();
+          cCtx.moveTo(ox + a.x * scale, oy + a.y * scale);
+          cCtx.lineTo(ox + b.x * scale, oy + b.y * scale);
+          cCtx.stroke();
+        }
+        cCtx.restore();
+        cachedCount = targetCount;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(cacheCanvas, 0, 0);
+
+      // Draw tiny brass nailheads crisp on top
+      const isDark = plan.mode === 'white_on_black';
+      ctx.fillStyle = isDark ? '#eab308' : '#785a2c';
+      const nr = Math.max(1.4, drawSize * 0.0032);
+      for (let i = 0; i < plan.nails.length; i++) {
+        const n = plan.nails[i];
+        ctx.beginPath();
+        ctx.arc(ox + n.x * scale, oy + n.y * scale, nr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Highlight active weaving chord when animating
+      if (!isPreview && rawP < 0.995 && targetCount > 0 && targetCount < total) {
+        const ch = plan.chords[targetCount - 1];
+        const a = plan.nails[ch.from];
+        const b = plan.nails[ch.to];
+        ctx.save();
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = Math.max(1.8, drawSize / 340);
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(ox + a.x * scale, oy + a.y * scale);
+        ctx.lineTo(ox + b.x * scale, oy + b.y * scale);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(ox + b.x * scale, oy + b.y * scale, nr * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const isReveal = rawP >= 0.999;
+      return {
+        eyebrowText: `${targetCount.toLocaleString('en-US')} CUERDAS · ${Math.round(rawP * 100)}%`,
+        headlineText: isReveal ? 'HILORAMA COMPLETADO' : `CLAVO #${targetCount > 0 ? plan.chords[Math.min(targetCount - 1, total - 1)].to : 0}`,
+        highlightHeadline: isReveal,
+        milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
+      };
+    },
+    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+      if (!plan || soundVol <= 1) return;
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      const rawP = curTime / activeDur;
+      if (rawP >= 1) return;
+      const bucket = Math.floor(curTime * 9.5);
+      if (bucket !== lastPluckIdx) {
+        lastPluckIdx = bucket;
+        const notes = [196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25];
+        const idx = (bucket * 7 + (plan.chords[Math.min(plan.chords.length - 1, Math.floor(rawP * plan.chords.length))]?.to ?? 0)) % notes.length;
+        playPluckTone({
+          freq: notes[idx],
+          decaySec: 0.14,
+          gain: (soundVol / 100) * 0.032,
+        });
+      }
+    },
+    playRevealChime: (vol) => playRevealChord(vol, 293.66),
+    renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
+      renderOfflineImpulseTrack({
+        durationSec,
+        holdSec,
+        soundVol,
+        baseHz: 261.63,
+        eventDensityPerSec: 9.5,
+        wave: 'sawtooth',
+        chordBaseHz: 293.66,
+      }),
+    dispose: () => {
+      plan = null;
+      cachedPlanRef = null;
+    },
+  };
+}
+
+export const STRING_ART_LAB: LabDefinition = {
+  id: 'stringart',
+  studyId: 'stringart',
+  displayName: 'StringArt',
+  shortName: 'StringArt',
+  badge: 'Hilorama Algorítmico',
+  accent: '#eab308',
+  emptyTitle: 'Espacio de trabajo StringArt',
+  emptyDescription:
+    'Un solo hilo continuo entre cientos de clavos recrea cualquier fotografía mediante optimización voraz. Arrastra una foto, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
+  generateLabel: 'Tejer hilorama',
+  compareRightTitle: 'HILORAMA FINAL',
+  exportPrefix: 'stringart',
+  subjectNoun: 'hilorama',
+  defaultTopText: '¿RECONOCES\nEL RETRATO?',
+  defaultWatermark: '@stringart.studio',
+  defaultBgMode: 'keep',
+  defaultBgFillColor: '#f6f2e9',
+  defaultFitMode: 'cover',
+  defaultAspect: '9:16',
+  defaultSlabAspect: '1:1',
+  defaultHoldSec: 3.5,
+  defaultSoundVol: 70,
+  presets: SHARED_LAB_PRESETS,
+  prepMaxSide: 480,
+  rebuildKeys: ['frame', 'mode', 'nailCount', 'lineCount', 'contrast', 'threadOpacity'],
+  defaultParams: {
+    frame: 'circle',
+    mode: 'black_on_white',
+    nailCount: 220,
+    lineCount: 2600,
+    contrast: 1.28,
+    threadOpacity: 0.24,
+  },
+  controls: [
+    {
+      kind: 'select',
+      key: 'frame',
+      label: 'Bastidor',
+      options: [
+        { value: 'circle', label: 'Circular clásico' },
+        { value: 'square', label: 'Cuadrado' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'mode',
+      label: 'Técnica',
+      options: [
+        { value: 'black_on_white', label: 'Hilo negro / Papel' },
+        { value: 'white_on_black', label: 'Hilo blanco / Oscuro' },
+        { value: 'color_rgb', label: 'Multicolor RGB' },
+      ],
+    },
+    {
+      kind: 'slider',
+      key: 'nailCount',
+      label: 'Clavos',
+      min: 100,
+      max: 280,
+      step: 10,
+    },
+    {
+      kind: 'slider',
+      key: 'lineCount',
+      label: 'Cuerdas (hilos)',
+      min: 600,
+      max: 4200,
+      step: 100,
+    },
+    {
+      kind: 'slider',
+      key: 'contrast',
+      label: 'Contraste facial',
+      min: 0.8,
+      max: 1.8,
+      step: 0.05,
+      format: (v) => `${v.toFixed(2)}×`,
+    },
+    {
+      kind: 'slider',
+      key: 'threadOpacity',
+      label: 'Grosor / Opacidad',
+      min: 0.14,
+      max: 0.42,
+      step: 0.02,
+      format: (v) => `${Math.round(v * 100)}%`,
+    },
+  ],
+  createRenderer: createStringArtRenderer,
+};

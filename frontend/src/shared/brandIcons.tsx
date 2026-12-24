@@ -25,19 +25,8 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
   if (id === 'paintstroke') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M18.5 3.5L20.5 5.5L10.5 15.5L8.5 13.5L18.5 3.5Z"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M8.5 13.5C6.2 13.5 4.8 15 4.5 17C4.3 18.2 3.6 19.3 3 20C5.3 20.4 7.7 19.7 9 18.3C9.8 17.5 10.5 16.5 10.5 15.5"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M18.5 3.5L20.5 5.5L10.5 15.5L8.5 13.5L18.5 3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M8.5 13.5C6.2 13.5 4.8 15 4.5 17C4.3 18.2 3.6 19.3 3 20C5.3 20.4 7.7 19.7 9 18.3C9.8 17.5 10.5 16.5 10.5 15.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
   }
@@ -46,13 +35,7 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M3 14.5h18" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
         <path d="M9.5 4v16" stroke="currentColor" strokeWidth="1.4" opacity="0.4" />
-        <path
-          d="M3.5 14.5C5.2 6.8 6.8 7 8 10.5c1.1 3.2 2.4 7 4 7s2.8-9.5 4.3-9.5c1.3 0 2.3 3.5 4.2 3.5"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M3.5 14.5C5.2 6.8 6.8 7 8 10.5c1.1 3.2 2.4 7 4 7s2.8-9.5 4.3-9.5c1.3 0 2.3 3.5 4.2 3.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="16.3" cy="8" r="2" fill="currentColor" />
       </svg>
     );
@@ -60,14 +43,7 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
   if (id === 'mural') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M2.5 14.5L8 7.5l4.2 4.8 3.3-3.6L21.5 14.5"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity="0.72"
-        />
+        <path d="M2.5 14.5L8 7.5l4.2 4.8 3.3-3.6L21.5 14.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" opacity="0.72" />
         <rect x="3" y="14.5" width="4" height="5" rx="0.8" stroke="currentColor" strokeWidth="1.5" />
         <rect x="8.2" y="12.5" width="4.4" height="7" rx="0.8" fill="currentColor" />
         <rect x="13.8" y="13.5" width="3.8" height="6" rx="0.8" stroke="currentColor" strokeWidth="1.5" />
@@ -75,16 +51,78 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       </svg>
     );
   }
-  // Hub / Optical Prism brand mark — faceted prism refracting into 5 spectral beams
+  if (id === 'stringart') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M5.5 7.5L18.5 16.5M18.5 7.5L5.5 16.5M12 3.5L7 19.5M12 3.5L17 19.5M3.5 12L19.5 7.5M3.5 12L19.5 16.5" stroke="currentColor" strokeWidth="1.15" opacity="0.75" />
+        <circle cx="12" cy="3.5" r="1.2" fill="currentColor" />
+        <circle cx="19.5" cy="12" r="1.2" fill="currentColor" />
+        <circle cx="12" cy="20.5" r="1.2" fill="currentColor" />
+        <circle cx="4.5" cy="12" r="1.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (id === 'dicemosaic') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="3.2" stroke="currentColor" strokeWidth="1.8" />
+        <circle cx="8.2" cy="8.2" r="1.6" fill="currentColor" />
+        <circle cx="15.8" cy="8.2" r="1.6" fill="currentColor" />
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+        <circle cx="8.2" cy="15.8" r="1.6" fill="currentColor" />
+        <circle cx="15.8" cy="15.8" r="1.6" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (id === 'rubikmosaic') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="9.6" y="3.5" width="4.8" height="4.8" rx="1" fill="currentColor" />
+        <rect x="15.7" y="3.5" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
+        <rect x="3.5" y="9.6" width="4.8" height="4.8" rx="1" fill="currentColor" opacity="0.75" />
+        <rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="15.7" y="9.6" width="4.8" height="4.8" rx="1" fill="currentColor" />
+        <rect x="3.5" y="15.7" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
+        <rect x="9.6" y="15.7" width="4.8" height="4.8" rx="1" fill="currentColor" opacity="0.55" />
+        <rect x="15.7" y="15.7" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (id === 'dominomosaic') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.2" y="5.5" width="4" height="14" rx="1" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="9.4" y="6.2" width="4" height="13.5" rx="1" transform="rotate(14 11.4 13)" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="15.2" y="7.5" width="4" height="12.5" rx="1" transform="rotate(34 17.2 13.7)" fill="currentColor" opacity="0.85" />
+      </svg>
+    );
+  }
+  if (id === 'ascii') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M7 9l3 3-3 3" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M12.5 15h4.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === 'fluid') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 14c2-4 5-5 8-3s6 1 8-3" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M4 18c2.2-2.6 5.2-3 8-1.4s5.6.8 8-2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+        <path d="M5 9.5C7 6.8 9.8 6 12.2 7.2c2.2 1.1 4.4 1 6.8-1.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.8" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+      </svg>
+    );
+  }
+  // Hub / Optical Prism brand mark
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M2 12.5L7.6 10.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
-      <path
-        d="M12.2 3.2L19.8 18.6L12.2 21L4.6 18.6L12.2 3.2Z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinejoin="round"
-      />
+      <path d="M12.2 3.2L19.8 18.6L12.2 21L4.6 18.6L12.2 3.2Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
       <path d="M12.2 3.2V21" stroke="currentColor" strokeWidth="1.3" opacity="0.45" />
       <path d="M15.8 9L22 5.6" stroke="#4db2ff" strokeWidth="1.55" strokeLinecap="round" />
       <path d="M16.6 10.9L22.2 9.2" stroke="#ff3b47" strokeWidth="1.55" strokeLinecap="round" />
@@ -96,21 +134,33 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
 };
 
 const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
-  hub: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111116"/><path d="M3 16.5L10 14" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.75"/><path d="M16 4.5L25.5 24.5L16 27.5L6.5 24.5L16 4.5Z" fill="rgba(255,255,255,0.06)" stroke="#f8fafc" stroke-width="2.1" stroke-linejoin="round"/><path d="M16 4.5V27.5" stroke="#f8fafc" stroke-width="1.5" opacity="0.4"/><path d="M20.5 13L29 8.5" stroke="#4db2ff" stroke-width="2" stroke-linecap="round"/><path d="M21.5 16L29.5 14.8" stroke="#ff3b47" stroke-width="2" stroke-linecap="round"/><path d="M22.5 19L29.5 20.5" stroke="#f97316" stroke-width="2" stroke-linecap="round"/><path d="M23.5 22L29 25.5" stroke="#10b981" stroke-width="2" stroke-linecap="round"/></svg>`,
-  fourier: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d1524"/><circle cx="13.5" cy="16" r="8" fill="none" stroke="#4db2ff" stroke-width="2.2"/><circle cx="21" cy="12" r="4" fill="none" stroke="#7dd3fc" stroke-width="2"/><path d="M13.5 16L21 12L26 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="26" cy="16" r="2" fill="#38bdf8"/></svg>`,
-  pixelcut: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1b1012"/><rect x="6" y="6" width="8.5" height="8.5" rx="2" fill="none" stroke="#ff3b47" stroke-width="2.2"/><rect x="17.5" y="6" width="8.5" height="8.5" rx="2" fill="none" stroke="#f87171" stroke-width="2.2"/><rect x="6" y="17.5" width="8.5" height="8.5" rx="2" fill="none" stroke="#f87171" stroke-width="2.2"/><rect x="17.5" y="17.5" width="8.5" height="8.5" rx="2" fill="#ff3b47"/></svg>`,
-  paintstroke: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1c140d"/><path d="M23 5.5L26.5 9L14 21.5L10.5 18L23 5.5Z" fill="none" stroke="#f97316" stroke-width="2.2" stroke-linejoin="round"/><path d="M10.5 18C7.6 18 6 19.8 5.6 22.3C5.3 23.8 4.4 25 3.6 25.8C6.6 26.3 9.7 25.4 11.4 23.6C12.4 22.6 13.5 21.4 14 20.5" fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round"/></svg>`,
-  soundfunc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1a14"/><path d="M4 19h24" stroke="#6ee7b7" stroke-width="1.5" opacity="0.35"/><path d="M13 5v22" stroke="#6ee7b7" stroke-width="1.5" opacity="0.35"/><path d="M5 19C7.5 9 9.5 9.5 11.2 14c1.6 4 3.4 9 5.5 9s3.7-12 5.7-12c1.7 0 3 4.5 5.1 4.5" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round"/><circle cx="22.4" cy="11" r="2.5" fill="#34d399"/></svg>`,
-  mural: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#170f24"/><path d="M4 19.5L11 10.5l5.5 6 4.2-4.6L28 19.5" fill="none" stroke="#c084fc" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><rect x="4.5" y="19.5" width="5" height="6.5" rx="1" fill="none" stroke="#d8b4fe" stroke-width="1.8"/><rect x="11" y="17" width="6" height="9" rx="1" fill="#a855f7"/><rect x="18.5" y="18.5" width="5" height="7.5" rx="1" fill="none" stroke="#d8b4fe" stroke-width="1.8"/><rect x="24.5" y="20.5" width="3.5" height="5.5" rx="0.8" fill="none" stroke="#d8b4fe" stroke-width="1.6"/></svg>`,
+  hub: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111116"/><path d="M3 16.5L10 14" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.75"/><path d="M16 4.5L25.5 24.5L16 27.5L6.5 24.5L16 4.5Z" fill="rgba(255,255,255,0.06)" stroke="#f8fafc" stroke-width="2.1" stroke-linejoin="round"/><path d="M20.5 13L29 8.5" stroke="#4db2ff" stroke-width="2" stroke-linecap="round"/><path d="M21.5 16L29.5 14.8" stroke="#ff3b47" stroke-width="2" stroke-linecap="round"/><path d="M22.5 19L29.5 20.5" stroke="#f97316" stroke-width="2" stroke-linecap="round"/><path d="M23.5 22L29 25.5" stroke="#10b981" stroke-width="2" stroke-linecap="round"/></svg>`,
+  fourier: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d1524"/><circle cx="13.5" cy="16" r="8" fill="none" stroke="#4db2ff" stroke-width="2.2"/><circle cx="21" cy="12" r="4" fill="none" stroke="#7dd3fc" stroke-width="2"/><circle cx="26" cy="16" r="2" fill="#38bdf8"/></svg>`,
+  pixelcut: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1b1012"/><rect x="6" y="6" width="8.5" height="8.5" rx="2" fill="none" stroke="#ff3b47" stroke-width="2.2"/><rect x="17.5" y="17.5" width="8.5" height="8.5" rx="2" fill="#ff3b47"/></svg>`,
+  paintstroke: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1c140d"/><path d="M23 5.5L26.5 9L14 21.5L10.5 18L23 5.5Z" fill="none" stroke="#f97316" stroke-width="2.2"/></svg>`,
+  soundfunc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1a14"/><path d="M5 19C7.5 9 9.5 9.5 11.2 14c1.6 4 3.4 9 5.5 9s3.7-12 5.7-12" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+  mural: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#170f24"/><path d="M4 19.5L11 10.5l5.5 6 4.2-4.6L28 19.5" fill="none" stroke="#c084fc" stroke-width="2.1"/><rect x="11" y="17" width="6" height="9" rx="1" fill="#a855f7"/></svg>`,
+  stringart: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f1a09"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#eab308" stroke-width="2"/><path d="M7.5 11L24.5 21M24.5 11L7.5 21M16 5.5L10 25M16 5.5L22 25" stroke="#fde047" stroke-width="1.3"/></svg>`,
+  dicemosaic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#071f1d"/><rect x="6" y="6" width="20" height="20" rx="4" fill="none" stroke="#14b8a6" stroke-width="2.2"/><circle cx="11.5" cy="11.5" r="2" fill="#2dd4bf"/><circle cx="16" cy="16" r="2" fill="#2dd4bf"/><circle cx="20.5" cy="20.5" r="2" fill="#2dd4bf"/></svg>`,
+  rubikmosaic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#210b19"/><rect x="6" y="6" width="6" height="6" rx="1" fill="#ec4899"/><rect x="13" y="6" width="6" height="6" rx="1" fill="#fbbf24"/><rect x="20" y="13" width="6" height="6" rx="1" fill="#38bdf8"/><rect x="13" y="20" width="6" height="6" rx="1" fill="#22c55e"/></svg>`,
+  dominomosaic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#101228"/><rect x="6" y="8" width="5" height="16" rx="1.2" fill="none" stroke="#818cf8" stroke-width="2"/><rect x="14" y="9" width="5" height="15" rx="1.2" transform="rotate(18 16.5 16.5)" fill="#6366f1"/></svg>`,
+  ascii: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#07180c"/><path d="M9 11l5 5-5 5M16 21h7" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  fluid: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061922"/><path d="M5 18c3-6 7-7 11-3.5s7.5 1.5 11-4.5" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#67e8f9"/></svg>`,
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D · SoundFunc · MacroMural`,
+  hub: `${STUDIO_BRAND.name} — 11 Motores de Revelación Visual & Matemática`,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,
   soundfunc: `SoundFunc — ${STUDIO_BRAND.name}`,
   mural: `MacroMural 3D — ${STUDIO_BRAND.name}`,
+  stringart: `StringArt — ${STUDIO_BRAND.name}`,
+  dicemosaic: `DiceMosaic 3D — ${STUDIO_BRAND.name}`,
+  rubikmosaic: `RubikMosaic 3D — ${STUDIO_BRAND.name}`,
+  dominomosaic: `DominoMosaic 3D — ${STUDIO_BRAND.name}`,
+  ascii: `MatrixASCII — ${STUDIO_BRAND.name}`,
+  fluid: `FluidReveal — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView): void {
@@ -128,36 +178,13 @@ export function syncBrowserBrandForRoute(route: RouteView): void {
   link.href = href;
 }
 
-export const FullscreenIcon: React.FC<{ active: boolean; size?: number }> = ({
-  active,
-  size = 13,
-}) =>
+export const FullscreenIcon: React.FC<{ active: boolean; size?: number }> = ({ active, size = 13 }) =>
   active ? (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
     </svg>
   ) : (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
     </svg>
   );
@@ -168,6 +195,12 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   paintstroke: 'linear-gradient(135deg, #ea580c, #fb923c)',
   soundfunc: 'linear-gradient(135deg, #059669, #34d399)',
   mural: 'linear-gradient(135deg, #7c3aed, #a855f7)',
+  stringart: 'linear-gradient(135deg, #ca8a04, #facc15)',
+  dicemosaic: 'linear-gradient(135deg, #0d9488, #2dd4bf)',
+  rubikmosaic: 'linear-gradient(135deg, #db2777, #f472b6)',
+  dominomosaic: 'linear-gradient(135deg, #4f46e5, #818cf8)',
+  ascii: 'linear-gradient(135deg, #16a34a, #4ade80)',
+  fluid: 'linear-gradient(135deg, #0891b2, #22d3ee)',
 };
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (

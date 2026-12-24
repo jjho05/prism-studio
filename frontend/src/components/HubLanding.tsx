@@ -1,8 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   STUDY_CATALOG,
+  STUDY_CATEGORIES,
   STUDIO_BRAND,
   type SharedSourcePayload,
+  type StudyCategory,
   type StudyId,
 } from '../config/brand';
 import { CloseIcon, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../shared/brandIcons';
@@ -32,14 +34,12 @@ const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
   soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
   mural: ['~16,000 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
-};
-
-const STUDY_INDEX: Record<StudyId, string> = {
-  fourier: '01',
-  pixelcut: '02',
-  paintstroke: '03',
-  soundfunc: '04',
-  mural: '05',
+  stringart: ['120–300 clavos', 'Mono o Hilo RGB', 'Cuerda pulsada'],
+  dicemosaic: ['Dados 3D (1–6)', 'Floyd-Steinberg', 'Marfil · Obsidiana'],
+  rubikmosaic: ['Cubos 3×3 glossy', 'Paleta WCA 6 col', 'Ola de rotación'],
+  dominomosaic: ['Caída física 72°', 'Color / Dos tonos', 'Cascada ASMR'],
+  ascii: ['Matrix Katakana', 'CRT + Scanlines', 'Verde · Ámbar · Color'],
+  fluid: ['Navier-Stokes GPU', 'Vórtices y humo', 'Loop infinito 1080p'],
 };
 
 const MARQUEE_ITEMS: ReadonlyArray<string> = [
@@ -48,8 +48,12 @@ const MARQUEE_ITEMS: ReadonlyArray<string> = [
   'PAINTSTROKE ÓLEO 3D',
   'SOUNDFUNC · AUDIO A FÓRMULAS',
   'MACROMURAL 3D · SIERRA ANAMÓRFICA',
-  'EXPORTACIÓN MP4 H.264',
-  'QUICKTIME MOV & WEBM',
+  'STRINGART · HILORAMA',
+  'DICEMOSAIC 3D · DADOS 1–6',
+  'RUBIKMOSAIC 3D · 6 COLORES',
+  'DOMINOMOSAIC 3D · CASCADA',
+  'MATRIXASCII · TERMINAL CRT',
+  'FLUIDREVEAL · NAVIER-STOKES GPU',
   'PROCESAMIENTO 100% LOCAL',
 ];
 
@@ -133,6 +137,11 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [urlVal, setUrlVal] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<'all' | StudyCategory>('all');
+  const visibleStudies =
+    activeCategory === 'all'
+      ? STUDY_CATALOG
+      : STUDY_CATALOG.filter((s) => s.category === activeCategory);
 
   const loadSrcAsCanvas = useCallback(
     async (src: string, name: string, crossOrigin = false) => {
@@ -280,12 +289,13 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           <div className="hub-hero-left">
             <div className="hub-hero-top">
               <h1 className="hub-title">
-                Imagen y sonido en cinco{' '}
+                Imagen y sonido en once{' '}
                 <em>simulaciones.</em>
               </h1>
               <p className="hub-subtitle">
-                Transforma imágenes en epiciclos de Fourier, bloques 3D cortados, óleo sobre
-                caballete o macromurales anamórficos en un cerro, y convierte música en ecuaciones sonoras.
+                Transforma imágenes en epiciclos, bloques cortados, óleo 3D, macromurales,
+                hilorama, dados, cubos 3×3, dominó, lluvia ASCII o fluidos WebGL — y convierte
+                música en ecuaciones sonoras.
               </p>
 
               <div className="hub-hero-actions">
@@ -307,7 +317,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
             <dl className="hub-meta-strip">
               <div className="hub-meta-cell">
-                <dt>05</dt>
+                <dt>{String(STUDY_CATALOG.length).padStart(2, '0')}</dt>
                 <dd>Motores independientes</dd>
               </div>
               <div className="hub-meta-cell">
@@ -354,7 +364,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   }}
                 >
                   <strong>Arrastra o pega una imagen</strong>
-                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 4 estudios de imagen</span>
+                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 10 estudios de imagen</span>
                 </div>
                 <div className="hub-drop-actions">
                   <button
@@ -459,12 +469,37 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
         {/* Section 01: Estudios Disponibles */}
         <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
-          <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES</span>
-          <span className="hub-hud-muted">SELECCIONA UN LABORATORIO</span>
+          <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES ({visibleStudies.length})</span>
+          <div className="hub-filter-bar" role="tablist" aria-label="Filtrar estudios por categoría">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === 'all'}
+              className={`hub-filter-btn ${activeCategory === 'all' ? 'is-active' : ''}`}
+              onClick={() => setActiveCategory('all')}
+            >
+              Todos ({STUDY_CATALOG.length})
+            </button>
+            {STUDY_CATEGORIES.map((cat) => {
+              const count = STUDY_CATALOG.filter((s) => s.category === cat.id).length;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === cat.id}
+                  className={`hub-filter-btn ${activeCategory === cat.id ? 'is-active' : ''}`}
+                  onClick={() => setActiveCategory(cat.id)}
+                >
+                  {cat.shortLabel} ({count})
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <section className="hub-cards-grid" aria-label="Estudios disponibles">
-          {STUDY_CATALOG.map((study) => {
+          {visibleStudies.map((study, idx) => {
             const hasSession = sessionActiveMap[study.id];
             const caps = STUDY_CAPABILITIES[study.id];
             return (
@@ -475,7 +510,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               >
                 <div className="hub-card-topmeta">
                   <span className="hub-hud-label">
-                    {STUDY_INDEX[study.id]} // {study.shortName.toUpperCase()}
+                    {String(idx + 1).padStart(2, '0')} // {study.shortName.toUpperCase()}
                   </span>
                   <span className="hub-hud-muted">{study.badge}</span>
                 </div>

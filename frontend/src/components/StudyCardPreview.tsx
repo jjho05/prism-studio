@@ -972,6 +972,218 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
     };
 
+    const drawStringArtDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#f4f1ea' : '#0f0f13';
+      ctx.fillRect(0, 0, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r = Math.min(w, h) * 0.41;
+      // Brass nail ring
+      ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.22)' : 'rgba(234,179,8,0.34)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const nails = 64;
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i < nails; i++) {
+        const a = (i / nails) * Math.PI * 2;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+
+      const maxLines = Math.floor((((tSec * 0.25) % 1.0) * 0.72 + 0.28) * 140);
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.26)' : 'rgba(253,224,71,0.28)';
+      let cur = 0;
+      for (let i = 0; i < maxLines; i++) {
+        // Cardioid-like portrait weaving feel
+        const next = (cur + 23 + ((i * 7) % 11) - 5 + nails) % nails;
+        ctx.beginPath();
+        ctx.moveTo(pts[cur][0], pts[cur][1]);
+        ctx.lineTo(pts[next][0], pts[next][1]);
+        ctx.stroke();
+        cur = next;
+      }
+      ctx.fillStyle = '#eab308';
+      for (const [nx, ny] of pts) {
+        ctx.beginPath();
+        ctx.arc(nx, ny, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const drawDiceDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#d8e3e1' : '#0b1817';
+      ctx.fillRect(0, 0, w, h);
+      const cols = 14;
+      const rows = 8;
+      const size = Math.min(w * 0.78 / cols, h * 0.76 / rows);
+      const ox = (w - cols * size) * 0.5;
+      const oy = (h - rows * size) * 0.5;
+      const pipMap: Record<number, Array<[number, number]>> = {
+        1: [[0.5, 0.5]],
+        2: [[0.28, 0.28], [0.72, 0.72]],
+        3: [[0.28, 0.28], [0.5, 0.5], [0.72, 0.72]],
+        4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]],
+        5: [[0.28, 0.28], [0.72, 0.28], [0.5, 0.5], [0.28, 0.72], [0.72, 0.72]],
+        6: [[0.28, 0.24], [0.72, 0.24], [0.28, 0.5], [0.72, 0.5], [0.28, 0.76], [0.72, 0.76]],
+      };
+      const prog = ((tSec * 0.22) % 1.0);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const dx = (c / (cols - 1) - 0.5) * 2;
+          const dy = (r / (rows - 1) - 0.5) * 2;
+          const dist = Math.hypot(dx, dy * 1.15);
+          const settle = Math.max(0, Math.min(1, (prog * 1.5 - dist * 0.35)));
+          const pip = Math.max(1, Math.min(6, Math.round(dist * 4.5 + 1)));
+          const x = ox + c * size;
+          const y = oy + r * size;
+          const flip = settle < 1 ? Math.abs(Math.cos((1 - settle) * Math.PI * 1.5)) : 1;
+          ctx.save();
+          ctx.translate(x + size * 0.5, y + size * 0.5);
+          ctx.scale(Math.max(0.2, flip), 1);
+          ctx.fillStyle = '#f8f6ef';
+          ctx.beginPath();
+          ctx.roundRect(-size * 0.44, -size * 0.44, size * 0.88, size * 0.88, 5);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(20,184,166,0.35)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#111827';
+          for (const [px, py] of pipMap[pip]) {
+            ctx.beginPath();
+            ctx.arc((px - 0.5) * size * 0.82, (py - 0.5) * size * 0.82, size * 0.085, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+    };
+
+    const drawRubikDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#f2ebf0' : '#120a10';
+      ctx.fillRect(0, 0, w, h);
+      const pal = ['#ffffff', '#ffd500', '#b71234', '#ff5800', '#0046ad', '#009b48'];
+      const cols = 15;
+      const rows = 9;
+      const size = Math.min(w * 0.82 / cols, h * 0.78 / rows);
+      const ox = (w - cols * size) * 0.5;
+      const oy = (h - rows * size) * 0.5;
+      const prog = (tSec * 0.24) % 1.0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cx = ox + c * size;
+          const cy = oy + r * size;
+          const targetIdx = Math.abs(Math.floor(Math.hypot(c - 7, r - 4) * 1.1)) % 6;
+          const randIdx = (r * 7 + c * 13) % 6;
+          const wave = c / cols * 0.6 + r / rows * 0.4;
+          const locked = prog > wave * 0.8;
+          ctx.fillStyle = '#09090d';
+          ctx.fillRect(cx + 1, cy + 1, size - 2, size - 2);
+          ctx.fillStyle = pal[locked ? targetIdx : randIdx];
+          ctx.beginPath();
+          ctx.roundRect(cx + 3.5, cy + 3.5, size - 7, size - 7, 3.5);
+          ctx.fill();
+        }
+      }
+    };
+
+    const drawDominoDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#e4e6f0' : '#0c0e1c';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 14;
+      const prog = (tSec * 0.26) % 1.0;
+      for (let i = 0; i < rows; i++) {
+        const u = i / (rows - 1);
+        const x = w * 0.1 + u * w * 0.8;
+        const baseY = h * 0.74;
+        const fall = Math.max(0, Math.min(1, (prog * 1.35 - u) * 3.5));
+        const ang = fall * 1.18;
+        ctx.save();
+        ctx.translate(x, baseY);
+        ctx.rotate(ang);
+        ctx.fillStyle = fall > 0.45 ? (i % 3 === 0 ? '#818cf8' : i % 2 === 0 ? '#f8fafc' : '#6366f1') : '#e2e8f0';
+        ctx.beginPath();
+        ctx.roundRect(-9, -110, 18, 110, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(99,102,241,0.18)';
+      ctx.fillRect(w * 0.06, h * 0.74, w * 0.88, 6);
+    };
+
+    const drawAsciiDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = '#040b06';
+      ctx.fillRect(0, 0, w, h);
+      const glyphs = ' .:-=+*#%@01アイウエオカキ';
+      ctx.font = '700 13px Geist Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const cols = 42;
+      const rows = 20;
+      const prog = ((tSec * 0.25) % 1.15);
+      for (let r = 0; r < rows; r++) {
+        const y = (r + 0.5) * (h / rows);
+        for (let c = 0; c < cols; c++) {
+          const x = (c + 0.5) * (w / cols);
+          const nx = (c / (cols - 1) - 0.5) * 2;
+          const ny = (r / (rows - 1) - 0.5) * 2;
+          const lum = Math.max(0, 1 - Math.hypot(nx * 1.1, ny * 0.95));
+          const waveLock = r / rows;
+          const locked = prog > waveLock;
+          const gi = locked
+            ? Math.min(glyphs.length - 1, Math.floor(lum * 10))
+            : Math.floor((tSec * 9 + c * 3 + r * 5) % glyphs.length);
+          const ch = glyphs[gi];
+          if (ch === ' ') continue;
+          ctx.fillStyle = locked
+            ? `rgba(34,197,94,${(0.25 + lum * 0.75).toFixed(2)})`
+            : `rgba(74,222,128,${(0.18 + (((c * 13 + r * 7 + Math.floor(tSec * 8)) % 10) / 20)).toFixed(2)})`;
+          ctx.fillText(ch, x, y);
+        }
+      }
+      // Subtle scanlines
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1.5);
+    };
+
+    const drawFluidDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = '#05080f';
+      ctx.fillRect(0, 0, w, h);
+      const blobs = [
+        { col: 'rgba(6,182,212,0.52)', ox: 0.34, oy: 0.45, ph: 0 },
+        { col: 'rgba(168,85,247,0.46)', ox: 0.64, oy: 0.52, ph: 1.8 },
+        { col: 'rgba(249,115,22,0.40)', ox: 0.5, oy: 0.36, ph: 3.1 },
+        { col: 'rgba(16,185,129,0.42)', ox: 0.45, oy: 0.64, ph: 4.5 },
+      ];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const b of blobs) {
+        const bx = w * (b.ox + Math.sin(tSec * 0.75 + b.ph) * 0.14);
+        const by = h * (b.oy + Math.cos(tSec * 0.6 + b.ph * 1.2) * 0.16);
+        const rad = 120 + Math.sin(tSec * 0.9 + b.ph) * 28;
+        const g = ctx.createRadialGradient(bx, by, 10, bx, by, rad);
+        g.addColorStop(0, b.col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      // Subtle emerging ring silhouette
+      const reveal = (Math.sin(tSec * 0.8) * 0.5 + 0.5) * 0.65;
+      ctx.strokeStyle = `rgba(224,242,254,${reveal.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, 72, 0, Math.PI * 2);
+      ctx.stroke();
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -979,6 +1191,12 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       else if (studyId === 'pixelcut') drawPixelCutDemo(tSec, logicalW, logicalH);
       else if (studyId === 'paintstroke') drawPaintStrokeDemo(tSec, logicalW, logicalH);
       else if (studyId === 'mural') drawMuralDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'stringart') drawStringArtDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'dicemosaic') drawDiceDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'rubikmosaic') drawRubikDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'dominomosaic') drawDominoDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'ascii') drawAsciiDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'fluid') drawFluidDemo(tSec, logicalW, logicalH);
       else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };

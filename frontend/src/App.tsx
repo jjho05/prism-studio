@@ -11,6 +11,9 @@ import {
   type ResolvedTheme,
   type ThemePreference,
 } from './shared/theme';
+import { GenerativeLabEngine } from './shared/lab/labEngine';
+import { LabWorkspace } from './shared/lab/LabWorkspace';
+import { EXTRA_LAB_DEFS } from './studies/extraLabs';
 import { FourierStudioEngine } from './studies/fourier/engine/studioEngine';
 import {
   buildFourierInitialConfig,
@@ -38,7 +41,15 @@ import {
 import { SoundFuncWorkspace } from './studies/soundfunc/SoundFuncWorkspace';
 
 const ROUTE_STORAGE_KEY = 'prismStudioRoute';
-const VALID_ROUTES = new Set<RouteView>(['hub', 'fourier', 'pixelcut', 'paintstroke', 'soundfunc', 'mural']);
+const VALID_ROUTES = new Set<RouteView>([
+  'hub',
+  'fourier',
+  'pixelcut',
+  'paintstroke',
+  'soundfunc',
+  'mural',
+  ...(Object.keys(EXTRA_LAB_DEFS) as StudyId[]),
+]);
 
 function getInitialRoute(): RouteView {
   try {
@@ -80,6 +91,7 @@ export const App: React.FC = () => {
   const paintRef = useRef<PaintStrokeStudioEngine | null>(null);
   const soundfuncRef = useRef<SoundFuncStudioEngine | null>(null);
   const muralRef = useRef<MuralStudioEngine | null>(null);
+  const extraRefs = useRef<Partial<Record<StudyId, GenerativeLabEngine>>>({});
 
   const [sessionActiveMap, setSessionActiveMap] = useState<Record<StudyId, boolean>>({
     fourier: false,
@@ -87,6 +99,12 @@ export const App: React.FC = () => {
     paintstroke: false,
     soundfunc: false,
     mural: false,
+    stringart: false,
+    dicemosaic: false,
+    rubikmosaic: false,
+    dominomosaic: false,
+    ascii: false,
+    fluid: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -182,6 +200,15 @@ export const App: React.FC = () => {
     return muralRef.current;
   }, []);
 
+  const getOrCreateExtra = useCallback((id: StudyId): GenerativeLabEngine | null => {
+    const def = EXTRA_LAB_DEFS[id];
+    if (!def) return null;
+    if (!extraRefs.current[id]) {
+      extraRefs.current[id] = new GenerativeLabEngine(def);
+    }
+    return extraRefs.current[id]!;
+  }, []);
+
   // Theme sync across document + media query
   useEffect(() => {
     const apply = () => {
@@ -213,6 +240,7 @@ export const App: React.FC = () => {
       paintRef.current?.suspend();
       soundfuncRef.current?.suspend();
       muralRef.current?.suspend();
+      Object.values(extraRefs.current).forEach((eng) => eng?.dispose());
     };
   }, []);
 
@@ -224,6 +252,12 @@ export const App: React.FC = () => {
       paintstroke: Boolean(paintRef.current),
       soundfunc: Boolean(soundfuncRef.current),
       mural: Boolean(muralRef.current),
+      stringart: Boolean(extraRefs.current.stringart),
+      dicemosaic: Boolean(extraRefs.current.dicemosaic),
+      rubikmosaic: Boolean(extraRefs.current.rubikmosaic),
+      dominomosaic: Boolean(extraRefs.current.dominomosaic),
+      ascii: Boolean(extraRefs.current.ascii),
+      fluid: Boolean(extraRefs.current.fluid),
     });
     if (route === 'hub') {
       setActiveHasImage(false);
@@ -270,6 +304,18 @@ export const App: React.FC = () => {
         setActiveBusy(snap.exporting);
       });
     }
+    if (route !== 'paintstroke' && EXTRA_LAB_DEFS[route]) {
+      const eng = getOrCreateExtra(route);
+      if (eng) {
+        const s = eng.getSnapshot();
+        setActiveHasImage(s.hasImage);
+        setActiveBusy(s.exporting || s.isPreparing);
+        return eng.subscribe((snap) => {
+          setActiveHasImage(snap.hasImage);
+          setActiveBusy(snap.exporting || snap.isPreparing);
+        });
+      }
+    }
     const eng = getOrCreatePaintStroke();
     const s = eng.getSnapshot();
     setActiveHasImage(s.hasImage);
@@ -278,7 +324,7 @@ export const App: React.FC = () => {
       setActiveHasImage(snap.hasImage);
       setActiveBusy(snap.exporting);
     });
-  }, [getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
+  }, [getOrCreateExtra, getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {
     setStagedImage(payload);
@@ -313,13 +359,16 @@ export const App: React.FC = () => {
       } else if (studyId === 'mural') {
         const eng = getOrCreateMural();
         eng.importExternalCanvas(payload.canvas, payload.name);
+      } else if (EXTRA_LAB_DEFS[studyId]) {
+        const eng = getOrCreateExtra(studyId);
+        eng?.importExternalCanvas(payload.canvas, payload.name);
       } else {
         setRoute('soundfunc');
         return;
       }
       setRoute(studyId);
     },
-    [getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
+    [getOrCreateExtra, getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, setRoute],
   );
 
   const openStudyWithOptionalImage = useCallback(
@@ -394,6 +443,22 @@ export const App: React.FC = () => {
           });
           return;
         }
+      } else if (EXTRA_LAB_DEFS[studyId] && extraRefs.current[studyId]) {
+        const eng = extraRefs.current[studyId]!;
+        const snap = eng.getSnapshot();
+        if (snap.exporting || snap.isPreparing) {
+          setSuiteNotice(`${eng.def.displayName} está ocupado en este momento.`);
+          return;
+        }
+        if (snap.hasGenerated && !snap.hasExportedCurrent) {
+          setPendingHandoff({
+            targetStudy: studyId,
+            targetImageName: snap.imageName || eng.def.displayName,
+            targetSubjectNoun: eng.def.subjectNoun,
+            payload,
+          });
+          return;
+        }
       }
 
       executeStudyOpenWithImage(studyId, payload);
@@ -423,6 +488,8 @@ export const App: React.FC = () => {
         exported = paintRef.current.exportCurrentImageCanvas();
       } else if (route === 'mural' && muralRef.current) {
         exported = muralRef.current.exportCurrentImageCanvas();
+      } else if (route !== 'hub' && extraRefs.current[route]) {
+        exported = extraRefs.current[route]!.exportCurrentImageCanvas();
       }
       if (!exported) return;
       openStudyWithOptionalImage(targetStudy, exported);
@@ -435,6 +502,7 @@ export const App: React.FC = () => {
     if (study === 'pixelcut' && pixelcutRef.current) return pixelcutRef.current.exportPng();
     if (study === 'paintstroke' && paintRef.current) return paintRef.current.exportPng();
     if (study === 'mural' && muralRef.current) return muralRef.current.exportPng();
+    if (extraRefs.current[study]) return extraRefs.current[study]!.exportPng();
     return false;
   };
 
@@ -447,6 +515,8 @@ export const App: React.FC = () => {
       await paintRef.current.exportVideo('mp4');
     } else if (study === 'mural' && muralRef.current) {
       await muralRef.current.exportVideo('mp4');
+    } else if (extraRefs.current[study]) {
+      await extraRefs.current[study]!.exportVideo('mp4');
     }
   };
 
@@ -506,6 +576,10 @@ export const App: React.FC = () => {
 
           {route === 'mural' && (
             <MuralWorkspace engine={getOrCreateMural()} resolvedTheme={resolvedTheme} />
+          )}
+
+          {route !== 'hub' && EXTRA_LAB_DEFS[route] && getOrCreateExtra(route) && (
+            <LabWorkspace engine={getOrCreateExtra(route)!} resolvedTheme={resolvedTheme} />
           )}
         </div>
       </main>

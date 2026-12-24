@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { STUDY_CATALOG, STUDIO_BRAND, type RouteView, type StudyId } from '../config/brand';
+import {
+  STUDY_CATALOG,
+  STUDY_CATEGORIES,
+  STUDIO_BRAND,
+  type RouteView,
+  type StudyId,
+} from '../config/brand';
 import { StudyLogoIcon } from '../shared/brandIcons';
 import type { ThemePreference } from '../shared/theme';
 
@@ -22,22 +28,32 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
   themePref,
   onThemeChange,
 }) => {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const pickerWrapRef = useRef<HTMLDivElement | null>(null);
   const sendWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    setPickerOpen(false);
     setSendOpen(false);
   }, [activeRoute, activeStudyBusy]);
 
   useEffect(() => {
-    if (!sendOpen) return undefined;
+    if (!pickerOpen && !sendOpen) return undefined;
     const onDown = (e: PointerEvent) => {
-      if (sendWrapRef.current && !sendWrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (pickerOpen && pickerWrapRef.current && !pickerWrapRef.current.contains(target)) {
+        setPickerOpen(false);
+      }
+      if (sendOpen && sendWrapRef.current && !sendWrapRef.current.contains(target)) {
         setSendOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSendOpen(false);
+      if (e.key === 'Escape') {
+        setPickerOpen(false);
+        setSendOpen(false);
+      }
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
@@ -45,14 +61,21 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [sendOpen]);
+  }, [pickerOpen, sendOpen]);
 
-  const currentStudy = activeRoute === 'hub' ? null : STUDY_CATALOG.find((s) => s.id === activeRoute);
+  const currentIdx = activeRoute === 'hub' ? -1 : STUDY_CATALOG.findIndex((s) => s.id === activeRoute);
+  const currentStudy = currentIdx >= 0 ? STUDY_CATALOG[currentIdx] : null;
   const canSendImage = Boolean(currentStudy && currentStudy.inputKind === 'image' && activeStudyHasImage);
-  const otherStudies =
+  const otherImageStudies =
     activeRoute === 'hub'
       ? []
       : STUDY_CATALOG.filter((s) => s.id !== activeRoute && s.inputKind === 'image');
+
+  const stepStudy = (dir: -1 | 1) => {
+    const len = STUDY_CATALOG.length;
+    const nextIdx = currentIdx < 0 ? (dir > 0 ? 0 : len - 1) : (currentIdx + dir + len) % len;
+    onSelectRoute(STUDY_CATALOG[nextIdx].id);
+  };
 
   return (
     <header className="suite-navbar" aria-label="Navegación principal de la suite">
@@ -74,33 +97,132 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
         </button>
       </div>
 
-      <nav className="suite-switcher" aria-label="Estudios disponibles">
-        {STUDY_CATALOG.map((study) => {
-          const isCurrent = activeRoute === study.id;
-          return (
-            <button
-              key={study.id}
-              type="button"
-              className={`suite-study-tab ${isCurrent ? 'is-active' : ''}`}
-              aria-current={isCurrent ? 'page' : undefined}
-              style={{ '--study-accent': study.accent } as React.CSSProperties}
-              onClick={(e) => {
-                if (e.detail > 0) e.currentTarget.blur();
-                onSelectRoute(study.id);
-              }}
-              title={`${study.name} — ${study.tagline}`}
+      {/* Grouped Scalable Studio Picker (handles 11+ labs cleanly on desktop & mobile) */}
+      <div className="suite-picker-wrap" ref={pickerWrapRef}>
+        <div
+          className="suite-picker-bar"
+          style={{ '--study-accent': currentStudy?.accent || 'var(--accent)' } as React.CSSProperties}
+        >
+          <button
+            type="button"
+            className="suite-nav-arrow"
+            aria-label="Estudio anterior"
+            title="Estudio anterior"
+            onClick={() => stepStudy(-1)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={`suite-picker-trigger ${pickerOpen ? 'is-open' : ''} ${currentStudy ? 'has-study' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((v) => !v)}
+          >
+            <span
+              className="suite-picker-icon"
+              style={{ color: currentStudy?.accent || undefined }}
             >
-              <span className="suite-study-icon" style={{ color: isCurrent ? study.accent : undefined }}>
-                <StudyLogoIcon id={study.id} size={18} />
+              <StudyLogoIcon id={currentStudy ? currentStudy.id : 'hub'} size={17} />
+            </span>
+            <span className="suite-picker-label">
+              <strong>{currentStudy ? currentStudy.name : `Estudios (${STUDY_CATALOG.length})`}</strong>
+              <span className="suite-picker-sub">
+                {currentStudy
+                  ? currentStudy.badge
+                  : 'Mosaicos · Arte · Math'}
               </span>
-              <span>{study.shortName}</span>
-            </button>
-          );
-        })}
-      </nav>
+            </span>
+            <svg
+              className="suite-picker-chevron"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className="suite-nav-arrow"
+            aria-label="Siguiente estudio"
+            title="Siguiente estudio"
+            onClick={() => stepStudy(1)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+
+        {pickerOpen && (
+          <div className="suite-picker-popover" role="menu" aria-label="Todos los laboratorios">
+            <div className="suite-picker-popover-head">
+              <button
+                type="button"
+                role="menuitem"
+                className={`suite-picker-hub-btn ${activeRoute === 'hub' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setPickerOpen(false);
+                  onSelectRoute('hub');
+                }}
+              >
+                <StudyLogoIcon id="hub" size={16} />
+                <span>Inicio · Galería ({STUDY_CATALOG.length} motores)</span>
+              </button>
+              <span className="suite-picker-hint">ESC para cerrar</span>
+            </div>
+
+            <div className="suite-picker-cols">
+              {STUDY_CATEGORIES.map((cat) => {
+                const items = STUDY_CATALOG.filter((s) => s.category === cat.id);
+                return (
+                  <div key={cat.id} className="suite-picker-col">
+                    <div className="suite-picker-cat-title">{cat.label}</div>
+                    {items.map((study) => {
+                      const active = activeRoute === study.id;
+                      return (
+                        <button
+                          key={study.id}
+                          type="button"
+                          role="menuitem"
+                          className={`suite-picker-item ${active ? 'is-active' : ''}`}
+                          style={{ '--study-accent': study.accent } as React.CSSProperties}
+                          onClick={() => {
+                            setPickerOpen(false);
+                            onSelectRoute(study.id);
+                          }}
+                        >
+                          <span className="suite-picker-item-icon" style={{ color: study.accent }}>
+                            <StudyLogoIcon id={study.id} size={16} />
+                          </span>
+                          <span className="suite-picker-item-copy">
+                            <strong>{study.name}</strong>
+                            <span>{study.badge}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="suite-nav-right">
-        {canSendImage && otherStudies.length > 0 && (
+        {canSendImage && otherImageStudies.length > 0 && (
           <div className="suite-send-wrap" ref={sendWrapRef}>
             <button
               type="button"
@@ -118,9 +240,9 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               </svg>
             </button>
             {sendOpen && (
-              <div className="suite-send-menu" role="menu">
-                <div className="suite-send-menu-head">Usar imagen en</div>
-                {otherStudies.map((target) => (
+              <div className="suite-send-menu suite-send-menu-grid" role="menu">
+                <div className="suite-send-menu-head">Usar imagen en ({otherImageStudies.length})</div>
+                {otherImageStudies.map((target) => (
                   <button
                     key={target.id}
                     type="button"
