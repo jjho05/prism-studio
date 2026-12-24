@@ -1,10 +1,10 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   --font-macos: var(--font-sans);
-  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-serif: Georgia, 'Times New Roman', serif;
   --bg-app: #050507;
   --bg-panel: #0a0a0d;
   --bg-card: #0e0e12;
@@ -37,10 +37,10 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   --font-macos: var(--font-sans);
-  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-serif: Georgia, 'Times New Roman', serif;
   --bg-app: #f3f3f0;
   --bg-panel: #fafaf8;
   --bg-card: #ffffff;

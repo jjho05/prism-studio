@@ -111,12 +111,21 @@ export const App: React.FC = () => {
   const activeBusyRef = useRef(false);
   activeBusyRef.current = activeBusy;
 
-  // Persist route per tab session so F5 reload preserves current lab while closing the tab returns to Hub
+  const routeRef = useRef<RouteView>(route);
+  routeRef.current = route;
+
+  const buildRouteUrl = (target: RouteView): string => {
+    const base = window.location.pathname + window.location.search;
+    return target === 'hub' ? base : `${base}#${target}`;
+  };
+
+  // Persist route in both sessionStorage and URL hash so links and browser Back/Forward work cleanly
   useEffect(() => {
     try {
       sessionStorage.setItem(ROUTE_STORAGE_KEY, route);
-      if (window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      const nextUrl = buildRouteUrl(route);
+      if (window.location.pathname + window.location.search + window.location.hash !== nextUrl) {
+        window.history.replaceState(null, '', nextUrl);
       }
     } catch {
       // ignore storage/history errors
@@ -125,44 +134,52 @@ export const App: React.FC = () => {
   }, []);
 
   const setRoute = useCallback((next: RouteView) => {
-    if (activeBusyRef.current && next !== route) {
+    if (activeBusyRef.current && next !== routeRef.current) {
       setSuiteNotice('Espera a que termine la generación o exportación actual antes de cambiar de laboratorio.');
+      return;
+    }
+    if (next === routeRef.current) {
+      setSuiteNotice(null);
       return;
     }
     setRouteState(next);
     setSuiteNotice(null);
     try {
       sessionStorage.setItem(ROUTE_STORAGE_KEY, next);
-      if (window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
+      window.history.pushState(null, '', buildRouteUrl(next));
     } catch {
       // ignore
     }
-  }, [route]);
+  }, []);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const onUrlChange = () => {
       const h = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
+      if (target === routeRef.current) return;
       if (activeBusyRef.current) {
+        setSuiteNotice('Espera a que termine la generación o exportación actual antes de cambiar de laboratorio.');
         try {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          window.history.replaceState(null, '', buildRouteUrl(routeRef.current));
         } catch {
           // ignore
         }
         return;
       }
       setRouteState(target);
+      setSuiteNotice(null);
       try {
         sessionStorage.setItem(ROUTE_STORAGE_KEY, target);
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch {
         // ignore
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', onUrlChange);
+    window.addEventListener('popstate', onUrlChange);
+    return () => {
+      window.removeEventListener('hashchange', onUrlChange);
+      window.removeEventListener('popstate', onUrlChange);
+    };
   }, []);
 
   const getOrCreateFourier = useCallback((): FourierStudioEngine => {

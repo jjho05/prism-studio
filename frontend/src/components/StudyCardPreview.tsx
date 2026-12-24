@@ -536,13 +536,13 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
 
       // Authentic HUD text matching PixelCut 3D overlay
-      drawOutlinedText(ctx, 'CAN YOU GUESS WHAT THIS IS?', w * 0.5, 28, '700 18px Geist, Inter, sans-serif');
+      drawOutlinedText(ctx, 'CAN YOU GUESS WHAT THIS IS?', w * 0.5, 28, '700 18px Inter, -apple-system, sans-serif');
       drawOutlinedText(
         ctx,
         `${st.cuts} CUTS · ${st.cols * st.rows} PIXELS`,
         w * 0.5,
         h - 24,
-        '700 15px Geist Mono, monospace',
+        '700 15px "JetBrains Mono", monospace',
       );
     };
 
@@ -650,13 +650,13 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
 
       // Authentic HUD text matching PaintStroke 3D overlay
       const pct = Math.min(100, Math.round(rawProg * 100));
-      drawOutlinedText(ctx, 'CAN YOU GUESS THE PAINTING?', w * 0.5, 24, '700 16px Geist, Inter, sans-serif');
+      drawOutlinedText(ctx, 'CAN YOU GUESS THE PAINTING?', w * 0.5, 24, '700 16px Inter, -apple-system, sans-serif');
       drawOutlinedText(
         ctx,
         pct >= 100 ? '100% · OBRA TERMINADA' : `${activeCount * 12} STROKES · ${pct}%`,
         w * 0.5,
         h - 22,
-        '700 14px Geist Mono, monospace',
+        '700 14px "JetBrains Mono", monospace',
         pct >= 100 ? '#facc15' : '#ffffff',
       );
     };
@@ -693,10 +693,10 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = ink;
-      ctx.font = '700 14px Geist, Inter, sans-serif';
+      ctx.font = '700 14px Inter, -apple-system, sans-serif';
       ctx.fillText('math functions you can hear', w * 0.5, 11);
       ctx.fillStyle = isLight ? '#52525b' : '#94a3b8';
-      ctx.font = '600 10.5px Geist Mono, monospace';
+      ctx.font = '600 10.5px "JetBrains Mono", monospace';
       ctx.fillText('93.9 BPM', w * 0.5, 29);
 
       const plotTop = 44;

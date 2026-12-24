@@ -429,7 +429,7 @@ export class AsciiEffectProcessor {
     if (eff in CHARSETS) {
       const glyphs = CHARSETS[eff];
       const fontSize = Math.max(7, Math.min(28, Math.min(cellW * 1.45, cellH * 1.08)));
-      ctx.font = `700 ${fontSize.toFixed(1)}px "Geist Mono", "JetBrains Mono", ui-monospace, monospace`;
+      ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let r = 0; r < rows; r++) {
@@ -1634,7 +1634,7 @@ export class AsciiEffectProcessor {
       const ch = ih / this.rows;
       const frameTick = Math.floor(timeSec * 14);
       const rainGlyphs = '01アイウエオ#%*+-=';
-      fCtx.font = `700 ${Math.max(7, ch * 0.92).toFixed(1)}px "Geist Mono", ui-monospace, monospace`;
+      fCtx.font = `700 ${Math.max(7, ch * 0.92).toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       fCtx.textAlign = 'center';
       fCtx.textBaseline = 'middle';
 
