@@ -41,7 +41,7 @@
   <img src="./docs/screenshots/hub-hero-dark.jpg" alt="Portada editorial de Prism Studio con Launch Dock de 11 motores (tema adaptable claro/oscuro)" width="100%" />
 </picture>
 
-<sub><em>Portada adaptable al tema de GitHub (oscuro / claro). Todas las capturas provienen del archivo compilado <code>index.html</code>.</em></sub>
+<sub><em>Portada adaptable al tema de GitHub (oscuro / claro). Todas las capturas provienen del archivo compilado <code>index.html</code> ejecutando simulaciones en vivo con fotografías y obras de dominio público (Wikimedia Commons, NASA/Apollo, JWST).</em></sub>
 
 </div>
 
@@ -235,7 +235,7 @@ Cada estudio está documentado de manera independiente y abierta, con etiquetas 
   <img src="https://img.shields.io/badge/Audio-Web%20Audio%20Sint%C3%A9tico-10b981?style=flat-square" alt="Web Audio" />
 </p>
 
-<img src="./docs/screenshots/lab-fourier.jpg" alt="Fourier Studio trazando el símbolo pi con 6,717 epiciclos en iteración 5 de 5 y fórmula compleja" width="100%" />
+<img src="./docs/screenshots/lab-fourier.jpg" alt="Fourier Studio trazando la Torre Eiffel real con 6,717 epiciclos en iteración 5 de 5 (98.1% de fidelidad) y fórmula compleja" width="100%" />
 
 ```mermaid
 flowchart LR
@@ -310,7 +310,7 @@ Estas formas clásicas provienen de la **expansión en serie trigonométrica de 
   <img src="https://img.shields.io/badge/Audio-ASMR%20Sint%C3%A9tico-10b981?style=flat-square" alt="ASMR sintético" />
 </p>
 
-<img src="./docs/screenshots/lab-pixelcut.jpg" alt="PixelCut 3D completado con 254 cortes y 16,384 píxeles sobre mesa de jardín" width="100%" />
+<img src="./docs/screenshots/lab-pixelcut.jpg" alt="PixelCut 3D completado sobre fotografía real de tigre de Bengala con 254 cortes y 16,384 píxeles en mesa de jardín" width="100%" />
 
 **Cómo funciona por dentro**
 Posiciona la imagen sobre un bloque 3D y lo subdivide ronda por ronda alternando cortes en los ejes $X$ y $Z$ con un cuchillo animado. Cada ronda duplica la cantidad de bloques visibles (`1 → 2 → 4 → 8 → … → 16,384`) promediando el color de cada celda, acompañado por síntesis acústica ASMR disparada en el instante exacto de impacto (`34%` de cada corte).
@@ -364,7 +364,7 @@ $$
   <img src="https://img.shields.io/badge/Grilla%20NN-24%C3%9724%20Espacial-c2410c?style=flat-square" alt="Grilla 24x24" />
 </p>
 
-<img src="./docs/screenshots/lab-paintstroke.jpg" alt="PaintStroke 3D mostrando un tigre blanco pintado con 5,306 trazos sobre caballete" width="100%" />
+<img src="./docs/screenshots/lab-paintstroke.jpg" alt="PaintStroke 3D pintando La joven de la perla de Vermeer con 6,314 pinceladas de óleo sobre caballete 3D" width="100%" />
 
 **Cómo funciona por dentro**
 Implementa un planificador pictórico multiescala inspirado en **Hertzmann** que simula en vivo un lienzo offscreen: compara en cada etapa el estado pintado contra el objetivo estilizado, selecciona semillas de mayor error residual, traza curvas **Bézier cuadráticas** tangentes a los bordes (recortadas cuando cambia bruscamente el color para evitar sangrado) y ordena las pinceladas minimizando los desplazamientos del pincel 3D.
@@ -493,7 +493,7 @@ $$
   <img src="https://img.shields.io/badge/Densidad-8k%E2%80%9316k%20casas-7e22ce?style=flat-square" alt="8k-16k casas" />
 </p>
 
-<img src="./docs/screenshots/lab-macromural.jpg" alt="MacroMural 3D: retrato de luchador proyectado sobre 11,926 casas en ladera 3D" width="100%" />
+<img src="./docs/screenshots/lab-macromural.jpg" alt="MacroMural 3D: La gran ola de Kanagawa de Hokusai proyectada anamórficamente sobre 11,926 casas en ladera 3D" width="100%" />
 
 **Cómo funciona por dentro**
 Modela una ladera inspirada en la Sierra de Guadalupe con hasta **`~16,000` viviendas instanciadas** (muros, azoteas, lámina, tabique y tinacos), árboles, mapa de entorno equirectangular sintético (`128×64`) y cielo con nubes dinámicas. La imagen se proyecta anamórficamente usando la matriz de una cámara maestra (*sweet spot*): desde ángulos laterales el mural se quiebra en la topografía y al alinearse la órbita vuelve a encajar con precisión.
@@ -543,7 +543,7 @@ $$
   <img src="https://img.shields.io/badge/Cach%C3%A9-O(%CE%94%20cuerdas)%2Fframe-ca8a04?style=flat-square" alt="O(delta cuerdas)" />
 </p>
 
-<img src="./docs/screenshots/lab-stringart.jpg" alt="StringArt: hilorama rectangular adaptado de 220 clavos y 2,600 cuerdas" width="100%" />
+<img src="./docs/screenshots/lab-stringart.jpg" alt="StringArt: retrato real de Nikola Tesla tejido en hilorama rectangular adaptado de 220 clavos y 3,600 cuerdas" width="100%" />
 
 **Cómo funciona por dentro**
 Construye un hilorama de hilo continuo sobre bastidor **rectangular adaptado**, circular o cuadrado. El cálculo voraz corre fuera del hilo principal mediante un **Web Worker inline (Blob)** ([`stringArtWorker.ts`](./frontend/src/studies/stringart/stringArtWorker.ts)) que invoca el kernel Rust/WASM (con *fallback* transparente a TypeScript); la reproducción en vivo mantiene un lienzo caché incremental que solo dibuja las cuerdas nuevas (`O(Δ cuerdas)`).
@@ -583,7 +583,7 @@ En **Color adaptativo** (*Roy Hachnochi*), cada píxel muestreado vota sobre un 
   <img src="https://img.shields.io/badge/Tonos-12%20niveles%20bicolor-14b8a6?style=flat-square" alt="12 niveles bicolor" />
 </p>
 
-<img src="./docs/screenshots/lab-dicemosaic.jpg" alt="DiceMosaic 3D con 9,216 dados bicolor blanco y negro mediante shader SDF" width="100%" />
+<img src="./docs/screenshots/lab-dicemosaic.jpg" alt="DiceMosaic 3D reconstruyendo la Mona Lisa de Leonardo da Vinci con 10,176 dados bicolor mediante shader SDF" width="100%" />
 
 **Cómo funciona por dentro**
 Renderiza hasta **`18,000` dados 3D** con un único `InstancedMesh`. En lugar de texturas rasterizadas (que se borronean al acercar cámara), cada punto (*pip*) y cada bisel lateral se evalúan analíticamente en GPU mediante **Signed Distance Fields (SDF)**. En `dual_bw` combina `6` dados negros + `6` blancos para ofrecer **12 niveles reales de reflectancia física**.
@@ -634,7 +634,7 @@ $$
   <img src="https://img.shields.io/badge/Geometr%C3%ADa-Cubos%201%3A1%3A1-be185d?style=flat-square" alt="Cubos 1:1:1" />
 </p>
 
-<img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikMosaic 3D: mural 18×18 de 324 cubos 3×3 reales" width="100%" />
+<img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikMosaic 3D: La noche estrellada de Van Gogh en mural 18×18 de 324 cubos 3×3 reales" width="100%" />
 
 **Cómo funciona por dentro**
 Construye un mural con verdaderos **cubos `3×3` de profundidad `1:1:1`**, stickers moldeados en las 6 caras, barniz físico `clearcoat = 0.72` e iluminación `PMREM` (`RoomEnvironment`). Acto 1: apilado en bastidor. Acto 2 (`0.28 → 0.86`): cada cubo emerge en $Z$, gira mecánicamente en 3D y encaja en la paleta resuelta.
@@ -672,7 +672,7 @@ $$
   <img src="https://img.shields.io/badge/Escala-11k%E2%80%9323k%20fichas-4338ca?style=flat-square" alt="11k-23k fichas" />
 </p>
 
-<img src="./docs/screenshots/lab-dominomosaic.jpg" alt="DominoMosaic 3D: 14,622 fichas sobre piso de madera estilo Hevesh5" width="100%" />
+<img src="./docs/screenshots/lab-dominomosaic.jpg" alt="DominoMosaic 3D: fotografía real The Blue Marble (Apollo 17, NASA) en 14,622 fichas sobre madera" width="100%" />
 
 ```mermaid
 flowchart LR
@@ -718,7 +718,7 @@ $$
   <img src="https://img.shields.io/badge/Post--FX-CRT%20%2B%20RGB%20Split%20%2B%20Glitch-15803d?style=flat-square" alt="Post-FX CRT" />
 </p>
 
-<img src="./docs/screenshots/lab-matrixascii.jpg" alt="MatrixASCII con panel lateral derecho de 105 efectos en 10 categorías y gato en fósforo verde CRT" width="100%" />
+<img src="./docs/screenshots/lab-matrixascii.jpg" alt="MatrixASCII con 105 efectos en 10 categorías mostrando a Buzz Aldrin (Apollo 11, NASA) en glifos Block de fósforo verde CRT" width="100%" />
 
 **Cómo funciona por dentro**
 Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** en 10 categorías con búsqueda instantánea, más un pipeline **Post-FX apilable** independiente del efecto base.
@@ -775,7 +775,7 @@ $$
   <img src="https://img.shields.io/badge/Post--FX-Bloom%20L3%20%2B%20Sunrays%2016-0e7490?style=flat-square" alt="Bloom + Sunrays" />
 </p>
 
-<img src="./docs/screenshots/lab-fluidreveal.jpg" alt="FluidReveal: simulación Navier-Stokes a pantalla completa condensando un gato" width="100%" />
+<img src="./docs/screenshots/lab-fluidreveal.jpg" alt="FluidReveal: simulación Navier-Stokes en vivo condensando los Pilares de la Creación (JWST, NASA) al 51%" width="100%" />
 
 ```mermaid
 flowchart LR
