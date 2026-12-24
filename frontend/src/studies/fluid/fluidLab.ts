@@ -275,48 +275,51 @@ const DISPLAY_FRAG = `
     );
   }
 
-  // Deep 9-pass chaotic curl scramble — at chaos=1.0 the image is 100% UNRECOGNIZABLE silky liquid!
+  // Deep 9-pass chaotic curl scramble + 5 counter-rotating eddies — stays wildly unrecognizable past 60%!
   vec2 chaosWarp(vec2 uv, float chaos, float t, float amp) {
     vec2 q = uv;
-    float drift = t * 0.34;
+    float drift = t * 0.44;
     for (int i = 0; i < 9; i++) {
       float fi = float(i);
-      float freq = 2.6 + fi * 1.38;
-      float stepK = (0.095 - fi * 0.0065) * chaos * amp;
+      float freq = 2.8 + fi * 1.48;
+      float stepK = (0.112 - fi * 0.0072) * chaos * amp;
       vec2 v1 = turbCurl(q, drift + fi * 1.9, freq);
-      vec2 v2 = turbCurl(q + v1 * stepK * 0.5, drift + fi * 1.9 + 0.14, freq);
+      vec2 v2 = turbCurl(q + v1 * stepK * 0.55, drift + fi * 1.9 + 0.16, freq);
       q += v2 * stepK;
     }
-    // 3 aggressive swirling vortex centers breaking silhouette continuity completely
-    vec2 c1 = vec2(0.26 + sin(t * 0.42) * 0.14, 0.30 + cos(t * 0.36) * 0.14);
-    vec2 c2 = vec2(0.74 + cos(t * 0.34) * 0.14, 0.68 + sin(t * 0.40) * 0.14);
-    vec2 c3 = vec2(0.52 + sin(t * 0.28 + 1.5) * 0.18, 0.48 + cos(t * 0.32) * 0.18);
-    vec2 d1 = q - c1;
-    float a1 = exp(-dot(d1, d1) * 4.5) * 4.4 * chaos * amp;
+    // 5 vigorous swirling vortex centers shattering silhouette continuity cleanly until late reveal
+    vec2 c1 = vec2(0.26 + sin(t * 0.52) * 0.15, 0.30 + cos(t * 0.44) * 0.15);
+    vec2 c2 = vec2(0.74 + cos(t * 0.42) * 0.15, 0.68 + sin(t * 0.48) * 0.15);
+    vec2 c3 = vec2(0.50 + sin(t * 0.35 + 1.5) * 0.18, 0.48 + cos(t * 0.39) * 0.18);
+    vec2 c4 = vec2(0.24 + cos(t * 0.58 + 2.4) * 0.13, 0.72 + sin(t * 0.51 + 1.1) * 0.13);
+    vec2 c5 = vec2(0.76 + sin(t * 0.49 + 0.8) * 0.13, 0.28 + cos(t * 0.55 + 2.0) * 0.13);
+    vec2 d1 = q - c1; float a1 = exp(-dot(d1, d1) * 4.2) * 5.2 * chaos * amp;
     q = c1 + mat2(cos(a1), -sin(a1), sin(a1), cos(a1)) * d1;
-    vec2 d2 = q - c2;
-    float a2 = -exp(-dot(d2, d2) * 4.5) * 4.2 * chaos * amp;
+    vec2 d2 = q - c2; float a2 = -exp(-dot(d2, d2) * 4.2) * 4.9 * chaos * amp;
     q = c2 + mat2(cos(a2), -sin(a2), sin(a2), cos(a2)) * d2;
-    vec2 d3 = q - c3;
-    float a3 = exp(-dot(d3, d3) * 3.8) * 3.6 * chaos * amp;
+    vec2 d3 = q - c3; float a3 = exp(-dot(d3, d3) * 3.6) * 4.2 * chaos * amp;
     q = c3 + mat2(cos(a3), -sin(a3), sin(a3), cos(a3)) * d3;
+    vec2 d4 = q - c4; float a4 = -exp(-dot(d4, d4) * 5.0) * 3.8 * chaos * amp;
+    q = c4 + mat2(cos(a4), -sin(a4), sin(a4), cos(a4)) * d4;
+    vec2 d5 = q - c5; float a5 = exp(-dot(d5, d5) * 5.0) * 3.6 * chaos * amp;
+    q = c5 + mat2(cos(a5), -sin(a5), sin(a5), cos(a5)) * d5;
     return q;
   }
 
   vec2 ebruFullWarp(vec2 uv, float chaos, float t, float amp) {
     vec2 q = uv;
-    float k = chaos * amp * 1.75;
-    q.x += sin(q.y * 24.0 + t * 0.45) * 0.18 * k;
-    q.y += sin(q.x * 18.0 - t * 0.38) * 0.16 * k;
-    q.x += sin((q.y * 1.4 - q.x) * 34.0 + t * 0.6) * 0.085 * k;
+    float k = chaos * amp * 2.05;
+    q.x += sin(q.y * 28.0 + t * 0.58) * 0.21 * k;
+    q.y += sin(q.x * 22.0 - t * 0.49) * 0.19 * k;
+    q.x += sin((q.y * 1.4 - q.x) * 38.0 + t * 0.72) * 0.105 * k;
     vec2 d = q - 0.5;
-    float a = exp(-dot(d, d) * 3.2) * 4.2 * k;
+    float a = exp(-dot(d, d) * 3.0) * 4.8 * k;
     return 0.5 + mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
   }
 
   void main() {
-    // Nonlinear pacing: keep strong chaos through the first ~30%, reveal fluidly 30%->88%, crisp finish!
-    float chaos = pow(clamp(1.0 - smoothstep(0.06, 0.96, uReveal), 0.0, 1.0), 1.32);
+    // Late-breaking chaos curve: stays violent through ~60% (0.68+) and resolves dramatically 72% -> 99%!
+    float chaos = pow(clamp(1.0 - smoothstep(0.38, 0.99, uReveal), 0.0, 1.0), 0.78);
     vec2 vel = texture2D(uVelocity, vUv).xy;
 
     // Authentic PavelDoGreat dye pass (SHADING + subtle BLOOM + optional SUNRAYS)
@@ -383,19 +386,19 @@ const DISPLAY_FRAG = `
     vec3 outCol;
     if (uMode < 0.5) {
       // Mode 0 (pavel_chaos): TRUE PavelDoGreat dark full-screen fluid tank!
-      // 0% -> 28%: pure vibrant swirling smoke/ink ribbons (photo completely hidden & scrambled!)
-      // 28% -> 88%: glowing fluid wakes progressively condense the full-bleed photo!
-      float revealBase = smoothstep(0.22, 0.92, uReveal);
-      float dyeRevealBoost = smoothstep(0.08, 0.45, dyeEnergy) * smoothstep(0.14, 0.62, uReveal) * 0.68;
+      // 0% -> 52%: blazing swirling smoke/ink ribbons (photo heavily scrambled & unspoiled!)
+      // 52% -> 97%: glowing wakes sweep open the sharp portrait right to the final second!
+      float revealBase = smoothstep(0.52, 0.97, uReveal);
+      float dyeRevealBoost = smoothstep(0.14, 0.56, dyeEnergy) * smoothstep(0.38, 0.84, uReveal) * 0.58;
       float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0);
-      // Mix photo straight from velvet black + live Pavel luminous filaments
-      vec3 dyeGlow = pavelDye * (1.28 - revealBase * 0.92) + vec3(spec * (1.0 - revealBase));
+      float dyeFade = smoothstep(0.70, 0.99, uReveal);
+      vec3 dyeGlow = pavelDye * (1.36 - dyeFade * 1.16) + vec3(spec * (1.0 - revealBase));
       vec3 baseDark = uBgColor;
-      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * (0.48 * (1.0 - revealBase)), photoMask);
+      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * (0.56 * (1.0 - dyeFade)), photoMask);
     } else {
       // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
-      float ribbonFade = smoothstep(0.0, 0.35, chaos);
-      outCol = photoFluid + (pavelDye * 0.42 + vec3(spec * 0.5)) * ribbonFade;
+      float ribbonFade = smoothstep(0.0, 0.30, chaos);
+      outCol = photoFluid + (pavelDye * 0.52 + vec3(spec * 0.55)) * ribbonFade;
     }
 
     // Gentle vignette only during active chaos to frame top/bottom titles naturally (zero hard box!)
@@ -941,8 +944,10 @@ function createFluidRenderer(): LabRendererHandle {
       const sunrays = Boolean(params.sunrays ?? true);
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      const rawP = isPreview ? 0.54 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const energy = isPreview ? 0.45 : Math.max(0, 1 - rawP * 0.92);
+      const rawP = isPreview ? 0.72 : Math.max(0, Math.min(1, timeSec / activeDur));
+      // Keep Navier-Stokes jets roaring actively through ~70% before settling cleanly
+      const eT = Math.max(0, Math.min(1, (rawP - 0.55) / 0.44));
+      const energy = isPreview ? 0.62 : 1.0 - eT * eT * (3 - 2 * eT) * 0.90;
 
       if (isPreview) {
         stepFluid(0.016, aspect, curlVal, colorTheme, 0.45);
@@ -988,7 +993,7 @@ function createFluidRenderer(): LabRendererHandle {
       const isReveal = rawP >= 0.999;
       return {
         eyebrowText: `FLUIDO · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'IMAGEN REVELADA' : rawP < 0.28 ? 'CAOS EN MOVIMIENTO' : 'CONDENSANDO IMAGEN',
+        headlineText: isReveal ? 'IMAGEN REVELADA' : rawP < 0.52 ? 'CAOS EN MOVIMIENTO' : 'CONDENSANDO IMAGEN',
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
