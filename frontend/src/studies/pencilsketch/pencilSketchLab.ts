@@ -372,7 +372,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) => {
-      const active = Math.max(10, Math.min(60, Number(params.activeDuration ?? 24)));
+      const active = Math.max(4, Math.min(40, Number(params.activeDuration ?? 10)));
       return active + holdSec;
     },
     getSummaryMeta: (params) => {
@@ -739,7 +739,7 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
     showProps: true,
     medium: 'graphite_white',
     technique: 'sketch_natural',
-    activeDuration: 24,
+    activeDuration: 10,
     detailLevel: 1.15,
     hatchDensity: 1.12,
     contrast: 1.24,
@@ -825,8 +825,8 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
       kind: 'slider',
       key: 'activeDuration',
       label: 'Duración del dibujo',
-      min: 10,
-      max: 60,
+      min: 4,
+      max: 40,
       step: 1,
       format: (v) => `${Math.round(v)} s`,
     },

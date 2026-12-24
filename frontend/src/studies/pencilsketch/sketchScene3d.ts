@@ -914,45 +914,43 @@ export class SketchScene3DController {
     );
 
     if (opts.isPreview || opts.cameraMode === 'overhead_desk') {
-      const drift = opts.isPreview ? 0 : Math.sin(opts.timeSec * 0.35) * 0.18;
+      const drift = opts.isPreview ? 0 : Math.sin(opts.timeSec * 0.35) * 0.14;
       this.camera.position.set(lookCenter.x + drift, heroDist * 0.99, lookCenter.z + heroDist * 0.11);
       this.camera.lookAt(lookCenter);
     } else if (opts.cameraMode === 'hero_angle') {
-      const sway = Math.sin(opts.timeSec * 0.38) * 0.36;
-      this.camera.position.set(lookCenter.x - 1.9 + sway, heroDist * 0.78, lookCenter.z + heroDist * 0.68);
+      const sway = Math.sin(opts.timeSec * 0.32) * 0.24;
+      this.camera.position.set(lookCenter.x - 1.55 + sway, heroDist * 0.80, lookCenter.z + heroDist * 0.60);
       this.camera.lookAt(lookCenter);
     } else if (opts.cameraMode === 'orbit_reveal') {
-      const ang = -0.58 + opts.rawP * 1.16;
-      const dist = heroDist * (0.94 + 0.08 * Math.sin(opts.rawP * Math.PI));
+      const ang = -0.46 + opts.rawP * 0.92;
+      const dist = heroDist * (0.94 + 0.06 * Math.sin(opts.rawP * Math.PI));
       this.camera.position.set(
-        lookCenter.x + Math.sin(ang) * dist * 0.56,
-        dist * 0.78,
-        lookCenter.z + Math.cos(ang) * dist * 0.64,
+        lookCenter.x + Math.sin(ang) * dist * 0.48,
+        dist * 0.82,
+        lookCenter.z + Math.cos(ang) * dist * 0.56,
       );
       this.camera.lookAt(lookCenter);
     } else {
-      // artist_macro (default): C1-continuous 3-act sketchbook reel camera!
-      // Act 1 (0 -> 0.25): angled close-up tracking softly near the live pencil drawing contours
-      // Act 2 (0.25 -> 0.85): pulls back into dramatic 3/4 view showing spiral/clips/props/shadows
-      // Act 3 (0.85 -> 1.0): glides to crisp elevated hero shot framing final drawing cleanly!
+      // artist_macro (default): silky C2-continuous motorized slider glide (zero stroke-jump shaking!)
+      // Never snaps to raw pencil coordinates; frames the entire drawing gracefully from start to finish.
       const p = Math.max(0, Math.min(1, opts.rawP));
-      const smooth = (a: number, b: number, x: number) => {
+      const smoother = (a: number, b: number, x: number) => {
         const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-        return t * t * (3 - 2 * t);
+        return t * t * t * (t * (t * 6 - 15) + 10);
       };
-      const pull = smooth(0.18, 0.58, p);
-      const settle = smooth(0.76, 0.99, p);
-
-      const macroTarget = new THREE.Vector3(tipX * 0.45, this.basePageY, tipZ * 0.45);
-      const midTarget = new THREE.Vector3(lookCenter.x, this.basePageY, lookCenter.z);
-      const curTarget = macroTarget.clone().lerp(midTarget, pull);
-
-      const macroPos = new THREE.Vector3(macroTarget.x - 1.5, this.basePageY + heroDist * 0.44, macroTarget.z + heroDist * 0.42);
-      const anglePos = new THREE.Vector3(lookCenter.x - 2.1, heroDist * 0.76, lookCenter.z + heroDist * 0.64);
-      const heroPos = new THREE.Vector3(lookCenter.x, heroDist * 0.98, lookCenter.z + heroDist * 0.22);
-
-      const pos = macroPos.lerp(anglePos, pull).lerp(heroPos, settle);
-      this.camera.position.copy(pos);
+      const u = smoother(0.0, 0.90, p);
+      // Smooth quadratic Bezier camera slider arc: gentle 3/4 start -> subtle right-center -> clean hero overhead
+      const p0 = new THREE.Vector3(lookCenter.x - 0.95, heroDist * 0.76, lookCenter.z + heroDist * 0.44);
+      const p1 = new THREE.Vector3(lookCenter.x + 0.65, heroDist * 0.89, lookCenter.z + heroDist * 0.34);
+      const p2 = new THREE.Vector3(lookCenter.x, heroDist * 0.98, lookCenter.z + heroDist * 0.20);
+      const inv = 1 - u;
+      this.camera.position.set(
+        inv * inv * p0.x + 2 * inv * u * p1.x + u * u * p2.x,
+        inv * inv * p0.y + 2 * inv * u * p1.y + u * u * p2.y,
+        inv * inv * p0.z + 2 * inv * u * p1.z + u * u * p2.z,
+      );
+      const tStart = new THREE.Vector3(lookCenter.x, this.basePageY, lookCenter.z - 0.14);
+      const curTarget = tStart.lerp(lookCenter, smoother(0.0, 0.75, p));
       this.camera.lookAt(curTarget);
     }
 
