@@ -170,13 +170,13 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     badge: 'Dados 1–6 ASMR',
     accent: '#14b8a6',
     inputKind: 'image',
-    tagline: 'Miles de dados 3D girando hasta mostrar el retrato por luminancia',
+    tagline: 'Miles de dados 3D bicolor o clásicos reconstruyen cualquier imagen por luminancia',
     description:
-      'Convierte cualquier foto en una matriz 3D de dados de 6 caras (pips 1–6) con 5 algoritmos de tramado (Floyd-Steinberg, Atkinson, Bayer 4×4, Cercano y Gradiente), materiales reales y claqueo ASMR.',
+      'Convierte cualquier foto en hasta 18,000 dados 3D (modo bicolor blanco + negro de 12 tonos reales o clásico 1–6) con shader SDF nítido, difusión calibrada a reflectancia física y caída ASMR.',
     highlights: [
-      'Dados 3D con caras 1–6 nítidas e InstancedMesh',
-      '5 algoritmos de tramado estilo Roman-/mosaic',
-      'Estilos Marfil, Obsidiana, Casino Rojo y Latón',
+      'Hasta 18,000 dados 3D con shader SDF sin sangrado',
+      'Bicolor Blanco + Negro (12 tonos) y estilos clásicos',
+      '5 algoritmos de tramado calibrados a luminancia lineal',
     ],
     idealFor: 'Retos de "¿adivinas la foto?" y mosaicos táctiles 3D',
   },

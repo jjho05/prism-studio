@@ -220,3 +220,110 @@ export function quantizeScalarLevels(opts: {
   }
   return out;
 }
+
+/**
+ * Quantizes a scalar tonal field onto an arbitrary sorted array of physical luminance levels
+ * (e.g. non-uniform real linear reflectances for 6-level monochrome or 12-level dual B&W dice).
+ * Eliminates tone shift and residual runaway by diffusing true physical quantization error.
+ */
+export function quantizeScalarRamp(opts: {
+  values: Float32Array;
+  width: number;
+  height: number;
+  levels: ReadonlyArray<number>;
+  method: DitherMethod;
+}): Uint8Array {
+  const { width, height, levels, method } = opts;
+  const N = width * height;
+  const out = new Uint8Array(N);
+  const k = levels.length;
+  if (k === 0) return out;
+
+  const pickNearest = (v: number): number => {
+    let best = 0;
+    let bestDist = Math.abs(v - levels[0]);
+    for (let j = 1; j < k; j++) {
+      const d = Math.abs(v - levels[j]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = j;
+      }
+    }
+    return best;
+  };
+
+  if (method === 'gradient') {
+    const sample = Array.from(opts.values).sort((a, b) => a - b);
+    const pLo = sample[Math.floor(N * 0.03)] ?? levels[0];
+    const pHi = sample[Math.floor(N * 0.97)] ?? levels[k - 1];
+    const span = Math.max(0.05, pHi - pLo);
+    for (let i = 0; i < N; i++) {
+      const t = Math.max(0, Math.min(0.9999, (opts.values[i] - pLo) / span));
+      out[i] = Math.floor(t * k);
+    }
+    return out;
+  }
+
+  if (method === 'closest') {
+    for (let i = 0; i < N; i++) {
+      out[i] = pickNearest(opts.values[i]);
+    }
+    return out;
+  }
+
+  if (method === 'ordered') {
+    let avgGap = 0;
+    for (let j = 1; j < k; j++) avgGap += Math.abs(levels[j] - levels[j - 1]);
+    avgGap = k > 1 ? avgGap / (k - 1) : 0.1;
+    const spreadAmp = avgGap * 1.15;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const bayer = (BAYER_4X4[x & 3][y & 3] / 17 - 0.5) * spreadAmp;
+        out[i] = pickNearest(opts.values[i] + bayer);
+      }
+    }
+    return out;
+  }
+
+  const work = new Float32Array(opts.values);
+  const lo = Math.min(levels[0], levels[k - 1]);
+  const hi = Math.max(levels[0], levels[k - 1]);
+  const spread = (nx: number, ny: number, w: number, err: number) => {
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+    const idx = ny * width + nx;
+    work[idx] = Math.max(lo - 0.18, Math.min(hi + 0.18, work[idx] + err * w));
+  };
+
+  // Serpentine error diffusion (alternates L->R / R->L per row) eliminates
+  // vertical worm/stripe artifacts across flat skies, walls, and wood textures.
+  for (let y = 0; y < height; y++) {
+    const rev = (y & 1) === 1;
+    const xStart = rev ? width - 1 : 0;
+    const xEnd = rev ? -1 : width;
+    const dir = rev ? -1 : 1;
+
+    for (let x = xStart; x !== xEnd; x += dir) {
+      const i = y * width + x;
+      const oldV = Math.max(lo, Math.min(hi, work[i]));
+      const best = pickNearest(oldV);
+      out[i] = best;
+      const err = oldV - levels[best];
+
+      if (method === 'atkinson') {
+        spread(x + dir, y, 1 / 8, err);
+        spread(x + dir * 2, y, 1 / 8, err);
+        spread(x - dir, y + 1, 1 / 8, err);
+        spread(x, y + 1, 1 / 8, err);
+        spread(x + dir, y + 1, 1 / 8, err);
+        spread(x, y + 2, 1 / 8, err);
+      } else {
+        spread(x + dir, y, 7 / 16, err);
+        spread(x - dir, y + 1, 3 / 16, err);
+        spread(x, y + 1, 5 / 16, err);
+        spread(x + dir, y + 1, 1 / 16, err);
+      }
+    }
+  }
+  return out;
+}

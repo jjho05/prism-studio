@@ -35,7 +35,7 @@ const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
   soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
   mural: ['~16,000 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
   stringart: ['120–300 clavos', 'Mono o Hilo RGB', 'Cuerda pulsada'],
-  dicemosaic: ['Dados 3D (1–6)', 'Floyd-Steinberg', 'Marfil · Obsidiana'],
+  dicemosaic: ['Hasta 18,000 dados', 'Bicolor 12 tonos', 'Shader SDF · ASMR'],
   rubikmosaic: ['Cubos 3×3 glossy', 'Paleta WCA 6 col', 'Ola de rotación'],
   dominomosaic: ['Caída física 72°', 'Color / Dos tonos', 'Cascada ASMR'],
   ascii: ['Matrix Katakana', 'CRT + Scanlines', 'Verde · Ámbar · Color'],
