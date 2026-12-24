@@ -4,6 +4,7 @@ import { ASCII_LAB } from './ascii/asciiLab';
 import { DICE_MOSAIC_LAB } from './dicemosaic/diceMosaicLab';
 import { DOMINO_MOSAIC_LAB } from './dominomosaic/dominoMosaicLab';
 import { FLUID_LAB } from './fluid/fluidLab';
+import { PENCIL_SKETCH_LAB } from './pencilsketch/pencilSketchLab';
 import { RUBIK_MOSAIC_LAB } from './rubikmosaic/rubikMosaicLab';
 import { STRING_ART_LAB } from './stringart/stringArtLab';
 
@@ -14,4 +15,5 @@ export const EXTRA_LAB_DEFS: Partial<Record<StudyId, LabDefinition>> = {
   dominomosaic: DOMINO_MOSAIC_LAB,
   ascii: ASCII_LAB,
   fluid: FLUID_LAB,
+  pencilsketch: PENCIL_SKETCH_LAB,
 };

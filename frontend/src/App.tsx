@@ -105,6 +105,7 @@ export const App: React.FC = () => {
     dominomosaic: false,
     ascii: false,
     fluid: false,
+    pencilsketch: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -281,6 +282,7 @@ export const App: React.FC = () => {
       dominomosaic: Boolean(extraRefs.current.dominomosaic),
       ascii: Boolean(extraRefs.current.ascii),
       fluid: Boolean(extraRefs.current.fluid),
+      pencilsketch: Boolean(extraRefs.current.pencilsketch),
     });
     if (route === 'hub') {
       setActiveHasImage(false);

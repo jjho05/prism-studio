@@ -1345,6 +1345,127 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
     };
 
+    const drawPencilSketchDemo = (tSec: number, w: number, h: number) => {
+      // Overhead dark studio desk + framed cream cotton sheet with animated cross-hatching & mini pencil
+      ctx.fillStyle = '#15171c';
+      ctx.fillRect(0, 0, w, h);
+      const pw = Math.min(w * 0.72, h * 0.84 * 1.15);
+      const ph = Math.min(h * 0.82, pw / 1.15);
+      const ox = (w - pw) * 0.5;
+      const oy = (h - ph) * 0.5;
+
+      // Sheet shadow & cotton fill
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#f3ede0';
+      ctx.fillRect(ox, oy, pw, ph);
+      ctx.restore();
+
+      // Subtle paper grain dots
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, pw, ph);
+      ctx.clip();
+      for (let i = 0; i < 60; i++) {
+        const gx = ox + ((i * 73) % 97) / 97 * pw;
+        const gy = oy + ((i * 41) % 89) / 89 * ph;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(110,95,70,0.08)' : 'rgba(255,255,255,0.14)';
+        ctx.fillRect(gx, gy, 2, 2);
+      }
+
+      // Stylized sphere/portrait study contour + progressive diagonal cross-hatching
+      const cx = ox + pw * 0.5;
+      const cy = oy + ph * 0.49;
+      const rad = Math.min(pw, ph) * 0.34;
+      const prog = 0.25 + 0.75 * ((Math.sin(tSec * 0.85 - 0.8) + 1) * 0.5);
+
+      ctx.strokeStyle = 'rgba(30,32,38,0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2 * Math.min(1, prog * 1.4));
+      ctx.stroke();
+
+      // Cast shadow ellipse
+      ctx.strokeStyle = 'rgba(40,42,48,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx + rad * 0.22, cy + rad * 0.98, rad * 0.85, rad * 0.16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Layer 1 diagonal hatching masked to shadowed crescent
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.clip();
+      const lines = Math.floor(24 * prog);
+      ctx.strokeStyle = 'rgba(32,34,40,0.34)';
+      ctx.lineWidth = 1.05;
+      for (let i = 0; i < lines; i++) {
+        const yOff = -rad + (i / 24) * rad * 2.1;
+        const startX = cx - rad * 0.35 + Math.sin(i * 0.24) * rad * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(startX, cy + yOff + rad * 0.28);
+        ctx.lineTo(cx + rad * 1.1, cy + yOff - rad * 0.55);
+        ctx.stroke();
+      }
+      // Layer 2 tighter deep shadow cross-hatch
+      if (prog > 0.45) {
+        const lines2 = Math.floor(18 * ((prog - 0.45) / 0.55));
+        ctx.strokeStyle = 'rgba(18,19,24,0.42)';
+        for (let i = 0; i < lines2; i++) {
+          const xOff = rad * 0.08 + (i / 18) * rad * 0.95;
+          ctx.beginPath();
+          ctx.moveTo(cx + xOff - rad * 0.25, cy - rad * 0.5);
+          ctx.lineTo(cx + xOff + rad * 0.35, cy + rad * 1.05);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      ctx.restore();
+
+      // Corner drafting tape
+      ctx.fillStyle = 'rgba(232,220,192,0.36)';
+      ctx.save();
+      ctx.translate(ox + 5, oy + 5);
+      ctx.rotate(-0.78);
+      ctx.fillRect(-10, -3.5, 20, 7);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(ox + pw - 5, oy + 5);
+      ctx.rotate(0.78);
+      ctx.fillRect(-10, -3.5, 20, 7);
+      ctx.restore();
+
+      // Mini animated wooden pencil
+      const tipX = cx + Math.cos(tSec * 2.8) * rad * 0.45 + rad * 0.22;
+      const tipY = cy + Math.sin(tSec * 3.7) * rad * 0.42 + rad * 0.08;
+      ctx.save();
+      ctx.translate(tipX, tipY);
+      ctx.rotate(-0.72 + Math.sin(tSec * 5.2) * 0.05);
+      ctx.fillStyle = '#e5cfa9';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(10, -3.5);
+      ctx.lineTo(10, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1e2026';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(3.8, -1.3);
+      ctx.lineTo(3.8, 1.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(10, -3.5, 36, 7);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(46, -3.6, 6, 7.2);
+      ctx.fillStyle = '#e58c8a';
+      ctx.fillRect(52, -3.3, 5, 6.6);
+      ctx.restore();
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1358,6 +1479,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       else if (studyId === 'dominomosaic') drawDominoDemo(tSec, logicalW, logicalH);
       else if (studyId === 'ascii') drawAsciiDemo(tSec, logicalW, logicalH);
       else if (studyId === 'fluid') drawFluidDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'pencilsketch') drawPencilSketchDemo(tSec, logicalW, logicalH);
       else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };

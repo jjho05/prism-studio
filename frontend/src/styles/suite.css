@@ -1824,7 +1824,7 @@ body,
 
 .hub-launch-dock {
   display: grid;
-  grid-template-columns: repeat(11, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
 }
@@ -1909,13 +1909,13 @@ body,
   flex-shrink: 0;
 }
 
-/* Zero-orphan 3×4 Hairline Grid (11 studies + 1 interactive intake cell) */
+/* Symmetrical 3×4 Hairline Grid (12 studies) + full-width Quick Intake row */
 @media (min-width: 1200px) {
   .hub-cards-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
   .hub-cards-grid .hub-card:last-child:nth-child(odd) {
-    grid-column: auto !important;
+    grid-column: 1 / -1 !important;
     display: flex !important;
   }
   .hub-cards-grid .hub-card:last-child:nth-child(odd) .hub-card-preview-wrap {
@@ -1923,6 +1923,30 @@ body,
     border-right: none !important;
     border-bottom: 1px solid var(--border-subtle) !important;
     height: auto !important;
+  }
+  .hub-intake-cell-body {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 18px !important;
+    padding: 16px 22px !important;
+  }
+  .hub-intake-cell .hub-drop-trigger-tall {
+    flex: 1;
+    min-height: 82px !important;
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: 14px 18px !important;
+    gap: 14px !important;
+  }
+  .hub-intake-cell .hub-staged-card-col {
+    flex: 1;
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+  .hub-intake-cell .hub-staged-preview {
+    width: 120px !important;
+    aspect-ratio: 16 / 10;
   }
 }
 

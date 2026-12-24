@@ -9,7 +9,8 @@ export type StudyId =
   | 'rubikmosaic'
   | 'dominomosaic'
   | 'ascii'
-  | 'fluid';
+  | 'fluid'
+  | 'pencilsketch';
 
 export type RouteView = 'hub' | StudyId;
 export type StudyInputKind = 'image' | 'audio';
@@ -251,5 +252,23 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
       'Duración ajustable (12–60 s, 28 s por defecto)',
     ],
     idealFor: 'Reveals cinematográficos, portadas musicales y loops virales',
+  },
+  {
+    id: 'pencilsketch',
+    category: 'art',
+    name: 'PencilSketch',
+    shortName: 'PencilSketch',
+    badge: 'Grafito y Papel',
+    accent: '#94a3b8',
+    inputKind: 'image',
+    tagline: 'Dibujo realista a lápiz paso a paso con achurado, tortillón y tiza blanca',
+    description:
+      'Convierte cualquier imagen en un timelapse de dibujo sobre papel de algodón: contornos HB, sombreado 2B/4B/6B (cruzado, flujo, gestual o punteado), difuminado fiel al grano del papel y lápiz animado.',
+    highlights: [
+      '4 estilos: achurado, flujo, gestual y punteado',
+      '7 papeles y técnicas (grafito, kraft, sanguina, color)',
+      'Lápiz animado, tortillón al grano y audio ASMR',
+    ],
+    idealFor: 'Retratos en timelapse, arte clásico y reels de dibujo realista',
   },
 ];

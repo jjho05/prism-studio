@@ -40,6 +40,7 @@ const MARQUEE_ITEMS: ReadonlyArray<string> = [
   'DOMINOMOSAIC 3D · CASCADA PIRAMIDAL',
   'MATRIXASCII · 105 EFECTOS Y CRT',
   'FLUIDREVEAL · NAVIER-STOKES GPU',
+  'PENCILSKETCH · GRAFITO HB–6B',
   'PROCESAMIENTO 100% LOCAL',
 ];
 
@@ -58,8 +59,8 @@ const PIPELINE_STEPS: ReadonlyArray<{ step: string; title: string; desc: string;
   },
   {
     step: '03',
-    title: 'Síntesis en 11 motores',
-    desc: 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos y fórmulas.',
+    title: 'Síntesis en 12 motores',
+    desc: 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos, grafito a lápiz y fórmulas.',
     tag: 'WEBGL · 2D · AUDIO',
   },
   {
@@ -104,7 +105,7 @@ const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: st
   {
     num: '05',
     title: 'Enviar imagen entre estudios',
-    detail: 'Cruza la imagen actual hacia cualquiera de los 9 otros motores de imagen sin perder tu sesión',
+    detail: 'Cruza la imagen actual hacia cualquiera de los otros motores de imagen sin perder tu sesión',
     keys: 'ENVIAR IMAGEN ↗',
   },
 ];
@@ -353,7 +354,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
 
           {/* Interactive 11-icon Launch Dock */}
-          <div className="hub-launch-dock-wrap" aria-label="Acceso rápido a los 11 estudios">
+          <div className="hub-launch-dock-wrap" aria-label={`Acceso rápido a los ${STUDY_CATALOG.length} estudios`}>
             <div className="hub-launch-dock">
               {STUDY_CATALOG.map((study) => {
                 const activeSession = sessionActiveMap[study.id];
@@ -413,7 +414,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
         </div>
 
-        {/* Section 01: 3×4 Architectural Hairline Grid (11 studies + 1 interactive intake tile = zero orphan!) */}
+        {/* Section 01: Symmetrical 3×4 Hairline Grid (12 studies) + full-width Quick Intake bar */}
         <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
           <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES ({visibleStudies.length})</span>
           <div className="hub-section-controls">
@@ -574,12 +575,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               );
             })}
 
-            {/* 12th Cell — completes symmetrical 3×4 hairline grid on wide desktop */}
+            {/* Full-width Quick Intake strip beneath symmetrical 3×4 grid (zero orphan) */}
             {showIntakeTile && (
               <article className="hub-card hub-intake-cell" aria-label="Preparar imagen base">
                 <div className="hub-card-topmeta">
-                  <span className="hub-hud-label">12 // ENTRADA RÁPIDA</span>
-                  <span className="hub-hud-muted">CMD+V · DROP</span>
+                  <span className="hub-hud-label">ENTRADA RÁPIDA</span>
+                  <span className="hub-hud-muted">CMD+V · DROP · URL</span>
                 </div>
 
                 <div className="hub-intake-cell-body">
@@ -605,7 +606,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                         <strong>Prepara una imagen base</strong>
                         <span>
                           Arrastra PNG/JPG/WebP/SVG o pega aquí para abrirla directo en cualquiera de
-                          los 10 motores de imagen.
+                          los {STUDY_CATALOG.filter((s) => s.inputKind === 'image').length} motores de imagen.
                         </span>
                       </div>
                       <div className="hub-drop-actions">
@@ -655,7 +656,9 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     <div className="hub-staged-card hub-staged-card-col">
                       <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-preview" />
                       <div className="hub-staged-info">
-                        <span className="hub-staged-tag">LISTA PARA LOS 10 MOTORES</span>
+                        <span className="hub-staged-tag">
+                          LISTA PARA LOS {STUDY_CATALOG.filter((s) => s.inputKind === 'image').length} MOTORES
+                        </span>
                         <strong title={stagedImage.name}>{stagedImage.name}</strong>
                         <span className="hub-staged-dims">
                           {stagedImage.canvas.width}×{stagedImage.canvas.height} px

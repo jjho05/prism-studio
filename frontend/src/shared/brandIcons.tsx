@@ -118,6 +118,16 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       </svg>
     );
   }
+  if (id === 'pencilsketch') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M16.5 3.5l4 4L8 20H4v-4L16.5 3.5z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M14 6l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M4 16l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+        <path d="M12.5 20h7.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+      </svg>
+    );
+  }
   // Hub / Optical Prism brand mark
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -146,10 +156,11 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
   dominomosaic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#101228"/><rect x="6" y="8" width="5" height="16" rx="1.2" fill="none" stroke="#818cf8" stroke-width="2"/><rect x="14" y="9" width="5" height="15" rx="1.2" transform="rotate(18 16.5 16.5)" fill="#6366f1"/></svg>`,
   ascii: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#07180c"/><path d="M9 11l5 5-5 5M16 21h7" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   fluid: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061922"/><path d="M5 18c3-6 7-7 11-3.5s7.5 1.5 11-4.5" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#67e8f9"/></svg>`,
+  pencilsketch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181a20"/><path d="M21 6l5 5-13 13H8v-5L21 6z" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round"/><path d="M18.5 8.5l5 5" stroke="#94a3b8" stroke-width="1.8"/><path d="M16 25h9" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/></svg>`,
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — 11 Motores de Revelación Visual & Matemática`,
+  hub: `${STUDIO_BRAND.name} — 12 Motores de Revelación Visual & Matemática`,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,
@@ -161,6 +172,7 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   dominomosaic: `DominoMosaic 3D — ${STUDIO_BRAND.name}`,
   ascii: `MatrixASCII — ${STUDIO_BRAND.name}`,
   fluid: `FluidReveal — ${STUDIO_BRAND.name}`,
+  pencilsketch: `PencilSketch — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView): void {
@@ -201,6 +213,7 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   dominomosaic: 'linear-gradient(135deg, #4f46e5, #818cf8)',
   ascii: 'linear-gradient(135deg, #16a34a, #4ade80)',
   fluid: 'linear-gradient(135deg, #0891b2, #22d3ee)',
+  pencilsketch: 'linear-gradient(135deg, #64748b, #cbd5e1)',
 };
 
 export const STUDY_ICON_INK: Record<StudyId, string> = {
@@ -215,6 +228,7 @@ export const STUDY_ICON_INK: Record<StudyId, string> = {
   dominomosaic: '#ffffff',
   ascii: '#04140a',
   fluid: '#03151b',
+  pencilsketch: '#0f172a',
 };
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (

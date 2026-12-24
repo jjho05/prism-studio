@@ -164,7 +164,8 @@ export interface LabDefinition {
     | 'rubikmosaic'
     | 'dominomosaic'
     | 'ascii'
-    | 'fluid';
+    | 'fluid'
+    | 'pencilsketch';
   displayName: string;
   shortName: string;
   badge: string;
