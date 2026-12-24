@@ -20,12 +20,36 @@ function createStringArtRenderer(): LabRendererHandle {
   let cachedCount = -1;
   let cachedPlanRef: StringArtPlan | null = null;
 
+  const computeBoardMetrics = (w: number, h: number, curPlan: StringArtPlan) => {
+    const maxW = w * 0.84;
+    const maxH = h * 0.56;
+    const planAspect = curPlan.gridW / Math.max(1, curPlan.gridH);
+    let drawW = maxW;
+    let drawH = drawW / planAspect;
+    if (drawH > maxH) {
+      drawH = maxH;
+      drawW = drawH * planAspect;
+    }
+    drawW = Math.round(drawW);
+    drawH = Math.round(drawH);
+    const ox = Math.round((w - drawW) * 0.5);
+    const oy = Math.round(h * 0.46 - drawH * 0.5);
+    return {
+      ox,
+      oy,
+      drawW,
+      drawH,
+      scaleX: drawW / curPlan.gridW,
+      scaleY: drawH / curPlan.gridH,
+    };
+  };
+
   const paintBaseBoard = (
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
     curPlan: StringArtPlan,
-  ): { ox: number; oy: number; drawSize: number; scale: number } => {
+  ) => {
     const isDark = curPlan.mode === 'white_on_black';
     ctx.fillStyle = isDark ? '#07080b' : '#ebe6dc';
     ctx.fillRect(0, 0, w, h);
@@ -37,39 +61,34 @@ function createStringArtRenderer(): LabRendererHandle {
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
 
-    const maxBoard = Math.min(w * 0.78, h * 0.56);
-    const drawSize = Math.round(maxBoard);
-    const ox = Math.round((w - drawSize) * 0.5);
-    const oy = Math.round(h * 0.46 - drawSize * 0.5);
-    const scale = drawSize / curPlan.gridSize;
+    const { ox, oy, drawW, drawH } = computeBoardMetrics(w, h, curPlan);
+    const minSide = Math.min(drawW, drawH);
 
     // Backing wooden/paper board shadow & plate
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = Math.max(16, drawSize * 0.05);
-    ctx.shadowOffsetY = Math.max(6, drawSize * 0.018);
+    ctx.shadowBlur = Math.max(16, minSide * 0.05);
+    ctx.shadowOffsetY = Math.max(6, minSide * 0.018);
     ctx.fillStyle = curPlan.bgHex;
     ctx.beginPath();
     if (curPlan.frame === 'circle') {
-      ctx.arc(ox + drawSize * 0.5, oy + drawSize * 0.5, drawSize * 0.505, 0, Math.PI * 2);
+      ctx.arc(ox + drawW * 0.5, oy + drawH * 0.5, minSide * 0.505, 0, Math.PI * 2);
     } else {
-      ctx.roundRect(ox - 8, oy - 8, drawSize + 16, drawSize + 16, 12);
+      ctx.roundRect(ox - 8, oy - 8, drawW + 16, drawH + 16, 12);
     }
     ctx.fill();
     ctx.restore();
 
     // Subtle rim bevel
     ctx.strokeStyle = isDark ? 'rgba(234,179,8,0.34)' : 'rgba(72,58,42,0.28)';
-    ctx.lineWidth = Math.max(2, drawSize * 0.006);
+    ctx.lineWidth = Math.max(2, minSide * 0.006);
     ctx.beginPath();
     if (curPlan.frame === 'circle') {
-      ctx.arc(ox + drawSize * 0.5, oy + drawSize * 0.5, drawSize * 0.505, 0, Math.PI * 2);
+      ctx.arc(ox + drawW * 0.5, oy + drawH * 0.5, minSide * 0.505, 0, Math.PI * 2);
     } else {
-      ctx.roundRect(ox - 8, oy - 8, drawSize + 16, drawSize + 16, 12);
+      ctx.roundRect(ox - 8, oy - 8, drawW + 16, drawH + 16, 12);
     }
     ctx.stroke();
-
-    return { ox, oy, drawSize, scale };
   };
 
   return {
@@ -123,16 +142,13 @@ function createStringArtRenderer(): LabRendererHandle {
         cachedCount = 0;
       }
 
-      const maxBoard = Math.min(w * 0.78, h * 0.56);
-      const drawSize = Math.round(maxBoard);
-      const ox = Math.round((w - drawSize) * 0.5);
-      const oy = Math.round(h * 0.46 - drawSize * 0.5);
-      const scale = drawSize / plan.gridSize;
+      const { ox, oy, drawW, drawH, scaleX, scaleY } = computeBoardMetrics(w, h, plan);
+      const minSide = Math.min(drawW, drawH);
       const cCtx = cacheCanvas.getContext('2d')!;
 
       if (targetCount > cachedCount) {
         cCtx.save();
-        cCtx.lineWidth = Math.max(0.62, drawSize / 980);
+        cCtx.lineWidth = Math.max(0.62, minSide / 980);
         cCtx.lineCap = 'round';
         for (let i = cachedCount; i < targetCount; i++) {
           const ch = plan.chords[i];
@@ -141,8 +157,8 @@ function createStringArtRenderer(): LabRendererHandle {
           cCtx.strokeStyle = ch.color;
           cCtx.globalAlpha = ch.alpha;
           cCtx.beginPath();
-          cCtx.moveTo(ox + a.x * scale, oy + a.y * scale);
-          cCtx.lineTo(ox + b.x * scale, oy + b.y * scale);
+          cCtx.moveTo(ox + a.x * scaleX, oy + a.y * scaleY);
+          cCtx.lineTo(ox + b.x * scaleX, oy + b.y * scaleY);
           cCtx.stroke();
         }
         cCtx.restore();
@@ -155,11 +171,11 @@ function createStringArtRenderer(): LabRendererHandle {
       // Draw tiny brass nailheads crisp on top
       const isDark = plan.mode === 'white_on_black';
       ctx.fillStyle = isDark ? '#eab308' : '#785a2c';
-      const nr = Math.max(1.4, drawSize * 0.0032);
+      const nr = Math.max(1.4, minSide * 0.0034);
       for (let i = 0; i < plan.nails.length; i++) {
         const n = plan.nails[i];
         ctx.beginPath();
-        ctx.arc(ox + n.x * scale, oy + n.y * scale, nr, 0, Math.PI * 2);
+        ctx.arc(ox + n.x * scaleX, oy + n.y * scaleY, nr, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -170,16 +186,16 @@ function createStringArtRenderer(): LabRendererHandle {
         const b = plan.nails[ch.to];
         ctx.save();
         ctx.strokeStyle = '#eab308';
-        ctx.lineWidth = Math.max(1.8, drawSize / 340);
+        ctx.lineWidth = Math.max(1.8, minSide / 340);
         ctx.globalAlpha = 0.9;
         ctx.beginPath();
-        ctx.moveTo(ox + a.x * scale, oy + a.y * scale);
-        ctx.lineTo(ox + b.x * scale, oy + b.y * scale);
+        ctx.moveTo(ox + a.x * scaleX, oy + a.y * scaleY);
+        ctx.lineTo(ox + b.x * scaleX, oy + b.y * scaleY);
         ctx.stroke();
 
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(ox + b.x * scale, oy + b.y * scale, nr * 2.4, 0, Math.PI * 2);
+        ctx.arc(ox + b.x * scaleX, oy + b.y * scaleY, nr * 2.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -247,14 +263,14 @@ export const STRING_ART_LAB: LabDefinition = {
   defaultBgFillColor: '#f6f2e9',
   defaultFitMode: 'cover',
   defaultAspect: '9:16',
-  defaultSlabAspect: '1:1',
+  defaultSlabAspect: 'auto',
   defaultHoldSec: 3.5,
   defaultSoundVol: 70,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 480,
   rebuildKeys: ['frame', 'mode', 'solverMode', 'nailCount', 'lineCount', 'contrast', 'threadOpacity'],
   defaultParams: {
-    frame: 'circle',
+    frame: 'rect_auto',
     mode: 'black_on_white',
     solverMode: 'avg',
     nailCount: 220,
@@ -268,6 +284,7 @@ export const STRING_ART_LAB: LabDefinition = {
       key: 'frame',
       label: 'Bastidor',
       options: [
+        { value: 'rect_auto', label: 'Rectangular (adaptado a la imagen)' },
         { value: 'circle', label: 'Circular clásico' },
         { value: 'square', label: 'Cuadrado' },
       ],

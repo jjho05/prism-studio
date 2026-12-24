@@ -1,6 +1,6 @@
 import { quantizeRgbPalette } from '../../shared/lab/dither';
 
-export type StringArtFrame = 'circle' | 'square';
+export type StringArtFrame = 'rect_auto' | 'circle' | 'square';
 export type StringArtMode = 'black_on_white' | 'white_on_black' | 'color_rgb' | 'adaptive_color';
 export type StringArtSolverMode = 'avg' | 'sum';
 
@@ -12,7 +12,8 @@ export interface StringArtChord {
 }
 
 export interface StringArtPlan {
-  gridSize: number;
+  gridW: number;
+  gridH: number;
   nails: Array<{ x: number; y: number }>;
   chords: StringArtChord[];
   frame: StringArtFrame;
@@ -58,26 +59,26 @@ function rgbToHex(r: number, g: number, b: number): string {
  * Selects optimal adaptive thread palette via smoothed histogram voting (roy_preproc.py).
  * Fixes white/black anchors for crisp tonal structure, then picks top `k - 2` chromatic hues.
  */
-function selectRoyAdaptivePalette(imgData: Uint8ClampedArray, size: number, nColors = 5): Array<[number, number, number]> {
-  const step = Math.max(2, Math.floor(size / 48));
+function selectRoyAdaptivePalette(imgData: Uint8ClampedArray, w: number, h: number, nColors = 5): Array<[number, number, number]> {
+  const step = Math.max(2, Math.floor(Math.max(w, h) / 48));
   const hist = new Float64Array(ROY_COLOR_DICT.length);
-  for (let y = 0; y < size; y += step) {
-    for (let x = 0; x < size; x += step) {
-      const o = (y * size + x) * 4;
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const o = (y * w + x) * 4;
       const r = imgData[o];
       const g = imgData[o + 1];
       const b = imgData[o + 2];
       let norm = 0;
-      const w = new Float64Array(ROY_COLOR_DICT.length);
+      const weights = new Float64Array(ROY_COLOR_DICT.length);
       for (let ci = 0; ci < ROY_COLOR_DICT.length; ci++) {
         const c = ROY_COLOR_DICT[ci];
         const dist = Math.hypot(r - c[0], g - c[1], b - c[2]) / 64;
         const val = Math.exp(-dist * 0.5);
-        w[ci] = val;
+        weights[ci] = val;
         norm += val;
       }
       if (norm > 0) {
-        for (let ci = 0; ci < ROY_COLOR_DICT.length; ci++) hist[ci] += w[ci] / norm;
+        for (let ci = 0; ci < ROY_COLOR_DICT.length; ci++) hist[ci] += weights[ci] / norm;
       }
     }
   }
@@ -96,69 +97,72 @@ function selectRoyAdaptivePalette(imgData: Uint8ClampedArray, size: number, nCol
 }
 
 /** Fast 5x5 separable box-blur approximating cv2.GaussianBlur(mask, (5,5), 0) from roy_preproc.py. */
-function blurMask5x5(mask: Float32Array, size: number): Float32Array {
+function blurMask5x5(mask: Float32Array, w: number, h: number): Float32Array {
   const tmp = new Float32Array(mask.length);
   const out = new Float32Array(mask.length);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       let s = 0, cnt = 0;
       for (let k = -2; k <= 2; k++) {
         const nx = x + k;
-        if (nx >= 0 && nx < size) { s += mask[y * size + nx]; cnt++; }
+        if (nx >= 0 && nx < w) { s += mask[y * w + nx]; cnt++; }
       }
-      tmp[y * size + x] = s / cnt;
+      tmp[y * w + x] = s / cnt;
     }
   }
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       let s = 0, cnt = 0;
       for (let k = -2; k <= 2; k++) {
         const ny = y + k;
-        if (ny >= 0 && ny < size) { s += tmp[ny * size + x]; cnt++; }
+        if (ny >= 0 && ny < h) { s += tmp[ny * w + x]; cnt++; }
       }
-      out[y * size + x] = s / cnt;
+      out[y * w + x] = s / cnt;
     }
   }
   return out;
 }
 
-function buildNailCoords(count: number, frame: StringArtFrame, size: number): Array<{ x: number; y: number }> {
+function buildNailCoords(count: number, frame: StringArtFrame, w: number, h: number): Array<{ x: number; y: number }> {
   const nails: Array<{ x: number; y: number }> = [];
-  const half = size * 0.5;
-  const r = half - 2.5;
   if (frame === 'circle') {
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const r = Math.min(w, h) * 0.5 - 2.5;
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2;
       nails.push({
-        x: Math.round(half + Math.cos(ang) * r),
-        y: Math.round(half + Math.sin(ang) * r),
+        x: Math.round(cx + Math.cos(ang) * r),
+        y: Math.round(cy + Math.sin(ang) * r),
       });
     }
     return nails;
   }
 
-  const perim = r * 8;
-  const edge = r * 2;
+  const m = 2.5;
+  const edgeW = Math.max(10, w - m * 2);
+  const edgeH = Math.max(10, h - m * 2);
+  const perim = (edgeW + edgeH) * 2;
   for (let i = 0; i < count; i++) {
     const d = (i / count) * perim;
-    let x = half - r;
-    let y = half - r;
-    if (d < edge) {
-      x = half - r + d;
-      y = half - r;
-    } else if (d < edge * 2) {
-      x = half + r;
-      y = half - r + (d - edge);
-    } else if (d < edge * 3) {
-      x = half + r - (d - edge * 2);
-      y = half + r;
+    let x = m;
+    let y = m;
+    if (d < edgeW) {
+      x = m + d;
+      y = m;
+    } else if (d < edgeW + edgeH) {
+      x = m + edgeW;
+      y = m + (d - edgeW);
+    } else if (d < edgeW * 2 + edgeH) {
+      x = m + edgeW - (d - edgeW - edgeH);
+      y = m + edgeH;
     } else {
-      x = half - r;
-      y = half + r - (d - edge * 3);
+      x = m;
+      y = m + edgeH - (d - edgeW * 2 - edgeH);
     }
     nails.push({
-      x: Math.max(0, Math.min(size - 1, Math.round(x))),
-      y: Math.max(0, Math.min(size - 1, Math.round(y))),
+      x: Math.max(0, Math.min(w - 1, Math.round(x))),
+      y: Math.max(0, Math.min(h - 1, Math.round(y))),
     });
   }
   return nails;
@@ -169,7 +173,7 @@ function getLineIndices(
   y0: number,
   x1: number,
   y1: number,
-  size: number,
+  strideW: number,
   outBuf: Int32Array,
 ): number {
   const dx = Math.abs(x1 - x0);
@@ -183,7 +187,7 @@ function getLineIndices(
   const maxLen = outBuf.length;
 
   while (count < maxLen) {
-    outBuf[count++] = y * size + x;
+    outBuf[count++] = y * strideW + x;
     if (x === x1 && y === y1) break;
     const e2 = err * 2;
     if (e2 > -dy) {
@@ -201,7 +205,8 @@ function getLineIndices(
 function buildEnhancedChannel(
   src: Float32Array,
   inside: Uint8Array,
-  size: number,
+  w: number,
+  h: number,
   contrastBoost: number,
   edgeWeight: number,
 ): Float32Array {
@@ -215,18 +220,18 @@ function buildEnhancedChannel(
   const span = Math.max(0.08, pHigh - pLow);
 
   const out = new Float32Array(src.length);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = y * size + x;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
       if (!inside[idx]) continue;
       let v = (src[idx] - pLow) / span;
       v = Math.max(0, Math.min(1, v));
       v = Math.max(0, Math.min(1, (v - 0.5) * contrastBoost + 0.5));
 
       let edge = 0;
-      if (edgeWeight > 0 && x > 0 && x + 1 < size && y > 0 && y + 1 < size) {
+      if (edgeWeight > 0 && x > 0 && x + 1 < w && y > 0 && y + 1 < h) {
         const gx = src[idx + 1] - src[idx - 1];
-        const gy = src[idx + size] - src[idx - size];
+        const gy = src[idx + w] - src[idx - w];
         edge = Math.min(1, Math.hypot(gx, gy) * 2.2);
       }
       out[idx] = Math.min(255, (v * (1 - edgeWeight * 0.25) + edge * edgeWeight) * 255);
@@ -242,7 +247,7 @@ function buildEnhancedChannel(
 function solveChannelPass(opts: {
   residual: Float32Array;
   nails: Array<{ x: number; y: number }>;
-  size: number;
+  strideW: number;
   maxLines: number;
   minDist: number;
   subtractAmt: number;
@@ -252,7 +257,7 @@ function solveChannelPass(opts: {
   lineBuf: Int32Array;
   solverMode: StringArtSolverMode;
 }): StringArtChord[] {
-  const { residual, nails, size, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode } = opts;
+  const { residual, nails, strideW, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode } = opts;
   const nCount = nails.length;
   const chords: StringArtChord[] = [];
   const usedPairs = new Set<number>();
@@ -274,7 +279,7 @@ function solveChannelPass(opts: {
       if (usedPairs.has(pairKey)) continue;
 
       const n1 = nails[cand];
-      const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, size, lineBuf);
+      const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
       if (len < 12) continue;
 
       let sum = 0;
@@ -291,7 +296,7 @@ function solveChannelPass(opts: {
 
     if (bestNail < 0) break;
     const n1 = nails[bestNail];
-    const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, size, lineBuf);
+    const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
     const minClamp = solverMode === 'sum' ? 0 : -18;
     for (let k = 0; k < len; k++) {
       const pi = lineBuf[k];
@@ -321,45 +326,62 @@ export function solveStringArt(opts: {
   contrastBoost: number;
   threadOpacity: number;
 }): StringArtPlan {
-  const size = 220;
-  const N = size * size;
+  const maxSide = 220;
+  const sw = opts.sourceCanvas.width;
+  const sh = opts.sourceCanvas.height;
+  const aspect = sw / Math.max(1, sh);
+  let gridW = maxSide;
+  let gridH = maxSide;
+  if (opts.frame === 'rect_auto') {
+    if (aspect >= 1) {
+      gridW = maxSide;
+      gridH = Math.max(96, Math.round(maxSide / Math.min(2.2, aspect)));
+    } else {
+      gridH = maxSide;
+      gridW = Math.max(96, Math.round(maxSide * Math.max(0.45, aspect)));
+    }
+  }
+  const N = gridW * gridH;
   const safeNails = Math.max(100, Math.min(300, Math.round(opts.nailCount)));
   const safeLines = Math.max(500, Math.min(4800, Math.round(opts.lineCount)));
   const solverMode: StringArtSolverMode = opts.solverMode || 'avg';
-  const nails = buildNailCoords(safeNails, opts.frame, size);
+  const nails = buildNailCoords(safeNails, opts.frame, gridW, gridH);
 
   const sample = document.createElement('canvas');
-  sample.width = size;
-  sample.height = size;
+  sample.width = gridW;
+  sample.height = gridH;
   const sCtx = sample.getContext('2d', { willReadFrequently: true })!;
   const isDarkBg = opts.mode === 'white_on_black';
   const bgHex = isDarkBg ? '#0b0c10' : '#f7f4ed';
   sCtx.fillStyle = bgHex;
-  sCtx.fillRect(0, 0, size, size);
+  sCtx.fillRect(0, 0, gridW, gridH);
 
-  const sw = opts.sourceCanvas.width;
-  const sh = opts.sourceCanvas.height;
-  const side = Math.min(sw, sh);
-  sCtx.drawImage(
-    opts.sourceCanvas,
-    (sw - side) * 0.5,
-    (sh - side) * 0.5,
-    side,
-    side,
-    0,
-    0,
-    size,
-    size,
-  );
-  const img = sCtx.getImageData(0, 0, size, size).data;
+  if (opts.frame === 'rect_auto') {
+    // Preserve full photo with zero cropping!
+    sCtx.drawImage(opts.sourceCanvas, 0, 0, gridW, gridH);
+  } else {
+    const side = Math.min(sw, sh);
+    sCtx.drawImage(
+      opts.sourceCanvas,
+      (sw - side) * 0.5,
+      (sh - side) * 0.5,
+      side,
+      side,
+      0,
+      0,
+      gridW,
+      gridH,
+    );
+  }
+  const img = sCtx.getImageData(0, 0, gridW, gridH).data;
 
   const inside = new Uint8Array(N);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = y * size + x;
+  for (let y = 0; y < gridH; y++) {
+    for (let x = 0; x < gridW; x++) {
+      const idx = y * gridW + x;
       if (opts.frame === 'circle') {
-        const dx = (x - size * 0.5) / (size * 0.49);
-        const dy = (y - size * 0.5) / (size * 0.49);
+        const dx = (x - gridW * 0.5) / (gridW * 0.49);
+        const dy = (y - gridH * 0.5) / (gridH * 0.49);
         inside[idx] = dx * dx + dy * dy <= 1.0 ? 1 : 0;
       } else {
         inside[idx] = 1;
@@ -367,8 +389,8 @@ export function solveStringArt(opts: {
     }
   }
 
-  const lineBuf = new Int32Array(size * 2);
-  const minDist = Math.max(14, Math.floor(safeNails * 0.12));
+  const lineBuf = new Int32Array((gridW + gridH) * 2);
+  const minDist = Math.max(12, Math.floor(safeNails * 0.11));
   const boost = Math.max(0.75, Math.min(2.0, opts.contrastBoost));
 
   if (opts.mode === 'black_on_white' || opts.mode === 'white_on_black') {
@@ -378,7 +400,7 @@ export function solveStringArt(opts: {
       const lum = (0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2]) / 255;
       raw[i] = isDarkBg ? lum : 1 - lum;
     }
-    const residual = buildEnhancedChannel(raw, inside, size, boost, 0.24);
+    const residual = buildEnhancedChannel(raw, inside, gridW, gridH, boost, 0.24);
     const subtractAmt = 18 + opts.threadOpacity * 34;
     const threadColor = isDarkBg ? '#f8fafc' : '#0f1115';
     const alpha = Math.max(0.16, Math.min(0.38, opts.threadOpacity * 1.05));
@@ -386,7 +408,7 @@ export function solveStringArt(opts: {
     const chords = solveChannelPass({
       residual,
       nails,
-      size,
+      strideW: gridW,
       maxLines: safeLines,
       minDist,
       subtractAmt,
@@ -397,12 +419,12 @@ export function solveStringArt(opts: {
       solverMode,
     });
 
-    return { gridSize: size, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
+    return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
   }
 
   if (opts.mode === 'adaptive_color') {
     // Roy Hachnochi pipeline: smoothed histogram palette selection + Floyd-Steinberg dithering + blurred per-color masks
-    const threadPalette = selectRoyAdaptivePalette(img, size, 5);
+    const threadPalette = selectRoyAdaptivePalette(img, gridW, gridH, 5);
     const ditherPalette: Array<[number, number, number]> = [[247, 244, 237], ...threadPalette];
     const rgb = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
@@ -413,8 +435,8 @@ export function solveStringArt(opts: {
     }
     const qIndices = quantizeRgbPalette({
       rgb,
-      width: size,
-      height: size,
+      width: gridW,
+      height: gridH,
       palette: ditherPalette,
       method: 'error_diffusion',
       grainStrength: 0.55,
@@ -434,7 +456,7 @@ export function solveStringArt(opts: {
       for (let i = 0; i < N; i++) {
         if (inside[i] && qIndices[i] === ti + 1) mask[i] = 1;
       }
-      const blurred = blurMask5x5(mask, size);
+      const blurred = blurMask5x5(mask, gridW, gridH);
       for (let i = 0; i < N; i++) {
         blurred[i] = inside[i] ? Math.min(255, Math.pow(blurred[i], 0.85) * 255 * (1.05 + (boost - 1) * 0.5)) : 0;
       }
@@ -443,7 +465,7 @@ export function solveStringArt(opts: {
         solveChannelPass({
           residual: blurred,
           nails,
-          size,
+          strideW: gridW,
           maxLines: Math.max(160, Math.round(safeLines * weight)),
           minDist,
           subtractAmt: ti === 0 ? subtractAmt * 1.05 : subtractAmt,
@@ -463,7 +485,7 @@ export function solveStringArt(opts: {
         if (i < pool.length) chords.push(pool[i]);
       }
     }
-    return { gridSize: size, nails, chords, frame: opts.frame, mode: opts.mode, bgHex, paletteHexes };
+    return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex, paletteHexes };
   }
 
   // CMYK subtractive thread layers
@@ -489,9 +511,9 @@ export function solveStringArt(opts: {
   const subK = 20 + opts.threadOpacity * 30;
 
   const yLines = solveChannelPass({
-    residual: buildEnhancedChannel(yRaw, inside, size, boost * 0.95, 0.08),
+    residual: buildEnhancedChannel(yRaw, inside, gridW, gridH, boost * 0.95, 0.08),
     nails,
-    size,
+    strideW: gridW,
     maxLines: Math.round(safeLines * 0.20),
     minDist,
     subtractAmt: subC,
@@ -502,9 +524,9 @@ export function solveStringArt(opts: {
     solverMode,
   });
   const cLines = solveChannelPass({
-    residual: buildEnhancedChannel(cRaw, inside, size, boost, 0.14),
+    residual: buildEnhancedChannel(cRaw, inside, gridW, gridH, boost, 0.14),
     nails,
-    size,
+    strideW: gridW,
     maxLines: Math.round(safeLines * 0.24),
     minDist,
     subtractAmt: subC,
@@ -515,9 +537,9 @@ export function solveStringArt(opts: {
     solverMode,
   });
   const mLines = solveChannelPass({
-    residual: buildEnhancedChannel(mRaw, inside, size, boost, 0.14),
+    residual: buildEnhancedChannel(mRaw, inside, gridW, gridH, boost, 0.14),
     nails,
-    size,
+    strideW: gridW,
     maxLines: Math.round(safeLines * 0.24),
     minDist,
     subtractAmt: subC,
@@ -528,9 +550,9 @@ export function solveStringArt(opts: {
     solverMode,
   });
   const kLines = solveChannelPass({
-    residual: buildEnhancedChannel(kRaw, inside, size, boost * 1.15, 0.28),
+    residual: buildEnhancedChannel(kRaw, inside, gridW, gridH, boost * 1.15, 0.28),
     nails,
-    size,
+    strideW: gridW,
     maxLines: Math.round(safeLines * 0.32),
     minDist,
     subtractAmt: subK,
@@ -550,5 +572,5 @@ export function solveStringArt(opts: {
     }
   }
 
-  return { gridSize: size, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
+  return { gridW, gridH, nails, chords, frame: opts.frame, mode: opts.mode, bgHex };
 }

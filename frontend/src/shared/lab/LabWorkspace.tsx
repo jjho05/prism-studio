@@ -626,7 +626,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </div>
               <button
                 type="button"
-                className="macos-cta-btn macos-w-full"
+                className={`macos-cta-btn macos-w-full ${
+                  snapshot.hasGenerated && snapshot.needsRegenerate ? 'is-dirty' : 'is-primary'
+                }`}
                 style={{ marginTop: 10 }}
                 disabled={!snapshot.hasImage || isBusy}
                 onClick={() => engine.generateSimulation()}

@@ -62,6 +62,78 @@
   --accent-soft: rgba(124, 58, 237, 0.14);
 }
 
+.study-workspace.study-stringart {
+  --accent: #eab308;
+  --accent-strong: #ca8a04;
+  --accent-soft: rgba(234, 179, 8, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-stringart {
+  --accent: #b45309;
+  --accent-strong: #92400e;
+  --accent-soft: rgba(217, 119, 6, 0.14);
+}
+
+.study-workspace.study-dicemosaic {
+  --accent: #14b8a6;
+  --accent-strong: #0d9488;
+  --accent-soft: rgba(20, 184, 166, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-dicemosaic {
+  --accent: #0f766e;
+  --accent-strong: #115e59;
+  --accent-soft: rgba(13, 148, 136, 0.14);
+}
+
+.study-workspace.study-rubikmosaic {
+  --accent: #ec4899;
+  --accent-strong: #db2777;
+  --accent-soft: rgba(236, 72, 153, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-rubikmosaic {
+  --accent: #db2777;
+  --accent-strong: #be185d;
+  --accent-soft: rgba(219, 39, 119, 0.14);
+}
+
+.study-workspace.study-dominomosaic {
+  --accent: #6366f1;
+  --accent-strong: #4f46e5;
+  --accent-soft: rgba(99, 102, 241, 0.17);
+}
+
+:root[data-theme="light"] .study-workspace.study-dominomosaic {
+  --accent: #4f46e5;
+  --accent-strong: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.14);
+}
+
+.study-workspace.study-ascii {
+  --accent: #22c55e;
+  --accent-strong: #16a34a;
+  --accent-soft: rgba(34, 197, 94, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-ascii {
+  --accent: #15803d;
+  --accent-strong: #166534;
+  --accent-soft: rgba(22, 163, 74, 0.14);
+}
+
+.study-workspace.study-fluid {
+  --accent: #06b6d4;
+  --accent-strong: #0891b2;
+  --accent-soft: rgba(6, 182, 212, 0.16);
+}
+
+:root[data-theme="light"] .study-workspace.study-fluid {
+  --accent: #0e7490;
+  --accent-strong: #155e75;
+  --accent-soft: rgba(8, 145, 178, 0.14);
+}
+
 .study-workspace {
   width: 100%;
   height: 100%;
@@ -697,6 +769,33 @@
 
 .study-workspace.study-mural .macos-cta-btn.is-primary {
   background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+}
+
+.study-workspace.study-stringart .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+  color: #111318;
+}
+
+.study-workspace.study-dicemosaic .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+}
+
+.study-workspace.study-rubikmosaic .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #f472b6 0%, #db2777 100%);
+}
+
+.study-workspace.study-dominomosaic .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #818cf8 0%, #4f46e5 100%);
+}
+
+.study-workspace.study-ascii .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  color: #06140b;
+}
+
+.study-workspace.study-fluid .macos-cta-btn.is-primary {
+  background: linear-gradient(180deg, #22d3ee 0%, #0891b2 100%);
+  color: #04151c;
 }
 
 .study-workspace .macos-cta-btn.is-dirty {

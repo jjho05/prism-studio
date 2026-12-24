@@ -152,11 +152,11 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     badge: 'Hilorama Algorítmico',
     accent: '#eab308',
     inputKind: 'image',
-    tagline: 'Un solo hilo continuo entre clavos recrea cualquier retrato',
+    tagline: 'Un solo hilo continuo entre clavos recrea cualquier retrato o paisaje',
     description:
-      'Algoritmo voraz estilo Petros Vrellis, Roy Hachnochi (color adaptativo por histograma + máscara con dithering) y fjzll (optimizador de suma clamped 0–255) con audio de cuerda pulsada.',
+      'Algoritmo voraz estilo Petros Vrellis, Roy Hachnochi (color adaptativo por histograma + máscara con dithering) y fjzll (optimizador de suma clamped 0–255) con bastidor adaptado a la foto.',
     highlights: [
-      'Bastidor circular o cuadrado (100–280 clavos)',
+      'Bastidor rectangular adaptado, circular o cuadrado',
       'Negro/Blanco, Color adaptativo (Roy) y CMYK',
       'Optimizador Promedio o Suma total (fjzll)',
     ],
