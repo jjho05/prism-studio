@@ -65,8 +65,10 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <button
           id="btnPlayPause"
           type="button"
-          className="btn btn-icon-label"
+          className="btn btn-icon-label btn-play-primary"
           disabled={disabledPlayback}
+          aria-label={playingNow ? 'Pausar' : 'Reproducir'}
+          title={playingNow ? 'Pausar' : 'Reproducir'}
           onClick={() => engine.togglePlayPause()}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -194,8 +196,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           disabled={snapshot.isRecording || snapshot.isGenerating}
           onChange={(e) => onVideoFormatChange(e.target.value as VideoFormat)}
         >
-          <option value="mp4">MP4 1080p</option>
-          <option value="mov">MOV QuickTime</option>
+          <option value="mp4">MP4</option>
+          <option value="mov">MOV</option>
           <option value="webm">WebM</option>
         </select>
         <button
@@ -203,7 +205,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           className="btn btn-tiktok"
           disabled={disabledExportVideo}
-          title={snapshot.isRecording ? 'Clic para cancelar la exportación actual' : undefined}
+          title={snapshot.isRecording ? 'Clic para cancelar la exportación actual' : `Exportar ${videoFormat.toUpperCase()}`}
           onClick={onExportVideo}
         >
           <span
@@ -214,7 +216,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <span id="recordText">
             {snapshot.isRecording
               ? snapshot.recordText
-              : `Generar ${videoFormat.toUpperCase()}`}
+              : 'Exportar'}
           </span>
         </button>
         {onToggleFullscreen && (

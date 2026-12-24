@@ -55,8 +55,10 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <div className="transport-group">
           <button
             type="button"
-            className="btn btn-icon-label"
+            className="btn btn-icon-label btn-play-primary"
             disabled={isBusy || noTrack}
+            aria-label={snapshot.playing ? 'Pausar' : 'Reproducir'}
+            title={snapshot.playing ? 'Pausar' : 'Reproducir'}
             onClick={() => engine.togglePlay()}
           >
             {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
@@ -85,6 +87,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             aria-pressed={loopPlayback}
+            aria-label={loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
             className={`btn btn-icon-label btn-loop ${loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleLoop()}
@@ -96,6 +99,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
             className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
             disabled={isBusy}
             onClick={() => engine.toggleSound()}
@@ -151,22 +155,22 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             disabled={isBusy || noTrack}
             onChange={(e) => onVideoFormatChange(e.target.value as VideoFormat)}
           >
-            <option value="mp4">MP4 1080p</option>
-            <option value="mov">MOV QuickTime</option>
+            <option value="mp4">MP4</option>
+            <option value="mov">MOV</option>
             <option value="webm">WebM</option>
           </select>
           <button
             type="button"
             className="btn btn-tiktok"
             disabled={noTrack}
-            title={snapshot.exporting ? 'Clic para cancelar la exportación' : undefined}
+            title={snapshot.exporting ? 'Clic para cancelar la exportación' : `Exportar ${videoFormat.toUpperCase()}`}
             onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
           >
             <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
             <span>
               {snapshot.exporting
-                ? `Cancelar (${snapshot.exportProgress}%)`
-                : `Generar ${videoFormat.toUpperCase()}`}
+                ? `${snapshot.exportProgress}%`
+                : 'Exportar'}
             </span>
           </button>
           {onToggleFullscreen && (

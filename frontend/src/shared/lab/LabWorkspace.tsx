@@ -1229,8 +1229,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             <div className="transport-group">
               <button
                 type="button"
-                className="btn btn-icon-label"
+                className="btn btn-icon-label btn-play-primary"
                 disabled={isBusy || !snapshot.hasGenerated}
+                aria-label={snapshot.playing ? 'Pausar' : 'Reproducir'}
+                title={snapshot.playing ? 'Pausar' : 'Reproducir'}
                 onClick={() => engine.togglePlay()}
               >
                 {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
@@ -1257,6 +1259,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               <button
                 type="button"
                 aria-pressed={config.loopPlayback}
+                aria-label={config.loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
+                title={config.loopPlayback ? 'Bucle activo' : 'Activar bucle'}
                 className={`btn btn-icon-label btn-loop ${config.loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
                 disabled={isBusy}
                 onClick={() => engine.toggleLoop()}
@@ -1267,6 +1271,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               <button
                 type="button"
                 aria-pressed={config.soundEnabled}
+                aria-label={config.soundEnabled ? 'Silenciar audio' : 'Activar audio'}
+                title={config.soundEnabled ? 'Audio activo' : 'Audio silenciado'}
                 className={`btn btn-icon-label btn-sound ${config.soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
                 disabled={isBusy}
                 onClick={() => engine.toggleSound()}
@@ -1320,21 +1326,22 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 disabled={isBusy || !snapshot.hasImage}
                 onChange={(e) => setVideoFormat(e.target.value as SharedVideoFormat)}
               >
-                <option value="mp4">MP4 1080p</option>
-                <option value="mov">MOV QuickTime</option>
+                <option value="mp4">MP4</option>
+                <option value="mov">MOV</option>
                 <option value="webm">WebM</option>
               </select>
               <button
                 type="button"
                 className="btn btn-tiktok"
                 disabled={!snapshot.hasImage}
+                title={snapshot.exporting ? 'Clic para cancelar' : `Exportar ${videoFormat.toUpperCase()}`}
                 onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
               >
                 <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
                 <span>
                   {snapshot.exporting
-                    ? `Cancelar (${snapshot.exportProgress}%)`
-                    : `Generar ${videoFormat.toUpperCase()}`}
+                    ? `${snapshot.exportProgress}%`
+                    : `Exportar`}
                 </span>
               </button>
               <button
