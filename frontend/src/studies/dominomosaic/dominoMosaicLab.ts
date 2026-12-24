@@ -133,7 +133,7 @@ function createProceduralFloorTexture(floorId: DominoFloor): THREE.CanvasTexture
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 9);
+  tex.repeat.set(18, 18);
   tex.anisotropy = 4;
   return tex;
 }
@@ -171,6 +171,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let dominoMesh: THREE.InstancedMesh | null = null;
   let dominoGeo: THREE.BoxGeometry | null = null;
   let dominoMat: THREE.MeshPhysicalMaterial | null = null;
+  const uActiveProg = { value: 0 };
 
   let instances: DominoInstance[] = [];
   let starterPath: Array<{ x: number; z: number; t: number }> = [];
@@ -186,6 +187,170 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';
   const colorTmp = new THREE.Color();
+
+  const updateCameraAndFogBounds = (finalDist: number) => {
+    if (camera) {
+      const nextFar = Math.max(180, finalDist * 3.6 + worldD);
+      if (Math.abs(camera.far - nextFar) > 4) {
+        camera.far = nextFar;
+        camera.updateProjectionMatrix();
+      }
+    }
+    if (scene && scene.fog instanceof THREE.Fog) {
+      // Keep fog strictly behind the entire mural at every aspect ratio & zoom (zero wash-out!)
+      scene.fog.near = Math.max(48, finalDist * 1.4 + worldD * 0.65);
+      scene.fog.far = Math.max(120, finalDist * 2.6 + worldD * 1.5);
+    }
+  };
+
+  const extractDominoPalette = (
+    data: Uint8ClampedArray,
+    colorMode: DominoColorMode,
+    floorId: DominoFloor,
+  ): { starterRgb: [number, number, number]; splitterRgb: [number, number, number] } => {
+    const spec = FLOOR_SPECS[floorId];
+    if (colorMode === 'two_tone') {
+      return {
+        starterRgb: floorId === 'slate_dark' ? [0.92, 0.94, 0.97] : [0.09, 0.1, 0.12],
+        splitterRgb: floorId === 'slate_dark' ? [0.38, 0.42, 0.49] : [0.24, 0.27, 0.32],
+      };
+    }
+    if (colorMode === 'neon_indigo') {
+      return {
+        starterRgb: [0.39, 0.4, 0.95],
+        splitterRgb: [0.13, 0.83, 0.93],
+      };
+    }
+
+    const bins = 12;
+    const wSum = new Float64Array(bins);
+    const rSum = new Float64Array(bins);
+    const gSum = new Float64Array(bins);
+    const bSum = new Float64Array(bins);
+    const darkSum = [0, 0, 0, 0];
+    let avgLumSum = 0;
+    const totalPx = data.length / 4;
+    const stride = Math.max(1, Math.floor(totalPx / 2600));
+    const hsl = { h: 0, s: 0, l: 0 };
+
+    for (let p = 0; p < totalPx; p += stride) {
+      const o = p * 4;
+      const r = data[o] / 255;
+      const g = data[o + 1] / 255;
+      const b = data[o + 2] / 255;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      avgLumSum += lum;
+      colorTmp.setRGB(r, g, b, THREE.SRGBColorSpace);
+      colorTmp.getHSL(hsl);
+
+      if (lum < 0.28) {
+        darkSum[0] += r;
+        darkSum[1] += g;
+        darkSum[2] += b;
+        darkSum[3] += 1;
+      }
+      if (hsl.s < 0.16 || hsl.l < 0.08 || hsl.l > 0.94) continue;
+      const bIdx = Math.min(bins - 1, Math.floor(((hsl.h % 1) + 1) % 1 * bins));
+      const wt = Math.pow(hsl.s, 1.35) * (1 - Math.abs(hsl.l - 0.48) * 1.45);
+      if (wt <= 0.02) continue;
+      wSum[bIdx] += wt;
+      rSum[bIdx] += r * wt;
+      gSum[bIdx] += g * wt;
+      bSum[bIdx] += b * wt;
+    }
+
+    const tuneForFloor = (r: number, g: number, b: number, isSecondary: boolean): [number, number, number] => {
+      colorTmp.setRGB(r, g, b, THREE.SRGBColorSpace);
+      colorTmp.getHSL(hsl);
+      // Keep glossy ABS dominoes rich & deep under bright PMREM + key lighting so they never wash pastel!
+      const minL = floorId === 'slate_dark' ? (isSecondary ? 0.44 : 0.54) : (isSecondary ? 0.14 : 0.22);
+      const maxL = floorId === 'slate_dark' ? 0.72 : (isSecondary ? 0.36 : 0.44);
+      hsl.l = Math.max(minL, Math.min(maxL, hsl.l * 0.88));
+      hsl.s = Math.min(0.95, Math.max(hsl.s > 0.1 ? 0.38 : 0.0, hsl.s * (isSecondary ? 1.08 : 1.24)));
+      colorTmp.setHSL(hsl.h, hsl.s, hsl.l);
+      const out = { r: 0, g: 0, b: 0 };
+      colorTmp.getRGB(out, THREE.SRGBColorSpace);
+      return [out.r, out.g, out.b];
+    };
+
+    const floorRgb = hexToRgb01(spec.baseHex);
+    const distFromFloor = (c: [number, number, number]) =>
+      Math.hypot(c[0] - floorRgb[0], c[1] - floorRgb[1], c[2] - floorRgb[2]);
+
+    let bestBin = -1;
+    let bestW = 0;
+    for (let i = 0; i < bins; i++) {
+      if (wSum[i] > bestW) {
+        bestW = wSum[i];
+        bestBin = i;
+      }
+    }
+
+    if (bestBin < 0 || bestW < 2.2) {
+      // Achromatic / B&W portrait (e.g., Einstein / Tesla)
+      const darkBase: [number, number, number] =
+        darkSum[3] > 0
+          ? [darkSum[0] / darkSum[3], darkSum[1] / darkSum[3], darkSum[2] / darkSum[3]]
+          : [0.14, 0.15, 0.18];
+      const avgL = avgLumSum / Math.max(1, Math.ceil(totalPx / stride));
+      if (floorId === 'slate_dark') {
+        return { starterRgb: [0.88, 0.9, 0.93], splitterRgb: [0.46, 0.5, 0.58] };
+      }
+      const charcoal = Math.min(0.24, Math.max(0.08, (darkBase[0] + darkBase[1] + darkBase[2]) / 3));
+      const warmTone = Math.min(0.54, Math.max(0.32, avgL * 0.72));
+      return {
+        starterRgb: [charcoal, charcoal * 1.01, charcoal * 1.04],
+        splitterRgb: [warmTone * 0.96, warmTone * 0.98, warmTone],
+      };
+    }
+
+    let starterRgb = tuneForFloor(
+      rSum[bestBin] / bestW,
+      gSum[bestBin] / bestW,
+      bSum[bestBin] / bestW,
+      false,
+    );
+
+    // Pick a contrasting secondary color from the image at least 2 hue bins (~60°) away
+    let secondBin = -1;
+    let secondW = 0;
+    for (let i = 0; i < bins; i++) {
+      const dist = Math.min(Math.abs(i - bestBin), bins - Math.abs(i - bestBin));
+      if (dist < 2) continue;
+      if (wSum[i] > secondW) {
+        secondW = wSum[i];
+        secondBin = i;
+      }
+    }
+
+    let splitterRgb: [number, number, number];
+    if (secondBin >= 0 && secondW >= Math.max(1.2, bestW * 0.14)) {
+      splitterRgb = tuneForFloor(
+        rSum[secondBin] / secondW,
+        gSum[secondBin] / secondW,
+        bSum[secondBin] / secondW,
+        true,
+      );
+    } else if (darkSum[3] > 12) {
+      splitterRgb = tuneForFloor(
+        darkSum[0] / darkSum[3],
+        darkSum[1] / darkSum[3],
+        darkSum[2] / darkSum[3],
+        true,
+      );
+    } else {
+      splitterRgb = hexToRgb01(spec.splitterHex);
+    }
+
+    // If the dominant hue sits too close to the floor (e.g., ochre on maple), swap to the stronger-contrast secondary hue!
+    if (distFromFloor(starterRgb) < 0.34 && distFromFloor(splitterRgb) > distFromFloor(starterRgb) + 0.08) {
+      const tmpRgb = starterRgb;
+      starterRgb = splitterRgb;
+      splitterRgb = tmpRgb;
+    }
+
+    return { starterRgb, splitterRgb };
+  };
 
   const ensureScene = (w: number, h: number, floorId: DominoFloor) => {
     const spec = FLOOR_SPECS[floorId];
@@ -235,7 +400,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       rimLight.position.set(-14, 9, -12);
       scene.add(rimLight);
 
-      const fGeo = new THREE.PlaneGeometry(90, 90);
+      const fGeo = new THREE.PlaneGeometry(180, 180);
       fGeo.rotateX(-Math.PI / 2);
       const fMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -257,7 +422,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         fm.needsUpdate = true;
       }
       scene.background = new THREE.Color(spec.bg);
-      scene.fog = new THREE.Fog(spec.fog, 22, 68);
+      scene.fog = new THREE.Fog(spec.fog, 72, 190);
       scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
       if (hemiLight) hemiLight.intensity = floorId === 'slate_dark' ? 0.6 : 0.95;
       if (keyLight) keyLight.intensity = floorId === 'slate_dark' ? 2.15 : 1.75;
@@ -291,6 +456,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
     const sideArr = new Float32Array(total * 3);
     const revArr = new Float32Array(total * 3);
+    const timingArr = new Float32Array(total * 2);
     for (let i = 0; i < total; i++) {
       const it = instances[i];
       colorTmp.setRGB(it.sideR, it.sideG, it.sideB, THREE.SRGBColorSpace);
@@ -302,9 +468,13 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       revArr[i * 3] = colorTmp.r;
       revArr[i * 3 + 1] = colorTmp.g;
       revArr[i * 3 + 2] = colorTmp.b;
+
+      timingArr[i * 2] = it.trigger;
+      timingArr[i * 2 + 1] = it.fallDur;
     }
     dominoGeo.setAttribute('aSideCol', new THREE.InstancedBufferAttribute(sideArr, 3));
     dominoGeo.setAttribute('aRevealCol', new THREE.InstancedBufferAttribute(revArr, 3));
+    dominoGeo.setAttribute('aTiming', new THREE.InstancedBufferAttribute(timingArr, 2));
 
     dominoMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -313,28 +483,33 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       clearcoat: 0.65,
       clearcoatRoughness: 0.14,
     });
-    dominoMat.customProgramCacheKey = () => `domino-real-v2-${floorId}`;
+    dominoMat.customProgramCacheKey = () => `domino-real-v3-${floorId}`;
     dominoMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uActiveProg = uActiveProg;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute vec3 aSideCol;\nattribute vec3 aRevealCol;\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
+          '#include <common>\nattribute vec3 aSideCol;\nattribute vec3 aRevealCol;\nattribute vec2 aTiming;\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec2 vTiming;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
         )
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvSideCol = aSideCol;\nvRevealCol = aRevealCol;\nvDomNorm = normal;\nvDomUv = uv;',
+          '#include <begin_vertex>\nvSideCol = aSideCol;\nvRevealCol = aRevealCol;\nvTiming = aTiming;\nvDomNorm = normal;\nvDomUv = uv;',
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
+          '#include <common>\nuniform float uActiveProg;\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec2 vTiming;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          // -Z face holds the portrait pigment (hidden when standing, facing upward after tipping forward!)
+          // -Z face holds the portrait pigment; keep standing field tiles neutral until they tip
+          // so NO camera angle or fall pattern can spoil the portrait before the wave arrives!
           float isRevealFace = step(vDomNorm.z, -0.5);
-          vec3 baseCol = mix(vSideCol, vRevealCol, isRevealFace);
+          float fallLocal = clamp((uActiveProg - vTiming.x) / max(0.001, vTiming.y), 0.0, 1.0);
+          float revealMask = smoothstep(0.10, 0.50, fallLocal);
+          vec3 faceCol = mix(vSideCol, vRevealCol, revealMask);
+          vec3 baseCol = mix(vSideCol, faceCol, isRevealFace);
           // Subtle molded chamfer bevel AO — tuned crisp so dense 12k+ mosaics retain deep shadows!
           float edgeX = min(vDomUv.x, 1.0 - vDomUv.x);
           float edgeY = min(vDomUv.y, 1.0 - vDomUv.y);
@@ -397,15 +572,14 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const stepX = worldW / cols;
       const stepZ = worldD / rows;
 
-      // Tighter real-world gap (0.94) + slightly flatter shingle lay (~82°) keeps portrait contrast crisp!
-      const tileW = stepX * 0.94;
+      // Tighter real-world gap (0.96) + slightly flatter shingle lay (~82°) keeps portrait contrast crisp!
+      const tileW = stepX * 0.96;
       const tileH = Math.max(tileW * 1.44, stepZ * 1.32);
       const tileT = Math.min(stepZ * 0.22, tileH * 0.16);
       const restTilt = 1.43; // ~82° crisp shingled lay exposing full -Z pigment with minimal wood bleed
 
       const neutralRgb = hexToRgb01(spec.neutralFace);
-      const starterRgb = hexToRgb01(spec.starterHex);
-      const splitterRgb = hexToRgb01(spec.splitterHex);
+      const { starterRgb, splitterRgb } = extractDominoPalette(data, colorMode, floorId);
 
       instances = [];
       starterPath = [];
@@ -647,6 +821,16 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       }
 
       ensureScene(ctx.width, ctx.height, floorId);
+      if (keyLight) {
+        const spanX = worldW * 0.65 + 4;
+        const spanZ = worldD * 0.65 + 6;
+        keyLight.shadow.camera.left = -spanX;
+        keyLight.shadow.camera.right = spanX;
+        keyLight.shadow.camera.top = spanZ;
+        keyLight.shadow.camera.bottom = -spanZ - 3;
+        keyLight.shadow.camera.far = Math.max(56, spanZ * 3.5);
+        keyLight.shadow.camera.updateProjectionMatrix();
+      }
       rebuildMesh(floorId);
       lastClackBucket = -1;
     },
@@ -698,6 +882,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
+      uActiveProg.value = isPreview ? 10.0 : rawP;
       let fallenCount = 0;
 
       if (dominoMesh) {
@@ -738,6 +923,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const dH = (worldD * 0.5) / (tanHalfFov * safeH);
       const fitDist = Math.max(dW, dH);
       const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
+      updateCameraAndFogBounds(finalDist);
 
       const smooth = (t: number) => t * t * (3 - 2 * t);
       const backZ = -worldD * 0.5;
@@ -758,51 +944,70 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         const p = sampleStarter(u);
         if (activeWave === 'double_split') {
           return {
-            pos: new THREE.Vector3(0, THREE.MathUtils.lerp(9.8, 12.2, u), THREE.MathUtils.lerp(8.2, 6.2, u)),
-            look: new THREE.Vector3(0, 0.08, 0),
+            pos: new THREE.Vector3(
+              THREE.MathUtils.lerp(p.x + 1.4, 0.0, u),
+              THREE.MathUtils.lerp(2.2, 10.6, u),
+              THREE.MathUtils.lerp(p.z + 2.4, Math.max(6.2, worldD * 0.45), u),
+            ),
+            look: new THREE.Vector3(
+              THREE.MathUtils.lerp(p.x, 0, u),
+              0.18,
+              THREE.MathUtils.lerp(p.z, 0, u),
+            ),
           };
         }
         if (activeWave === 'radial') {
           return {
-            pos: new THREE.Vector3(THREE.MathUtils.lerp(1.4, 2.2, u), THREE.MathUtils.lerp(4.2, 7.6, u), THREE.MathUtils.lerp(backZ - 4.8, -worldD * 0.16, u)),
-            look: new THREE.Vector3(0, 0.12, THREE.MathUtils.lerp(backZ + 1.8, 0, u)),
+            pos: new THREE.Vector3(
+              THREE.MathUtils.lerp(p.x + 1.55, 3.4, u),
+              THREE.MathUtils.lerp(1.55, 5.2, u),
+              THREE.MathUtils.lerp(p.z + 1.9, backZ + 0.6, u),
+            ),
+            look: new THREE.Vector3(
+              THREE.MathUtils.lerp(p.x, 0, u),
+              0.18,
+              THREE.MathUtils.lerp(p.z - 0.3, backZ - 0.5, u),
+            ),
           };
         }
         if (activeWave === 'spiral_in' || activeWave === 's_snake' || activeWave === 'diagonal') {
           return {
             pos: new THREE.Vector3(
-              THREE.MathUtils.lerp(-worldW * 0.5 - 3.6, -worldW * 0.25, u),
-              THREE.MathUtils.lerp(3.1, 6.4, u),
-              THREE.MathUtils.lerp(backZ - 4.6, backZ + 1.4, u),
+              THREE.MathUtils.lerp(p.x + 1.45, -worldW * 0.25, u),
+              THREE.MathUtils.lerp(1.65, 5.6, u),
+              THREE.MathUtils.lerp(p.z + 1.95, backZ + 1.2, u),
             ),
             look: new THREE.Vector3(
-              THREE.MathUtils.lerp(-worldW * 0.18, 0, u),
-              0.12,
-              THREE.MathUtils.lerp(backZ + 2.2, -worldD * 0.08, u),
+              THREE.MathUtils.lerp(p.x, -worldW * 0.12, u),
+              0.2,
+              THREE.MathUtils.lerp(p.z - 0.25, backZ + 0.6, u),
             ),
           };
         }
-        // fan_cascade: Hero behind-the-chain view straight down starter dominoes into the pyramid & mural!
+        // fan_cascade: Low macro side-front angle along the image-colored starter dominoes looking
+        // diagonally back across the 12-tier pyramid splitter — ZERO spoiler of the mural ahead!
         return {
           pos: new THREE.Vector3(
-            THREE.MathUtils.lerp(0.75 + p.x * 0.3, 2.6, u),
-            THREE.MathUtils.lerp(2.5, 7.8, u),
-            THREE.MathUtils.lerp(p.z - 2.6, apexZ - 0.8, u),
+            THREE.MathUtils.lerp(p.x + 1.65, 4.2, u),
+            THREE.MathUtils.lerp(1.48, 4.8, u),
+            THREE.MathUtils.lerp(p.z + 1.85, apexZ + 0.9, u),
           ),
           look: new THREE.Vector3(
-            THREE.MathUtils.lerp(p.x * 0.2, 0, u),
-            0.12,
-            THREE.MathUtils.lerp(apexZ + 2.4, backZ + 3.2, u),
+            THREE.MathUtils.lerp(p.x * 0.4, 0, u),
+            0.22,
+            THREE.MathUtils.lerp(p.z - 0.4, backZ - 0.4, u),
           ),
         };
       };
 
+      // Act 2 settles on the +Z front side so standing dominoes face their plain backs toward us
+      // and each falling row flips its painted face UP toward the camera!
       const act2EndPos = new THREE.Vector3(
-        activeWave === 'double_split' ? 0 : activeWave === 'spiral_in' ? 2.8 : 2.8,
-        Math.min(finalDist * 0.80, 12.6),
-        activeWave === 'fan_cascade' ? 1.4 : Math.max(2.6, worldD * 0.20),
+        activeWave === 'double_split' ? 0 : activeWave === 'spiral_in' ? 2.6 : 3.2,
+        Math.min(finalDist * 0.72, 26),
+        Math.max(5.5, worldD * 0.56),
       );
-      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.14 : 0);
+      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.08 : 0);
 
       let camPos: THREE.Vector3;
       let lookAt: THREE.Vector3;
@@ -810,17 +1015,17 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       if (isPreview) {
         camPos = new THREE.Vector3(0, finalDist, 0.01);
         lookAt = new THREE.Vector3(0, 0.02, 0);
-      } else if (rawP < 0.19) {
-        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / 0.19))));
+      } else if (rawP < 0.21) {
+        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / 0.21))));
         camPos = a1.pos;
         lookAt = a1.look;
-      } else if (rawP < 0.36) {
+      } else if (rawP < 0.42) {
         const a1End = evalAct1(1);
-        const e = smooth((rawP - 0.19) / 0.17);
+        const e = smooth((rawP - 0.21) / 0.21);
         camPos = a1End.pos.clone().lerp(act2EndPos, e);
         lookAt = a1End.look.clone().lerp(act2EndLook, e);
       } else {
-        const e = 1 - Math.pow(1 - Math.min(1, (rawP - 0.36) / 0.60), 2.35);
+        const e = 1 - Math.pow(1 - Math.min(1, (rawP - 0.42) / 0.54), 2.35);
         camPos = act2EndPos.clone().lerp(new THREE.Vector3(0, finalDist * 0.99, 0.08), e);
         lookAt = act2EndLook.clone().lerp(new THREE.Vector3(0, 0.0, 0.0), e);
       }
