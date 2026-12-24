@@ -14,6 +14,17 @@ function easeOutQuart(t: number): number {
   return 1 - Math.pow(1 - x, 4);
 }
 
+/** Balanced paint progression: visible right from the first second, steady middle, silky finish with no end-slam. */
+function easePaintFlow(t: number): number {
+  const x = clamp01(t);
+  return 0.76 * x + 0.24 * easeInOutCubic(x);
+}
+
+function easeOrbitFlow(t: number): number {
+  const x = clamp01(t);
+  return 0.4 * x + 0.6 * easeInOutCubic(x);
+}
+
 /**
  * Cinematic ~22–25s default pacing at 1.0x (more than double the old ~10.8s timeline)
  * so viewers can soak in the oblique hillside houses, paint sweep wave, and full reveal.
@@ -38,9 +49,9 @@ export function buildMuralTimeline(config: StudioConfig, houseCount: number): Mu
     orbitStartSec = 0;
     orbitEndSec = 18.5 / speed;
   } else {
-    // 'combo' — slow establishing oblique sweep while houses paint wave-by-wave across the barrio
-    paintStartSec = 0.8 / speed;
-    paintEndSec = 18.2 / speed;
+    // 'combo' — continuous oblique sweep while houses paint smoothly from t=0 with zero dead intro or end pop
+    paintStartSec = 0;
+    paintEndSec = 19.0 / speed;
     orbitStartSec = 0;
     orbitEndSec = 19.5 / speed;
   }
@@ -103,8 +114,8 @@ export function evaluateMuralTimelineAt(
       plan.paintEndSec > plan.paintStartSec
         ? (t - plan.paintStartSec) / (plan.paintEndSec - plan.paintStartSec)
         : 1;
-    paintProgress = easeInOutCubic(rawPaint);
-    alignProgress = paintProgress;
+    paintProgress = easePaintFlow(rawPaint);
+    alignProgress = easeOrbitFlow(rawPaint);
     // Smooth establishing drone push while the entire hillside gets painted
     yawOffsetRad = sign * (1 - easeOutQuart(rawPaint)) * 0.22;
     pitchOffsetRad = (1 - easeOutQuart(rawPaint)) * 0.04;
@@ -119,11 +130,11 @@ export function evaluateMuralTimelineAt(
       plan.orbitEndSec > plan.orbitStartSec
         ? (t - plan.orbitStartSec) / (plan.orbitEndSec - plan.orbitStartSec)
         : 1;
-    paintProgress = easeInOutCubic(rawPaint);
-    alignProgress = easeInOutCubic(rawOrbit);
-    yawOffsetRad = sign * (1 - alignProgress) * 0.62;
-    pitchOffsetRad = -(1 - alignProgress) * 0.12;
-    distScale = 1.0 + (1 - alignProgress) * 0.24;
+    paintProgress = easePaintFlow(rawPaint);
+    alignProgress = easeOrbitFlow(rawOrbit);
+    yawOffsetRad = sign * (1 - alignProgress) * 0.58;
+    pitchOffsetRad = -(1 - alignProgress) * 0.11;
+    distScale = 1.0 + (1 - alignProgress) * 0.22;
   }
 
   const holdDur = Math.max(0.01, plan.totalDurationSec - plan.holdStartSec);
@@ -150,11 +161,7 @@ export function evaluateMuralTimelineAt(
       : 'orbit';
 
   const headlinePct = Math.round(
-    (plan.mode === 'orbit'
-      ? alignProgress
-      : plan.mode === 'paint'
-        ? paintProgress
-        : Math.min(alignProgress, paintProgress)) * 100,
+    (plan.mode === 'orbit' ? alignProgress : paintProgress) * 100,
   );
 
   return {

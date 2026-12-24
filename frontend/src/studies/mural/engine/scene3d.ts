@@ -9,11 +9,11 @@ import type {
   StudioConfig,
 } from '../types/mural';
 
-const MAX_HOUSES = 16800;
-const MAX_PENTHOUSES = 5600;
-const MAX_TINACOS = 6000;
-const MAX_SOLAR = 2200;
-const MAX_TREES = 2400;
+const MAX_HOUSES = 20000;
+const MAX_PENTHOUSES = 6400;
+const MAX_TINACOS = 6800;
+const MAX_SOLAR = 2600;
+const MAX_TREES = 2800;
 
 interface EnvPalette {
   skyZenith: string;
@@ -824,7 +824,7 @@ export class MuralScene3D {
             );
             vec4 projTex = texture2D(uMuralTex, clamp(muralUv, 0.0, 1.0));
 
-            float paintAmt = smoothstep(vPaintOrder - 0.04, vPaintOrder + 0.025, uPaintProgress);
+            float paintAmt = smoothstep(vPaintOrder - 0.055, vPaintOrder + 0.065, uPaintProgress) * smoothstep(0.0, 0.035, uPaintProgress);
             vec2 hcUv = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
             float hcEdge = min(min(hcUv.x, 1.0 - hcUv.x), min(hcUv.y, 1.0 - hcUv.y));
             float borderKeep = 1.0;
@@ -1002,16 +1002,16 @@ export class MuralScene3D {
     });
     this.domeMat = domeMat;
     const interiorMat = new THREE.MeshStandardMaterial({
-      color: '#23201e',
-      roughness: 0.96,
-      metalness: 0.0,
+      color: '#80858a',
+      roughness: 0.92,
+      metalness: 0.04,
     });
 
-    // Placed on the lower flanking valley out of the core 9:16 mural frame, scaled like real canchas/mercados
+    // Placed on the lower flanking valley outside the hero mural center, scaled like real canchas/mercados
     const specs: Array<{ x: number; z: number; rx: number; rz: number; h: number; rot: number }> = [
-      { x: -13.8, z: 22.8, rx: 1.05, rz: 0.66, h: 0.44, rot: 0.34 },
-      { x: 14.2, z: 22.0, rx: 0.94, rz: 0.60, h: 0.40, rot: 0.34 },
-      { x: -23.5, z: 19.2, rx: 1.08, rz: 0.68, h: 0.46, rot: 0.34 },
+      { x: -18.5, z: 26.8, rx: 0.96, rz: 0.62, h: 0.40, rot: 0.34 },
+      { x: 18.8, z: 26.2, rx: 0.90, rz: 0.58, h: 0.38, rot: 0.34 },
+      { x: -26.8, z: 22.4, rx: 1.02, rz: 0.64, h: 0.42, rot: 0.34 },
     ];
     for (const s of specs) {
       const unit = new THREE.Group();
@@ -1019,18 +1019,18 @@ export class MuralScene3D {
       unit.position.set(s.x, gy, s.z);
       unit.rotation.y = s.rot;
 
-      // Dark recessed courtyard / open-bay base seated cleanly flush under the canopy eaves
-      const baseGeo = new THREE.BoxGeometry(s.rx * 1.90, s.h * 0.70 + 0.5, s.rz * 1.88);
+      // Solid light-concrete courtyard base seated cleanly flush under the canopy eaves
+      const baseGeo = new THREE.BoxGeometry(s.rx * 1.90, s.h * 0.62 + 0.6, s.rz * 1.88);
       const baseMesh = new THREE.Mesh(baseGeo, interiorMat);
-      baseMesh.position.y = (s.h * 0.70 - 0.5) * 0.5;
+      baseMesh.position.y = (s.h * 0.62 - 0.6) * 0.5;
       baseMesh.receiveShadow = true;
       unit.add(baseMesh);
 
-      // Corrugated steel arched canopy open on the front/back bays
-      const geo = new THREE.CylinderGeometry(s.rz, s.rz, s.rx * 2, 18, 1, true, 0, Math.PI);
+      // Corrugated steel arched canopy with capped gable ends so no black holes appear at oblique angles
+      const geo = new THREE.CylinderGeometry(s.rz, s.rz, s.rx * 2, 18, 1, false, 0, Math.PI);
       geo.rotateZ(Math.PI / 2);
       const mesh = new THREE.Mesh(geo, domeMat);
-      mesh.position.y = s.h * 0.70;
+      mesh.position.y = s.h * 0.62;
       mesh.scale.set(1, s.h / s.rz, 1);
       mesh.receiveShadow = true;
       mesh.castShadow = true;
@@ -1158,8 +1158,12 @@ export class MuralScene3D {
     let slIdx = 0;
     let trIdx = 0;
 
+    const rawWaves: number[] = [];
+    const penthouseParents: number[] = [];
+    const projTmp = new THREE.Vector3();
+
     const vCoords: number[] = [];
-    for (let v = -36, r = 0; v <= 56; r++) {
+    for (let v = -36, r = 0; v <= 68; r++) {
       vCoords.push(v);
       v += step + (r % 8 === 7 ? step * 0.42 : 0);
     }
@@ -1184,13 +1188,13 @@ export class MuralScene3D {
           Math.sin(wx * 0.05) * 0.9;
         const centerBoost = Math.exp(-Math.pow(wx / 14.0, 2)) * 2.2;
         const maxBackZ = -21.8 + rawCurve - centerBoost;
-        if (wz < maxBackZ || wz > 42.0 || Math.abs(wx) > 48.0) continue;
+        if (wz < maxBackZ || wz > 50.0 || Math.abs(wx) > 48.0) continue;
 
         // Leave tiny footprints around arched valley domes so houses never clip through them
         if (
-          Math.hypot(wx + 13.8, wz - 22.8) < 1.35 ||
-          Math.hypot(wx - 14.2, wz - 22.0) < 1.25 ||
-          Math.hypot(wx + 23.5, wz - 19.2) < 1.45
+          Math.hypot(wx + 18.5, wz - 26.8) < 1.35 ||
+          Math.hypot(wx - 18.8, wz - 26.2) < 1.25 ||
+          Math.hypot(wx + 26.8, wz - 22.4) < 1.45
         ) {
           continue;
         }
@@ -1243,13 +1247,15 @@ export class MuralScene3D {
         const hb = colorTmp.b;
         baseColAttr.setXYZ(hIdx, hr, hg, hb);
 
-        const ndx = wx / 24.0;
-        const ndz = (wz + 3.0) / 18.0;
-        const wave = Math.min(
-          0.95,
-          Math.max(0.02, Math.hypot(ndx, ndz) * 0.60 + ((wz + 21) / 60) * 0.24 + rng() * 0.15),
-        );
-        paintOrderAttr.setX(hIdx, wave);
+        // Screen-space radial wave around hero center in sweetCamera NDC + organic street wobble
+        projTmp.set(wx, gy + visibleH * 0.5, wz).applyMatrix4(this.sweetViewProj);
+        const sx = projTmp.x;
+        const sy = projTmp.y + 0.08;
+        const organic =
+          Math.sin(sx * 4.8 + sy * 2.6) * 0.08 +
+          Math.cos(sy * 5.2 - sx * 3.1) * 0.06 +
+          (rng() - 0.5) * 0.14;
+        rawWaves.push(Math.hypot(sx * 0.95, sy * 1.05) + organic);
         const seed = rng();
         seedAttr.setX(hIdx, seed);
 
@@ -1267,7 +1273,7 @@ export class MuralScene3D {
           dummy.updateMatrix();
           this.penthouseMesh.setMatrixAt(phIdx, dummy.matrix);
           pBaseColAttr.setXYZ(phIdx, hr * 0.94, hg * 0.94, hb * 0.94);
-          pPaintOrderAttr.setX(phIdx, wave);
+          penthouseParents.push(hIdx);
           pSeedAttr.setX(phIdx, seed);
           phIdx++;
         }
@@ -1321,6 +1327,22 @@ export class MuralScene3D {
       colorTmp.set(palette.treeSwatches[Math.floor(rng() * palette.treeSwatches.length)]);
       this.treeMesh.setColorAt(trIdx, colorTmp);
       trIdx++;
+    }
+
+    // Exact empirical percentile ranking eliminates any end-of-timeline clamping / slam!
+    const order = new Int32Array(hIdx);
+    for (let i = 0; i < hIdx; i++) order[i] = i;
+    order.sort((a, b) => rawWaves[a] - rawWaves[b]);
+    const denom = Math.max(1, hIdx - 1);
+    const normalizedOrders = new Float32Array(hIdx);
+    for (let rank = 0; rank < hIdx; rank++) {
+      const idx = order[rank];
+      const val = 0.02 + (rank / denom) * 0.90;
+      normalizedOrders[idx] = val;
+      paintOrderAttr.setX(idx, val);
+    }
+    for (let p = 0; p < phIdx; p++) {
+      pPaintOrderAttr.setX(p, normalizedOrders[penthouseParents[p]]);
     }
 
     this.currentHouseCount = hIdx;
