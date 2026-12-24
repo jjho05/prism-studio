@@ -193,7 +193,7 @@ function rootToAppHtmlPlugin(): Plugin {
               [
                 '--ignore-config',
                 '--no-exec',
-                '--allowed-extractors',
+                '--use-extractors',
                 'youtube',
                 '--socket-timeout',
                 '15',
@@ -256,7 +256,7 @@ function rootToAppHtmlPlugin(): Plugin {
               [
                 '--ignore-config',
                 '--no-exec',
-                '--allowed-extractors',
+                '--use-extractors',
                 'youtube',
                 '--max-filesize',
                 '60M',

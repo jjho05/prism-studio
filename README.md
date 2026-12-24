@@ -958,7 +958,7 @@ prism-studio/
 1. **Allowlist estática estricta** en [`iniciar.py`](./iniciar.py): solo sirve `/` e `/index.html`; `/.git/config`, `/iniciar.py` y dotfiles devuelven `404`.
 2. **Defensa DNS-rebinding y CSRF simple**: valida `Host` (`127.0.0.1` / `localhost`), `Origin`, `Sec-Fetch-Site` y `Content-Type: application/json` (`403` / `415`).
 3. **Validación estricta de URLs de YouTube**: exige `https://`, bloquea credenciales, puertos custom y `/redirect`; admite solo `youtube.com`, `youtu.be`, `music.youtube.com` y `youtube-nocookie.com`.
-4. **Aislamiento de subprocesos**: `yt-dlp` y `ffmpeg` corren sin `shell=True`, con `--ignore-config`, `--no-exec`, `--allowed-extractors youtube`, `--max-filesize 60M`, `--socket-timeout 15`, semáforo (`2`) y errores sanitizados sin trazas.
+4. **Aislamiento de subprocesos**: `yt-dlp` y `ffmpeg` corren sin `shell=True`, con `--ignore-config`, `--no-exec`, `--use-extractors youtube`, `--max-filesize 60M`, `--socket-timeout 15`, semáforo (`2`) y errores sanitizados sin trazas.
 5. **Cabeceras de seguridad locales**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`.
 6. **Validación en cliente**: [`dropHelper.ts`](./frontend/src/shared/dropHelper.ts) limita decodificación a `MAX_SOURCE_DIM = 4096 px` y rechaza `javascript:` / `file:`; **SoundFunc** evalúa fórmulas por AST recursivo con tope de `8,000` operaciones (cero `eval`).
 7. **Superficie mínima**: cero `dangerouslySetInnerHTML`, `innerHTML`, `postMessage` o proxy `wsrv.nl` en `frontend/src/`, y cero sondeos a `/api/yt-status` en hosting estático.
