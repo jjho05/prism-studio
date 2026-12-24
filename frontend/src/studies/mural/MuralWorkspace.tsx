@@ -245,7 +245,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
-          onExportVideo={() => void engine.exportVideo(videoFormat)}
+          onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
         <main ref={stageColumnRef} className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>

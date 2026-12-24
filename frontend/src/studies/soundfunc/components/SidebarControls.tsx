@@ -474,15 +474,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       id="inpYtDur"
                       type="number"
                       className="macos-input"
-                      min={4}
-                      max={32}
+                      min={6}
+                      max={30}
                       step={0.1}
                       disabled={isBusy}
                       value={config.clipDurationSec}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value);
                         onUpdateConfig({
-                          clipDurationSec: Number.isFinite(val) ? Math.max(4, Math.min(32, val)) : 16,
+                          clipDurationSec: Number.isFinite(val) ? Math.max(6, Math.min(30, val)) : 16,
                         });
                       }}
                     />

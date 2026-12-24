@@ -226,11 +226,13 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     const pixelCutSample = studyId === 'pixelcut' ? buildPixelCutSourceSample() : null;
     const paintStrokes = studyId === 'paintstroke' ? buildPaintStrokesList() : [];
 
-    // Reusable offscreen paint canvas so painting accumulates fast at 60fps
-    const paintBuffer = document.createElement('canvas');
-    paintBuffer.width = 240;
-    paintBuffer.height = 240;
-    const paintBufCtx = paintBuffer.getContext('2d');
+    // Allocate offscreen paint buffer only for paintstroke (avoids 10 unused canvases per mount)
+    const paintBuffer = studyId === 'paintstroke' ? document.createElement('canvas') : null;
+    if (paintBuffer) {
+      paintBuffer.width = 240;
+      paintBuffer.height = 240;
+    }
+    const paintBufCtx = paintBuffer ? paintBuffer.getContext('2d') : null;
     let lastRenderedStrokes = -1;
 
     let rafId = 0;
@@ -586,7 +588,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       const rawProg = Math.max(0, Math.min(1, phaseT));
       const activeCount = Math.max(1, Math.min(total, Math.round(rawProg * total)));
 
-      if (paintBufCtx) {
+      if (paintBuffer && paintBufCtx) {
         if (activeCount < lastRenderedStrokes || lastRenderedStrokes < 0) {
           paintBufCtx.fillStyle = '#f5f2eb';
           paintBufCtx.fillRect(0, 0, paintBuffer.width, paintBuffer.height);
@@ -973,87 +975,137 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const drawStringArtDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#f4f1ea' : '#0f0f13';
+      // Matches real default: rectangular adapted board (rect_auto), black thread on warm paper + yellow active chord
+      ctx.fillStyle = isLight ? '#e8e2d5' : '#181612';
       ctx.fillRect(0, 0, w, h);
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const r = Math.min(w, h) * 0.41;
-      // Brass nail ring
-      ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.22)' : 'rgba(234,179,8,0.34)';
-      ctx.lineWidth = 2;
+      const bw = Math.round(w * 0.72);
+      const bh = Math.round(h * 0.78);
+      const ox = Math.round((w - bw) * 0.5);
+      const oy = Math.round((h - bh) * 0.5);
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#f6f2e9';
+      ctx.fillRect(ox - 5, oy - 5, bw + 10, bh + 10);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(120,90,44,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox - 5, oy - 5, bw + 10, bh + 10);
+
+      // Perimeter pins matching rect_auto
+      const nails: Array<[number, number]> = [];
+      const nx = 26;
+      const ny = 18;
+      for (let i = 0; i < nx; i++) nails.push([ox + (i / nx) * bw, oy]);
+      for (let i = 0; i < ny; i++) nails.push([ox + bw, oy + (i / ny) * bh]);
+      for (let i = 0; i < nx; i++) nails.push([ox + bw - (i / nx) * bw, oy + bh]);
+      for (let i = 0; i < ny; i++) nails.push([ox, oy + bh - (i / ny) * bh]);
+
+      // Portrait silhouette shadow guidance for realistic weaving feel
+      const cx = ox + bw * 0.5;
+      const cy = oy + bh * 0.45;
+      const total = 260;
+      const maxLines = Math.floor((((tSec * 0.16) % 1.0) * 0.65 + 0.35) * total);
+      let cur = 0;
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = 'rgba(18,18,22,0.28)';
+      let lastNext = 0;
+      for (let i = 0; i < maxLines; i++) {
+        // Choose chords crossing denser outer frame / shoulders while keeping face highlight lighter
+        let best = (cur + 31) % nails.length;
+        let bestScore = -1e9;
+        for (let step = 11; step < nails.length - 11; step += 5) {
+          const cand = (cur + step + (i % 4)) % nails.length;
+          const mx = (nails[cur][0] + nails[cand][0]) * 0.5;
+          const my = (nails[cur][1] + nails[cand][1]) * 0.5;
+          const dHead = Math.hypot((mx - cx) / (bw * 0.16), (my - (cy - bh * 0.05)) / (bh * 0.2));
+          const dBody = Math.hypot((mx - cx) / (bw * 0.3), (my - (cy + bh * 0.38)) / (bh * 0.32));
+          const score =
+            (dHead < 1.15 && dHead > 0.45 ? 1.8 : 0) +
+            (dBody < 1.0 ? 0.9 : 0) -
+            Math.abs(dHead - 0.85) * 0.3 +
+            Math.sin(i * 1.7 + cand * 0.5) * 0.4;
+          if (score > bestScore) {
+            bestScore = score;
+            best = cand;
+          }
+        }
+        ctx.beginPath();
+        ctx.moveTo(nails[cur][0], nails[cur][1]);
+        ctx.lineTo(nails[best][0], nails[best][1]);
+        ctx.stroke();
+        lastNext = best;
+        cur = best;
+      }
+
+      // Active golden chord
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.moveTo(nails[(lastNext + 17) % nails.length][0], nails[(lastNext + 17) % nails.length][1]);
+      ctx.lineTo(nails[lastNext][0], nails[lastNext][1]);
       ctx.stroke();
 
-      const nails = 64;
-      const pts: Array<[number, number]> = [];
-      for (let i = 0; i < nails; i++) {
-        const a = (i / nails) * Math.PI * 2;
-        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-      }
-
-      const maxLines = Math.floor((((tSec * 0.25) % 1.0) * 0.72 + 0.28) * 140);
-      ctx.lineWidth = 0.85;
-      ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.26)' : 'rgba(253,224,71,0.28)';
-      let cur = 0;
-      for (let i = 0; i < maxLines; i++) {
-        // Cardioid-like portrait weaving feel
-        const next = (cur + 23 + ((i * 7) % 11) - 5 + nails) % nails;
+      ctx.fillStyle = '#785a2c';
+      for (const [px, py] of nails) {
         ctx.beginPath();
-        ctx.moveTo(pts[cur][0], pts[cur][1]);
-        ctx.lineTo(pts[next][0], pts[next][1]);
-        ctx.stroke();
-        cur = next;
-      }
-      ctx.fillStyle = '#eab308';
-      for (const [nx, ny] of pts) {
-        ctx.beginPath();
-        ctx.arc(nx, ny, 2.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 1.4, 0, Math.PI * 2);
         ctx.fill();
       }
     };
 
     const drawDiceDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#d8e3e1' : '#0b1817';
+      // Matches real default: dual_bw (12-tone black + white dice) on slate #0c1214 in diagonal wave
+      ctx.fillStyle = isLight ? '#d9e0e2' : '#0c1214';
       ctx.fillRect(0, 0, w, h);
-      const cols = 14;
-      const rows = 8;
-      const size = Math.min(w * 0.78 / cols, h * 0.76 / rows);
+      const cols = 22;
+      const rows = 13;
+      const size = Math.min((w * 0.84) / cols, (h * 0.80) / rows);
       const ox = (w - cols * size) * 0.5;
       const oy = (h - rows * size) * 0.5;
       const pipMap: Record<number, Array<[number, number]>> = {
         1: [[0.5, 0.5]],
-        2: [[0.28, 0.28], [0.72, 0.72]],
-        3: [[0.28, 0.28], [0.5, 0.5], [0.72, 0.72]],
-        4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]],
-        5: [[0.28, 0.28], [0.72, 0.28], [0.5, 0.5], [0.28, 0.72], [0.72, 0.72]],
-        6: [[0.28, 0.24], [0.72, 0.24], [0.28, 0.5], [0.72, 0.5], [0.28, 0.76], [0.72, 0.76]],
+        2: [[0.26, 0.26], [0.74, 0.74]],
+        3: [[0.26, 0.26], [0.5, 0.5], [0.74, 0.74]],
+        4: [[0.26, 0.26], [0.74, 0.26], [0.26, 0.74], [0.74, 0.74]],
+        5: [[0.26, 0.26], [0.74, 0.26], [0.5, 0.5], [0.26, 0.74], [0.74, 0.74]],
+        6: [[0.26, 0.20], [0.74, 0.20], [0.26, 0.5], [0.74, 0.5], [0.26, 0.80], [0.74, 0.80]],
       };
-      const prog = ((tSec * 0.22) % 1.0);
+      const prog = ((tSec * 0.22) % 1.25);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const dx = (c / (cols - 1) - 0.5) * 2;
-          const dy = (r / (rows - 1) - 0.5) * 2;
-          const dist = Math.hypot(dx, dy * 1.15);
-          const settle = Math.max(0, Math.min(1, (prog * 1.5 - dist * 0.35)));
-          const pip = Math.max(1, Math.min(6, Math.round(dist * 4.5 + 1)));
+          const u = c / (cols - 1);
+          const v = r / (rows - 1);
+          const wave = u * 0.55 + v * 0.45;
+          const settle = Math.max(0, Math.min(1, (prog * 1.45 - wave) / 0.35));
+          // High-contrast portrait silhouette (light face/halo, dark hair/eyes/background)
+          const head = Math.hypot((u - 0.5) / 0.21, (v - 0.40) / 0.29);
+          const hair = Math.hypot((u - 0.5) / 0.25, (v - 0.34) / 0.26);
+          const shoulder = Math.hypot((u - 0.5) / 0.40, (v - 0.92) / 0.36);
+          const eyeL = Math.hypot((u - 0.43) / 0.055, (v - 0.41) / 0.045);
+          const eyeR = Math.hypot((u - 0.57) / 0.055, (v - 0.41) / 0.045);
+          let lum = 0.78 - v * 0.22;
+          if (shoulder < 1.0) lum = 0.24;
+          if (hair < 1.0) lum = 0.14;
+          if (head < 0.92) lum = 0.88 - head * 0.24;
+          if (eyeL < 0.9 || eyeR < 0.9) lum = 0.08;
+          const level = Math.max(0, Math.min(11, Math.round(lum * 11)));
+          const isLightDie = level >= 6;
+          const pip = isLightDie ? 12 - level : level + 1;
           const x = ox + c * size;
           const y = oy + r * size;
-          const flip = settle < 1 ? Math.abs(Math.cos((1 - settle) * Math.PI * 1.5)) : 1;
+          const flip = settle < 1 ? Math.max(0.25, Math.abs(Math.cos((1 - settle) * Math.PI * 1.2))) : 1;
           ctx.save();
           ctx.translate(x + size * 0.5, y + size * 0.5);
-          ctx.scale(Math.max(0.2, flip), 1);
-          ctx.fillStyle = '#f8f6ef';
-          ctx.beginPath();
-          ctx.roundRect(-size * 0.44, -size * 0.44, size * 0.88, size * 0.88, 5);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(20,184,166,0.35)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = '#111827';
+          ctx.scale(flip, 1);
+          ctx.fillStyle = isLightDie ? '#f4f0e7' : '#101217';
+          ctx.fillRect(-size * 0.47, -size * 0.47, size * 0.94, size * 0.94);
+          ctx.fillStyle = isLightDie ? '#0c0e12' : '#f7f5f0';
+          const pr = size * (pip === 6 ? 0.095 : 0.085);
           for (const [px, py] of pipMap[pip]) {
             ctx.beginPath();
-            ctx.arc((px - 0.5) * size * 0.82, (py - 0.5) * size * 0.82, size * 0.085, 0, Math.PI * 2);
+            ctx.arc((px - 0.5) * size * 0.82, (py - 0.5) * size * 0.82, pr, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
@@ -1062,126 +1114,226 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const drawRubikDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#f2ebf0' : '#120a10';
+      // Matches real default: square 1:1 rack of TRUE 3D cubes with adaptive_6 portrait palette + spin wave
+      ctx.fillStyle = isLight ? '#eee9ec' : '#0f0d12';
       ctx.fillRect(0, 0, w, h);
-      const pal = ['#ffffff', '#ffd500', '#b71234', '#ff5800', '#0046ad', '#009b48'];
-      const cols = 15;
-      const rows = 9;
-      const size = Math.min(w * 0.82 / cols, h * 0.78 / rows);
-      const ox = (w - cols * size) * 0.5;
-      const oy = (h - rows * size) * 0.5;
-      const prog = (tSec * 0.24) % 1.0;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const cx = ox + c * size;
-          const cy = oy + r * size;
-          const targetIdx = Math.abs(Math.floor(Math.hypot(c - 7, r - 4) * 1.1)) % 6;
-          const randIdx = (r * 7 + c * 13) % 6;
-          const wave = c / cols * 0.6 + r / rows * 0.4;
-          const locked = prog > wave * 0.8;
-          ctx.fillStyle = '#09090d';
-          ctx.fillRect(cx + 1, cy + 1, size - 2, size - 2);
-          ctx.fillStyle = pal[locked ? targetIdx : randIdx];
-          ctx.beginPath();
-          ctx.roundRect(cx + 3.5, cy + 3.5, size - 7, size - 7, 3.5);
-          ctx.fill();
+      const pal = ['#1a1625', '#4c1d95', '#be185d', '#f472b6', '#fbbf24', '#f8fafc'];
+      const n = 5; // 5x5 real 3x3 cubes = 15x15 stickers
+      const rack = Math.min(w * 0.54, h * 0.82);
+      const step = rack / n;
+      const ox = (w - rack) * 0.5;
+      const oy = (h - rack) * 0.5;
+
+      // Matte anodized frame
+      ctx.fillStyle = '#09090d';
+      ctx.fillRect(ox - 10, oy - 10, rack + 20, rack + 20);
+      ctx.strokeStyle = 'rgba(236,72,153,0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox - 10, oy - 10, rack + 20, rack + 20);
+
+      const prog = (tSec * 0.22) % 1.25;
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const wave = (r * n + c) / (n * n);
+          const spinT = Math.max(0, Math.min(1, (prog * 1.4 - wave * 0.7) / 0.35));
+          const sx = spinT < 1 ? Math.max(0.2, Math.abs(Math.cos((1 - spinT) * Math.PI))) : 1;
+          const cx = ox + (c + 0.5) * step;
+          const cy = oy + (r + 0.5) * step;
+          const cw = step - 3;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(sx, 1);
+          // 3D depth edge peeking out while rotating
+          ctx.fillStyle = '#18181f';
+          ctx.fillRect(-cw * 0.5, -cw * 0.5, cw, cw);
+
+          // 3x3 glossy stickers per cube
+          const st = cw / 3;
+          for (let sr = 0; sr < 3; sr++) {
+            for (let sc = 0; sc < 3; sc++) {
+              const u = (c * 3 + sc) / (n * 3 - 1);
+              const v = (r * 3 + sr) / (n * 3 - 1);
+              const dist = Math.hypot((u - 0.5) * 1.15, (v - 0.48) * 1.05);
+              const tIdx = spinT > 0.5 ? Math.min(5, Math.max(0, Math.round((1 - dist) * 5.6))) : ((r * 13 + c * 7 + sr * 5 + sc * 3) % 6);
+              ctx.fillStyle = pal[tIdx];
+              ctx.beginPath();
+              ctx.roundRect(-cw * 0.5 + sc * st + 1.5, -cw * 0.5 + sr * st + 1.5, st - 3, st - 3, 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
         }
       }
     };
 
     const drawDominoDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = isLight ? '#e4e6f0' : '#0c0e1c';
+      // Matches real Hevesh5 3-act cascade: maple gym floor, curved starter chain, pyramid splitter, dense color field
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, isLight ? '#d8c29e' : '#c6a77c');
+      grad.addColorStop(1, isLight ? '#c2a77d' : '#a8875b');
+      ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
-      const rows = 14;
-      const prog = (tSec * 0.26) % 1.0;
-      for (let i = 0; i < rows; i++) {
-        const u = i / (rows - 1);
-        const x = w * 0.1 + u * w * 0.8;
-        const baseY = h * 0.74;
-        const fall = Math.max(0, Math.min(1, (prog * 1.35 - u) * 3.5));
-        const ang = fall * 1.18;
-        ctx.save();
-        ctx.translate(x, baseY);
-        ctx.rotate(ang);
-        ctx.fillStyle = fall > 0.45 ? (i % 3 === 0 ? '#818cf8' : i % 2 === 0 ? '#f8fafc' : '#6366f1') : '#e2e8f0';
+
+      // Subtle gym wood plank lines
+      ctx.strokeStyle = 'rgba(84,56,28,0.16)';
+      ctx.lineWidth = 1;
+      for (let y = 0; y < h; y += 18) {
         ctx.beginPath();
-        ctx.roundRect(-9, -110, 18, 110, 4);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(15,23,42,0.45)';
-        ctx.lineWidth = 1.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
         ctx.stroke();
+      }
+
+      const prog = (tSec * 0.2) % 1.25;
+      // Act 1: curved starter S-chain on left
+      for (let i = 0; i < 16; i++) {
+        const u = i / 15;
+        const x = w * 0.08 + u * w * 0.2;
+        const y = h * 0.5 + Math.sin(u * Math.PI * 1.4) * h * 0.18;
+        const fallen = prog > u * 0.28;
+        ctx.fillStyle = fallen ? '#e2e8f0' : '#f8fafc';
+        ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+        ctx.lineWidth = 1;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(fallen ? 0.18 : 0);
+        ctx.fillRect(fallen ? 0 : -2.5, -9, fallen ? 11 : 5, 18);
         ctx.restore();
       }
-      ctx.fillStyle = 'rgba(99,102,241,0.18)';
-      ctx.fillRect(w * 0.06, h * 0.74, w * 0.88, 6);
+
+      // Act 2: pyramid fan splitter
+      for (let tier = 0; tier < 6; tier++) {
+        const cnt = tier + 1;
+        for (let j = 0; j < cnt; j++) {
+          const x = w * 0.29 + tier * (w * 0.032);
+          const y = h * 0.5 + (j - (cnt - 1) * 0.5) * 20 * (1 + tier * 0.2);
+          const fallen = prog > 0.25 + tier * 0.045;
+          ctx.fillStyle = fallen ? '#6366f1' : '#eef2ff';
+          ctx.fillRect(x, y - 4, fallen ? 10 : 4, 8);
+        }
+      }
+
+      // Act 3: dense color mosaic domino field
+      const cols = 22;
+      const rows = 18;
+      const fx = w * 0.5;
+      const fw = w * 0.44;
+      const fy = h * 0.14;
+      const fh = h * 0.72;
+      const cw = fw / cols;
+      const ch = fh / rows;
+      for (let c = 0; c < cols; c++) {
+        const wave = 0.46 + (c / cols) * 0.58;
+        const fallen = prog > wave;
+        for (let r = 0; r < rows; r++) {
+          const u = c / (cols - 1);
+          const v = r / (rows - 1);
+          const d = Math.hypot((u - 0.5) / 0.34, (v - 0.48) / 0.36);
+          const col =
+            d < 0.48 ? '#fde68a'
+              : d < 0.78 ? '#6366f1'
+                : d < 0.96 ? '#312e81'
+                  : (r + c) % 2 === 0 ? '#1e293b' : '#334155';
+          ctx.fillStyle = fallen ? col : '#f1f5f9';
+          ctx.fillRect(fx + c * cw, fy + r * ch + (fallen ? 1 : 0), cw - 1, fallen ? ch - 1 : ch * 0.55);
+        }
+      }
     };
 
     const drawAsciiDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = '#040b06';
+      // Matches real default: crisp classic ASCII characters (fxScanlines OFF) + 105 EFECTOS badge
+      ctx.fillStyle = '#040a06';
       ctx.fillRect(0, 0, w, h);
-      const glyphs = ' .:-=+*#%@01アイウエオカキ';
-      ctx.font = '700 13px Geist Mono, monospace';
+      const glyphs = ' .:-=+*#%@';
+      ctx.font = '600 12px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const cols = 42;
-      const rows = 20;
-      const prog = ((tSec * 0.25) % 1.15);
+      const cols = 48;
+      const rows = 22;
+      const prog = (tSec * 0.22) % 1.2;
       for (let r = 0; r < rows; r++) {
         const y = (r + 0.5) * (h / rows);
         for (let c = 0; c < cols; c++) {
           const x = (c + 0.5) * (w / cols);
-          const nx = (c / (cols - 1) - 0.5) * 2;
-          const ny = (r / (rows - 1) - 0.5) * 2;
-          const lum = Math.max(0, 1 - Math.hypot(nx * 1.1, ny * 0.95));
-          const waveLock = r / rows;
-          const locked = prog > waveLock;
+          const u = c / (cols - 1);
+          const v = r / (rows - 1);
+          const head = Math.hypot((u - 0.5) / 0.20, (v - 0.42) / 0.28);
+          const sh = Math.hypot((u - 0.5) / 0.34, (v - 0.92) / 0.32);
+          const lum = head < 1 ? Math.max(0.12, 1 - head * 0.72) : sh < 1 ? 0.42 : Math.max(0, 0.2 - Math.hypot(u - 0.5, v - 0.5) * 0.25);
+          const locked = prog > c / cols * 0.5 + r / rows * 0.4;
           const gi = locked
-            ? Math.min(glyphs.length - 1, Math.floor(lum * 10))
-            : Math.floor((tSec * 9 + c * 3 + r * 5) % glyphs.length);
+            ? Math.min(glyphs.length - 1, Math.floor(lum * (glyphs.length - 1)))
+            : Math.floor((tSec * 11 + c * 7 + r * 3) % glyphs.length);
           const ch = glyphs[gi];
           if (ch === ' ') continue;
           ctx.fillStyle = locked
-            ? `rgba(34,197,94,${(0.25 + lum * 0.75).toFixed(2)})`
-            : `rgba(74,222,128,${(0.18 + (((c * 13 + r * 7 + Math.floor(tSec * 8)) % 10) / 20)).toFixed(2)})`;
+            ? `rgba(34,197,94,${(0.28 + lum * 0.72).toFixed(2)})`
+            : `rgba(74,222,128,${(0.14 + (((c * 13 + r * 7) % 8) / 26)).toFixed(2)})`;
           ctx.fillText(ch, x, y);
         }
       }
-      // Subtle scanlines
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1.5);
+      ctx.fillStyle = 'rgba(4,10,6,0.78)';
+      ctx.fillRect(w - 134, 14, 120, 22);
+      ctx.strokeStyle = 'rgba(34,197,94,0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(w - 134, 14, 120, 22);
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.fillText('105 EFECTOS · CRT', w - 74, 25);
     };
 
     const drawFluidDemo = (tSec: number, w: number, h: number) => {
-      ctx.fillStyle = '#05080f';
+      // Matches real default: full-bleed PavelDoGreat chaotic HSV curl ribbons (no pulsing circle ring!)
+      ctx.fillStyle = '#03050a';
       ctx.fillRect(0, 0, w, h);
-      const blobs = [
-        { col: 'rgba(6,182,212,0.52)', ox: 0.34, oy: 0.45, ph: 0 },
-        { col: 'rgba(168,85,247,0.46)', ox: 0.64, oy: 0.52, ph: 1.8 },
-        { col: 'rgba(249,115,22,0.40)', ox: 0.5, oy: 0.36, ph: 3.1 },
-        { col: 'rgba(16,185,129,0.42)', ox: 0.45, oy: 0.64, ph: 4.5 },
+      const ribbons = [
+        { col: 'rgba(6,182,212,0.56)', amp: 95, freq: 2.3, ph: 0.0, y0: 0.36, lw: 38 },
+        { col: 'rgba(139,92,246,0.52)', amp: 105, freq: 1.9, ph: 1.7, y0: 0.56, lw: 44 },
+        { col: 'rgba(244,63,94,0.46)', amp: 85, freq: 2.6, ph: 3.2, y0: 0.44, lw: 34 },
+        { col: 'rgba(16,185,129,0.42)', amp: 72, freq: 2.1, ph: 4.8, y0: 0.64, lw: 30 },
+        { col: 'rgba(250,204,21,0.34)', amp: 60, freq: 3.1, ph: 2.3, y0: 0.32, lw: 22 },
       ];
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (const b of blobs) {
-        const bx = w * (b.ox + Math.sin(tSec * 0.75 + b.ph) * 0.14);
-        const by = h * (b.oy + Math.cos(tSec * 0.6 + b.ph * 1.2) * 0.16);
-        const rad = 120 + Math.sin(tSec * 0.9 + b.ph) * 28;
-        const g = ctx.createRadialGradient(bx, by, 10, bx, by, rad);
-        g.addColorStop(0, b.col);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
+      ctx.globalCompositeOperation = 'screen';
+      ctx.filter = 'blur(14px)';
+      ctx.lineCap = 'round';
+      for (const r of ribbons) {
+        ctx.strokeStyle = r.col;
+        ctx.lineWidth = r.lw;
         ctx.beginPath();
-        ctx.arc(bx, by, rad, 0, Math.PI * 2);
-        ctx.fill();
+        for (let i = 0; i <= 28; i++) {
+          const u = i / 28;
+          const x = u * w;
+          const curl =
+            Math.sin(u * Math.PI * r.freq + tSec * 0.85 + r.ph) * r.amp +
+            Math.cos(u * Math.PI * 3.7 - tSec * 0.6 + r.ph) * (r.amp * 0.32);
+          const y = h * r.y0 + curl * 0.55;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
       }
       ctx.restore();
-      // Subtle emerging ring silhouette
-      const reveal = (Math.sin(tSec * 0.8) * 0.5 + 0.5) * 0.65;
-      ctx.strokeStyle = `rgba(224,242,254,${reveal.toFixed(2)})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.5, 72, 0, Math.PI * 2);
-      ctx.stroke();
+      // Subtle specular bright core wisps
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(224,242,254,0.28)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        for (let i = 0; i <= 32; i++) {
+          const u = i / 32;
+          const x = u * w;
+          const y =
+            h * (0.35 + k * 0.14) +
+            Math.sin(u * Math.PI * (2.4 + k * 0.5) + tSec * (0.9 + k * 0.15) + k * 2.1) * 44;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     };
 
     const drawAt = (tSec: number) => {

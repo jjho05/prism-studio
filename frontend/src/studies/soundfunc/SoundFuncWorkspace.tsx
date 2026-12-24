@@ -210,7 +210,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}
-          onExportVideo={() => void engine.exportVideo(videoFormat)}
+          onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
         <main

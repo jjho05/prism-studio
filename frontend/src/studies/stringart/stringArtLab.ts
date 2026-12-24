@@ -106,7 +106,7 @@ function createStringArtRenderer(): LabRendererHandle {
         sourceCanvas: ctx.processed.preparedCanvas,
         nailCount: Number(params.nailCount ?? 220),
         lineCount: Number(params.lineCount ?? 2600),
-        frame: (params.frame as StringArtFrame) || 'circle',
+        frame: (params.frame as StringArtFrame) || 'rect_auto',
         mode: (params.mode as StringArtMode) || 'black_on_white',
         solverMode: (params.solverMode as StringArtSolverMode) || 'avg',
         contrastBoost: Number(params.contrast ?? 1.25),

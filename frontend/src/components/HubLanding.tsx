@@ -28,31 +28,17 @@ interface HubLandingProps {
   onOpenStudy: (studyId: StudyId, withStagedImage: boolean) => void;
 }
 
-const STUDY_CAPABILITIES: Record<StudyId, string[]> = {
-  fourier: ['FFT 2D · Epiciclos', 'Curvas y Foto HD', 'MP4 · MOV · WebM'],
-  pixelcut: ['Hasta 16,384 px', 'Cuchillo 3D · ASMR', '9:16 · 1:1 · 16:9'],
-  paintstroke: ['4 técnicas · Óleo', 'Caballete 3D', '0 → 100% fluido'],
-  soundfunc: ['YouTube · MP3 · MIDI', 'Fórmulas en vivo', 'Synth · Mezcla 1080p'],
-  mural: ['~16,000 casas 3D', 'Órbita + Pintado', 'Halo · 4 atmósferas'],
-  stringart: ['120–300 clavos', 'Mono o Hilo RGB', 'Cuerda pulsada'],
-  dicemosaic: ['Hasta 18,000 dados', 'Bicolor 12 tonos', 'Shader SDF · ASMR'],
-  rubikmosaic: ['Cubos 3×3 glossy', 'Paleta WCA 6 col', 'Ola de rotación'],
-  dominomosaic: ['Caída física 72°', 'Color / Dos tonos', 'Cascada ASMR'],
-  ascii: ['Matrix Katakana', 'CRT + Scanlines', 'Verde · Ámbar · Color'],
-  fluid: ['Navier-Stokes GPU', 'Vórtices y humo', 'Loop infinito 1080p'],
-};
-
 const MARQUEE_ITEMS: ReadonlyArray<string> = [
-  'FOURIER FFT 2D',
-  'PIXELCUT 2ⁿ CORTES',
-  'PAINTSTROKE ÓLEO 3D',
+  'FOURIER · FFT 2D',
+  'PIXELCUT 3D · 16,384 PX',
+  'PAINTSTROKE 3D · ÓLEO IMPASTO',
   'SOUNDFUNC · AUDIO A FÓRMULAS',
-  'MACROMURAL 3D · SIERRA ANAMÓRFICA',
-  'STRINGART · HILORAMA',
-  'DICEMOSAIC 3D · DADOS 1–6',
-  'RUBIKMOSAIC 3D · 6 COLORES',
-  'DOMINOMOSAIC 3D · CASCADA',
-  'MATRIXASCII · TERMINAL CRT',
+  'MACROMURAL 3D · ~16,000 CASAS',
+  'STRINGART · BASTIDOR ADAPTADO',
+  'DICEMOSAIC 3D · BICOLOR 12 TONOS',
+  'RUBIKMOSAIC 3D · CUBOS 3×3 REALES',
+  'DOMINOMOSAIC 3D · CASCADA PIRAMIDAL',
+  'MATRIXASCII · 105 EFECTOS Y CRT',
   'FLUIDREVEAL · NAVIER-STOKES GPU',
   'PROCESAMIENTO 100% LOCAL',
 ];
@@ -61,25 +47,25 @@ const PIPELINE_STEPS: ReadonlyArray<{ step: string; title: string; desc: string;
   {
     step: '01',
     title: 'Ingesta universal',
-    desc: 'Carga imágenes (PNG/SVG), pega con Cmd/Ctrl+V o ingresa música vía MP3, MIDI, captura de pestaña y YouTube en local.',
+    desc: 'Arrastra PNG/JPG/SVG, pega con Cmd/Ctrl+V o ingresa audio vía MP3, WAV, MIDI, captura de pestaña y YouTube.',
     tag: 'IMG · MP3 · MIDI · YT',
   },
   {
     step: '02',
     title: 'Encuadre y análisis',
-    desc: 'Adapta proporciones o recorta fragmentos musicales con detector automático de BPM, escala y cuentagotas.',
-    tag: 'VISTA PREVIA / DSP',
+    desc: 'Adapta proporciones, quita fondos con cuentagotas o recorta fragmentos musicales con detector automático de BPM.',
+    tag: 'VISTA PREVIA · DSP',
   },
   {
     step: '03',
-    title: 'Síntesis en vivo',
-    desc: 'Epiciclos de Fourier, cortes 3D en PixelCut, pinceladas en PaintStroke o ecuaciones sonoras en SoundFunc.',
-    tag: 'WEBGL + AUDIO + 2D',
+    title: 'Síntesis en 11 motores',
+    desc: 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubos 3×3, dominó, 105 efectos ASCII, fluidos y fórmulas.',
+    tag: 'WEBGL · 2D · AUDIO',
   },
   {
     step: '04',
     title: 'Salida multiformato',
-    desc: 'Ajusta velocidad, timbre o bucle y exporta sin compresión de servidor en 1080p MP4, MOV, WebM o PNG.',
+    desc: 'Ajusta ritmo, pausa final y audio ASMR; exporta en local en 1080p MP4, MOV, WebM, WAV o PNG sin subir archivos.',
     tag: '1080P · AUDIO SYNC',
   },
 ];
@@ -94,18 +80,18 @@ const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: st
   {
     num: '01',
     title: 'Pegar imagen desde el portapapeles',
-    detail: 'Funciona desde el Inicio o dentro de cualquier estudio activo',
+    detail: 'Funciona desde el Inicio o dentro de cualquier estudio de imagen activo',
     keys: 'CMD / CTRL + V',
   },
   {
     num: '02',
     title: 'Arrastrar y soltar archivos o URLs',
-    detail: 'Compatible con archivos del Finder o imágenes arrastradas de otra pestaña',
+    detail: 'Compatible con archivos locales o imágenes arrastradas desde otra pestaña',
     keys: 'DRAG & DROP',
   },
   {
     num: '03',
-    title: 'Borrado de fondo por color',
+    title: 'Borrado de fondo por cuentagotas',
     detail: 'Haz clic en la Vista previa para eliminar el fondo con tolerancia ajustable',
     keys: 'CUENTAGOTAS',
   },
@@ -117,11 +103,19 @@ const WORKFLOW_SHORTCUTS: ReadonlyArray<{ num: string; title: string; detail: st
   },
   {
     num: '05',
-    title: 'Cruzar imagen entre estudios',
-    detail: 'Envía la imagen actual hacia otro motor sin perder tu sesión en curso',
+    title: 'Enviar imagen entre estudios',
+    detail: 'Cruza la imagen actual hacia cualquiera de los 10 motores sin perder tu sesión',
     keys: 'ENVIAR IMAGEN ↗',
   },
 ];
+
+/** Short crisp chips derived directly from brand.ts STUDY_CATALOG (single source of truth). */
+function getCardChips(highlights: ReadonlyArray<string>): string[] {
+  return highlights.slice(0, 3).map((h) => {
+    const clean = h.split('(')[0].trim();
+    return clean.length > 34 ? `${clean.slice(0, 31).trim()}…` : clean;
+  });
+}
 
 export const HubLanding: React.FC<HubLandingProps> = ({
   resolvedTheme,
@@ -139,20 +133,24 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   const [showUrlBar, setShowUrlBar] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'all' | StudyCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredId, setHoveredId] = useState<StudyId | null>(null);
+
   const normalizedQ = searchQuery.trim().toLowerCase();
-  const visibleStudies = STUDY_CATALOG.filter((s) => {
-    if (activeCategory !== 'all' && s.category !== activeCategory) return false;
-    if (!normalizedQ) return true;
-    const caps = STUDY_CAPABILITIES[s.id].join(' ').toLowerCase();
-    return (
-      s.name.toLowerCase().includes(normalizedQ) ||
-      s.shortName.toLowerCase().includes(normalizedQ) ||
-      s.badge.toLowerCase().includes(normalizedQ) ||
-      s.tagline.toLowerCase().includes(normalizedQ) ||
-      s.description.toLowerCase().includes(normalizedQ) ||
-      caps.includes(normalizedQ)
-    );
-  });
+  const visibleStudies = STUDY_CATALOG.map((study, index) => ({ study, catalogIndex: index + 1 })).filter(
+    ({ study }) => {
+      if (activeCategory !== 'all' && study.category !== activeCategory) return false;
+      if (!normalizedQ) return true;
+      const hi = study.highlights.join(' ').toLowerCase();
+      return (
+        study.name.toLowerCase().includes(normalizedQ) ||
+        study.shortName.toLowerCase().includes(normalizedQ) ||
+        study.badge.toLowerCase().includes(normalizedQ) ||
+        study.tagline.toLowerCase().includes(normalizedQ) ||
+        study.description.toLowerCase().includes(normalizedQ) ||
+        hi.includes(normalizedQ)
+      );
+    },
+  );
 
   const loadSrcAsCanvas = useCallback(
     async (src: string, name: string, crossOrigin = false) => {
@@ -180,7 +178,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
     async (file: File) => {
       const url = URL.createObjectURL(file);
       try {
-        await loadSrcAsCanvas(url, file.name);
+        await loadSrcAsCanvas(url, file.name || 'imagen.png', false);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -189,74 +187,64 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   );
 
   const handleUrl = useCallback(
-    async (raw: string) => {
-      const clean = unwrapClientImageUrl(raw.trim());
-      if (!clean) return;
-      const isDataUrl = /^data:image\//i.test(clean);
-      const label = isDataUrl
-        ? 'imagen_portapapeles.png'
-        : clean.split('/').pop()?.split('?')[0] || 'imagen_url.png';
-      try {
-        await loadSrcAsCanvas(clean, label, !isDataUrl);
-      } catch {
-        if (!isDataUrl && /^https?:\/\//i.test(clean)) {
-          try {
-            const resp = await fetch(clean, { mode: 'cors' });
-            if (!resp.ok) throw new Error('Error al descargar URL.');
-            const blob = await resp.blob();
-            await handleFile(new File([blob], label, { type: blob.type || 'image/png' }));
-            return;
-          } catch {
-            // Fall through to readable CORS error
-          }
-        }
-        throw new Error('URL bloqueada por CORS o inválida; descarga la foto o pégala con Cmd/Ctrl+V.');
+    async (rawUrl: string) => {
+      const clean = unwrapClientImageUrl(rawUrl);
+      if (!clean) {
+        throw new Error('Ingresa un enlace HTTP/HTTPS o data:image válido.');
       }
+      if (clean.startsWith('data:image/')) {
+        await loadSrcAsCanvas(clean, 'imagen_url.png', false);
+        setUrlVal('');
+        setShowUrlBar(false);
+        return;
+      }
+      await loadSrcAsCanvas(clean, 'imagen_url.png', true);
+      setUrlVal('');
+      setShowUrlBar(false);
     },
-    [handleFile, loadSrcAsCanvas],
+    [loadSrcAsCanvas],
   );
 
   const { isDraggingOver, dropError, clearDropError, setDropError } = useGlobalImageDrop({
     enabled: true,
-    onFile: handleFile,
-    onUrl: handleUrl,
+    onFile: (f) => {
+      void handleFile(f).catch((err) => {
+        setDropError(err instanceof Error ? err.message : 'No se pudo cargar el archivo.');
+      });
+    },
+    onUrl: (u) => {
+      void handleUrl(u).catch((err) => {
+        setDropError(err instanceof Error ? err.message : 'La URL bloquea acceso CORS; copia y pega la imagen.');
+      });
+    },
     ignoreUrlInputId: 'hubImageUrlInput',
   });
 
-  const handleFileSafe = useCallback(
-    (file: File) => {
-      setDropError(null);
-      void handleFile(file).catch((err) => {
-        setDropError(err instanceof Error ? err.message : 'No se pudo leer esa imagen.');
-      });
-    },
-    [handleFile, setDropError],
-  );
+  const handleFileSafe = (file: File) => {
+    void handleFile(file).catch((err) => {
+      setDropError(err instanceof Error ? err.message : 'No se pudo cargar el archivo.');
+    });
+  };
 
-  const handleUrlSafe = useCallback(
-    (raw: string) => {
-      if (!raw.trim()) return;
-      setDropError(null);
-      void handleUrl(raw)
-        .then(() => {
-          setUrlVal('');
-          setShowUrlBar(false);
-        })
-        .catch((err) => {
-          setDropError(err instanceof Error ? err.message : 'No se pudo cargar ese enlace.');
-        });
-    },
-    [handleUrl, setDropError],
-  );
+  const handleUrlSafe = (raw: string) => {
+    void handleUrl(raw).catch((err) => {
+      setDropError(err instanceof Error ? err.message : 'No se pudo cargar el enlace (CORS).');
+    });
+  };
 
   const handlePasteButton = useCallback(() => {
-    setDropError(null);
     void readClipboardImageOrUrl({
-      onBlob: async (blob, mime) => {
-        const ext = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
-        await handleFile(new File([blob], `pegado.${ext}`, { type: mime || 'image/png' }));
+      onBlob: (blob, mimeType) => {
+        const f = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
+        void handleFile(f).catch((err) => {
+          setDropError(err instanceof Error ? err.message : 'No se pudo pegar la imagen.');
+        });
       },
-      onUrl: (url) => handleUrl(url),
+      onUrl: (url) => {
+        void handleUrl(url).catch((err) => {
+          setDropError(err instanceof Error ? err.message : 'No se pudo cargar el enlace pegado.');
+        });
+      },
       onError: (msg) => setDropError(msg),
     });
   }, [handleFile, handleUrl, setDropError]);
@@ -272,6 +260,9 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
+
+  const hoveredStudy = hoveredId ? STUDY_CATALOG.find((s) => s.id === hoveredId) ?? null : null;
+  const showIntakeTile = activeCategory === 'all' && !normalizedQ;
 
   return (
     <div ref={containerRef} className="hub-landing">
@@ -292,177 +283,113 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         </div>
       )}
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,.svg"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleFileSafe(f);
+          e.target.value = '';
+        }}
+      />
+
       <div className="hub-frame">
-        {/* Flagship Hero with Subtle Spectral Wave Backdrop */}
-        <section className="hub-hero-grid" aria-label="Resumen de la suite">
+        {/* Flagship Editorial Hero (ArtCraft + Rive inspired) */}
+        <section className="hub-hero-editorial" aria-label="Resumen de la suite">
           <PrismAmbientCanvas isLight={resolvedTheme === 'light'} />
 
-          <div className="hub-hero-left">
-            <div className="hub-hero-top">
-              <h1 className="hub-title">
-                Imagen y sonido en once{' '}
-                <em>simulaciones.</em>
-              </h1>
-              <p className="hub-subtitle">
-                Transforma imágenes en epiciclos, bloques cortados, óleo 3D, macromurales,
-                hilorama, dados, cubos 3×3, dominó, lluvia ASCII o fluidos WebGL — y convierte
-                música en ecuaciones sonoras.
-              </p>
+          <div className="hub-hero-center">
+            <span className="hub-hero-eyebrow">
+              SUITE CREATIVA LOCAL · {STUDY_CATALOG.length} MOTORES
+            </span>
+            <h1 className="hub-hero-wordmark">
+              {STUDIO_BRAND.name}<em>.</em>
+            </h1>
+            <p className="hub-hero-lead">
+              Convierte imágenes y sonido en simulaciones 2D/3D de alta retención.
+              Sesiones independientes, cero servidores y exportación directa en 1080p.
+            </p>
 
-              <div className="hub-hero-actions">
-                <button type="button" className="hub-hero-btn-primary" onClick={scrollToStudies}>
-                  <span>Explorar estudios</span>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12l7 7 7-7" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="hub-hero-btn-ghost"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <span>Cargar imagen base</span>
-                </button>
-              </div>
+            <div className="hub-hero-actions">
+              <button type="button" className="hub-hero-btn-primary" onClick={scrollToStudies}>
+                <span>Explorar estudios</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12l7 7 7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="hub-hero-btn-ghost"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <span>{stagedImage ? 'Cambiar imagen base' : 'Cargar imagen base'}</span>
+              </button>
             </div>
 
-            <dl className="hub-meta-strip">
-              <div className="hub-meta-cell">
-                <dt>{String(STUDY_CATALOG.length).padStart(2, '0')}</dt>
-                <dd>Motores independientes</dd>
-              </div>
-              <div className="hub-meta-cell">
-                <dt>16,384 px</dt>
-                <dd>Resolución exponencial 2ⁿ</dd>
-              </div>
-              <div className="hub-meta-cell">
-                <dt>100% Local</dt>
-                <dd>MP4 · MOV · WebM · PNG</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="hub-hero-right">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*,.svg"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleFileSafe(f);
-                e.target.value = '';
-              }}
-            />
-
-            <div className="hub-intake-head">
-              <span className="hub-hud-label">ENTRADA RÁPIDA</span>
-              <span className="hub-hud-muted">CMD+V / DROP</span>
-            </div>
-
-            {!stagedImage ? (
-              <div className="hub-drop-card">
-                <div
-                  className="hub-drop-trigger"
-                  onClick={() => fileInputRef.current?.click()}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                >
-                  <strong>Arrastra o pega una imagen</strong>
-                  <span>PNG, JPG, WebP o SVG · lista para abrir en los 10 estudios de imagen</span>
-                </div>
-                <div className="hub-drop-actions">
-                  <button
-                    type="button"
-                    className="hub-mini-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                    <span>Archivo</span>
-                  </button>
-                  <button type="button" className="hub-mini-btn" onClick={handlePasteButton}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="8" y="2" width="8" height="4" rx="1" />
-                      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                    </svg>
-                    <span>Pegar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`hub-mini-btn ${showUrlBar ? 'is-active' : ''}`}
-                    onClick={() => setShowUrlBar((v) => !v)}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                    </svg>
-                    <span>URL</span>
-                  </button>
-                </div>
-                {showUrlBar && (
-                  <div className="hub-url-row">
-                    <input
-                      id="hubImageUrlInput"
-                      type="url"
-                      aria-label="Enlace URL de imagen"
-                      className="hub-url-input"
-                      placeholder="https://ejemplo.com/imagen.png"
-                      value={urlVal}
-                      onChange={(e) => setUrlVal(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && urlVal.trim()) {
-                          e.preventDefault();
-                          handleUrlSafe(urlVal);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="hub-mini-btn is-accent"
-                      disabled={!urlVal.trim()}
-                      onClick={() => handleUrlSafe(urlVal)}
-                    >
-                      Cargar
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="hub-staged-card">
-                <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-thumb" />
-                <div className="hub-staged-info">
-                  <span className="hub-staged-tag">LISTA PARA ENVIAR</span>
-                  <strong title={stagedImage.name}>{stagedImage.name}</strong>
-                  <span className="hub-staged-dims">
-                    {stagedImage.canvas.width}×{stagedImage.canvas.height} px
-                  </span>
-                </div>
+            {stagedImage && (
+              <div className="hub-hero-staged-pill">
+                <img src={stagedThumbUrl} alt={stagedImage.name} />
+                <span>
+                  <strong>{stagedImage.name}</strong> · {stagedImage.canvas.width}×{stagedImage.canvas.height}
+                </span>
                 <button
                   type="button"
-                  className="hub-mini-btn"
+                  aria-label="Quitar imagen base"
                   onClick={onClearStagedImage}
-                  title="Quitar imagen preparada"
-                  aria-label="Quitar imagen preparada"
                 >
-                  <CloseIcon size={12} />
+                  <CloseIcon size={11} />
                 </button>
               </div>
             )}
 
-            <p className="hub-intake-note">
-              Si no cargas imagen aquí, cada estudio inicia en blanco con carga, pegado y ejemplos
-              listos en un clic.
+            <p className="hub-hero-specs">
+              {STUDY_CATALOG.length} MOTORES · 16,384 PX MAX · 105 EFECTOS ASCII · MP4 · MOV · WEBM · WAV · PNG
             </p>
+          </div>
+
+          {/* Interactive 11-icon Launch Dock */}
+          <div className="hub-launch-dock-wrap" aria-label="Acceso rápido a los 11 estudios">
+            <div className="hub-launch-dock">
+              {STUDY_CATALOG.map((study) => {
+                const activeSession = sessionActiveMap[study.id];
+                return (
+                  <button
+                    key={study.id}
+                    type="button"
+                    className="hub-dock-tile"
+                    style={{ '--study-accent': study.accent } as React.CSSProperties}
+                    title={`${study.name} — ${study.badge}`}
+                    aria-label={`Abrir ${study.name}`}
+                    onMouseEnter={() => setHoveredId(study.id)}
+                    onMouseLeave={() => setHoveredId(null)}
+                    onFocus={() => setHoveredId(study.id)}
+                    onBlur={() => setHoveredId(null)}
+                    onClick={() => onOpenStudy(study.id, Boolean(stagedImage && study.inputKind === 'image'))}
+                  >
+                    <span
+                      className="hub-dock-squircle"
+                      style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
+                    >
+                      <StudyLogoIcon id={study.id} size={20} />
+                      {activeSession && <span className="hub-dock-live-dot" aria-hidden="true" />}
+                    </span>
+                    <span className="hub-dock-label">{study.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="hub-dock-caption" aria-live="polite">
+              {hoveredStudy ? (
+                <>
+                  <strong style={{ color: hoveredStudy.accent }}>{hoveredStudy.name}</strong>
+                  <span> · {hoveredStudy.badge}</span>
+                </>
+              ) : (
+                <span>Haz clic en cualquier icono para abrir el laboratorio · Cmd/Ctrl+V para pegar imagen</span>
+              )}
+            </div>
           </div>
         </section>
 
@@ -478,7 +405,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
         </div>
 
-        {/* Section 01: Estudios Disponibles */}
+        {/* Section 01: 3×4 Architectural Hairline Grid (11 studies + 1 interactive intake tile = zero orphan!) */}
         <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
           <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES ({visibleStudies.length})</span>
           <div className="hub-section-controls">
@@ -535,7 +462,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
         </div>
 
-        {visibleStudies.length === 0 && (
+        {visibleStudies.length === 0 ? (
           <div className="hub-empty-filter">
             <p>No hay estudios que coincidan con «{searchQuery}».</p>
             <button
@@ -549,93 +476,193 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               Ver los {STUDY_CATALOG.length} estudios
             </button>
           </div>
-        )}
-
-        <section className="hub-cards-grid" aria-label="Estudios disponibles">
-          {visibleStudies.map((study, idx) => {
-            const hasSession = sessionActiveMap[study.id];
-            const caps = STUDY_CAPABILITIES[study.id];
-            return (
-              <article
-                key={study.id}
-                className="hub-card"
-                style={{ '--study-accent': study.accent } as React.CSSProperties}
-              >
-                <div className="hub-card-topmeta">
-                  <span className="hub-hud-label">
-                    {String(idx + 1).padStart(2, '0')} // {study.shortName.toUpperCase()}
-                  </span>
-                  <span className="hub-hud-muted">{study.badge}</span>
-                </div>
-
-                <div className="hub-card-preview-wrap">
-                  <StudyCardPreview studyId={study.id} isLight={resolvedTheme === 'light'} />
-                </div>
-
-                <div className="hub-card-body">
-                  <div className="hub-card-head">
-                    <span
-                      className="hub-card-app-icon"
-                      style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
-                    >
-                      <StudyLogoIcon id={study.id} size={22} />
+        ) : (
+          <section className="hub-cards-grid" aria-label="Estudios disponibles">
+            {visibleStudies.map(({ study, catalogIndex }) => {
+              const hasSession = sessionActiveMap[study.id];
+              const chips = getCardChips(study.highlights);
+              return (
+                <article
+                  key={study.id}
+                  className="hub-card"
+                  style={{ '--study-accent': study.accent } as React.CSSProperties}
+                >
+                  <div className="hub-card-topmeta">
+                    <span className="hub-hud-label">
+                      {String(catalogIndex).padStart(2, '0')} // {study.shortName.toUpperCase()}
                     </span>
-                    <div className="hub-card-titles">
-                      <h2>{study.name}</h2>
-                      <p className="hub-card-tagline">{study.tagline}</p>
+                    <span className="hub-card-meta-right">
+                      {hasSession && (
+                        <span className="hub-session-badge" title="Tienes una sesión abierta en este lab">
+                          <span className="hub-session-dot" aria-hidden="true" />
+                          Activa
+                        </span>
+                      )}
+                      <span className="hub-hud-muted">{study.badge}</span>
+                    </span>
+                  </div>
+
+                  <div className="hub-card-preview-wrap">
+                    <StudyCardPreview studyId={study.id} isLight={resolvedTheme === 'light'} />
+                  </div>
+
+                  <div className="hub-card-body">
+                    <div className="hub-card-head">
+                      <span
+                        className="hub-card-app-icon"
+                        style={{ background: STUDY_ACCENT_GRADIENT[study.id] }}
+                      >
+                        <StudyLogoIcon id={study.id} size={20} />
+                      </span>
+                      <div className="hub-card-titles">
+                        <h2>{study.name}</h2>
+                        <p className="hub-card-tagline">{study.tagline}</p>
+                      </div>
+                    </div>
+
+                    <p className="hub-card-desc">{study.description}</p>
+
+                    <div className="hub-cap-list" aria-label="Capacidades">
+                      {chips.map((chip) => (
+                        <span key={chip} className="hub-cap-chip">
+                          {chip}
+                        </span>
+                      ))}
                     </div>
                   </div>
 
-                  <p className="hub-card-desc">{study.description}</p>
-
-                  <div className="hub-cap-list" aria-label="Capacidades">
-                    {caps.map((cap) => (
-                      <span key={cap} className="hub-cap-chip">
-                        {cap}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="hub-card-footer">
-                  {stagedImage && study.inputKind === 'image' ? (
-                    <div className="hub-card-dual-actions">
+                  <div className="hub-card-footer">
+                    {stagedImage && study.inputKind === 'image' ? (
+                      <div className="hub-card-dual-actions">
+                        <button
+                          type="button"
+                          className="hub-card-cta"
+                          onClick={() => onOpenStudy(study.id, true)}
+                        >
+                          <span>Abrir con imagen</span>
+                          <span aria-hidden="true">↗</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="hub-card-secondary"
+                          onClick={() => onOpenStudy(study.id, false)}
+                          title="Entrar sin reemplazar lo que ya tenías en este estudio"
+                        >
+                          Solo abrir
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         className="hub-card-cta"
-                        onClick={() => onOpenStudy(study.id, true)}
-                      >
-                        <span>Abrir con imagen</span>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M5 12h14M13 5l7 7-7 7" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="hub-card-secondary"
                         onClick={() => onOpenStudy(study.id, false)}
-                        title="Entrar sin reemplazar lo que ya tenías en este estudio"
                       >
-                        Solo abrir
+                        <span>{hasSession ? `Volver a ${study.shortName}` : `Abrir ${study.shortName}`}</span>
+                        <span aria-hidden="true">↗</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+
+            {/* 12th Cell — completes symmetrical 3×4 hairline grid on wide desktop */}
+            {showIntakeTile && (
+              <article className="hub-card hub-intake-cell" aria-label="Preparar imagen base">
+                <div className="hub-card-topmeta">
+                  <span className="hub-hud-label">12 // ENTRADA RÁPIDA</span>
+                  <span className="hub-hud-muted">CMD+V · DROP</span>
+                </div>
+
+                <div className="hub-intake-cell-body">
+                  {!stagedImage ? (
+                    <>
+                      <div
+                        className="hub-drop-trigger hub-drop-trigger-tall"
+                        onClick={() => fileInputRef.current?.click()}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            fileInputRef.current?.click();
+                          }
+                        }}
+                      >
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="4" width="18" height="16" rx="2" />
+                          <circle cx="8.5" cy="9.5" r="1.5" />
+                          <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19" />
+                        </svg>
+                        <strong>Prepara una imagen base</strong>
+                        <span>
+                          Arrastra PNG/JPG/WebP/SVG o pega aquí para abrirla directo en cualquiera de
+                          los 10 motores de imagen.
+                        </span>
+                      </div>
+                      <div className="hub-drop-actions">
+                        <button type="button" className="hub-mini-btn" onClick={() => fileInputRef.current?.click()}>
+                          Archivo
+                        </button>
+                        <button type="button" className="hub-mini-btn" onClick={handlePasteButton}>
+                          Pegar
+                        </button>
+                        <button
+                          type="button"
+                          className={`hub-mini-btn ${showUrlBar ? 'is-active' : ''}`}
+                          onClick={() => setShowUrlBar((v) => !v)}
+                        >
+                          URL
+                        </button>
+                      </div>
+                      {showUrlBar && (
+                        <div className="hub-url-row">
+                          <input
+                            id="hubImageUrlInput"
+                            type="url"
+                            aria-label="Enlace URL de imagen"
+                            className="hub-url-input"
+                            placeholder="https://ejemplo.com/imagen.png"
+                            value={urlVal}
+                            onChange={(e) => setUrlVal(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && urlVal.trim()) {
+                                e.preventDefault();
+                                handleUrlSafe(urlVal);
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="hub-mini-btn is-accent"
+                            disabled={!urlVal.trim()}
+                            onClick={() => handleUrlSafe(urlVal)}
+                          >
+                            Cargar
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="hub-staged-card hub-staged-card-col">
+                      <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-preview" />
+                      <div className="hub-staged-info">
+                        <span className="hub-staged-tag">LISTA PARA LOS 10 MOTORES</span>
+                        <strong title={stagedImage.name}>{stagedImage.name}</strong>
+                        <span className="hub-staged-dims">
+                          {stagedImage.canvas.width}×{stagedImage.canvas.height} px
+                        </span>
+                      </div>
+                      <button type="button" className="hub-mini-btn" onClick={onClearStagedImage}>
+                        Quitar imagen
                       </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="hub-card-cta"
-                      onClick={() => onOpenStudy(study.id, false)}
-                    >
-                      <span>{hasSession ? `Volver a ${study.shortName}` : `Abrir ${study.shortName}`}</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M5 12h14M13 5l7 7-7 7" />
-                      </svg>
-                    </button>
                   )}
                 </div>
               </article>
-            );
-          })}
-        </section>
+            )}
+          </section>
+        )}
 
         {/* Section 02: Flujo y Pipeline */}
         <div className="hub-section-bar">
@@ -706,11 +733,11 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
         </section>
 
-        {/* Flagship Footer */}
+        {/* Architectural Directory Footer (ArtCraft-inspired) */}
         <footer className="hub-bottom-footer">
           <div className="hub-footer-left">
             <span className="hub-footer-brand">{STUDIO_BRAND.name}</span>
-            <span className="hub-hud-muted">PROCESAMIENTO Y EXPORTACIÓN EN NAVEGADOR</span>
+            <span className="hub-hud-muted">PROCESAMIENTO Y EXPORTACIÓN 100% EN TU NAVEGADOR</span>
           </div>
           <div className="hub-footer-links">
             {STUDY_CATALOG.map((study) => (

@@ -97,6 +97,7 @@ interface StudioInspectorShellProps {
   onReset?: () => void;
   isBusy?: boolean;
   hasSource?: boolean;
+  canExportVideo?: boolean;
   exporting?: boolean;
   exportProgress?: number;
   videoFormat?: SharedVideoFormat;
@@ -127,6 +128,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   onReset,
   isBusy = false,
   hasSource = false,
+  canExportVideo,
   exporting = false,
   exportProgress = 0,
   videoFormat = 'mp4',
@@ -140,6 +142,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   children,
 }) => {
   const canExportTab = Boolean(onExportPng && onExportVideo);
+  const videoEnabled = canExportVideo ?? hasSource;
 
   return (
     <aside className="sidebar macos-sidebar" aria-label={`Inspector de ${displayName}`}>
@@ -253,7 +256,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                 <button
                   type="button"
                   className="macos-btn macos-w-full is-accent"
-                  disabled={!hasSource}
+                  disabled={!exporting && (!videoEnabled || isBusy)}
                   onClick={() => onExportVideo?.()}
                 >
                   {exporting

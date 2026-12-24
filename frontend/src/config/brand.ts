@@ -85,7 +85,7 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
       'Toma tu imagen sobre un bloque 3D y la subdivide ronda por ronda (1, 2, 4, 8… hasta 16,384 píxeles) con cortes animados y audio táctil ASMR.',
     highlights: [
       'Hasta 128×128 (16,384 bloques) con cuchillo 3D',
-      'Jabón, arcilla, cristal o madera con mesa y jardín',
+      'Jabón Glossy, Arcilla Mate, Mármol o Pastel',
       'Encuadre completo, quita-fondo e idioma visual TikTok',
     ],
     idealFor: 'Videos cortos de "adivina la imagen", retos virales y reveals por rondas',

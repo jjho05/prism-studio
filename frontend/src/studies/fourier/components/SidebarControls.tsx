@@ -190,9 +190,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasImage}
       isBusy={isBusy}
-      hasSource={snapshot.hasImage}
+      hasSource={snapshot.hasImage || snapshot.activeViewTab === 'waves'}
+      canExportVideo={snapshot.hasGenerated}
       exporting={snapshot.isRecording}
-      exportProgress={parseInt(snapshot.recordText.match(/\d+/)?.[0] || '0', 10)}
+      exportProgress={parseInt(snapshot.recordText.match(/(\d+)\s*%/)?.[1] || '0', 10)}
       videoFormat={videoFormat}
       onChangeVideoFormat={onChangeVideoFormat}
       onExportPng={onExportPng}

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { CloseIcon } from './brandIcons';
 
 export interface PendingSourceAction {
@@ -31,6 +31,8 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   onSavePngAndContinue,
   onExportVideoInstead,
 }) => {
+  const titleId = useId();
+  const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const isBusyRef = useRef(isBusy);
@@ -118,8 +120,8 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         className="confirm-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirmReplaceTitle"
-        aria-describedby="confirmReplaceDesc"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
       >
         <div className="confirm-modal-header">
           <div className="confirm-modal-title-wrap">
@@ -130,7 +132,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
                 <circle cx="12" cy="16" r="1" fill="currentColor" stroke="none" />
               </svg>
             </span>
-            <h2 id="confirmReplaceTitle" className="confirm-modal-title">
+            <h2 id={titleId} className="confirm-modal-title">
               {title}
             </h2>
           </div>
@@ -145,7 +147,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
           </button>
         </div>
 
-        <p id="confirmReplaceDesc" className="confirm-modal-desc">
+        <p id={descId} className="confirm-modal-desc">
           Ya generaste la {subjectNoun} de <strong>{currentImageName || (isImageSubject ? 'la imagen actual' : 'la pista actual')}</strong> y aún no has guardado PNG ni video.{' '}
           {isClear ? (
             isImageSubject ? (

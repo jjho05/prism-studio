@@ -317,6 +317,15 @@ export class SoundFuncStudioEngine {
 
   async checkYoutubeApi(force = false): Promise<void> {
     if (!force && this.youtubeApiAvailable === true) return;
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isLocalHost =
+      host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+    if (!isLocalHost) {
+      this.youtubeApiAvailable = false;
+      this.ytInfoAvailable = false;
+      this.emit();
+      return;
+    }
     const ctrl = new AbortController();
     const tid = window.setTimeout(() => ctrl.abort(), 1400);
     try {

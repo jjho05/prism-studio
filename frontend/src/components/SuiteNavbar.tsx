@@ -30,6 +30,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerWrapRef = useRef<HTMLDivElement | null>(null);
   const sendWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -51,8 +52,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        const wasPicker = pickerOpen;
         setPickerOpen(false);
         setSendOpen(false);
+        if (wasPicker) pickerTriggerRef.current?.focus();
       }
     };
     document.addEventListener('pointerdown', onDown);
@@ -116,6 +119,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           </button>
 
           <button
+            ref={pickerTriggerRef}
             type="button"
             className={`suite-picker-trigger ${pickerOpen ? 'is-open' : ''} ${currentStudy ? 'has-study' : ''}`}
             aria-haspopup="menu"
@@ -187,8 +191,8 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               {STUDY_CATEGORIES.map((cat) => {
                 const items = STUDY_CATALOG.filter((s) => s.category === cat.id);
                 return (
-                  <div key={cat.id} className="suite-picker-col">
-                    <div className="suite-picker-cat-title">{cat.label}</div>
+                  <div key={cat.id} className="suite-picker-col" role="group" aria-labelledby={`picker-cat-${cat.id}`}>
+                    <div id={`picker-cat-${cat.id}`} className="suite-picker-cat-title">{cat.label}</div>
                     {items.map((study) => {
                       const active = activeRoute === study.id;
                       return (

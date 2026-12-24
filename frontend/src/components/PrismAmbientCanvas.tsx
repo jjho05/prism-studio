@@ -97,20 +97,52 @@ export const PrismAmbientCanvas: React.FC<PrismAmbientCanvasProps> = ({ isLight 
       pointerRef.current.ty = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
     };
 
+    let isVisible = true;
+
     const loop = (now: number) => {
       drawFrame(now);
-      if (!reduceMotion) {
+      if (!reduceMotion && isVisible) {
         rafId = requestAnimationFrame(loop);
+      } else {
+        rafId = 0;
       }
     };
 
+    const parent = canvas.parentElement;
     resize();
-    window.addEventListener('resize', resize);
+    let ro: ResizeObserver | null = null;
+    if (parent && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => resize());
+      ro.observe(parent);
+    } else {
+      window.addEventListener('resize', resize);
+    }
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          const vis = entries.some((e) => e.isIntersecting);
+          isVisible = vis;
+          if (vis && !reduceMotion && rafId === 0) {
+            rafId = requestAnimationFrame(loop);
+          } else if (!vis && rafId !== 0) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { threshold: 0.05 },
+      );
+      io.observe(canvas);
+    }
+
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     rafId = requestAnimationFrame(loop);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      io?.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
     };

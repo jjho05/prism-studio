@@ -136,6 +136,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           </button>
           <select
             className="select-input"
+            aria-label="Formato de video"
             style={{ width: 'auto' }}
             value={videoFormat}
             disabled={isBusy || noImage}

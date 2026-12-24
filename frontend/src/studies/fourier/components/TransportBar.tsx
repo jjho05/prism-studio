@@ -186,6 +186,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <select
           id="selVideoFormat"
           className="select-input"
+          aria-label="Formato de video"
           style={{ width: 'auto' }}
           value={videoFormat}
           disabled={snapshot.isRecording || snapshot.isGenerating}

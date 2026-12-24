@@ -34,7 +34,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onToggleFullscreen,
   onVideoFormatChange,
 }) => {
-  const isBusy = snapshot.exporting;
+  const isBusy = snapshot.exporting || snapshot.analyzing || snapshot.ytLoading;
   const noTrack = !snapshot.hasTrack;
   const maxDur = Math.max(0.1, snapshot.duration);
   const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
@@ -145,6 +145,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           </button>
           <select
             className="select-input"
+            aria-label="Formato de video"
             style={{ width: 'auto' }}
             value={videoFormat}
             disabled={isBusy || noTrack}

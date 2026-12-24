@@ -634,8 +634,16 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 <div className="macos-section" style={{ paddingBottom: 12 }}>
                   <div
                     className="macos-dropzone"
+                    role="button"
+                    tabIndex={0}
                     style={{ padding: '12px 10px' }}
                     onClick={() => document.getElementById(fileInputId)?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        document.getElementById(fileInputId)?.click();
+                      }
+                    }}
                   >
                     <p className="macos-dropzone-title" style={{ fontSize: 11.5 }}>
                       Carga una imagen para empezar
@@ -992,6 +1000,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     <button
                       type="button"
                       className="origin-pip-toggle"
+                      aria-label={showOriginPip ? 'Minimizar referencia original' : 'Mostrar referencia original'}
+                      title={showOriginPip ? 'Minimizar referencia' : 'Mostrar referencia'}
                       onClick={() => setShowOriginPip((v) => !v)}
                     >
                       {showOriginPip ? '−' : '+'}
@@ -1001,6 +1011,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     <button
                       type="button"
                       className="origin-pip-frame"
+                      aria-label="Ver imagen original en grande"
+                      title="Ver imagen original"
                       onClick={() => engine.setViewTab('preview')}
                     >
                       <img src={snapshot.sourceThumbUrl} alt="Referencia" draggable={false} />
@@ -1018,7 +1030,13 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1 / 1.15)} aria-label="Alejar">
                   −
                 </button>
-                <button type="button" className="zoom-hud-readout" onClick={resetViewport}>
+                <button
+                  type="button"
+                  className="zoom-hud-readout"
+                  aria-label={`Restablecer zoom (${Math.round(zoom * 100)}%)`}
+                  title="Clic para restablecer vista (100%)"
+                  onClick={resetViewport}
+                >
                   {Math.round(zoom * 100)}%
                 </button>
                 <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1.15)} aria-label="Acercar">
@@ -1126,6 +1144,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </button>
               <select
                 className="select-input"
+                aria-label="Formato de video"
                 style={{ width: 'auto' }}
                 value={videoFormat}
                 disabled={isBusy || !snapshot.hasImage}
