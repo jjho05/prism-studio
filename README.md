@@ -49,7 +49,7 @@
 
 ## Índice de navegación rápida
 
-- **Mosaicos 3D**: [02 · PixelCut 3D](#02--pixelcut-3d) · [07 · DiceMosaic 3D](#07--dicemosaic-3d) · [08 · RubikMosaic 3D](#08--rubikmosaic-3d) · [09 · DominoMosaic 3D](#09--dominomosaic-3d)
+- **Mosaicos 3D**: [02 · PixelCut 3D](#02--pixelcut-3d) · [07 · DiceMosaic 3D](#07--dicemosaic-3d) · [08 · RubikCube 3D](#08--rubikcube-3d) · [09 · DominoMosaic 3D](#09--dominomosaic-3d)
 - **Arte & Simulación**: [03 · PaintStroke 3D](#03--paintstroke-3d) · [05 · MacroMural 3D](#05--macromural-3d) · [06 · StringArt](#06--stringart) · [11 · FluidReveal](#11--fluidreveal) · [12 · PencilSketch 3D](#12--pencilsketch-3d)
 - **Matemática & Código**: [01 · Fourier Studio](#01--fourier-studio) · [04 · SoundFunc](#04--soundfunc) · [10 · MatrixASCII](#10--matrixascii)
 - **Referencia técnica**: [Matemáticas compartidas](#matemáticas-compartidas-de-la-suite) · [Complejidad comparada](#complejidad-computacional-comparada) · [API local de YouTube](#referencia-de-la-api-local-de-youtube) · [Muxer ISO BMFF & exportación](#exportación-muxer-iso-bmff-y-compatibilidad) · [Extender (13º lab)](#cómo-añadir-un-13º-laboratorio) · [Seguridad auditada](#privacidad-y-seguridad-auditada)
@@ -77,8 +77,8 @@ El Hub integra un **Launch Dock** de 12 iconos con acentos propios, cuadrícula 
 <table>
   <tr>
     <td width="72%" valign="top">
-      <img src="./docs/screenshots/hub-grid-dark.jpg" alt="Cuadrícula del Hub mostrando vistas previas animadas de DiceMosaic, RubikMosaic, DominoMosaic, MatrixASCII, FluidReveal y Entrada Rápida" width="100%" />
-      <p align="center"><sub><b>Escritorio</b> · Vistas previas generadas en vivo (<code>DiceMosaic 3D</code>, <code>RubikMosaic 3D</code>, <code>DominoMosaic 3D</code>, <code>MatrixASCII</code>, <code>FluidReveal</code>) y carga directa.</sub></p>
+      <img src="./docs/screenshots/hub-grid-dark.jpg" alt="Cuadrícula del Hub mostrando vistas previas animadas de DiceMosaic, RubikCube, DominoMosaic, MatrixASCII, FluidReveal y Entrada Rápida" width="100%" />
+      <p align="center"><sub><b>Escritorio</b> · Vistas previas generadas en vivo (<code>DiceMosaic 3D</code>, <code>RubikCube 3D</code>, <code>DominoMosaic 3D</code>, <code>MatrixASCII</code>, <code>FluidReveal</code>) y carga directa.</sub></p>
     </td>
     <td width="28%" valign="top">
       <img src="./docs/screenshots/hub-mobile.jpg" alt="Portada de Prism Studio adaptada a móvil 390×844 con Launch Dock en 4 columnas" width="100%" />
@@ -102,7 +102,7 @@ Antes de entrar a cada laboratorio, este mapa resume de qué **rama o materia ma
 | **05 · MacroMural 3D** | Geometría Analítica · Geometría Proyectiva ℙ³ · Grupos de Lie SO(2) | Gaussianas bivariadas, matriz `MVP` anamórfica, coordenadas esféricas |
 | **06 · StringArt** | Optimización Combinatoria · Teoría de Grafos · Geometría Discreta · Estadística | Greedy + tabú en grafo completo `K_N`, Bresenham, *Matching Pursuit*, kernel gaussiano |
 | **07 · DiceMosaic 3D** | Geometría Analítica · Cálculo de Imágenes · Fotometría Lineal | Campos de distancia con signo (SDF), conjuntos de nivel, *unsharp mask*, cobertura óptica |
-| **08 · RubikMosaic 3D** | Álgebra Lineal Numérica · Estadística / ML · Geometría Computacional · SO(3) | Agrupamiento **k-means++**, celdas de Voronoi, tramado, rotaciones en ejes principales |
+| **08 · RubikCube 3D** | Teoría de Grupos · Álgebra Lineal Numérica · Geometría Discreta · ML | Rotaciones enteras en `SO(3)` sobre red `ℤ³` hueca, mezcla reversible, **k-means++** y Voronoi |
 | **09 · DominoMosaic 3D** | Física Matemática / Mecánica Clásica · Ecuaciones Diferenciales (EDO) | Péndulo invertido (aprox. acelerada), oscilador subamortiguado, divisor piramidal |
 | **10 · MatrixASCII** | Matemática Discreta · Teoría de Codificación · Geometría Conforme · DSP 2D | Biyección `ℤ₂⁸ →` Braille, ley de potencia, distorsión radial, RGB split |
 | **11 · FluidReveal** | Física Matemática · Ecuaciones en Derivadas Parciales (EDP) · Álgebra Numérica | Navier–Stokes 2D, Helmholtz–Hodge, Poisson–Jacobi, confinamiento de vorticidad |
@@ -117,7 +117,7 @@ Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/di
 
 Los tres coeficientes de luminancia forman una **combinación convexa** (suman `1.0`) que pondera la sensibilidad diferencial de los conos humanos (M > L > S): el ojo distingue más matices en verde (`58.7–71.5%`) que en rojo (`21.3–29.9%`) o azul (`7.2–11.4%`).
 
-- **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikMosaic`, `MatrixASCII` y `PencilSketch 3D`):
+- **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikCube`, `MatrixASCII` y `PencilSketch 3D`):
 
 $$
 L_{601} = 0.299\,R + 0.587\,G + 0.114\,B
@@ -171,7 +171,7 @@ $$
 - **Materia**: Análisis Numérico, Procesamiento Digital de Imágenes y Teoría de Aproximación.
 - **Tema específico**: Cuantización vectorial, *halftoning* ordenado con matrices umbral recursivas (**Bayer**) y difusión discreta de error (kernels causales 2D).
 
-Al reducir una fotografía de `16.7 millones` de colores a una paleta discreta de `k = 6–12` tonos aparecen bandas artificiales (*posterización*). El tramado (*dithering*) sustituye el error de cuantización de cada píxel por modulación espacial de alta frecuencia que el ojo promedia localmente (filtro pasa-bajas retinal). Compartidos entre `DiceMosaic 3D`, `RubikMosaic 3D` y el efecto `Dither` de `MatrixASCII`:
+Al reducir una fotografía de `16.7 millones` de colores a una paleta discreta de `k = 6–12` tonos aparecen bandas artificiales (*posterización*). El tramado (*dithering*) sustituye el error de cuantización de cada píxel por modulación espacial de alta frecuencia que el ojo promedia localmente (filtro pasa-bajas retinal). Compartidos entre `DiceMosaic 3D`, `RubikCube 3D` y el efecto `Dither` de `MatrixASCII`:
 
 1. **Color más cercano (`closest`)**: proyección directa al índice `i` que minimiza `d²(c, pᵢ)` sin propagar residuo.
 2. **Gradiente tonal (`gradient`)**: ordena la paleta por `L₆₀₁`, normaliza la luminancia entre percentiles `p04` y `p96` (elimina *outliers* de ruido extremo) y mapea uniformemente al índice `⌊t · k⌋`.
@@ -710,54 +710,66 @@ El valor de `d(p)` es negativo dentro del punto, `0` sobre el contorno exacto y 
 
 ---
 
-### 08 · RubikMosaic 3D
+### 08 · RubikCube 3D
 
 <p>
   <img src="https://img.shields.io/badge/Ruta-%23rubikmosaic-ec4899?style=flat-square" alt="Ruta #rubikmosaic" />
   <img src="https://img.shields.io/badge/Categor%C3%ADa-Mosaicos%203D-334155?style=flat-square" alt="Mosaicos 3D" />
   <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
   <img src="https://img.shields.io/badge/Motor-Three.js%20PMREM-0f172a?style=flat-square" alt="Three.js PMREM" />
-  <img src="https://img.shields.io/badge/Algoritmo-k--means%2B%2B%20%2B%20Dither-ec4899?style=flat-square" alt="k-means++" />
-  <img src="https://img.shields.io/badge/Geometr%C3%ADa-Cubos%201%3A1%3A1-be185d?style=flat-square" alt="Cubos 1:1:1" />
+  <img src="https://img.shields.io/badge/Geometr%C3%ADa-Cubo%20Gigante%20N%C3%97N%C3%97N-be185d?style=flat-square" alt="Cubo gigante N×N×N" />
+  <img src="https://img.shields.io/badge/Algoritmo-Giros%2090%C2%B0%20%2B%20k--means%2B%2B-ec4899?style=flat-square" alt="Giros 90° + k-means++" />
 </p>
 
-<img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikMosaic 3D: La noche estrellada de Van Gogh en mural 18×18 de 324 cubos 3×3 reales" width="100%" />
+<img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikCube 3D: cubo gigante 22×22×22 mezclándose y resolviendo La noche estrellada de Van Gogh al 73% con giros reales de capa" width="100%" />
+
+```mermaid
+flowchart LR
+    A["1. Muestreo N×N (color real o k-means++)"] --> B["2. Cascarón hueco N³ − (N−2)³"]
+    B --> C["3. Mezcla de M giros de capa / bloque"]
+    C --> D["4. Reversión exacta de 90° en SO(3) → Cubo resuelto"]
+```
 
 #### Cómo funciona por dentro
 
-Construye un mural con verdaderos **cubos `3×3` de profundidad `1:1:1`**, stickers moldeados en relieve sobre las 6 caras, barniz físico `clearcoat = 0.72` e iluminación por entorno prefiltrado `PMREM` (`RoomEnvironment`). En el Acto 1 los cubos se apilan en el bastidor de estudio; en el Acto 2 (`0.28 → 0.86`), cada cubo emerge sobre el eje `+Z`, ejecuta una rotación mecánica de `360°` tipo *speedcube* y encaja en el color resuelto.
+Simula un **único cubo Rubik gigante `N×N×N`** (`10×10×10` hasta `32×32×32`, por defecto `22×22×22`) cuyo núcleo interior invisible se omite para mantener solo el **cascarón exterior** (`6 N² − 12 N + 8` cubies y `6 N²` stickers moldeados con barniz físico `clearcoat` e iluminación prefiltrada `PMREM` / `RoomEnvironment`). La cara frontal `+Z` muestra tu imagen en color real (`full_color`), paleta adaptativa `k = 6` o colores WCA; las otras `5` caras conservan los vinilos clásicos del cubo. Un generador determinista aplica `M` giros mecánicos de capa fina o bloque ancho (`14–48`, def. `30`) y luego los reproduce en orden inverso y dirección opuesta hasta dejar el cubo resuelto al `100%` sin parpadeos ni deriva flotante.
 
 #### Fundamento matemático ([`rubikMosaicLab.ts`](./frontend/src/studies/rubikmosaic/rubikMosaicLab.ts))
 
-- **Disciplinas / Materias**: Álgebra Lineal Numérica y Ciencia de Datos (Aprendizaje No Supervisado) · Geometría Computacional · Cinemática 3D (`SO(3)`) · Teoría de Cuantización Vectorial.
-- **Temas específicos**: Agrupamiento **k-means++** determinista, particiones de **Voronoi** en el espacio cromático `ℝ³`, minimización de varianza intraclase (**WCSS**), tramado espacial y rotaciones finitas sobre ejes principales en `SO(3)`.
+- **Disciplinas / Materias**: Teoría de Grupos (subgrupo finito de rotaciones del cubo) · Álgebra Lineal Numérica y Ciencia de Datos (**ML** no supervisado) · Geometría Discreta (`ℤ³`) · Cinemática 3D (`SO(3)`).
+- **Temas específicos**: Coordenadas enteras dobladas en red `ℤ³`, matrices de permutación exacta de **`90°`**, inversión de palabras en el grupo de giros, agrupamiento **k-means++** determinista (`rubik_kmeans` en Rust/WASM), particiones de **Voronoi** en `ℝ³` y tramado espacial.
 
-**1. Cuantización vectorial óptima con k-means++ (`rubik_kmeans` en Rust/WASM)**
+**1. Cascarón hueco y red entera doblada `h = 2i − (N − 1)`**
 
-Una paleta fija de cubo Rubik estándar (`WCA`) sufre cuando la imagen domina en tonos fríos (como *La noche estrellada*) o tonos cálidos. En `adaptive_6`, el motor formula la selección de `k = 6` colores de sticker como un problema de **agrupamiento k-means** que minimiza la suma de errores cuadráticos intraclase (**WCSS**):
-
-$$
-\mathrm{WCSS} = \sum_{c=1}^{6}\sum_{\mathbf{x} \in C_c} d^2(\mathbf{x}, \boldsymbol{\mu}_c), \qquad d^2(\mathbf{x}, \boldsymbol{\mu}_c) = 0.30\,(x_R - \mu_{c,R})^2 + 0.59\,(x_G - \mu_{c,G})^2 + 0.11\,(x_B - \mu_{c,B})^2
-$$
-
-Cada muestra `x` queda asignada a la **celda de Voronoi** del centroide más cercano en la métrica perceptual ponderada (`0.30, 0.59, 0.11` ≈ `Rec. 601`). Como k-means estándar es sensible a la inicialización aleatoria, la variante **determinista k-means++** implementada aquí:
-
-1. Ancla como primer centroide `μ₁` el píxel de menor luminancia `L₆₀₁` (asegura negros profundos para contorno).
-2. Selecciona greedy los `5` centroides restantes eligiendo en cada paso el píxel más lejano al conjunto ya elegido (maximiza cobertura del gamut).
-3. Ejecuta `12` iteraciones de **Lloyd** (asignación → recálculo de media por clúster), produciendo siempre la misma paleta reproducible para la misma imagen.
-
-**2. Conteo geométrico y cinemática en `SO(3)`**
-
-- El mural consta de `cubesX · cubesY` cubos físicos y `9 · cubesX · cubesY` stickers frontales visibles (`18 × 18` → `324` cubos / `2,916` stickers; `24 × 24` → `576` cubos / `5,184` stickers).
-- Durante la fase local normalizada `u ∈ [0, 1]`, cada cubo sale hacia cámara con una trayectoria sinusoidal suave y gira un ciclo completo (vuelve exactamente a su cara frontal resuelta, evitando dejar stickers invertidos al terminar):
+Para cualquier `N` par o impar (`10..32`), almacenar las coordenadas de cada cubie como enteros doblados evita mitades fraccionarias (`±0.5`) y errores de redondeo tras decenas de rotaciones:
 
 $$
-\Delta z(u) = 0.72\,s\,\sin(\pi u), \qquad \theta_{x,y}(u) = 2\pi\,u^{0.85}, \qquad \theta_z(u) = \frac{\pi}{2}\sin(\pi u)
+\text{Cubies huecos}(N) = N^3 - (N - 2)^3 = 6N^2 - 12N + 8, \qquad h_k = 2i_k - (N - 1) \in \mathbb{Z}
 $$
 
-  El exponente `0.85 < 1` otorga un arranque enérgico y una desaceleración mecánica al encajar en el bastidor (*easing* de *speedcube*).
+Para `N = 22`, el cubo consta de **`2,648` cubies visibles** (en lugar de `10,648` sólidos) y **`2,904` stickers** (`6 × 22²`).
 
-**Parámetros reales**: `palette` (`adaptive_6`, `wca_no_green`, `wca_classic`, `high_contrast`, `pastel_pop`), `ditherMethod` (5 compartidos) + `ditherGrain` (`10%–100%`), `cubesX` (`8–24`, def. `18`), `order` (`cubes`, `center_out`, `diagonal`, `random`), `activeDuration` (`12–40 s`, def. `20 s`), `saturation` (`0.70×–1.70×`), `camZoom` (`0.80×–1.40×`).
+**2. Rotaciones exactas de `90°` e inversión garantizada**
+
+Cada giro de capa `(axis, layerStart, layerEnd, dir ∈ {+1, −1})` transforma en aritmética entera exacta tanto las posiciones `(x, y, z)` como las normales `(nx, ny, nz)` de los stickers pertenecientes a la rebanada, coincidiendo con `THREE.Quaternion.setFromAxisAngle(axis, dir · π/2)`:
+
+$$
+R_x(\pm 90^\circ): (x,\,y,\,z) \mapsto (x,\,\mp z,\,\pm y), \qquad R_y(\pm 90^\circ): (x,\,y,\,z) \mapsto (\pm z,\,y,\,\mp x), \qquad R_z(\pm 90^\circ): (x,\,y,\,z) \mapsto (\mp y,\,\pm x,\,z)
+$$
+
+Si la mezcla ejecuta la secuencia de movimientos `S = [m_1, m_2, …, m_M]`, la solución es la palabra inversa exacta `S⁻¹ = [m_M⁻¹, …, m_1⁻¹]` con `dir` invertido, garantizando convergencia matemática al estado resuelto sin depender de heurísticas.
+
+**3. Cuantización opcional con k-means++ (`rubik_kmeans` en Rust/WASM)**
+
+En `adaptive_6`, el motor selecciona `k = 6` colores de sticker minimizando la varianza intraclase (**WCSS**) bajo distancia perceptual ponderada (`0.30, 0.59, 0.11` ≈ `Rec. 601`):
+
+$$
+\mathrm{WCSS} = \sum_{c=1}^{6}\sum_{\mathbf{x} \in C_c}\Big(0.30\,(x_R - \mu_{c,R})^2 + 0.59\,(x_G - \mu_{c,G})^2 + 0.11\,(x_B - \mu_{c,B})^2\Big)
+$$
+
+La inicialización determinista ancla el píxel más oscuro `L₆₀₁`, escoge greedy los `5` centroides más lejanos y aplica `12` iteraciones de **Lloyd**.
+
+**Parámetros reales**: `palette` (`full_color`, `adaptive_6`, `wca_no_green`, `wca_classic`, `high_contrast`, `pastel_pop`), `ditherMethod` (5 compartidos) + `ditherGrain` (`10%–100%`), `cubeDim` (`10–32`, paso `2`, def. `22`), `scrambleMoves` (`14–48`, paso `2`, def. `30`), `activeDuration` (`10–40 s`, def. `22 s`), `saturation` (`0.70×–1.70×`), `camZoom` (`0.80×–1.40×`).
 
 ---
 
@@ -1112,7 +1124,7 @@ El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por 
 | **MacroMural 3D** | $O(H_{\text{casas}})$ instancing (`8k–16k`) | GPU `InstancedMesh` | Buffers de instancia + terreno |
 | **StringArt** | $O(L \cdot N_{\text{clavos}} \cdot \overline{|l|})$ greedy | $O(\Delta\text{cuerdas})$ caché offscreen | Residual `Float32Array` |
 | **DiceMosaic 3D** | $O(W \cdot H)$ unsharp + dither | GPU `InstancedMesh` SDF (`≤18k`) | 1 shader analítico (cero atlas) |
-| **RubikMosaic 3D** | $O(12 \cdot k \cdot S)$ k-means++ | GPU `InstancedMesh` (`≤576` cubos) | Texturas de stickers + PMREM |
+| **RubikCube 3D** | $O(6 N^2 + M \cdot N^2)$ | GPU `InstancedMesh` (`≤5,768` cubies) | Textura vinyl + `PMREM` |
 | **DominoMosaic 3D** | $O(C \cdot R)$ layout (`≤23k`) | GPU `InstancedMesh` + `2048²` shadow | Instancias + `RoomEnvironment` |
 | **MatrixASCII** | $O(\text{cols} \cdot \text{rows})$ | $O(\text{celdas})$ + Post-FX | Canvas offscreen de efecto |
 | **FluidReveal** | 20 pasos precalentamiento FBO | $O(\text{SIM}^2 \cdot 18 + \text{DYE}^2)$ GPU | 2× vel + 2× press + 2× dye + bloom |

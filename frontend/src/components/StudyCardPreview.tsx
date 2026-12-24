@@ -1371,14 +1371,15 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.fillRect(ox - 8, oy - 5, pw + 14, ph + 10);
       ctx.restore();
 
+      // Dedicated white binding gutter on the left + twin-wire spiral loops never touching the sketch
       ctx.fillStyle = '#f8f8f6';
-      ctx.fillRect(ox, oy, pw, ph);
+      ctx.fillRect(ox - 10, oy, pw + 10, ph);
 
-      // Black metal twin-wire spiral binding along left spine
+      // Black metal twin-wire spiral binding along outer left spine margin
       ctx.fillStyle = '#181a1f';
       for (let i = 0; i < 11; i++) {
         const sy = oy + 10 + (i / 10) * (ph - 20);
-        ctx.fillRect(ox - 9, sy - 1.5, 13, 3);
+        ctx.fillRect(ox - 15, sy - 1.5, 10, 3);
       }
 
       // Subtle paper grain dots

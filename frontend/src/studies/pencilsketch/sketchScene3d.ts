@@ -474,6 +474,8 @@ export class SketchScene3DController {
     if (env === 'sketchbook_spiral') {
       const coverT = 0.075;
       const stackH = 0.28;
+      // Dedicated cream paper binding strip on the LEFT so holes & spiral wires NEVER touch the drawing!
+      const gutterW = 0.36;
       this.basePageY = coverT + stackH + 0.008;
 
       const coverMat = new THREE.MeshStandardMaterial({
@@ -482,15 +484,15 @@ export class SketchScene3DController {
         metalness: 0.06,
       });
       const cover = new THREE.Mesh(
-        new THREE.BoxGeometry(sw + 0.56, coverT, sh + 0.44),
+        new THREE.BoxGeometry(sw + gutterW + 0.44, coverT, sh + 0.40),
         coverMat,
       );
-      cover.position.set(-0.08, coverT * 0.5, 0);
+      cover.position.set(-gutterW * 0.5 - 0.06, coverT * 0.5, 0);
       cover.castShadow = true;
       cover.receiveShadow = true;
       this.envGroup.add(cover);
 
-      // Layered cream page block beneath live drawing sheet
+      // Layered cream page block extending leftward underneath the binding gutter
       const edgeMat = new THREE.MeshStandardMaterial({
         map: this.pageEdgeTex,
         color: paperHex,
@@ -501,15 +503,30 @@ export class SketchScene3DController {
         roughness: 0.9,
       });
       const block = new THREE.Mesh(
-        new THREE.BoxGeometry(sw + 0.04, stackH, sh + 0.04),
+        new THREE.BoxGeometry(sw + gutterW + 0.04, stackH, sh + 0.04),
         [edgeMat, edgeMat, topStubMat, topStubMat, edgeMat, edgeMat],
       );
-      block.position.set(0.02, coverT + stackH * 0.5, 0);
+      block.position.set(-gutterW * 0.5, coverT + stackH * 0.5, 0);
       block.castShadow = true;
       block.receiveShadow = true;
       this.envGroup.add(block);
 
-      // Live slightly-arched top drawing sheet
+      // Matching left binding paper strip at page top Y (curved smoothly at seam with the drawing sheet)
+      const stripGeo = new THREE.PlaneGeometry(gutterW + 0.02, sh, 4, 22);
+      const stripPos = stripGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < stripPos.count; i++) {
+        // Right edge of strip meets px=0 of live drawing sheet -> arch height 0
+        stripPos.setZ(i, 0.002);
+      }
+      stripGeo.computeVertexNormals();
+      const stripMesh = new THREE.Mesh(stripGeo, topStubMat);
+      stripMesh.rotation.x = -Math.PI * 0.5;
+      stripMesh.position.set(-sw * 0.5 - gutterW * 0.5, this.basePageY, 0);
+      stripMesh.receiveShadow = true;
+      stripMesh.castShadow = true;
+      this.envGroup.add(stripMesh);
+
+      // Live slightly-arched top drawing sheet cleanly occupying [-sw/2, +sw/2] (zero coil overlap!)
       const sheet = new THREE.Mesh(this.makeCurvedSheetGeometry(sw, sh), sheetMat);
       sheet.rotation.x = -Math.PI * 0.5;
       sheet.position.set(0, this.basePageY, 0);
@@ -517,26 +534,27 @@ export class SketchScene3DController {
       sheet.castShadow = true;
       this.envGroup.add(sheet);
 
-      // Punched holes + 20 black metal twin-wire spiral loops along left spine
+      // Punched holes + black metal twin-wire spiral loops housed strictly inside the blank left gutter
       const holeMat = new THREE.MeshBasicMaterial({ color: '#141416' });
       const wireMat = new THREE.MeshStandardMaterial({
         color: '#181a1f',
         roughness: 0.25,
         metalness: 0.90,
       });
-      const holeGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.014, 10);
-      const wireGeo = new THREE.TorusGeometry(0.18, 0.022, 8, 22, Math.PI * 1.48);
+      const holeX = -sw * 0.5 - gutterW * 0.50;
+      const holeGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.014, 10);
+      const wireGeo = new THREE.TorusGeometry(0.145, 0.020, 8, 22, Math.PI * 1.44);
       const loopCount = Math.max(14, Math.min(26, Math.round(sh * 5.2)));
       for (let i = 0; i < loopCount; i++) {
         const z = -sh * 0.45 + (i / (loopCount - 1)) * sh * 0.90;
         const hole = new THREE.Mesh(holeGeo, holeMat);
-        hole.position.set(-sw * 0.5 + 0.11, this.basePageY + 0.008, z);
+        hole.position.set(holeX, this.basePageY + 0.008, z);
         this.envGroup.add(hole);
 
         const loop = new THREE.Mesh(wireGeo, wireMat);
-        loop.position.set(-sw * 0.5 - 0.06, this.basePageY - 0.06, z);
-        loop.rotation.y = Math.PI * 0.0;
-        loop.rotation.z = -0.58;
+        loop.position.set(holeX - 0.145, this.basePageY - 0.045, z);
+        loop.rotation.y = 0;
+        loop.rotation.z = -0.62;
         loop.castShadow = true;
         this.envGroup.add(loop);
       }
@@ -628,12 +646,12 @@ export class SketchScene3DController {
         this.envGroup.add(tape);
       }
 
-      // 2 bulldog binder clips at top edge (clamping cleanly above paper margin)
+      // 2 bulldog binder clips at top edge (clamping cleanly outside paper drawing area)
       const cL = createBulldogClip3D();
-      cL.position.set(-sw * 0.28, boardH + 0.015, -sh * 0.5 - 0.03);
+      cL.position.set(-sw * 0.28, boardH + 0.015, -sh * 0.5 - 0.12);
       this.envGroup.add(cL);
       const cR = createBulldogClip3D();
-      cR.position.set(sw * 0.28, boardH + 0.015, -sh * 0.5 - 0.03);
+      cR.position.set(sw * 0.28, boardH + 0.015, -sh * 0.5 - 0.12);
       this.envGroup.add(cR);
 
       if (showProps) {
@@ -768,8 +786,8 @@ export class SketchScene3DController {
       clampBase.position.set(0, boardT + 0.055, -sh * 0.5 - 0.16);
       clampBase.castShadow = true;
       this.envGroup.add(clampBase);
-      const clampJaw = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.42, 0.05, 0.30), steel);
-      clampJaw.position.set(0, boardT + 0.12, -sh * 0.5 + 0.02);
+      const clampJaw = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.42, 0.05, 0.28), steel);
+      clampJaw.position.set(0, boardT + 0.12, -sh * 0.5 - 0.09);
       clampJaw.rotation.x = 0.14;
       clampJaw.castShadow = true;
       this.envGroup.add(clampJaw);
