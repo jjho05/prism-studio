@@ -1,5 +1,6 @@
 import type { StudyId } from '../config/brand';
 import type { LabDefinition } from '../shared/lab/types';
+import { ASCII_LAB } from './ascii/asciiLab';
 import { DICE_MOSAIC_LAB } from './dicemosaic/diceMosaicLab';
 import { DOMINO_MOSAIC_LAB } from './dominomosaic/dominoMosaicLab';
 import { RUBIK_MOSAIC_LAB } from './rubikmosaic/rubikMosaicLab';
@@ -10,4 +11,5 @@ export const EXTRA_LAB_DEFS: Partial<Record<StudyId, LabDefinition>> = {
   dicemosaic: DICE_MOSAIC_LAB,
   rubikmosaic: RUBIK_MOSAIC_LAB,
   dominomosaic: DOMINO_MOSAIC_LAB,
+  ascii: ASCII_LAB,
 };
