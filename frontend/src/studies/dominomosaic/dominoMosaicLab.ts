@@ -1,44 +1,184 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
 
 type DominoColorMode = 'full_color' | 'two_tone' | 'neon_indigo';
-type DominoFloor = 'slate' | 'wood_warm' | 'obsidian';
-type DominoWave = 'front_to_back' | 'radial' | 'diagonal';
+type DominoFloor = 'wood_gym' | 'concrete_studio' | 'slate_dark';
+type DominoWave = 'fan_cascade' | 'radial' | 'diagonal';
 
-const FLOOR_COLORS: Record<DominoFloor, { bg: string; floor: string; backNeutral: string }> = {
-  slate: { bg: '#0f131d', floor: '#1b2232', backNeutral: '#e8e4dc' },
-  wood_warm: { bg: '#1c1510', floor: '#4f3726', backNeutral: '#f4efe6' },
-  obsidian: { bg: '#06070c', floor: '#11141e', backNeutral: '#cbd5e1' },
+interface FloorSpec {
+  bg: string;
+  fog: string;
+  baseHex: string;
+  grainHex: string;
+  seamHex: string;
+  roughness: number;
+  neutralFace: string;
+  starterHex: string;
+  splitterHex: string;
+}
+
+const FLOOR_SPECS: Record<DominoFloor, FloorSpec> = {
+  // Bright warm maple gymnasium floor — classic Hevesh5 viral video studio look!
+  wood_gym: {
+    bg: '#e5ddd0',
+    fog: '#ddd3c2',
+    baseHex: '#c8a87e',
+    grainHex: '#b38f62',
+    seamHex: '#927049',
+    roughness: 0.42,
+    neutralFace: '#f7f4ee',
+    starterHex: '#c81e2c',
+    splitterHex: '#1e293b',
+  },
+  // Smooth architectural gallery concrete
+  concrete_studio: {
+    bg: '#d7dbe2',
+    fog: '#cfd4dd',
+    baseHex: '#aeb5bf',
+    grainHex: '#9aa2ad',
+    seamHex: '#8a939f',
+    roughness: 0.62,
+    neutralFace: '#f8fafc',
+    starterHex: '#0284c7',
+    splitterHex: '#0f172a',
+  },
+  // Dark moody studio slate
+  slate_dark: {
+    bg: '#0c1018',
+    fog: '#0c1018',
+    baseHex: '#1a2232',
+    grainHex: '#232e42',
+    seamHex: '#101622',
+    roughness: 0.56,
+    neutralFace: '#dfe4ee',
+    starterHex: '#f59e0b',
+    splitterHex: '#6366f1',
+  },
 };
+
+function createProceduralFloorTexture(floorId: DominoFloor): THREE.CanvasTexture {
+  const spec = FLOOR_SPECS[floorId];
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = spec.baseHex;
+  ctx.fillRect(0, 0, s, s);
+
+  if (floorId === 'wood_gym') {
+    const planks = 8;
+    const ph = s / planks;
+    for (let p = 0; p < planks; p++) {
+      const y = p * ph;
+      // Slight tone variation per maple plank
+      const shade = ((p * 37) % 15) - 7;
+      ctx.fillStyle = shade >= 0 ? `rgba(255,244,225,${shade * 0.012})` : `rgba(80,50,20,${-shade * 0.012})`;
+      ctx.fillRect(0, y, s, ph);
+
+      // Subtle lengthwise grain streaks
+      ctx.strokeStyle = spec.grainHex;
+      ctx.globalAlpha = 0.22;
+      for (let g = 0; g < 16; g++) {
+        const gy = y + ((g + 0.5) / 16) * ph;
+        ctx.lineWidth = 0.9 + ((g * 7 + p) % 3) * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(s * 0.33, gy + Math.sin(g + p) * 2.5, s * 0.66, gy - Math.cos(g) * 2.5, s, gy);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // Crisp plank seam + staggered end joint
+      ctx.fillStyle = spec.seamHex;
+      ctx.globalAlpha = 0.4;
+      ctx.fillRect(0, y, s, 1.5);
+      const jx = ((p * 197 + 80) % s);
+      ctx.fillRect(jx, y, 1.5, ph);
+      ctx.globalAlpha = 1;
+    }
+  } else {
+    // Concrete mottling or dark slate tiles
+    for (let i = 0; i < 600; i++) {
+      const rx = ((i * 73.13) % 1) * s;
+      const ry = ((i * 151.7) % 1) * s;
+      const rad = 12 + (i % 40);
+      ctx.fillStyle = i % 2 === 0 ? spec.grainHex : spec.seamHex;
+      ctx.globalAlpha = floorId === 'slate_dark' ? 0.07 : 0.055;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = spec.seamHex;
+    ctx.lineWidth = 2;
+    for (let k = 0; k <= 4; k++) {
+      const pos = (k * s) / 4;
+      ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, s); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, pos); ctx.lineTo(s, pos); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 9);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+interface DominoInstance {
+  x: number;
+  z: number;
+  yaw: number;
+  trigger: number; // 0..0.92 normalized activation time
+  fallDur: number;
+  restTilt: number;
+  scaleW: number;
+  scaleH: number;
+  scaleT: number;
+  sideR: number;
+  sideG: number;
+  sideB: number;
+  revealR: number;
+  revealG: number;
+  revealB: number;
+  kind: 'starter' | 'splitter' | 'field';
+}
 
 function createDominoMosaicRenderer(): LabRendererHandle {
   let renderer: THREE.WebGLRenderer | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envRT: THREE.WebGLRenderTarget | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let floorMesh: THREE.Mesh | null = null;
+  let floorTex: THREE.CanvasTexture | null = null;
   let dominoMesh: THREE.InstancedMesh | null = null;
   let dominoGeo: THREE.BoxGeometry | null = null;
-  let dominoMat: THREE.MeshStandardMaterial | null = null;
+  let dominoMat: THREE.MeshPhysicalMaterial | null = null;
 
+  let instances: DominoInstance[] = [];
+  let starterPath: Array<{ x: number; z: number; t: number }> = [];
   let cols = 0;
   let rows = 0;
-  let revealRgb: Float32Array = new Float32Array(0);
-  let orderData: Float32Array = new Float32Array(0);
-  let stepX = 0.22;
-  let stepZ = 0.28;
-  let worldW = 10;
-  let worldD = 10;
-  let dominoH = 0.42;
+  let worldW = 10.6;
+  let worldD = 10.6;
+  let apexZ = -7.0;
+  let curFloor: DominoFloor | null = null;
   let lastClackBucket = -1;
 
   const dummy = new THREE.Object3D();
+  dummy.rotation.order = 'YXZ';
   const colorTmp = new THREE.Color();
 
   const ensureScene = (w: number, h: number, floorId: DominoFloor) => {
-    const fc = FLOOR_COLORS[floorId];
+    const spec = FLOOR_SPECS[floorId];
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({
         antialias: true,
@@ -49,50 +189,72 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.02;
     }
     renderer.setSize(w, h, false);
     renderer.setPixelRatio(1);
 
     if (!scene) {
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(35, w / Math.max(1, h), 0.1, 140);
+      camera = new THREE.PerspectiveCamera(36, w / Math.max(1, h), 0.1, 160);
 
-      scene.add(new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.96));
-      const key = new THREE.DirectionalLight('#fff8eb', 2.05);
-      key.position.set(11, 19, 13);
+      // Authentic PBR studio lighting reflections (PMREM RoomEnvironment)
+      pmrem = new THREE.PMREMGenerator(renderer);
+      envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
+
+      const hemi = new THREE.HemisphereLight('#fffdf8', '#8f7d67', floorId === 'slate_dark' ? 0.6 : 0.95);
+      scene.add(hemi);
+
+      const key = new THREE.DirectionalLight('#fff6e5', floorId === 'slate_dark' ? 2.15 : 1.75);
+      key.position.set(12, 16, 10);
       key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.mapSize.set(2048, 2048);
       key.shadow.camera.left = -12;
       key.shadow.camera.right = 12;
       key.shadow.camera.top = 12;
-      key.shadow.camera.bottom = -12;
-      key.shadow.bias = -0.0004;
+      key.shadow.camera.bottom = -14;
+      key.shadow.camera.near = 2;
+      key.shadow.camera.far = 48;
+      key.shadow.bias = -0.00035;
+      key.shadow.normalBias = 0.018;
       scene.add(key);
 
-      const fill = new THREE.DirectionalLight('#c7d2fe', 0.55);
-      fill.position.set(-10, 9, -8);
-      scene.add(fill);
+      const rim = new THREE.DirectionalLight('#dbeafe', floorId === 'slate_dark' ? 0.65 : 0.45);
+      rim.position.set(-14, 9, -12);
+      scene.add(rim);
 
-      const fGeo = new THREE.PlaneGeometry(54, 54);
+      const fGeo = new THREE.PlaneGeometry(90, 90);
       fGeo.rotateX(-Math.PI / 2);
       const fMat = new THREE.MeshStandardMaterial({
-        color: fc.floor,
-        roughness: 0.88,
-        metalness: 0.04,
+        color: 0xffffff,
+        roughness: spec.roughness,
+        metalness: 0.03,
       });
       floorMesh = new THREE.Mesh(fGeo, fMat);
       floorMesh.receiveShadow = true;
       scene.add(floorMesh);
     }
 
+    if (curFloor !== floorId) {
+      floorTex?.dispose();
+      floorTex = createProceduralFloorTexture(floorId);
+      if (floorMesh) {
+        const fm = floorMesh.material as THREE.MeshStandardMaterial;
+        fm.map = floorTex;
+        fm.roughness = spec.roughness;
+        fm.needsUpdate = true;
+      }
+      scene.background = new THREE.Color(spec.bg);
+      scene.fog = new THREE.Fog(spec.fog, 22, 68);
+      scene.environmentIntensity = floorId === 'slate_dark' ? 0.55 : 0.72;
+      curFloor = floorId;
+    }
+
     if (camera) {
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
-    }
-    scene.background = new THREE.Color(fc.bg);
-    if (floorMesh) {
-      (floorMesh.material as THREE.MeshStandardMaterial).color.set(fc.floor);
     }
   };
 
@@ -106,82 +268,104 @@ function createDominoMosaicRenderer(): LabRendererHandle {
     dominoGeo?.dispose();
     dominoMat?.dispose();
 
-    const total = cols * rows;
+    const total = instances.length;
     if (total === 0) return;
 
-    // Hinge geometry cleanly at the bottom edge so positive X-rotation tips top forward (+Z)
-    // and rotates the -Z back-face upward toward the camera!
-    const tileW = stepX * 0.88;
-    const tileT = stepZ * 0.24;
-    dominoH = stepZ * 1.18;
-    dominoGeo = new THREE.BoxGeometry(tileW, dominoH, tileT);
-    dominoGeo.translate(0, dominoH * 0.5, 0);
-    dominoGeo.setAttribute('aRevealCol', new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3));
+    // Unit hinge geometry: bottom-front edge sits cleanly at (0, 0, 0) so +X tilt tips top forward (+Z)
+    // and rotates the hidden painted -Z back-face upward toward the camera!
+    dominoGeo = new THREE.BoxGeometry(1, 1, 1);
+    dominoGeo.translate(0, 0.5, -0.5);
 
-    const neutralCol = new THREE.Color(FLOOR_COLORS[floorId].backNeutral);
-    dominoMat = new THREE.MeshStandardMaterial({
+    const sideArr = new Float32Array(total * 3);
+    const revArr = new Float32Array(total * 3);
+    for (let i = 0; i < total; i++) {
+      const it = instances[i];
+      colorTmp.setRGB(it.sideR, it.sideG, it.sideB, THREE.SRGBColorSpace);
+      sideArr[i * 3] = colorTmp.r;
+      sideArr[i * 3 + 1] = colorTmp.g;
+      sideArr[i * 3 + 2] = colorTmp.b;
+
+      colorTmp.setRGB(it.revealR, it.revealG, it.revealB, THREE.SRGBColorSpace);
+      revArr[i * 3] = colorTmp.r;
+      revArr[i * 3 + 1] = colorTmp.g;
+      revArr[i * 3 + 2] = colorTmp.b;
+    }
+    dominoGeo.setAttribute('aSideCol', new THREE.InstancedBufferAttribute(sideArr, 3));
+    dominoGeo.setAttribute('aRevealCol', new THREE.InstancedBufferAttribute(revArr, 3));
+
+    dominoMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.42,
-      metalness: 0.06,
+      roughness: 0.22,
+      metalness: 0.04,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
     });
-    dominoMat.customProgramCacheKey = () => `domino-reveal-v1-${floorId}`;
+    dominoMat.customProgramCacheKey = () => `domino-real-v2-${floorId}`;
     dominoMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uNeutralCol = { value: neutralCol };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute vec3 aRevealCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;',
+          '#include <common>\nattribute vec3 aSideCol;\nattribute vec3 aRevealCol;\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
         )
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvRevealCol = aRevealCol;\nvDomNorm = normal;',
+          '#include <begin_vertex>\nvSideCol = aSideCol;\nvRevealCol = aRevealCol;\nvDomNorm = normal;\nvDomUv = uv;',
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform vec3 uNeutralCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;',
+          '#include <common>\nvarying vec3 vSideCol;\nvarying vec3 vRevealCol;\nvarying vec3 vDomNorm;\nvarying vec2 vDomUv;',
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          // -Z face is hidden when standing (tilted away from viewer) and rotates UP to show the portrait!
+          // -Z face holds the portrait pigment (hidden when standing, facing upward after tipping forward!)
           float isRevealFace = step(vDomNorm.z, -0.5);
-          diffuseColor.rgb = mix(uNeutralCol, vRevealCol, isRevealFace);`,
+          vec3 baseCol = mix(vSideCol, vRevealCol, isRevealFace);
+          // Subtle molded chamfer bevel AO around every domino edge so 6,000+ pieces read crisply!
+          float edgeX = min(vDomUv.x, 1.0 - vDomUv.x);
+          float edgeY = min(vDomUv.y, 1.0 - vDomUv.y);
+          float edgeD = min(edgeX, edgeY);
+          float bevelShade = mix(0.76, 1.0, smoothstep(0.0, 0.08, edgeD));
+          // Slight contact shadow darkening near the floor base when upright
+          float footAo = mix(0.84, 1.0, smoothstep(0.0, 0.16, vDomUv.y));
+          diffuseColor.rgb = baseCol * bevelShade * footAo;`,
         );
     };
 
     dominoMesh = new THREE.InstancedMesh(dominoGeo, dominoMat, total);
-    dominoMesh.castShadow = total <= 3000;
+    dominoMesh.castShadow = true;
     dominoMesh.receiveShadow = true;
-
-    const colAttr = dominoGeo.attributes.aRevealCol as THREE.InstancedBufferAttribute;
-    for (let i = 0; i < total; i++) {
-      // Convert sRGB target into linear space so Three.js PBR matches the original photo accurately
-      colorTmp.setRGB(
-        revealRgb[i * 3],
-        revealRgb[i * 3 + 1],
-        revealRgb[i * 3 + 2],
-        THREE.SRGBColorSpace,
-      );
-      colAttr.setXYZ(i, colorTmp.r, colorTmp.g, colorTmp.b);
-    }
-    colAttr.needsUpdate = true;
     scene.add(dominoMesh);
   };
 
+  const hexToRgb01 = (hex: string): [number, number, number] => {
+    const h = hex.replace('#', '');
+    return [
+      parseInt(h.slice(0, 2), 16) / 255,
+      parseInt(h.slice(2, 4), 16) / 255,
+      parseInt(h.slice(4, 6), 16) / 255,
+    ];
+  };
+
   return {
-    getBaseDurationSec: (_params, holdSec) => 10.5 + holdSec,
+    getBaseDurationSec: (params, holdSec) => Math.max(12, Math.min(40, Number(params.activeDuration ?? 21))) + holdSec,
     getSummaryMeta: () =>
-      cols > 0 ? `${cols}×${rows} (${(cols * rows).toLocaleString('en-US')} fichas)` : 'Listo',
-    getPhaseLabel: (prog, isReveal) =>
-      isReveal
-        ? `${(cols * rows).toLocaleString('en-US')} fichas caídas · 100%`
-        : `Derribando ola ${Math.round(prog * 100)}%`,
+      instances.length > 0 ? `${cols}×${rows} (${instances.length.toLocaleString('en-US')} fichas reales)` : 'Listo',
+    getPhaseLabel: (prog, isReveal) => {
+      if (isReveal) return `${instances.length.toLocaleString('en-US')} fichas caídas · 100%`;
+      if (prog < 0.17) return 'Cadena inicial · 1 → 32';
+      if (prog < 0.27) return 'División piramidal';
+      return `Cascada masiva ${Math.round(prog * 100)}%`;
+    },
     prepare: (ctx, params) => {
+      const floorId = (params.floor as DominoFloor) || 'wood_gym';
+      const spec = FLOOR_SPECS[floorId];
       const aspect = ctx.processed.preparedCanvas.width / Math.max(1, ctx.processed.preparedCanvas.height);
-      cols = Math.max(20, Math.min(72, Math.round(Number(params.cols ?? 52))));
-      rows = Math.max(16, Math.min(62, Math.round((cols / Math.max(0.45, Math.min(2.2, aspect))) * 0.85)));
-      const total = cols * rows;
+
+      // Dense real-world portrait grid (default 80 cols => ~5,500–6,800 dominoes!)
+      cols = Math.max(36, Math.min(112, Math.round(Number(params.cols ?? 88))));
+      rows = Math.max(28, Math.min(104, Math.round((cols / Math.max(0.45, Math.min(2.2, aspect))) * 0.92)));
 
       const tmp = document.createElement('canvas');
       tmp.width = cols;
@@ -191,55 +375,156 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const data = tCtx.getImageData(0, 0, cols, rows).data;
 
       const colorMode = (params.colorMode as DominoColorMode) || 'full_color';
-      revealRgb = new Float32Array(total * 3);
-      for (let i = 0; i < total; i++) {
-        const o = i * 4;
-        const r = data[o] / 255;
-        const g = data[o + 1] / 255;
-        const b = data[o + 2] / 255;
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (colorMode === 'two_tone') {
-          const v = lum > 0.48 ? 0.94 : 0.08;
-          revealRgb[i * 3] = v;
-          revealRgb[i * 3 + 1] = v;
-          revealRgb[i * 3 + 2] = v;
-        } else if (colorMode === 'neon_indigo') {
-          revealRgb[i * 3] = Math.min(1, lum * 0.58 + 0.06);
-          revealRgb[i * 3 + 1] = Math.min(1, lum * 0.62 + 0.08);
-          revealRgb[i * 3 + 2] = Math.min(1, lum * 0.98 + 0.18);
-        } else {
-          revealRgb[i * 3] = r;
-          revealRgb[i * 3 + 1] = g;
-          revealRgb[i * 3 + 2] = b;
+      const wave = (params.wave as DominoWave) || 'fan_cascade';
+
+      worldW = 10.6;
+      worldD = worldW / Math.max(0.45, Math.min(2.2, aspect));
+      const stepX = worldW / cols;
+      const stepZ = worldD / rows;
+
+      // Authentic Hevesh5 H:W:T ratio (~1.0 : 0.50 : 0.16) tuned so shingled fallen rows overlap seamlessly!
+      const tileW = stepX * 0.88;
+      const tileH = Math.max(tileW * 1.48, stepZ * 1.28);
+      const tileT = Math.min(stepZ * 0.22, tileH * 0.16);
+      const restTilt = 1.38; // ~79° realistic shingled lean angle exposing the full -Z photo face
+
+      const neutralRgb = hexToRgb01(spec.neutralFace);
+      const starterRgb = hexToRgb01(spec.starterHex);
+      const splitterRgb = hexToRgb01(spec.splitterHex);
+
+      instances = [];
+      starterPath = [];
+
+      // ─── Act 1: Curved single-file starter domino chain (classic Hevesh5 lead-in!) ───
+      const backZ = -worldD * 0.5;
+      const splitterEntryZ = backZ - 1.95;
+      apexZ = splitterEntryZ;
+      const starterLen = 30;
+      const sSpacing = Math.max(0.145, tileH * 0.62);
+      const pts: Array<{ x: number; z: number }> = [];
+      for (let k = 0; k < starterLen; k++) {
+        const u = k / (starterLen - 1); // 0 = start tip, 1 = splitter apex
+        const z = splitterEntryZ - (1 - u) * (starterLen * sSpacing * 0.92);
+        const x = Math.sin(u * Math.PI * 1.35) * 1.45 * (1 - u * 0.88);
+        pts.push({ x, z });
+      }
+      for (let k = 0; k < starterLen; k++) {
+        const cur = pts[k];
+        const next = pts[Math.min(starterLen - 1, k + 1)];
+        const prev = pts[Math.max(0, k - 1)];
+        const yaw = Math.atan2(next.x - prev.x, next.z - prev.z);
+        const u = k / (starterLen - 1);
+        const trigger = 0.015 + u * 0.155;
+        starterPath.push({ x: cur.x, z: cur.z, t: trigger });
+        const accW = Math.max(0.14, tileW * 1.55);
+        const accH = accW * 1.92;
+        const accT = accH * 0.16;
+        // Alternate white + accent starter pieces for unmistakable kinetic motion
+        const col = k % 4 === 0 ? neutralRgb : starterRgb;
+        instances.push({
+          x: cur.x,
+          z: cur.z,
+          yaw,
+          trigger,
+          fallDur: 0.042,
+          restTilt: 1.32,
+          scaleW: accW,
+          scaleH: accH,
+          scaleT: accT,
+          sideR: col[0], sideG: col[1], sideB: col[2],
+          revealR: col[0], revealG: col[1], revealB: col[2],
+          kind: 'starter',
+        });
+      }
+
+      // ─── Act 2: Continuous branching pyramid splitter fanning symmetrically from 1 apex across full width ───
+      const tiers = 8;
+      const splitStartZ = splitterEntryZ + 0.14;
+      const splitEndZ = backZ - Math.max(0.18, stepZ * 0.92);
+      for (let tr = 0; tr < tiers; tr++) {
+        const f = tr / (tiers - 1);
+        const z = splitStartZ + f * (splitEndZ - splitStartZ);
+        const halfSpan = 0.22 + f * (worldW * 0.49 - 0.22);
+        const count = Math.max(3, Math.round(3 + f * 42));
+        for (let m = 0; m < count; m++) {
+          const s = count === 1 ? 0 : (m / (count - 1)) * 2 - 1;
+          const x = s * halfSpan;
+          const prevHalf = Math.max(0.1, halfSpan - (worldW * 0.49) / (tiers * 1.1));
+          const dx = x - s * prevHalf;
+          const dz = Math.max(0.1, (splitEndZ - splitStartZ) / tiers);
+          const yaw = Math.atan2(dx * 0.72, dz);
+          const trig = 0.172 + f * 0.088 + Math.abs(s) * 0.015;
+          const col = tr % 2 === 0 ? splitterRgb : starterRgb;
+          const pW = Math.max(0.115, tileW * 1.24);
+          const pH = pW * 1.85;
+          instances.push({
+            x,
+            z,
+            yaw,
+            trigger: trig,
+            fallDur: 0.044,
+            restTilt: 1.32,
+            scaleW: pW,
+            scaleH: pH,
+            scaleT: pH * 0.16,
+            sideR: col[0], sideG: col[1], sideB: col[2],
+            revealR: col[0], revealG: col[1], revealB: col[2],
+            kind: 'splitter',
+          });
         }
       }
 
-      const wave = (params.wave as DominoWave) || 'front_to_back';
-      orderData = new Float32Array(total);
+      // ─── Act 3: Dense full-resolution portrait domino field ───
       for (let rz = 0; rz < rows; rz++) {
+        const wz = (rz - (rows - 1) * 0.5) * stepZ;
+        const v = rz / Math.max(1, rows - 1);
         for (let cx = 0; cx < cols; cx++) {
-          const i = rz * cols + cx;
+          const wx = (cx - (cols - 1) * 0.5) * stepX;
           const u = cx / Math.max(1, cols - 1);
-          const v = rz / Math.max(1, rows - 1);
-          const jitter = ((rz * 37 + cx * 71) % 13) / 400;
-          if (wave === 'radial') {
-            orderData[i] = Math.min(0.94, Math.hypot(u - 0.5, v - 0.5) * 1.15 + jitter);
-          } else if (wave === 'diagonal') {
-            orderData[i] = Math.min(0.94, u * 0.45 + v * 0.45 + jitter);
-          } else {
-            // Natural domino row-topple wave from back rows cascading forward toward the viewer
-            orderData[i] = Math.min(0.94, v * 0.88 + Math.abs(u - 0.5) * 0.08 + jitter);
+          const i = rz * cols + cx;
+          const o = i * 4;
+          const r = data[o] / 255;
+          const g = data[o + 1] / 255;
+          const b = data[o + 2] / 255;
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          let rr = r, rg = g, rb = b;
+          if (colorMode === 'two_tone') {
+            const bw = lum > 0.48 ? 0.94 : 0.08;
+            rr = bw; rg = bw; rb = bw;
+          } else if (colorMode === 'neon_indigo') {
+            rr = Math.min(1, lum * 0.55 + 0.06);
+            rg = Math.min(1, lum * 0.62 + 0.08);
+            rb = Math.min(1, lum * 0.98 + 0.18);
           }
+
+          const jitter = ((rz * 37 + cx * 71) % 13) / 1100;
+          let fieldT = v;
+          if (wave === 'radial') {
+            fieldT = Math.min(1, Math.hypot(u - 0.5, v) * 0.88);
+          } else if (wave === 'diagonal') {
+            fieldT = Math.min(1, u * 0.36 + v * 0.64);
+          } else {
+            // Natural fan-driven wave: center columns lead slightly behind the pyramid split!
+            fieldT = Math.min(1, v * 0.92 + Math.abs(u - 0.5) * 0.11);
+          }
+
+          instances.push({
+            x: wx,
+            z: wz,
+            yaw: 0,
+            trigger: 0.26 + fieldT * 0.63 + jitter,
+            fallDur: 0.056,
+            restTilt,
+            scaleW: tileW,
+            scaleH: tileH,
+            scaleT: tileT,
+            sideR: neutralRgb[0], sideG: neutralRgb[1], sideB: neutralRgb[2],
+            revealR: rr, revealG: rg, revealB: rb,
+            kind: 'field',
+          });
         }
       }
 
-      const maxSpan = 10.6;
-      stepX = maxSpan / cols;
-      stepZ = (maxSpan / Math.max(0.45, Math.min(2.2, aspect))) / rows;
-      worldW = cols * stepX;
-      worldD = rows * stepZ;
-
-      const floorId = (params.floor as DominoFloor) || 'slate';
       ensureScene(ctx.width, ctx.height, floorId);
       rebuildMesh(floorId);
       lastClackBucket = -1;
@@ -248,8 +533,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      const floorId = (params.floor as DominoFloor) || 'slate';
-      if (!ctx || cols === 0) {
+      const floorId = (params.floor as DominoFloor) || 'wood_gym';
+      if (!ctx || instances.length === 0) {
         return { eyebrowText: 'DOMINOMOSAIC 3D', headlineText: 'LISTO' };
       }
       if (!renderer || !scene || !camera) {
@@ -263,69 +548,112 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const total = cols * rows;
       let fallenCount = 0;
 
       if (dominoMesh) {
-        const restTilt = 1.44; // ~82° shingle-lay exposing vibrant -Z back face cleanly upward!
-        for (let rz = 0; rz < rows; rz++) {
-          const wz = (rz - (rows - 1) * 0.5) * stepZ;
-          for (let cx = 0; cx < cols; cx++) {
-            const wx = (cx - (cols - 1) * 0.5) * stepX;
-            const i = rz * cols + cx;
-            const local = isPreview ? 1 : Math.max(0, Math.min(1, (rawP * 1.18 - orderData[i]) / 0.16));
-            if (local >= 0.85) fallenCount++;
-            // Accelerating gravity tip ease (slow lean -> crisp snap!)
-            const fallEased = local * local * (2.2 - 1.2 * local);
-            const tilt = fallEased * restTilt;
+        for (let i = 0; i < instances.length; i++) {
+          const it = instances[i];
+          const local = isPreview ? 1 : Math.max(0, Math.min(1, (rawP - it.trigger) / it.fallDur));
+          if (local >= 0.85) fallenCount++;
 
-            dummy.position.set(wx, 0, wz);
-            dummy.rotation.set(tilt, 0, 0);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            dominoMesh.setMatrixAt(i, dummy.matrix);
+          // Authentic gravity-accelerated tipping pendulum + tiny inelastic clack rebound!
+          let tilt = 0;
+          if (local > 0 && local < 1) {
+            // Accelerating fall curve mimicking alpha ~ sin(theta)
+            const accel = Math.pow(local, 1.85);
+            tilt = accel * it.restTilt;
+          } else if (local >= 1) {
+            const since = isPreview ? 9 : (rawP - it.trigger - it.fallDur);
+            const bounce = Math.exp(-since * 52) * Math.sin(since * 115) * 0.045;
+            tilt = it.restTilt + bounce;
           }
+
+          dummy.position.set(it.x, 0, it.z);
+          dummy.rotation.set(tilt, it.yaw, 0);
+          dummy.scale.set(it.scaleW, it.scaleH, it.scaleT);
+          dummy.updateMatrix();
+          dominoMesh.setMatrixAt(i, dummy.matrix);
         }
         dominoMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // Dramatic tracking sweep: oblique low angle watching rows cascade -> clean overhead final reveal
+      // ─── 3-Act Cinematic Tracking Camera (Hevesh5 Drone Choreography!) ───
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
-      const fitDist = Math.max(worldW, worldD * (w / Math.max(1, h))) * (isPortrait ? 2.82 : 2.38);
-      const dist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
-      const orbitP = isPreview ? 1 : Math.min(1, rawP / 0.96);
-      const easedCam = orbitP < 0.5 ? 2 * orbitP * orbitP : 1 - Math.pow(-2 * orbitP + 2, 2) / 2;
-      const yaw = (1 - easedCam) * 0.62;
-      const pitch = 0.44 + easedCam * 1.08;
+      const fitDist = Math.max(worldW, worldD * (w / Math.max(1, h))) * (isPortrait ? 3.12 : 2.32);
+      const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
 
-      camera!.position.set(
-        Math.sin(yaw) * Math.cos(pitch) * dist,
-        Math.sin(pitch) * dist,
-        Math.cos(yaw) * Math.cos(pitch) * dist,
-      );
-      camera!.lookAt(0, 0.05, 0);
+      let camX = 0, camY = finalDist, camZ = 0.01;
+      let lookX = 0, lookY = 0.02, lookZ = 0;
+
+      if (!isPreview && rawP < 0.19) {
+        // Act 1: Low tracking shot centered slightly behind the wave front so crashing dominoes stay dead center!
+        const u = Math.max(0, Math.min(1, (rawP - 0.015) / 0.155));
+        const frontIdx = Math.min(starterPath.length - 1, Math.max(0, Math.floor(u * (starterPath.length - 1))));
+        const lookIdx = Math.max(0, frontIdx - 2);
+        const pt = starterPath[lookIdx] ?? { x: 0, z: apexZ - 2 };
+        camX = pt.x + 2.45;
+        camY = 1.48 + u * 1.15;
+        camZ = pt.z - 0.65;
+        lookX = pt.x;
+        lookY = 0.22;
+        lookZ = pt.z + 0.35;
+      } else if (!isPreview && rawP < 0.34) {
+        // Act 2: Pulls up over the triangular pyramid split as the wave fans across the entire field!
+        const u = (rawP - 0.19) / 0.15;
+        const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        camX = THREE.MathUtils.lerp(2.45, 5.4, e);
+        camY = THREE.MathUtils.lerp(3.0, 7.6, e);
+        camZ = THREE.MathUtils.lerp(apexZ + 1.8, worldD * 0.34, e);
+        lookX = 0;
+        lookY = 0.12;
+        lookZ = THREE.MathUtils.lerp(apexZ + 1.2, -worldD * 0.18, e);
+      } else {
+        // Act 3: Sweeping crane ascent over thousands of falling glossy dominoes -> overhead lock!
+        const u = isPreview ? 1 : Math.min(1, (rawP - 0.34) / 0.62);
+        const e = 1 - Math.pow(1 - u, 2.4);
+        const waveFrontZ = THREE.MathUtils.lerp(-worldD * 0.3, 0, e);
+        camX = THREE.MathUtils.lerp(5.4, 0, e);
+        camY = THREE.MathUtils.lerp(7.6, finalDist * 0.985, e);
+        camZ = THREE.MathUtils.lerp(worldD * 0.34, 0.22, e);
+        lookX = 0;
+        lookY = THREE.MathUtils.lerp(0.12, 0.0, e);
+        lookZ = THREE.MathUtils.lerp(waveFrontZ, 0.0, e);
+      }
+
+      camera!.position.set(camX, camY, camZ);
+      camera!.lookAt(lookX, lookY, lookZ);
       renderer!.render(scene!, camera!);
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} FICHAS`,
-        headlineText: isReveal ? 'CADENA COMPLETADA' : `${Math.round(rawP * 100)}% DERRIBADO`,
+        eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${instances.length.toLocaleString('en-US')} FICHAS`,
+        headlineText: isReveal
+          ? 'CADENA COMPLETADA'
+          : rawP < 0.17
+            ? 'FICHA 1 INICIADA'
+            : rawP < 0.27
+              ? 'DIVISIÓN PIRAMIDAL'
+              : `${Math.round(rawP * 100)}% DERRIBADO`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
     onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
-      if (soundVol <= 1 || cols === 0) return;
-      if (curTime >= durationSec - holdSec) return;
-      const bucket = Math.floor(curTime * 19);
+      if (soundVol <= 1 || instances.length === 0) return;
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      if (curTime >= activeDur) return;
+      const prog = curTime / activeDur;
+      // Realistic accelerating clack rate: slow crisp single knocks -> roaring cascade!
+      const density = prog < 0.17 ? 7 : prog < 0.27 ? 18 : 34;
+      const bucket = Math.floor(curTime * density);
       if (bucket !== lastClackBucket) {
         lastClackBucket = bucket;
         playSoftClick({
-          freq: 920 + ((bucket * 149) % 520),
-          decaySec: 0.025,
-          gain: (soundVol / 100) * 0.036,
+          freq: (prog < 0.17 ? 780 : 1040) + ((bucket * 167) % 480),
+          decaySec: prog < 0.17 ? 0.042 : 0.022,
+          gain: (soundVol / 100) * (prog < 0.17 ? 0.055 : 0.032),
           type: 'triangle',
         });
       }
@@ -336,22 +664,32 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         durationSec,
         holdSec,
         soundVol,
-        baseHz: 940,
-        eventDensityPerSec: 19,
+        baseHz: 980,
+        eventDensityPerSec: 28,
         wave: 'triangle',
         chordBaseHz: 392.0,
       }),
     dispose: () => {
       if (scene && renderer) {
-        disposeSceneAndRenderer({ scene, renderer, sharedTextures: [] });
+        disposeSceneAndRenderer({
+          scene,
+          renderer,
+          sharedTextures: floorTex ? [floorTex] : [],
+        });
       }
+      envRT?.dispose();
+      pmrem?.dispose();
       renderer = null;
+      pmrem = null;
+      envRT = null;
       scene = null;
       camera = null;
       floorMesh = null;
+      floorTex = null;
       dominoMesh = null;
       dominoGeo = null;
       dominoMat = null;
+      curFloor = null;
     },
   };
 }
@@ -361,11 +699,11 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   studyId: 'dominomosaic',
   displayName: 'DominoMosaic 3D',
   shortName: 'DominoMosaic',
-  badge: 'Reacción en Cadena',
+  badge: 'Cadena Realista 3D',
   accent: '#6366f1',
   emptyTitle: 'Espacio de trabajo DominoMosaic 3D',
   emptyDescription:
-    'Alinea miles de fichas de dominó 3D de pie y derriba la cascada física para revelar la imagen impresa en sus caras. Arrastra una foto, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
+    'Cadena realista estilo Hevesh5: inicia con una fila curva de dominó, dispara un abanico piramidal y derriba miles de fichas brillantes sobre piso de madera para revelar tu foto.',
   generateLabel: 'Armar dominó 3D',
   compareRightTitle: 'DOMINÓ CAÍDO',
   exportPrefix: 'dominomosaic',
@@ -373,23 +711,34 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   defaultTopText: '¿ADIVINAS\nAL CAER?',
   defaultWatermark: '@dominomosaic.studio',
   defaultBgMode: 'keep',
-  defaultBgFillColor: '#0f131d',
+  defaultBgFillColor: '#e5ddd0',
   defaultFitMode: 'cover',
   defaultAspect: '9:16',
   defaultSlabAspect: 'auto',
-  defaultHoldSec: 3.5,
-  defaultSoundVol: 74,
+  defaultHoldSec: 4.0,
+  defaultSoundVol: 75,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
   rebuildKeys: ['cols', 'colorMode', 'floor', 'wave'],
   defaultParams: {
-    cols: 54,
+    cols: 88,
     colorMode: 'full_color',
-    floor: 'slate',
-    wave: 'front_to_back',
+    floor: 'wood_gym',
+    wave: 'fan_cascade',
+    activeDuration: 21,
     camZoom: 1.0,
   },
   controls: [
+    {
+      kind: 'select',
+      key: 'floor',
+      label: 'Escenario / piso',
+      options: [
+        { value: 'wood_gym', label: 'Madera estudio (estilo Hevesh5)' },
+        { value: 'concrete_studio', label: 'Concreto galería' },
+        { value: 'slate_dark', label: 'Pizarra oscura' },
+      ],
+    },
     {
       kind: 'select',
       key: 'colorMode',
@@ -403,30 +752,29 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
     {
       kind: 'slider',
       key: 'cols',
-      label: 'Fichas por fila',
-      min: 24,
-      max: 72,
-      step: 2,
+      label: 'Fichas por fila (densidad)',
+      min: 36,
+      max: 112,
+      step: 4,
     },
     {
       kind: 'select',
       key: 'wave',
       label: 'Dirección de cascada',
       options: [
-        { value: 'front_to_back', label: 'Atrás → Frente' },
+        { value: 'fan_cascade', label: 'Abanico piramidal (realista)' },
         { value: 'radial', label: 'Expansión radial' },
         { value: 'diagonal', label: 'Diagonal' },
       ],
     },
     {
-      kind: 'select',
-      key: 'floor',
-      label: 'Superficie / mesa',
-      options: [
-        { value: 'slate', label: 'Estudio pizarra' },
-        { value: 'wood_warm', label: 'Madera cálida' },
-        { value: 'obsidian', label: 'Obsidiana oscura' },
-      ],
+      kind: 'slider',
+      key: 'activeDuration',
+      label: 'Duración animación',
+      min: 12,
+      max: 40,
+      step: 1,
+      unit: 's',
     },
     {
       kind: 'slider',
