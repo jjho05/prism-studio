@@ -649,25 +649,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             />
           </div>
 
-          <button
-            type="button"
-            className={`macos-cta-btn ${
-              !snapshot.hasGenerated
-                ? 'is-primary'
-                : snapshot.needsRegenerate
-                  ? 'is-dirty'
-                  : 'is-synced'
-            }`}
-            disabled={!snapshot.hasImage || isBusy}
-            onClick={onGenerateSimulation}
-          >
-            {!snapshot.hasGenerated
-              ? 'Generar simulación 3D'
-              : snapshot.needsRegenerate
-                ? 'Actualizar simulación 3D'
-                : 'Simulación al día · Recalcular'}
-          </button>
-
           <div className="macos-disclosure">
             <button
               type="button"
@@ -765,6 +746,49 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
       </div>
+      <footer className="studio-sticky-footer">
+        <div className="studio-footer-meta">
+          <span className="studio-footer-status">
+            <span
+              className={`studio-footer-dot ${
+                !snapshot.hasImage
+                  ? ''
+                  : snapshot.hasGenerated && snapshot.needsRegenerate
+                    ? 'is-dirty'
+                    : 'is-ready'
+              }`}
+              aria-hidden="true"
+            />
+            <span>
+              {!snapshot.hasImage
+                ? 'Sin imagen'
+                : snapshot.hasGenerated && snapshot.needsRegenerate
+                  ? 'Cambios pendientes'
+                  : snapshot.hasGenerated
+                    ? 'Simulación lista'
+                    : 'Listo para generar'}
+            </span>
+          </span>
+        </div>
+        <button
+          type="button"
+          className={`macos-cta-btn ${
+            !snapshot.hasGenerated
+              ? 'is-primary'
+              : snapshot.needsRegenerate
+                ? 'is-dirty'
+                : 'is-synced'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerateSimulation}
+        >
+          {!snapshot.hasGenerated
+            ? 'Generar simulación 3D'
+            : snapshot.needsRegenerate
+              ? 'Actualizar simulación 3D'
+              : 'Simulación al día · Recalcular'}
+        </button>
+      </footer>
     </aside>
   );
 };

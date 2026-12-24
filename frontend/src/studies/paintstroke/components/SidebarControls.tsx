@@ -646,25 +646,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             />
           </div>
 
-          <button
-            type="button"
-            className={`macos-cta-btn ${
-              !snapshot.hasGenerated
-                ? 'is-primary'
-                : snapshot.needsRegenerate
-                  ? 'is-dirty'
-                  : 'is-synced'
-            }`}
-            disabled={!snapshot.hasImage || isBusy}
-            onClick={onGenerateSimulation}
-          >
-            {!snapshot.hasGenerated
-              ? 'Generar pintura 3D'
-              : snapshot.needsRegenerate
-                ? 'Actualizar pintura 3D'
-                : 'Pintura al día · Repintar'}
-          </button>
-
           <div className="macos-disclosure">
             <button
               type="button"
@@ -766,6 +747,49 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
       </div>
+      <footer className="studio-sticky-footer">
+        <div className="studio-footer-meta">
+          <span className="studio-footer-status">
+            <span
+              className={`studio-footer-dot ${
+                !snapshot.hasImage
+                  ? ''
+                  : snapshot.hasGenerated && snapshot.needsRegenerate
+                    ? 'is-dirty'
+                    : 'is-ready'
+              }`}
+              aria-hidden="true"
+            />
+            <span>
+              {!snapshot.hasImage
+                ? 'Sin imagen'
+                : snapshot.hasGenerated && snapshot.needsRegenerate
+                  ? 'Cambios pendientes'
+                  : snapshot.hasGenerated
+                    ? 'Pintura lista'
+                    : 'Listo para pintar'}
+            </span>
+          </span>
+        </div>
+        <button
+          type="button"
+          className={`macos-cta-btn ${
+            !snapshot.hasGenerated
+              ? 'is-primary'
+              : snapshot.needsRegenerate
+                ? 'is-dirty'
+                : 'is-synced'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerateSimulation}
+        >
+          {!snapshot.hasGenerated
+            ? 'Generar pintura 3D'
+            : snapshot.needsRegenerate
+              ? 'Actualizar pintura 3D'
+              : 'Pintura al día · Repintar'}
+        </button>
+      </footer>
     </aside>
   );
 };

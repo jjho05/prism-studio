@@ -138,10 +138,21 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   const [urlVal, setUrlVal] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'all' | StudyCategory>('all');
-  const visibleStudies =
-    activeCategory === 'all'
-      ? STUDY_CATALOG
-      : STUDY_CATALOG.filter((s) => s.category === activeCategory);
+  const [searchQuery, setSearchQuery] = useState('');
+  const normalizedQ = searchQuery.trim().toLowerCase();
+  const visibleStudies = STUDY_CATALOG.filter((s) => {
+    if (activeCategory !== 'all' && s.category !== activeCategory) return false;
+    if (!normalizedQ) return true;
+    const caps = STUDY_CAPABILITIES[s.id].join(' ').toLowerCase();
+    return (
+      s.name.toLowerCase().includes(normalizedQ) ||
+      s.shortName.toLowerCase().includes(normalizedQ) ||
+      s.badge.toLowerCase().includes(normalizedQ) ||
+      s.tagline.toLowerCase().includes(normalizedQ) ||
+      s.description.toLowerCase().includes(normalizedQ) ||
+      caps.includes(normalizedQ)
+    );
+  });
 
   const loadSrcAsCanvas = useCallback(
     async (src: string, name: string, crossOrigin = false) => {
@@ -470,33 +481,75 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         {/* Section 01: Estudios Disponibles */}
         <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
           <span className="hub-hud-label">01 — ESTUDIOS DISPONIBLES ({visibleStudies.length})</span>
-          <div className="hub-filter-bar" role="tablist" aria-label="Filtrar estudios por categoría">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeCategory === 'all'}
-              className={`hub-filter-btn ${activeCategory === 'all' ? 'is-active' : ''}`}
-              onClick={() => setActiveCategory('all')}
-            >
-              Todos ({STUDY_CATALOG.length})
-            </button>
-            {STUDY_CATEGORIES.map((cat) => {
-              const count = STUDY_CATALOG.filter((s) => s.category === cat.id).length;
-              return (
+          <div className="hub-section-controls">
+            <div className="hub-search-wrap">
+              <svg className="hub-search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <input
+                type="text"
+                className="hub-search-input"
+                placeholder="Filtrar estudios…"
+                aria-label="Filtrar estudios por nombre o técnica"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
                 <button
-                  key={cat.id}
                   type="button"
-                  role="tab"
-                  aria-selected={activeCategory === cat.id}
-                  className={`hub-filter-btn ${activeCategory === cat.id ? 'is-active' : ''}`}
-                  onClick={() => setActiveCategory(cat.id)}
+                  className="hub-search-clear"
+                  aria-label="Limpiar filtro"
+                  onClick={() => setSearchQuery('')}
                 >
-                  {cat.shortLabel} ({count})
+                  <CloseIcon size={10} />
                 </button>
-              );
-            })}
+              )}
+            </div>
+            <div className="hub-filter-bar" role="tablist" aria-label="Filtrar estudios por categoría">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCategory === 'all'}
+                className={`hub-filter-btn ${activeCategory === 'all' ? 'is-active' : ''}`}
+                onClick={() => setActiveCategory('all')}
+              >
+                Todos ({STUDY_CATALOG.length})
+              </button>
+              {STUDY_CATEGORIES.map((cat) => {
+                const count = STUDY_CATALOG.filter((s) => s.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeCategory === cat.id}
+                    className={`hub-filter-btn ${activeCategory === cat.id ? 'is-active' : ''}`}
+                    onClick={() => setActiveCategory(cat.id)}
+                  >
+                    {cat.shortLabel} ({count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
+
+        {visibleStudies.length === 0 && (
+          <div className="hub-empty-filter">
+            <p>No hay estudios que coincidan con «{searchQuery}».</p>
+            <button
+              type="button"
+              className="hub-mini-btn"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveCategory('all');
+              }}
+            >
+              Ver los {STUDY_CATALOG.length} estudios
+            </button>
+          </div>
+        )}
 
         <section className="hub-cards-grid" aria-label="Estudios disponibles">
           {visibleStudies.map((study, idx) => {

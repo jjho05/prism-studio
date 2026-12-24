@@ -763,28 +763,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             />
           </div>
 
-          <button
-            id="btnGenerate"
-            type="button"
-            className={`macos-cta-btn ${
-              snapshot.hasGenerated && snapshot.needsRegenerate
-                ? 'is-dirty'
-                : snapshot.hasGenerated
-                  ? 'is-synced'
-                  : 'is-primary'
-            }`}
-            disabled={!snapshot.hasImage || isBusy}
-            onClick={onGenerate}
-          >
-            {snapshot.isGenerating
-              ? 'Calculando epiciclos…'
-              : snapshot.hasGenerated && snapshot.needsRegenerate
-                ? 'Actualizar simulación'
-                : snapshot.hasGenerated
-                  ? 'Simulación al día · Recalcular'
-                  : 'Generar simulación'}
-          </button>
-
           <div className="macos-disclosure">
             <button
               type="button"
@@ -993,6 +971,54 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </>
         )}
       </div>
+      <footer className="studio-sticky-footer">
+        <div className="studio-footer-meta">
+          <span className="studio-footer-status">
+            <span
+              className={`studio-footer-dot ${
+                !snapshot.hasImage
+                  ? ''
+                  : snapshot.hasGenerated && snapshot.needsRegenerate
+                    ? 'is-dirty'
+                    : 'is-ready'
+              }`}
+              aria-hidden="true"
+            />
+            <span>
+              {!snapshot.hasImage
+                ? 'Sin imagen'
+                : snapshot.isGenerating
+                  ? 'Calculando…'
+                  : snapshot.hasGenerated && snapshot.needsRegenerate
+                    ? 'Cambios pendientes'
+                    : snapshot.hasGenerated
+                      ? 'Simulación lista'
+                      : 'Listo para generar'}
+            </span>
+          </span>
+        </div>
+        <button
+          id="btnGenerate"
+          type="button"
+          className={`macos-cta-btn ${
+            snapshot.hasGenerated && snapshot.needsRegenerate
+              ? 'is-dirty'
+              : snapshot.hasGenerated
+                ? 'is-synced'
+                : 'is-primary'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerate}
+        >
+          {snapshot.isGenerating
+            ? 'Calculando epiciclos…'
+            : snapshot.hasGenerated && snapshot.needsRegenerate
+              ? 'Actualizar simulación'
+              : snapshot.hasGenerated
+                ? 'Simulación al día · Recalcular'
+                : 'Generar simulación'}
+        </button>
+      </footer>
     </aside>
   );
 };
