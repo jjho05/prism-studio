@@ -38,7 +38,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/hub-hero-dark.jpg" />
   <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/hub-hero-light.jpg" />
-  <img src="./docs/screenshots/hub-hero-dark.jpg" alt="Portada editorial de Prism Studio con Launch Dock de 11 motores (tema adaptable claro/oscuro)" width="100%" />
+  <img src="./docs/screenshots/hub-hero-dark.jpg" alt="Portada editorial de Prism Studio con Launch Dock de 12 motores (tema adaptable claro/oscuro)" width="100%" />
 </picture>
 
 <sub><em>Portada adaptable al tema de GitHub (oscuro / claro). Todas las capturas provienen del archivo compilado <code>index.html</code> ejecutando simulaciones en vivo con fotografías y obras de dominio público (Wikimedia Commons, NASA/Apollo, JWST).</em></sub>
@@ -47,12 +47,44 @@
 
 ---
 
-## Índice de navegación rápida
+## Índice
 
-- **Mosaicos 3D**: [02 · PixelCut 3D](#02--pixelcut-3d) · [07 · DiceMosaic 3D](#07--dicemosaic-3d) · [08 · RubikCube 3D](#08--rubikcube-3d) · [09 · DominoMosaic 3D](#09--dominomosaic-3d)
-- **Arte & Simulación**: [03 · PaintStroke 3D](#03--paintstroke-3d) · [05 · MacroMural 3D](#05--macromural-3d) · [06 · StringArt](#06--stringart) · [11 · FluidReveal](#11--fluidreveal) · [12 · PencilSketch 3D](#12--pencilsketch-3d)
-- **Matemática & Código**: [01 · Fourier Studio](#01--fourier-studio) · [04 · SoundFunc](#04--soundfunc) · [10 · MatrixASCII](#10--matrixascii)
-- **Referencia técnica**: [Matemáticas compartidas](#matemáticas-compartidas-de-la-suite) · [Complejidad comparada](#complejidad-computacional-comparada) · [API local de YouTube](#referencia-de-la-api-local-de-youtube) · [Muxer ISO BMFF & exportación](#exportación-muxer-iso-bmff-y-compatibilidad) · [Extender (13º lab)](#cómo-añadir-un-13º-laboratorio) · [Seguridad auditada](#privacidad-y-seguridad-auditada)
+### Secciones principales
+
+| # | Sección | Qué incluye |
+| :---: | :--- | :--- |
+| **01** | [¿Qué es Prism Studio?](#qué-es-prism-studio) | Visión general y comparativa frente a generadores web convencionales |
+| **02** | [Arquitectura visual del Hub](#arquitectura-visual-del-hub) | Launch Dock, cuadrícula `3×4`, filtros, barra `Entrada rápida` y vista móvil |
+| **03** | [Matemáticas compartidas de la suite](#matemáticas-compartidas-de-la-suite) | Mapa de disciplinas + 5 bloques base ([Luminancia](#1-luminancia-perceptual-y-transferencia-de-color) · [Redmean](#2-distancia-cromática-perceptual-redmean) · [Flood-fill](#3-recorte-automático-de-fondo-por-flood-fill-imageframingts) · [Dither](#4-los-5-algoritmos-de-cuantización-y-tramado-ditherts) · [Interpolación](#5-curvas-de-interpolación-y-ángulos-mínimos)) |
+| **04** | [Documentación por laboratorio](#documentación-por-laboratorio) | Arquitectura, capturas reales, diagramas, fórmulas y parámetros de los `12` motores |
+| **05** | [Complejidad computacional comparada](#complejidad-computacional-comparada) | Costo asintótico de preparación, render por cuadro y memoria dominante |
+| **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | Kernels C-ABI embebidos, benchmarks ARM64 y *fallback* automático a TS |
+| **07** | [Cómo ejecutar](#cómo-ejecutar) | [Archivo portable](#opción-1--archivo-portable-indexhtml) · [Lanzador `iniciar.py`](#opción-2--lanzador-local-endurecido-con-soporte-youtube-iniciarpy) · [Desarrollo Vite](#opción-3--desarrollo-y-compilación-con-vite) |
+| **08** | [Referencia de la API local de YouTube](#referencia-de-la-api-local-de-youtube) | Endpoints `/api/yt-*`, límites y puente opcional `yt-dlp` + `ffmpeg` |
+| **09** | [Exportación, muxer ISO BMFF y compatibilidad](#exportación-muxer-iso-bmff-y-compatibilidad) | WebCodecs H.264/AAC, `MediaRecorder`, `GIF89a`, `WAV 48 kHz` y `PNG` |
+| **10** | [Cómo añadir un 13º laboratorio](#cómo-añadir-un-13º-laboratorio) | Contrato `LabDefinition`, plantilla mínima y registro en la suite |
+| **11** | [Arquitectura](#arquitectura) | Diagrama Mermaid de módulos y árbol completo de directorios |
+| **12** | [Privacidad y seguridad auditada](#privacidad-y-seguridad-auditada) | Allowlist, defensas DNS-rebinding/CSRF, sandboxing y validación en cliente |
+| **13** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
+| **14** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit |
+| **15** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
+
+### Directorio de laboratorios (`01`–`12`)
+
+| # | Laboratorio | Categoría | Motor principal | Ruta |
+| :---: | :--- | :--- | :--- | :--- |
+| **01** | [Fourier Studio](#01--fourier-studio) | Matemática & Código | Canvas 2D + FFT Radix-2 | `#fourier` |
+| **02** | [PixelCut 3D](#02--pixelcut-3d) | Mosaicos 3D | Three.js + Audio ASMR | `#pixelcut` |
+| **03** | [PaintStroke 3D](#03--paintstroke-3d) | Arte & Simulación | Three.js + Tensor 2D | `#paintstroke` |
+| **04** | [SoundFunc](#04--soundfunc) | Matemática & Código | Web Audio + YIN + AST | `#soundfunc` |
+| **05** | [MacroMural 3D](#05--macromural-3d) | Arte & Simulación | Three.js `InstancedMesh` | `#mural` |
+| **06** | [StringArt](#06--stringart) | Arte & Simulación | Canvas 2D + Worker WASM | `#stringart` |
+| **07** | [DiceMosaic 3D](#07--dicemosaic-3d) | Mosaicos 3D | Three.js + Shader SDF | `#dicemosaic` |
+| **08** | [RubikCube 3D](#08--rubikcube-3d) | Mosaicos 3D | Three.js `PMREM` (`N×N×N`) | `#rubikmosaic` |
+| **09** | [DominoMosaic 3D](#09--dominomosaic-3d) | Mosaicos 3D | Three.js `PCFSoftShadowMap` | `#dominomosaic` |
+| **10** | [MatrixASCII](#10--matrixascii) | Matemática & Código | Canvas 2D (`105` efectos CRT) | `#ascii` |
+| **11** | [FluidReveal](#11--fluidreveal) | Arte & Simulación | WebGL2 FBO Navier–Stokes | `#fluid` |
+| **12** | [PencilSketch 3D](#12--pencilsketch-3d) | Arte & Simulación | Three.js + XDoG / RK2 WASM | `#pencilsketch` |
 
 ---
 
