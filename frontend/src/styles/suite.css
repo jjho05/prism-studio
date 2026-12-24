@@ -1198,7 +1198,7 @@ body,
 
 .drop-error-toast {
   position: fixed;
-  top: 56px;
+  top: 102px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10040;

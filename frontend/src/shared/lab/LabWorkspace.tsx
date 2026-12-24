@@ -1033,22 +1033,22 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
                   </button>
                 )}
-
-                {galleryControl && galleryCollapsed && (
-                  <button
-                    type="button"
-                    className="macos-btn macos-btn-xs"
-                    onClick={() => setGalleryCollapsed(false)}
-                  >
-                    Estilos ({galleryControl.options.length})
-                  </button>
-                )}
               </div>
 
               <div className="stage-stats-row">
                 <span className="macos-stage-telemetry">
                   {snapshot.hasImage ? snapshot.phaseLabel : 'Esperando imagen'}
                 </span>
+                {galleryControl && galleryCollapsed && (
+                  <button
+                    type="button"
+                    className="macos-btn macos-btn-xs studio-gallery-reopen"
+                    title="Mostrar galería de estilos"
+                    onClick={() => setGalleryCollapsed(false)}
+                  >
+                    Estilos ({galleryControl.options.length})
+                  </button>
+                )}
               </div>
             </header>
 

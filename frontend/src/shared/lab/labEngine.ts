@@ -176,7 +176,11 @@ export class GenerativeLabEngine {
       phaseLabel: hasImage
         ? this.isPreparing
           ? 'Procesando…'
-          : this.renderer.getPhaseLabel(prog, isReveal, this.params)
+          : this.activeViewTab === 'original'
+            ? 'Imagen original'
+            : this.activeViewTab === 'preview'
+              ? this.renderer.getPhaseLabel(1, true, this.params)
+              : this.renderer.getPhaseLabel(prog, isReveal, this.params)
         : 'Sin imagen',
       exporting: this.exporting,
       exportProgress: this.exportProgress,
