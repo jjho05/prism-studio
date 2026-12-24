@@ -5,6 +5,7 @@ import { DITHER_METHOD_OPTIONS, quantizeRgbPalette, type DitherMethod } from '..
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
+import { wasmRubikKmeans } from '../../shared/wasm/prismCore';
 
 type RubikPaletteId = 'adaptive_6' | 'wca_classic' | 'wca_no_green' | 'high_contrast' | 'pastel_pop';
 type RubikOrder = 'cubes' | 'diagonal' | 'center_out' | 'random';
@@ -30,6 +31,8 @@ function hexToRgb(hex: string): [number, number, number] {
  * directly from the photo (anchors darkest shadow + brightest highlight so likeness stays razor-sharp!).
  */
 function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): Array<[number, number, number]> {
+  const wasmPal = wasmRubikKmeans(rgb, pixelCount, k);
+  if (wasmPal) return wasmPal;
   const stride = Math.max(1, Math.floor(pixelCount / 900));
   const samples: Array<[number, number, number]> = [];
   for (let i = 0; i < pixelCount; i += stride) {

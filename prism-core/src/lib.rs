@@ -4,7 +4,9 @@
 pub mod audio;
 pub mod dither;
 pub mod fft;
+pub mod filters;
 pub mod paintstroke;
+pub mod palette;
 pub mod stringart;
 
 use std::alloc::{alloc, dealloc, Layout};
@@ -301,4 +303,166 @@ pub extern "C" fn paint_nn_order(
         )
     };
     paintstroke::order_nearest_neighbor(nx, ny, x1, y1, start_x, start_y, out_order)
+}
+
+#[no_mangle]
+pub extern "C" fn bilateral_smooth(
+    src_rgba_ptr: *const u8,
+    fg_mask_ptr: *const u8,
+    w: usize,
+    h: usize,
+    smooth_strength: f32,
+    out_rgba_ptr: *mut u8,
+) -> i32 {
+    if src_rgba_ptr.is_null() || fg_mask_ptr.is_null() || out_rgba_ptr.is_null() {
+        return 0;
+    }
+    let Some(n) = w.checked_mul(h) else {
+        return 0;
+    };
+    let Some(rgba_len) = n.checked_mul(4) else {
+        return 0;
+    };
+    // SAFETY: JS loader allocates disjoint buffers of matching sizes.
+    let (src, mask, out) = unsafe {
+        (
+            slice::from_raw_parts(src_rgba_ptr, rgba_len),
+            slice::from_raw_parts(fg_mask_ptr, n),
+            slice::from_raw_parts_mut(out_rgba_ptr, rgba_len),
+        )
+    };
+    if filters::bilateral_smooth_rgba(src, mask, w, h, smooth_strength, out) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn bg_flood_fill(
+    rgba_ptr: *const u8,
+    w: usize,
+    h: usize,
+    clusters_ptr: *const f32,
+    cluster_count: usize,
+    tol_sq: f32,
+    remove_holes: i32,
+    fg_out_ptr: *mut u8,
+) -> i32 {
+    if rgba_ptr.is_null() || fg_out_ptr.is_null() {
+        return 0;
+    }
+    let Some(n) = w.checked_mul(h) else {
+        return 0;
+    };
+    let Some(rgba_len) = n.checked_mul(4) else {
+        return 0;
+    };
+    let clusters = if clusters_ptr.is_null() || cluster_count == 0 {
+        &[]
+    } else {
+        let Some(clen) = cluster_count.checked_mul(3) else {
+            return 0;
+        };
+        // SAFETY: JS loader allocates cluster_count * 3 f32 entries.
+        unsafe { slice::from_raw_parts(clusters_ptr, clen) }
+    };
+    // SAFETY: JS loader allocates disjoint buffers.
+    let (rgba, fg_out) = unsafe {
+        (
+            slice::from_raw_parts(rgba_ptr, rgba_len),
+            slice::from_raw_parts_mut(fg_out_ptr, n),
+        )
+    };
+    if filters::bg_flood_fill_rgba(rgba, w, h, clusters, tol_sq, remove_holes != 0, fg_out) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn unsharp_3x3(
+    lum_ptr: *const f32,
+    cols: usize,
+    rows: usize,
+    amount: f32,
+    out_ptr: *mut f32,
+) -> i32 {
+    if lum_ptr.is_null() || out_ptr.is_null() {
+        return 0;
+    }
+    let Some(n) = cols.checked_mul(rows) else {
+        return 0;
+    };
+    // SAFETY: JS loader allocates matching f32 slices.
+    let (lum, out) = unsafe {
+        (
+            slice::from_raw_parts(lum_ptr, n),
+            slice::from_raw_parts_mut(out_ptr, n),
+        )
+    };
+    if filters::unsharp_mask_3x3(lum, cols, rows, amount, out) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn box_blur_sep(
+    src_ptr: *const f32,
+    cols: usize,
+    rows: usize,
+    radius: usize,
+    out_ptr: *mut f32,
+) -> i32 {
+    if src_ptr.is_null() || out_ptr.is_null() {
+        return 0;
+    }
+    let Some(n) = cols.checked_mul(rows) else {
+        return 0;
+    };
+    // SAFETY: JS loader allocates matching f32 slices.
+    let (src, out) = unsafe {
+        (
+            slice::from_raw_parts(src_ptr, n),
+            slice::from_raw_parts_mut(out_ptr, n),
+        )
+    };
+    if filters::box_blur_separable(src, cols, rows, radius, out) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn rubik_kmeans(
+    rgb_ptr: *const f32,
+    pixel_count: usize,
+    k: usize,
+    out_rgb_ptr: *mut f32,
+) -> i32 {
+    if rgb_ptr.is_null() || out_rgb_ptr.is_null() || k == 0 {
+        return 0;
+    }
+    let Some(rgb_len) = pixel_count.checked_mul(3) else {
+        return 0;
+    };
+    let Some(out_len) = k.checked_mul(3) else {
+        return 0;
+    };
+    // SAFETY: JS loader allocates matching f32 buffers.
+    let (rgb, out_rgb) = unsafe {
+        (
+            slice::from_raw_parts(rgb_ptr, rgb_len),
+            slice::from_raw_parts_mut(out_rgb_ptr, out_len),
+        )
+    };
+    if palette::extract_adaptive_palette_kmeans(rgb, pixel_count, k, out_rgb) {
+        1
+    } else {
+        0
+    }
 }

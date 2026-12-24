@@ -4,6 +4,7 @@ import { DITHER_METHOD_OPTIONS, quantizeScalarRamp, type DitherMethod } from '..
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
+import { wasmBoxBlurSeparable, wasmUnsharp3x3 } from '../../shared/wasm/prismCore';
 
 type DiceTheme = 'dual_bw' | 'obsidian_white' | 'ivory_black' | 'casino_red' | 'brass_gold';
 type DicePattern = 'wave' | 'spiral' | 'rows';
@@ -164,6 +165,8 @@ function sampleDiceGridLuminance(sourceCanvas: HTMLCanvasElement, cols: number, 
 
 /** Gentle 3x3 unsharp mask so eyes, eyebrows, hair, fur, and crisp text survive downsampling. */
 function applyUnsharpMask(lum: Float32Array, cols: number, rows: number, amount = 0.30): Float32Array {
+  const wasmOut = wasmUnsharp3x3(lum, cols, rows, amount);
+  if (wasmOut) return wasmOut;
   const out = new Float32Array(lum.length);
   for (let y = 0; y < rows; y++) {
     const y0 = Math.max(0, y - 1);
@@ -191,6 +194,8 @@ function applyUnsharpMask(lum: Float32Array, cols: number, rows: number, amount 
 
 /** Separable box blur helper for fast local contrast / backlit shadow recovery. */
 function boxBlur(src: Float32Array, cols: number, rows: number, radius: number): Float32Array {
+  const wasmOut = wasmBoxBlurSeparable(src, cols, rows, radius);
+  if (wasmOut) return wasmOut;
   const tmp = new Float32Array(src.length);
   const out = new Float32Array(src.length);
   for (let y = 0; y < rows; y++) {

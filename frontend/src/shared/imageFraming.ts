@@ -1,4 +1,6 @@
 export type SharedSlabAspectMode = 'auto' | '1:1' | '3:4' | '4:5' | '4:3' | '16:9';
+import { wasmBgFloodFill } from './wasm/prismCore';
+
 export type SharedBgMode = 'auto' | 'keep' | 'remove' | 'remove_holes';
 export type SharedImageFitMode = 'contain' | 'cover' | 'stretch';
 export type SharedBlockBgStyle = 'solid' | 'gradient' | 'blur';
@@ -288,6 +290,17 @@ export function extractForegroundMaskHeuristic(
 
     const tol = Math.max(8, bgTol);
     const tolSq = tol * tol;
+    const wasmFg = wasmBgFloodFill(
+      data,
+      w,
+      h,
+      bgClusters,
+      tolSq,
+      effectiveMode === 'remove_holes',
+    );
+    if (wasmFg) {
+      fg.set(wasmFg);
+    } else {
     const isBgColor = (idx: number): boolean => {
       const a = data[idx * 4 + 3];
       if (a < 90) return true;
@@ -379,6 +392,7 @@ export function extractForegroundMaskHeuristic(
       for (let i = 0; i < N; i++) {
         if (fg[i] && isBgColor(i)) fg[i] = 0;
       }
+    }
     }
   }
 

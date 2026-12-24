@@ -1,5 +1,6 @@
 import type { BgMode, CustomBgSeed, RenderMode } from '../types/fourier';
 import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
+import { wasmBilateralSmooth } from '../../../shared/wasm/prismCore';
 
 export interface ForegroundMaskOutput {
   fgMask: Uint8Array;
@@ -298,6 +299,12 @@ export function applyBilateralSmoothingFast(
   const src = imgData.data;
   const out = new ImageData(w, h);
   const dst = out.data;
+
+  const wasmOut = wasmBilateralSmooth(src, fgMask, w, h, smoothStrength);
+  if (wasmOut) {
+    dst.set(wasmOut);
+    return out;
+  }
 
   const norm = smoothStrength / 100;
   const passes = smoothStrength > 55 ? 2 : 1;

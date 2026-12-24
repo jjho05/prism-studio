@@ -68,6 +68,33 @@ interface PrismWasmExports {
     startY: number,
     outOrderPtr: number,
   ) => number;
+  bilateral_smooth: (
+    srcRgbaPtr: number,
+    fgMaskPtr: number,
+    w: number,
+    h: number,
+    smoothStrength: number,
+    outRgbaPtr: number,
+  ) => number;
+  bg_flood_fill: (
+    rgbaPtr: number,
+    w: number,
+    h: number,
+    clustersPtr: number,
+    clusterCount: number,
+    tolSq: number,
+    removeHoles: number,
+    fgOutPtr: number,
+  ) => number;
+  unsharp_3x3: (lumPtr: number, cols: number, rows: number, amount: number, outPtr: number) => number;
+  box_blur_sep: (
+    srcPtr: number,
+    cols: number,
+    rows: number,
+    radius: number,
+    outPtr: number,
+  ) => number;
+  rubik_kmeans: (rgbPtr: number, pixelCount: number, k: number, outRgbPtr: number) => number;
 }
 
 let cachedExports: PrismWasmExports | null = null;
@@ -99,7 +126,12 @@ function isPrismWasmExports(obj: unknown): obj is PrismWasmExports {
     typeof rec.yin_detect_pitch === 'function' &&
     typeof rec.paint_error_buf === 'function' &&
     typeof rec.paint_gradient_field === 'function' &&
-    typeof rec.paint_nn_order === 'function'
+    typeof rec.paint_nn_order === 'function' &&
+    typeof rec.bilateral_smooth === 'function' &&
+    typeof rec.bg_flood_fill === 'function' &&
+    typeof rec.unsharp_3x3 === 'function' &&
+    typeof rec.box_blur_sep === 'function' &&
+    typeof rec.rubik_kmeans === 'function'
   );
 }
 
@@ -539,6 +571,182 @@ export function wasmPaintNearestNeighbor(
     const emitted = wasm.paint_nn_order(nxPtr, nyPtr, x1Ptr, y1Ptr, n, startX, startY, outPtr);
     if (emitted === 0) return null;
     return new Int32Array(wasm.memory.buffer, outPtr, emitted).slice();
+  } catch {
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmBilateralSmooth(
+  srcRgba: Uint8ClampedArray,
+  fgMask: Uint8Array,
+  w: number,
+  h: number,
+  smoothStrength: number,
+): Uint8Array | null {
+  const wasm = cachedExports;
+  const n = w * h;
+  const rgbaBytes = n * 4;
+  if (!wasm || n === 0 || srcRgba.length < rgbaBytes || fgMask.length < n) return null;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const sPtr = wasm.wasm_alloc(rgbaBytes, 1);
+    if (!sPtr) return null;
+    allocs.push([sPtr, rgbaBytes, 1]);
+
+    const mPtr = wasm.wasm_alloc(n, 1);
+    if (!mPtr) return null;
+    allocs.push([mPtr, n, 1]);
+
+    const oPtr = wasm.wasm_alloc(rgbaBytes, 1);
+    if (!oPtr) return null;
+    allocs.push([oPtr, rgbaBytes, 1]);
+
+    new Uint8Array(wasm.memory.buffer, sPtr, rgbaBytes).set(srcRgba.subarray(0, rgbaBytes));
+    new Uint8Array(wasm.memory.buffer, mPtr, n).set(fgMask.subarray(0, n));
+
+    const ok = wasm.bilateral_smooth(sPtr, mPtr, w, h, smoothStrength, oPtr);
+    if (ok !== 1) return null;
+    return new Uint8Array(wasm.memory.buffer, oPtr, rgbaBytes).slice();
+  } catch {
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmBgFloodFill(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  clusters: ReadonlyArray<[number, number, number]>,
+  tolSq: number,
+  removeHoles: boolean,
+): Uint8Array | null {
+  const wasm = cachedExports;
+  const n = w * h;
+  const rgbaBytes = n * 4;
+  if (!wasm || n === 0 || rgba.length < rgbaBytes) return null;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const rPtr = wasm.wasm_alloc(rgbaBytes, 1);
+    if (!rPtr) return null;
+    allocs.push([rPtr, rgbaBytes, 1]);
+
+    let cPtr = 0;
+    if (clusters.length > 0) {
+      const cBytes = clusters.length * 3 * 4;
+      cPtr = wasm.wasm_alloc(cBytes, 4);
+      if (!cPtr) return null;
+      allocs.push([cPtr, cBytes, 4]);
+    }
+
+    const oPtr = wasm.wasm_alloc(n, 1);
+    if (!oPtr) return null;
+    allocs.push([oPtr, n, 1]);
+
+    new Uint8Array(wasm.memory.buffer, rPtr, rgbaBytes).set(rgba.subarray(0, rgbaBytes));
+    if (cPtr) {
+      const cv = new Float32Array(wasm.memory.buffer, cPtr, clusters.length * 3);
+      for (let i = 0; i < clusters.length; i++) {
+        cv[i * 3] = clusters[i][0];
+        cv[i * 3 + 1] = clusters[i][1];
+        cv[i * 3 + 2] = clusters[i][2];
+      }
+    }
+
+    const ok = wasm.bg_flood_fill(rPtr, w, h, cPtr, clusters.length, tolSq, removeHoles ? 1 : 0, oPtr);
+    if (ok !== 1) return null;
+    return new Uint8Array(wasm.memory.buffer, oPtr, n).slice();
+  } catch {
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmUnsharp3x3(
+  lum: Float32Array,
+  cols: number,
+  rows: number,
+  amount: number,
+): Float32Array | null {
+  const wasm = cachedExports;
+  const n = cols * rows;
+  if (!wasm || n === 0 || lum.length < n) return null;
+  const bytes = n * 4;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const lPtr = wasm.wasm_alloc(bytes, 4);
+    if (!lPtr) return null;
+    allocs.push([lPtr, bytes, 4]);
+    const oPtr = wasm.wasm_alloc(bytes, 4);
+    if (!oPtr) return null;
+    allocs.push([oPtr, bytes, 4]);
+    new Float32Array(wasm.memory.buffer, lPtr, n).set(lum.subarray(0, n));
+    if (wasm.unsharp_3x3(lPtr, cols, rows, amount, oPtr) !== 1) return null;
+    return new Float32Array(wasm.memory.buffer, oPtr, n).slice();
+  } catch {
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmBoxBlurSeparable(
+  src: Float32Array,
+  cols: number,
+  rows: number,
+  radius: number,
+): Float32Array | null {
+  const wasm = cachedExports;
+  const n = cols * rows;
+  if (!wasm || n === 0 || src.length < n) return null;
+  const bytes = n * 4;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const sPtr = wasm.wasm_alloc(bytes, 4);
+    if (!sPtr) return null;
+    allocs.push([sPtr, bytes, 4]);
+    const oPtr = wasm.wasm_alloc(bytes, 4);
+    if (!oPtr) return null;
+    allocs.push([oPtr, bytes, 4]);
+    new Float32Array(wasm.memory.buffer, sPtr, n).set(src.subarray(0, n));
+    if (wasm.box_blur_sep(sPtr, cols, rows, radius, oPtr) !== 1) return null;
+    return new Float32Array(wasm.memory.buffer, oPtr, n).slice();
+  } catch {
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmRubikKmeans(
+  rgb: Float32Array,
+  pixelCount: number,
+  k: number,
+): Array<[number, number, number]> | null {
+  const wasm = cachedExports;
+  if (!wasm || k <= 0 || pixelCount < k || rgb.length < pixelCount * 3) return null;
+  const inBytes = pixelCount * 3 * 4;
+  const outBytes = k * 3 * 4;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const rPtr = wasm.wasm_alloc(inBytes, 4);
+    if (!rPtr) return null;
+    allocs.push([rPtr, inBytes, 4]);
+    const oPtr = wasm.wasm_alloc(outBytes, 4);
+    if (!oPtr) return null;
+    allocs.push([oPtr, outBytes, 4]);
+    new Float32Array(wasm.memory.buffer, rPtr, pixelCount * 3).set(rgb.subarray(0, pixelCount * 3));
+    if (wasm.rubik_kmeans(rPtr, pixelCount, k, oPtr) !== 1) return null;
+    const flat = new Float32Array(wasm.memory.buffer, oPtr, k * 3);
+    const out: Array<[number, number, number]> = new Array(k);
+    for (let i = 0; i < k; i++) {
+      out[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
+    }
+    return out;
   } catch {
     return null;
   } finally {

@@ -1,5 +1,5 @@
 import { quantizeRgbPalette } from '../../shared/lab/dither';
-import { wasmStringArtGreedy } from '../../shared/wasm/prismCore';
+import { wasmBoxBlurSeparable, wasmStringArtGreedy } from '../../shared/wasm/prismCore';
 
 export type StringArtFrame = 'rect_auto' | 'circle' | 'square';
 export type StringArtMode = 'black_on_white' | 'white_on_black' | 'color_rgb' | 'adaptive_color';
@@ -99,6 +99,8 @@ function selectRoyAdaptivePalette(imgData: Uint8ClampedArray, w: number, h: numb
 
 /** Fast 5x5 separable box-blur approximating cv2.GaussianBlur(mask, (5,5), 0) from roy_preproc.py. */
 function blurMask5x5(mask: Float32Array, w: number, h: number): Float32Array {
+  const wasmOut = wasmBoxBlurSeparable(mask, w, h, 2);
+  if (wasmOut) return wasmOut;
   const tmp = new Float32Array(mask.length);
   const out = new Float32Array(mask.length);
   for (let y = 0; y < h; y++) {

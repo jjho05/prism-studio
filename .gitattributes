@@ -1,0 +1,4 @@
+index.html linguist-generated=true
+frontend/src/shared/wasm/prismCoreBytes.ts linguist-generated=true
+frontend/src/shared/wasm/prism_core.wasm binary linguist-generated=true
+docs/screenshots/*.jpg binary
