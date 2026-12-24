@@ -152,13 +152,59 @@
   background: var(--bg-app);
 }
 
-/* ALL 11 labs lock Inspector on the LEFT (348px); optional MatrixASCII gallery docks cleanly on the RIGHT */
+/* Pro 3-pane Studio layout for gallery labs (MatrixASCII): Styles LEFT | Canvas CENTER | Rail+Inspector RIGHT */
 .study-workspace .studio-shell.has-gallery {
-  grid-template-columns: 348px minmax(0, 1fr) 264px;
+  grid-template-columns: 268px minmax(0, 1fr) 328px;
 }
 
 .study-workspace .studio-shell.has-gallery.is-gallery-collapsed {
-  grid-template-columns: 348px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 328px;
+}
+
+.study-workspace .studio-shell.has-gallery .studio-gallery-pane {
+  order: 1;
+  border-left: 0;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.study-workspace .studio-shell.has-gallery .stage-column {
+  order: 2;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-sidebar {
+  order: 3;
+  border-right: 0;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.study-workspace .studio-shell.has-gallery .macos-switch-track,
+.study-workspace .studio-shell.has-gallery .macos-switch-track::before {
+  border-radius: 3px;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-range::-webkit-slider-runnable-track {
+  height: 2px;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-stage-bar {
+  height: 42px;
+  flex-wrap: nowrap;
+  padding: 0 12px;
+  overflow: hidden;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-stage-bar .stage-topbar-left {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-stage-bar .stage-topbar-left::-webkit-scrollbar {
+  display: none;
+}
+
+.study-workspace .studio-shell.has-gallery .macos-stage-telemetry {
+  max-width: 220px;
 }
 
 .study-workspace .macos-sidebar {
@@ -2546,12 +2592,14 @@
    Responsive Breakpoints — Identical Mobile Flow & Scroll
    ========================================================= */
 @media (max-width: 1020px) {
-  .study-workspace .studio-shell,
-  .study-workspace .studio-shell.has-gallery.is-gallery-collapsed {
+  .study-workspace .studio-shell {
     grid-template-columns: 296px minmax(0, 1fr);
   }
+  .study-workspace .studio-shell.has-gallery.is-gallery-collapsed {
+    grid-template-columns: minmax(0, 1fr) 296px;
+  }
   .study-workspace .studio-shell.has-gallery {
-    grid-template-columns: 296px minmax(0, 1fr) 224px;
+    grid-template-columns: 224px minmax(0, 1fr) 296px;
   }
 }
 
