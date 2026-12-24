@@ -419,6 +419,7 @@ interface HouseShaderUniforms {
   uPaintProgress: { value: number };
   uRealism: { value: number };
   uEdgeFeather: { value: number };
+  uFullHillMode: { value: number };
   uHaloEnabled: { value: number };
   uHaloColor: { value: THREE.Color };
   uNightGlow: { value: number };
@@ -570,7 +571,8 @@ export class MuralScene3D {
       uMuralHalfExtents: { value: new THREE.Vector2(0.62, 0.56) },
       uPaintProgress: { value: 1.0 },
       uRealism: { value: 0.62 },
-      uEdgeFeather: { value: 0.36 },
+      uEdgeFeather: { value: 0.0 },
+      uFullHillMode: { value: 1.0 },
       uHaloEnabled: { value: 1.0 },
       uHaloColor: { value: new THREE.Color('#2596e8') },
       uNightGlow: { value: palette.nightGlow },
@@ -592,6 +594,7 @@ export class MuralScene3D {
         shader.uniforms.uPaintProgress = uniformsRef.uPaintProgress;
         shader.uniforms.uRealism = uniformsRef.uRealism;
         shader.uniforms.uEdgeFeather = uniformsRef.uEdgeFeather;
+        shader.uniforms.uFullHillMode = uniformsRef.uFullHillMode;
         shader.uniforms.uHaloEnabled = uniformsRef.uHaloEnabled;
         shader.uniforms.uHaloColor = uniformsRef.uHaloColor;
         shader.uniforms.uNightGlow = uniformsRef.uNightGlow;
@@ -652,6 +655,7 @@ export class MuralScene3D {
             uniform float uPaintProgress;
             uniform float uRealism;
             uniform float uEdgeFeather;
+            uniform float uFullHillMode;
             uniform float uHaloEnabled;
             uniform vec3 uHaloColor;
             uniform float uNightGlow;
@@ -676,14 +680,17 @@ export class MuralScene3D {
             vec2 scNdc = scClip.xy / max(0.0001, scClip.w);
             vec2 safeHalf = max(vec2(0.001), uMuralHalfExtents);
             vec2 muralUv = (scNdc - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
-            float inBounds =
+            float inBounds = mix(
               step(0.0, muralUv.x) * step(muralUv.x, 1.0) *
               step(0.0, muralUv.y) * step(muralUv.y, 1.0) *
-              step(0.0, scClip.w);
+              step(0.0, scClip.w),
+              step(0.0, scClip.w),
+              uFullHillMode
+            );
             vec4 projTex = texture2D(uMuralTex, clamp(muralUv, 0.0, 1.0));
 
             float paintAmt = smoothstep(vPaintOrder - 0.04, vPaintOrder + 0.025, uPaintProgress);
-            // Organic stepped house-by-house border fade so opaque photos blend naturally instead of hard black rectangles
+            // Organic stepped house-by-house border fade (disabled at 0 in full-hillside mode unless user raises it)
             vec2 hcUv = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
             float hcEdge = min(min(hcUv.x, 1.0 - hcUv.x), min(hcUv.y, 1.0 - hcUv.y));
             float borderKeep = 1.0;
@@ -693,11 +700,16 @@ export class MuralScene3D {
             }
             float subjectMask = clamp(projTex.a, 0.0, 1.0) * inBounds * paintAmt * borderKeep;
 
-            // Dynamic diagonal street-sweeping halo (like Ecatepec's blue zone trailing uphill-right)
+            // Halo: in full-hill mode, paints remaining transparent/flanking hillside houses cleanly;
+            // in hero-center mode, forms the classic Ecatepec blue diagonal backing cluster around the figure.
             vec2 hRel = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * vec2(1.22, 1.08));
             float diagBias = hRel.x * 0.34 - hRel.y * 0.24;
             float hDist = length(hRel) - diagBias * 0.32 + (vHouseSeed - 0.5) * 0.30;
-            float inHaloHouse = step(hDist, 1.02) * step(0.0, vHouseCenterNdc.z);
+            float inHaloHouse = mix(
+              step(hDist, 1.02) * step(0.0, vHouseCenterNdc.z),
+              step(0.0, vHouseCenterNdc.z),
+              uFullHillMode
+            );
             float haloAmt = uHaloEnabled * inHaloHouse * paintAmt * (1.0 - subjectMask * 0.96);
 
             vec3 colOut = mix(vBaseCol, uHaloColor, haloAmt * 0.92);
@@ -757,7 +769,7 @@ export class MuralScene3D {
     };
 
     this.houseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.houseMat = makeHouseMat('mural-hillside-houses-v5');
+    this.houseMat = makeHouseMat('mural-hillside-houses-v6');
     this.houseMesh = new THREE.InstancedMesh(this.houseGeo, this.houseMat, MAX_HOUSES);
     this.houseMesh.castShadow = true;
     this.houseMesh.receiveShadow = true;
@@ -769,7 +781,7 @@ export class MuralScene3D {
 
     // Rooftop "cuartitos de azotea" / stair towers sharing the same anamorphic projection shader!
     this.penthouseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v5');
+    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v6');
     this.penthouseMesh = new THREE.InstancedMesh(this.penthouseGeo, this.penthouseMat, MAX_PENTHOUSES);
     this.penthouseMesh.castShadow = false;
     this.penthouseMesh.receiveShadow = true;
@@ -1122,31 +1134,12 @@ export class MuralScene3D {
 
     this.skyDome.uniforms.uTime.value = pose.timeSec;
 
-    // Epic hillside coverage balanced cleanly across 9:16 (flanking houses visible!), 1:1 & 16:9
-    const imgAspect = muralWorldW / Math.max(0.01, muralWorldH);
-    const scale = Math.max(0.4, Math.min(2.2, config.muralScale));
-    const maxSpanW = 1.48 * scale;
-    const maxSpanH = 1.06 * scale;
-    let halfW = maxSpanH * imgAspect * 0.5;
-    let halfH = maxSpanH * 0.5;
-    if (halfW * 2 > maxSpanW) {
-      halfW = maxSpanW * 0.5;
-      halfH = halfW / imgAspect;
-    }
-    this.houseUniforms.uMuralHalfExtents.value.set(halfW, halfH);
-    this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.11);
-    this.houseUniforms.uPaintProgress.value = pose.paintProgress;
-    this.houseUniforms.uRealism.value = config.facadeRealism;
-    this.houseUniforms.uEdgeFeather.value = config.edgeFeather;
-    this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
-    this.houseUniforms.uHaloColor.value.set(config.haloColor || '#2596e8');
-
+    // First position live camera so we know the exact visible hillside viewport bounds for adaptive mapping!
     const baseVec = new THREE.Vector3().subVectors(SWEET_CAM_POS, LOOK_TARGET);
     const baseRadius = baseVec.length();
     const baseAzimuth = Math.atan2(baseVec.x, baseVec.z);
     const baseElevation = Math.asin(Math.max(-0.98, Math.min(0.98, baseVec.y / baseRadius)));
 
-    // Keep dramatic wide mural dominant with flanking colonia visible in 9:16, 1:1, and 16:9
     const aspectDistFactor =
       this.currentAspect === '9:16' ? 1.24 : this.currentAspect === '16:9' ? 0.90 : 0.98;
     const baseFov =
@@ -1165,6 +1158,76 @@ export class MuralScene3D {
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(LOOK_TARGET);
     this.camera.updateProjectionMatrix();
+
+    // Adaptive hillside projection:
+    // - 'full_hill': maps the mural across 100% of the visible slope (bottom edge up to the actual volcanic ridge,
+    //   left edge to right edge!), respecting fitMode ('cover' fills every single house, 'contain' keeps full image!).
+    // - 'hero_center': classic Ecatepec / Dr. Simi centered figure framed by unpainted houses + blue halo.
+    const isFullHill = config.coverageMode === 'full_hill';
+    const imgAspect = muralWorldW / Math.max(0.01, muralWorldH);
+    const scale = Math.max(0.4, Math.min(2.2, config.muralScale));
+
+    if (isFullHill) {
+      // Measure exact visible hillside box in SWEET_CAM NDC coordinates for the current aspect ratio
+      const refDist = baseRadius * aspectDistFactor;
+      const liveHalfTanY = Math.tan(THREE.MathUtils.degToRad(baseFov * 0.5));
+      const sweetHalfTanY = Math.tan(THREE.MathUtils.degToRad(SWEET_CAM_FOV * 0.5));
+      const spanRatioY = (refDist * liveHalfTanY) / (baseRadius * sweetHalfTanY);
+      const spanRatioX = spanRatioY * (this.currentAspect === '9:16' ? 9 / 16 : this.currentAspect === '16:9' ? 16 / 9 : 1);
+
+      // Project actual top ridge of central houses through sweetCamera so mural reaches cleanly past the ridge
+      const ridgePoint = new THREE.Vector3(0, getHillHeight(0, -23.0) + 1.2, -23.0);
+      ridgePoint.project(this.sweetCamera);
+      const hillTopNdc = Math.min(0.75, Math.max(0.28, ridgePoint.y + 0.08));
+      // Foreground houses sit closer to camera than LOOK_TARGET, so extend bottom slightly further in sweet NDC
+      const hillBotNdc = -spanRatioY * 1.46;
+      const hillH = Math.max(0.8, hillTopNdc - hillBotNdc);
+      const hillW = spanRatioX * 2.22;
+      const centerY = (hillTopNdc + hillBotNdc) * 0.5;
+
+      let halfW = hillW * 0.5;
+      let halfH = hillH * 0.5;
+      if (config.fitMode === 'cover') {
+        const boxAspect = hillW / Math.max(0.01, hillH);
+        if (imgAspect > boxAspect) {
+          halfH = hillH * 0.5;
+          halfW = halfH * imgAspect;
+        } else {
+          halfW = hillW * 0.5;
+          halfH = halfW / imgAspect;
+        }
+      } else if (config.fitMode === 'contain') {
+        const boxAspect = hillW / Math.max(0.01, hillH);
+        if (imgAspect > boxAspect) {
+          halfW = hillW * 0.5;
+          halfH = halfW / imgAspect;
+        } else {
+          halfH = hillH * 0.5;
+          halfW = halfH * imgAspect;
+        }
+      }
+      // 'stretch' maps directly onto exact hillW x hillH so literally 100% of every house is painted!
+      this.houseUniforms.uMuralHalfExtents.value.set(halfW * scale, halfH * scale);
+      this.houseUniforms.uMuralCenterNdc.value.set(0.0, centerY);
+    } else {
+      const maxSpanW = 1.48 * scale;
+      const maxSpanH = 1.06 * scale;
+      let halfW = maxSpanH * imgAspect * 0.5;
+      let halfH = maxSpanH * 0.5;
+      if (halfW * 2 > maxSpanW) {
+        halfW = maxSpanW * 0.5;
+        halfH = halfW / imgAspect;
+      }
+      this.houseUniforms.uMuralHalfExtents.value.set(halfW, halfH);
+      this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.11);
+    }
+
+    this.houseUniforms.uPaintProgress.value = pose.paintProgress;
+    this.houseUniforms.uRealism.value = config.facadeRealism;
+    this.houseUniforms.uEdgeFeather.value = config.edgeFeather;
+    this.houseUniforms.uFullHillMode.value = isFullHill ? 1.0 : 0.0;
+    this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
+    this.houseUniforms.uHaloColor.value.set(config.haloColor || '#2596e8');
 
     this.renderer.render(this.scene, this.camera);
   }

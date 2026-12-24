@@ -8,6 +8,7 @@ export type StageTab = 'original' | 'preview' | 'simulation';
 export type PreviewTool = 'eyedropper' | 'move';
 
 export type MuralMode = 'orbit' | 'paint' | 'combo';
+export type MuralCoverageMode = 'full_hill' | 'hero_center';
 export type MuralEnvironment = 'cdmx_hill' | 'golden_sunset' | 'night_city' | 'coastal_hill';
 export type HouseDensity = 'medium' | 'dense' | 'ultra';
 export type SoundPreset = 'roller_soft' | 'spray_mist' | 'aerial_wind';
@@ -25,6 +26,7 @@ export interface StudioConfig {
   aspect: CanvasAspect;
   slabAspect: SlabAspectMode;
   muralMode: MuralMode;
+  coverageMode: MuralCoverageMode;
   environment: MuralEnvironment;
   houseDensity: HouseDensity;
   /** Size multiplier of the projected mural across the hillside (0.6..1.35). */

@@ -14,6 +14,7 @@ import type {
   BgMode,
   HouseDensity,
   ImageFitMode,
+  MuralCoverageMode,
   MuralEnvironment,
   MuralMode,
   SlabAspectMode,
@@ -478,6 +479,29 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             <span className="macos-meta-label">
               {snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Órbita & Pintura'}
             </span>
+          </div>
+
+          <div className="macos-prop-row">
+            <label htmlFor="selMuralCoverage" className="macos-prop-label">Cobertura</label>
+            <div className="macos-select-wrap">
+              <select
+                id="selMuralCoverage"
+                className="macos-select"
+                disabled={isBusy}
+                value={config.coverageMode}
+                onChange={(e) => {
+                  const next = e.target.value as MuralCoverageMode;
+                  onUpdateConfig({
+                    coverageMode: next,
+                    edgeFeather: next === 'full_hill' ? 0 : 0.22,
+                    fitMode: next === 'full_hill' ? 'cover' : 'contain',
+                  });
+                }}
+              >
+                <option value="full_hill">Todo el cerro (adaptable)</option>
+                <option value="hero_center">Colonia central (con halo)</option>
+              </select>
+            </div>
           </div>
 
           <div className="macos-prop-row">

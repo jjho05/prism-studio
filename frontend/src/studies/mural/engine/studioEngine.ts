@@ -263,6 +263,9 @@ export class MuralStudioEngine {
 
   private applyNewSource(source: HTMLCanvasElement | HTMLImageElement, name: string, presetId: string | null): void {
     const trimmed = trimTransparentOuterPadding(source);
+    if (presetId === null && this.activePresetId !== null && this.config.coverageMode === 'full_hill') {
+      this.config = { ...this.config, fitMode: 'cover' };
+    }
     this.rawSource = trimmed;
     this.imageName = name;
     this.activePresetId = presetId;
@@ -294,6 +297,8 @@ export class MuralStudioEngine {
     if (this.exporting) return;
     const preset = BUILTIN_PRESETS.find((p) => p.id === id);
     if (!preset) return;
+    // Built-in presets are transparent cutouts, so keep full silhouette uncropped
+    this.config = { ...this.config, fitMode: 'contain' };
     const canvas = preset.createCanvas();
     this.applyNewSource(canvas, `${preset.label}.png`, preset.id);
   }
