@@ -322,19 +322,19 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           // -Z face holds the portrait pigment (hidden when standing, facing upward after tipping forward!)
           float isRevealFace = step(vDomNorm.z, -0.5);
           vec3 baseCol = mix(vSideCol, vRevealCol, isRevealFace);
-          // Subtle molded chamfer bevel AO around every domino edge so 6,000+ pieces read crisply!
+          // Subtle molded chamfer bevel AO — tuned crisp so dense 12k+ mosaics retain deep shadows!
           float edgeX = min(vDomUv.x, 1.0 - vDomUv.x);
           float edgeY = min(vDomUv.y, 1.0 - vDomUv.y);
           float edgeD = min(edgeX, edgeY);
-          float bevelShade = mix(0.76, 1.0, smoothstep(0.0, 0.08, edgeD));
+          float bevelShade = mix(0.86, 1.0, smoothstep(0.0, 0.06, edgeD));
           // Slight contact shadow darkening near the floor base when upright
-          float footAo = mix(0.84, 1.0, smoothstep(0.0, 0.16, vDomUv.y));
+          float footAo = mix(0.88, 1.0, smoothstep(0.0, 0.14, vDomUv.y));
           diffuseColor.rgb = baseCol * bevelShade * footAo;`,
         );
     };
 
     dominoMesh = new THREE.InstancedMesh(dominoGeo, dominoMat, total);
-    dominoMesh.castShadow = true;
+    dominoMesh.castShadow = total <= 14500;
     dominoMesh.receiveShadow = true;
     scene.add(dominoMesh);
   };
@@ -349,7 +349,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   };
 
   return {
-    getBaseDurationSec: (params, holdSec) => Math.max(12, Math.min(40, Number(params.activeDuration ?? 21))) + holdSec,
+    getBaseDurationSec: (params, holdSec) => Math.max(14, Math.min(55, Number(params.activeDuration ?? 34))) + holdSec,
     getSummaryMeta: () =>
       instances.length > 0 ? `${cols}×${rows} (${instances.length.toLocaleString('en-US')} fichas reales)` : 'Listo',
     getPhaseLabel: (prog, isReveal) => {
@@ -363,9 +363,9 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const spec = FLOOR_SPECS[floorId];
       const aspect = ctx.processed.preparedCanvas.width / Math.max(1, ctx.processed.preparedCanvas.height);
 
-      // Dense real-world portrait grid (default 80 cols => ~5,500–6,800 dominoes!)
-      cols = Math.max(36, Math.min(112, Math.round(Number(params.cols ?? 88))));
-      rows = Math.max(28, Math.min(104, Math.round((cols / Math.max(0.45, Math.min(2.2, aspect))) * 0.92)));
+      // High-density real-world portrait grid (default 120 cols => ~11k–14k dominoes, up to ~23k at 160!)
+      cols = Math.max(48, Math.min(160, Math.round(Number(params.cols ?? 120))));
+      rows = Math.max(36, Math.min(150, Math.round(cols / Math.max(0.45, Math.min(2.2, aspect)))));
 
       const tmp = document.createElement('canvas');
       tmp.width = cols;
@@ -382,11 +382,11 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const stepX = worldW / cols;
       const stepZ = worldD / rows;
 
-      // Authentic Hevesh5 H:W:T ratio (~1.0 : 0.50 : 0.16) tuned so shingled fallen rows overlap seamlessly!
-      const tileW = stepX * 0.88;
-      const tileH = Math.max(tileW * 1.48, stepZ * 1.28);
+      // Tighter real-world gap (0.94) + slightly flatter shingle lay (~82°) keeps portrait contrast crisp!
+      const tileW = stepX * 0.94;
+      const tileH = Math.max(tileW * 1.44, stepZ * 1.32);
       const tileT = Math.min(stepZ * 0.22, tileH * 0.16);
-      const restTilt = 1.38; // ~79° realistic shingled lean angle exposing the full -Z photo face
+      const restTilt = 1.43; // ~82° crisp shingled lay exposing full -Z pigment with minimal wood bleed
 
       const neutralRgb = hexToRgb01(spec.neutralFace);
       const starterRgb = hexToRgb01(spec.starterHex);
@@ -416,7 +416,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         const u = k / (starterLen - 1);
         const trigger = 0.015 + u * 0.155;
         starterPath.push({ x: cur.x, z: cur.z, t: trigger });
-        const accW = Math.max(0.14, tileW * 1.55);
+        const accW = Math.max(0.135, tileW * 2.15);
         const accH = accW * 1.92;
         const accT = accH * 0.16;
         // Alternate white + accent starter pieces for unmistakable kinetic motion
@@ -455,7 +455,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           const yaw = Math.atan2(dx * 0.72, dz);
           const trig = 0.172 + f * 0.088 + Math.abs(s) * 0.015;
           const col = tr % 2 === 0 ? splitterRgb : starterRgb;
-          const pW = Math.max(0.115, tileW * 1.24);
+          // Keep splitter dominoes visible & bold relative to the denser 12k+ field
+          const pW = Math.max(0.105, tileW * 1.55);
           const pH = pW * 1.85;
           instances.push({
             x,
@@ -721,11 +722,11 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   prepMaxSide: 520,
   rebuildKeys: ['cols', 'colorMode', 'floor', 'wave'],
   defaultParams: {
-    cols: 88,
+    cols: 120,
     colorMode: 'full_color',
     floor: 'wood_gym',
     wave: 'fan_cascade',
-    activeDuration: 21,
+    activeDuration: 34,
     camZoom: 1.0,
   },
   controls: [
@@ -753,8 +754,8 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
       kind: 'slider',
       key: 'cols',
       label: 'Fichas por fila (densidad)',
-      min: 36,
-      max: 112,
+      min: 48,
+      max: 160,
       step: 4,
     },
     {
@@ -771,8 +772,8 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
       kind: 'slider',
       key: 'activeDuration',
       label: 'Duración animación',
-      min: 12,
-      max: 40,
+      min: 14,
+      max: 55,
       step: 1,
       unit: 's',
     },

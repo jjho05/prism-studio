@@ -208,11 +208,11 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     inputKind: 'image',
     tagline: 'Cadena curva → división piramidal → miles de fichas brillantes',
     description:
-      'Simulación realista estilo Hevesh5: inicia con una fila curva de dominó, dispara un abanico piramidal y derriba 5,000–12,000 fichas brillantes con piso de madera, reflejos PMREM y cámara tipo dron.',
+      'Simulación realista estilo Hevesh5: inicia con una fila curva de dominó, dispara un abanico piramidal y derriba 11,000–23,000 fichas brillantes (34 s por defecto) con piso de madera, reflejos PMREM y cámara tipo dron.',
     highlights: [
-      'Cadena inicial curva + abanico piramidal de 6 niveles',
-      '5,000–12,000 fichas con proporciones y clearcoat reales',
-      'Piso de madera estudio, concreto o pizarra + rebote físico',
+      'Cadena inicial curva + abanico piramidal de 8 niveles',
+      'Hasta ~23,000 fichas nítidas con proporciones y clearcoat reales',
+      '34 s activos por defecto (14–55 s) + madera, concreto o pizarra',
     ],
     idealFor: 'Timelapses hipnóticos, logos y paisajes contrastados',
   },
