@@ -50,7 +50,7 @@
 ## Índice de navegación rápida
 
 - **Mosaicos 3D**: [02 · PixelCut 3D](#02--pixelcut-3d) · [07 · DiceMosaic 3D](#07--dicemosaic-3d) · [08 · RubikMosaic 3D](#08--rubikmosaic-3d) · [09 · DominoMosaic 3D](#09--dominomosaic-3d)
-- **Arte & Simulación**: [03 · PaintStroke 3D](#03--paintstroke-3d) · [05 · MacroMural 3D](#05--macromural-3d) · [06 · StringArt](#06--stringart) · [11 · FluidReveal](#11--fluidreveal) · [12 · PencilSketch](#12--pencilsketch)
+- **Arte & Simulación**: [03 · PaintStroke 3D](#03--paintstroke-3d) · [05 · MacroMural 3D](#05--macromural-3d) · [06 · StringArt](#06--stringart) · [11 · FluidReveal](#11--fluidreveal) · [12 · PencilSketch 3D](#12--pencilsketch-3d)
 - **Matemática & Código**: [01 · Fourier Studio](#01--fourier-studio) · [04 · SoundFunc](#04--soundfunc) · [10 · MatrixASCII](#10--matrixascii)
 - **Referencia técnica**: [Matemáticas compartidas](#matemáticas-compartidas-de-la-suite) · [Complejidad comparada](#complejidad-computacional-comparada) · [API local de YouTube](#referencia-de-la-api-local-de-youtube) · [Muxer ISO BMFF & exportación](#exportación-muxer-iso-bmff-y-compatibilidad) · [Extender (13º lab)](#cómo-añadir-un-13º-laboratorio) · [Seguridad auditada](#privacidad-y-seguridad-auditada)
 
@@ -106,7 +106,7 @@ Antes de entrar a cada laboratorio, este mapa resume de qué **rama o materia ma
 | **09 · DominoMosaic 3D** | Física Matemática / Mecánica Clásica · Ecuaciones Diferenciales (EDO) | Péndulo invertido (aprox. acelerada), oscilador subamortiguado, divisor piramidal |
 | **10 · MatrixASCII** | Matemática Discreta · Teoría de Codificación · Geometría Conforme · DSP 2D | Biyección `ℤ₂⁸ →` Braille, ley de potencia, distorsión radial, RGB split |
 | **11 · FluidReveal** | Física Matemática · Ecuaciones en Derivadas Parciales (EDP) · Álgebra Numérica | Navier–Stokes 2D, Helmholtz–Hodge, Poisson–Jacobi, confinamiento de vorticidad |
-| **12 · PencilSketch** | Cálculo Multivariable · Geometría Diferencial de Curvas · Ruido Procedural · DSP | XDoG, tensor de estructura 2D, integración RK2, ruido de valor 3 octavas, ruido rosa filtrado |
+| **12 · PencilSketch 3D** | Cálculo Multivariable · EDO · Geometría Diferencial · Ruido Procedural · DSP | XDoG acotado, tensor `2×2`, RK2, *paper tooth* 3 octavas, mallas curvas 3D, ruido rosa filtrado |
 
 Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y [`frontend/src/shared/imageFraming.ts`](./frontend/src/shared/imageFraming.ts).
 
@@ -117,7 +117,7 @@ Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/di
 
 Los tres coeficientes de luminancia forman una **combinación convexa** (suman `1.0`) que pondera la sensibilidad diferencial de los conos humanos (M > L > S): el ojo distingue más matices en verde (`58.7–71.5%`) que en rojo (`21.3–29.9%`) o azul (`7.2–11.4%`).
 
-- **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikMosaic` y `MatrixASCII`):
+- **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikMosaic`, `MatrixASCII` y `PencilSketch 3D`):
 
 $$
 L_{601} = 0.299\,R + 0.587\,G + 0.114\,B
@@ -996,49 +996,108 @@ $$
 
 ### 12 · PencilSketch 3D
 
-> **Arte & Simulación** · Ruta `#pencilsketch` · `4` entornos 3D + hoja plana · `5` estilos de trazo · `7` papeles · Lápiz 3D con sombras + audio ASMR
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23pencilsketch-94a3b8?style=flat-square" alt="Ruta #pencilsketch" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
+  <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
+  <img src="https://img.shields.io/badge/Motor-Three.js%20PCFSoft%20%2B%20WASM-0f172a?style=flat-square" alt="Three.js PCFSoft + WASM" />
+  <img src="https://img.shields.io/badge/Entornos-4%203D%20%2B%20Hoja%202D-64748b?style=flat-square" alt="4 entornos 3D + 2D" />
+  <img src="https://img.shields.io/badge/Estilos-5%20T%C3%A9cnicas%20%C2%B7%207%20Papeles-475569?style=flat-square" alt="5 técnicas y 7 papeles" />
+  <img src="https://img.shields.io/badge/Audio-ASMR%20Grafito%2048%20kHz-334155?style=flat-square" alt="Audio ASMR 48 kHz" />
+</p>
 
-<img src="./docs/screenshots/lab-pencilsketch.jpg" alt="PencilSketch 3D dibujando a Nikola Tesla con tiza blanca en un cuaderno espiral 3D sobre nogal oscuro" width="100%" />
+<img src="./docs/screenshots/lab-pencilsketch.jpg" alt="PencilSketch 3D: retrato real de Nikola Tesla dibujado con tiza blanca sobre plano azul en cuaderno espiral 3D de nogal oscuro con lápiz físico y sombras" width="100%" />
 
-<sub><em>Ejemplo real: <code>Nikola Tesla</code> (dominio público) en modo <strong>Tiza blanca sobre plano azul</strong> dentro del <strong>Cuaderno espiral 3D</strong> sobre escritorio de nogal oscuro con lápices de repuesto, goma, sacapuntas y lápiz 3D animado (<code>3,287 trazos · 64%</code>).</em></sub>
+```mermaid
+flowchart LR
+    A["1. Rec. 601 + XDoG + Tensor 2×2 (WASM)"] --> B["2. Trazo 2H + Contorno HB (RK2 + NN)"]
+    B --> C["3. Sombra 2B + Capas 4B/6B/8B"]
+    C --> D["4. Tortillón al grano + Luces tiza"]
+    D --> E["Textura ≤960 px → Malla curva 3D + Lápiz físico + ASMR"]
+```
 
 #### Cómo funciona por dentro
 
-A diferencia de un filtro de bordes en escala de grises, **PencilSketch 3D** reconstruye un **plan vectorial completo de trazos** ordenado en cuatro etapas reales de taller (`0 → 22%` boceto guía `2H` suelto + contornos `HB` ahusados, `22 → 48%` sombreado base `2B`, `48 → 84%` capas densas `4B/6B` + refuerzo de líneas focales oscuras, y `84 → 100%` difuminado sutil *tortillón* modulado por el grano del papel + luces de goma/tiza blanca). El estilo por defecto **`sketch_natural`** deja el papel completamente blanco en luces, aplica trazos paralelos limpios en medios tonos y negros aterciopelados `6B/8B` sin lavado gris de filtro. La hoja se proyecta en tiempo real sobre una malla **Three.js WebGL2** ligeramente curvada en **4 entornos físicos** (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, más `flat_sheet` 2D) con un **lápiz hexagonal 3D** que arroja sombras reales (`PCFSoftShadowMap`), `4` superficies de escritorio, `4` modos de cámara cinematográfica y audio ASMR de grafito (`48 kHz`).
+A diferencia de un filtro de bordes en escala de grises, **PencilSketch 3D** sintetiza un **plan vectorial completo de trazos** ordenado en cuatro etapas reales de taller (`0 → 22%` boceto guía `2H` suelto y contornos `HB` ahusados, `22 → 48%` sombreado base `2B`, `48 → 84%` capas densas `4B/6B/8B` y refuerzo focal de siluetas, y `84 → 100%` difuminado sutil *tortillón* modulado por el grano del papel más luces de goma/tiza blanca). Reutiliza los kernels **Rust/WASM** de `prism-core` (`paint_gradient_field`, `box_blur_sep` y `paint_nn_order`) con *fallback* transparente a TypeScript y caché incremental offscreen `O(Δ trazos)`. La hoja final se proyecta en tiempo real sobre una malla **Three.js WebGL2** con curvatura parabólica real dentro de **`4` entornos físicos** (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, más `flat_sheet` 2D), con un **lápiz hexagonal 3D** cuyas sombras (`PCFSoftShadowMap`, `2048×2048`) caen directamente sobre el trazo activo, `4` superficies de escritorio, `4` modos de cámara cinematográfica y audio ASMR sintetizado (`48 kHz`).
 
-#### Fundamento matemático ([`sketchEngine.ts`](./frontend/src/studies/pencilsketch/sketchEngine.ts) y [`pencilSketchLab.ts`](./frontend/src/studies/pencilsketch/pencilSketchLab.ts))
+#### Fundamento matemático ([`sketchEngine.ts`](./frontend/src/studies/pencilsketch/sketchEngine.ts), [`sketchScene3d.ts`](./frontend/src/studies/pencilsketch/sketchScene3d.ts) y [`pencilSketchLab.ts`](./frontend/src/studies/pencilsketch/pencilSketchLab.ts))
 
-> **Disciplinas**: Cálculo Multivariable y Análisis de Imágenes · Ecuaciones Diferenciales Ordinarias (EDO) · Geometría Computacional · Síntesis Estocástica de Texturas · Acústica / DSP. **Temas específicos**: Diferencia de Gaussianas Extendida (XDoG), autovector tangente del tensor de estructura `2×2`, trazado de líneas de corriente mediante Runge–Kutta de 2.º orden (RK2 / punto medio), ordenamiento espacial vecino más cercano en rejilla `24×24`, ruido de valor multi-octava (*paper tooth*) y filtrado pasa-banda de ruido rosa.
+- **Disciplinas / Materias**: Cálculo Multivariable y Análisis de Imágenes · Ecuaciones Diferenciales Ordinarias (**EDO**) · Álgebra Lineal Espectral · Geometría Computacional y Proyectiva · Síntesis Estocástica de Texturas · Acústica / DSP.
+- **Temas específicos**: Estiramiento adaptativo por percentiles con piso de papel blanco, **Diferencia de Gaussianas Extendida (XDoG)** acotada por gradiente, **tensor de estructura `2×2`** (campo tangente unitario), integración numérica **Runge–Kutta de 2.º orden (RK2 / punto medio)**, ordenamiento espacial vecino más cercano en rejilla `24×24`, **ruido de valor multi-octava** (*paper tooth*), deformación superficial paramétrica `z(u, v)` y filtrado pasa-banda de ruido rosa.
 
-**1. Realce adaptativo de tono y XDoG acotado por gradiente**
+**1. Luminancia adaptativa `Rec. 601`, piso de papel blanco y forma tonal**
 
-Tras extraer la luminancia `Rec. 601` (`L ∈ [0, 1]`, componiendo píxeles transparentes sobre papel blanco), se aplica un estiramiento suave de percentiles `[p_3, p_97]` mezclado `65% / 35%` con la luminancia original y se da forma a la oscuridad `d(x, y)` para conservar blancos luminosos en el papel y alcanzar negros aterciopelados `6B`. Los pliegues finos (párpados, puente nasal, labios) se detectan con **Diferencia de Gaussianas** mediante dos pasadas de `box_blur_sep` (`r_1 = 1`, `r_2 = 3`) moduladas por la magnitud de gradiente `g_norm` para evitar contornos espurios en piel lisa:
+Cada píxel RGBA se compone sobre papel blanco según su opacidad `α` y se transforma con luminancia `Rec. 601` (`L ∈ [0, 1]`). Para evitar que un fondo claro o la piel iluminada queden cubiertos por un velo gris de filtro, se aplica estiramiento por percentiles `[p_2, p_94]` mezclado con la luminancia original (`78% / 22%` en `sketch_natural`, `68% / 32%` en el resto) seguido de un piso estricto `w_0` (`0.16` en `sketch_natural`, `0.06` en técnicas clásicas) y una curva de potencia controlada por `contrast = c`:
 
 $$
-v(x, y) = \max\big(0,\; B_3(L) - 0.982\,B_1(L)\big), \qquad e(x, y) = \mathrm{clamp}\big(0.68\,g_{\mathrm{norm}} + 0.62\,\mathrm{clamp}(6.4\,v) \cdot \min(1,\,0.22 + 1.65\,g_{\mathrm{norm}})\big)
+L_{\text{eff}} = \beta\,L_{\text{norm}} + (1 - \beta)\,L_{\text{raw}}, \qquad d = \mathrm{clamp}\!\left(\left(\mathrm{clamp}\!\left(\frac{1 - L_{\text{eff}} - w_0}{1 - w_0}\right)\right)^{\frac{1}{\max(0.7,\,0.88c)}} \cdot \min(1.48,\,1.02c)\right)\cdot\alpha
 $$
 
-**2. Trazado bidireccional RK2 de contornos sobre el tensor de estructura**
+Toda zona con `1 − L_eff ≤ w_0` produce `d = 0` exacto, garantizando **papel algodón `100%` limpio** alrededor del sujeto y en las altas luces.
 
-A partir del campo tangente unitario `T(x, y)` extraído por `paint_gradient_field` en Rust/WASM, cada semilla de borde se integra hacia adelante y hacia atrás con el método del **punto medio (RK2)** manteniendo consistencia de signo (`k · v_prev ≥ 0`) para evitar inversiones bruscas, seguido de suavizado laplaciano `1/4 – 1/2 – 1/4`:
+**2. Diferencia de Gaussianas Extendida (XDoG) acotada y tensor de estructura `2×2`**
+
+Los pliegues finos de retrato e ilustración (párpados, puente nasal, labios, mechones) se extraen combinando la magnitud de gradiente normalizada `g_norm` (`p_97` de Sobel vía `paint_gradient_field`) con el valle local entre dos pasadas de `box_blur_sep` (`r_1 = 1` y `r_2 = 3`). Una compuerta lineal `c_gate` evita que pequeñas variaciones en fondos lisos o mejillas disparen contornos espurios:
+
+$$
+v = \max\big(0,\; B_3(L) - 0.982\,B_1(L)\big), \qquad e = \alpha\,\mathrm{clamp}\!\Big(0.68\,g_{\mathrm{norm}} + 0.62\,\mathrm{clamp}(6.4\,v)\cdot\min(1,\,0.22 + 1.65\,g_{\mathrm{norm}})\Big)
+$$
+
+El campo de dirección tangente `T(x, y)` proviene del autovector principal del tensor de estructura suavizado `J` (`td = G_y² − G_x²`, `tc = −2 G_x G_y`) calculado en Rust/WASM.
+
+**3. Trazado bidireccional RK2, ordenamiento NN y presión ahusada**
+
+Cada semilla de contorno sobre `e(x, y)` se integra hacia adelante y hacia atrás (`±T`) con paso `h = 2.0 px` usando el **método del punto medio (RK2)**, imponiendo consistencia de signo (`k · v_prev ≥ 0`) para eliminar inversiones angulares:
 
 $$
 \mathbf{m}_n = \mathbf{x}_n + \frac{h}{2}\,\mathbf{T}(\mathbf{x}_n), \qquad \mathbf{x}_{n+1} = \mathbf{x}_n + h\,\mathbf{T}(\mathbf{m}_n)
 $$
 
-Las cadenas se ordenan con `paint_nn_order` partiendo del centroide ponderado por `e(x, y)` con sesgo gaussiano central (rostros/sujeto principal).
-
-**3. Física óptica del grano (*paper tooth*) y tortillón**
-
-El papel prensado en frío se sintetiza de forma determinista con `3` octavas de ruido de valor `H(x, y) ∈ [0, 1]` más fibras horizontales `0.06 sin(0.85 y)`. Tanto los trazos como la capa de difuminado (*tortillón*) obedecen la física real del grafito: a baja presión el pigmento solo toca las crestas del papel; a alta oscuridad `d` rellena también los valles:
+Tras un suavizado laplaciano `[1/4, 1/2, 1/4]`, las cadenas se ordenan mediante `paint_nn_order` partiendo del centroide ponderado por `e(x, y) · exp(−3.8 ((x − 0.5)² + (y − 0.42)²))` (prioriza el rostro o sujeto focal). Al renderizar contornos (`kind ∈ {0, 4}`), el grosor de cada trazo se modula sinusoidalmente en hasta `5` segmentos para imitar la entrada fina, presión media y salida levantada de la muñeca humana:
 
 $$
-\tau(x, y) = \mathrm{clamp}\left(\frac{H(x, y)\,(0.58 + 0.40\,\gamma_g) + 0.92\,d(x, y) - 0.10}{0.80},\;0,\;1\right)
+w(u) = w_{\text{pico}}\big(0.38 + 0.78\sin(\pi u)\big), \qquad u \in [0, 1]
 $$
 
-En **Lápiz de color y grafito**, cada trazo conserva el croma muestreado con realce de saturación (`1.52×`) mientras los contornos `HB/6B` mantienen grafito oscuro; en **Tiza blanca sobre plano azul / negro**, el pase tonal invierte la luminancia (`1 − d`) en modo `screen`.
+**4. Planos tonales y las `5` técnicas de trazo**
 
-**Parámetros reales**: `environment` (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, `flat_sheet`), `deskSurface` (`oak_wood`, `dark_walnut`, `studio_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`, `orbit_reveal`), `cameraZoom` (`0.65×–1.65×`), `medium` (`graphite_white`, `graphite_cream`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`sketch_natural`, `crosshatch`, `flow_contour`, `scribble`, `stipple`), `activeDuration` (`10–60 s`, def. `24 s`), `detailLevel` (`0.5–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `26%`), `paperGrain` (`0–100%`, def. `42%`), toggles `showPencil`, `showProps` y `showHighlights`.
+| Técnica (`technique`) | Ángulos / Geometría | Umbrales de oscuridad `d` | Espaciado base (px × `1/hatchDensity`) | Rol visual |
+| :--- | :--- | :--- | :--- | :--- |
+| **`sketch_natural`** *(def.)* | Boceto `2H` suelto + `0.88`, `−0.74`, `0.96`, `0.16 rad` | `≥0.22` (`2B`), `≥0.44` (`4B`), `≥0.68`/`0.78` (`6B/8B`) | `3.6`, `3.1`, `2.35`, `2.55` | Papel blanco puro + planos de cuaderno estilo manga/retrato |
+| **`crosshatch`** | `0.72`, `−0.78`, `0.29`, `1.34 rad` | `≥0.14`, `≥0.32`, `≥0.52`, `≥0.72` | `4.1`, `3.5`, `3.2`, `3.3` | Achurado académico clásico progresivo |
+| **`flow_contour`** | Líneas de corriente sobre `T(x, y)` y `T + π/2` | `≥0.14`, `≥0.34`, `≥0.55` | `4.6`, `3.7`, `3.8` | Grabado curvo que envuelve facciones y volumen |
+| **`scribble`** | Bucles orgánicos (`5–11` lazos Bézier) | `≥0.15`, `≥0.34`, `≥0.56` | `7.6`, `6.1`, `5.0` | Boceto expresivo y gestual con orden NN |
+| **`stipple`** | Puntos direccionados en ondas radiales (`≤28k` sombra) | `≥0.12`, `≥0.34`, `≥0.58` | `3.6`, `3.0`, `2.7` | Puntillismo de pluma/grafito desde el foco |
+
+En todas las técnicas, la fase final añade contornos de refuerzo **`6B`** en bordes de alto contraste y hasta `650` destellos de **goma/tiza blanca** (`L > 0.84` y `e > 0.08`).
+
+**5. Física óptica del *paper tooth*, *tortillón* y color**
+
+El sustrato prensado en frío (`H(x, y) ∈ [0, 1]`) combina `3` octavas de ruido de valor determinista con líneas de papel verjurado (`0.06 sin(0.85 y)`). La capa de difuminado (*tortillón*) filtra las zonas claras (`d_g = clamp((d − 0.22)/0.72)` en `sketch_natural`) para que el pigmento solo atrape crestas a baja presión y rellene valles en sombras profundas:
+
+$$
+\tau(x, y) = \mathrm{clamp}\!\left(\frac{H(x, y)\,(0.62 + 0.42\,\gamma_g) + 0.96\,d_g - 0.14}{0.82},\;0,\;1\right)
+$$
+
+En **`color_pencil`**, los trazos de sombreado conservan el color RGB muestreado con realce de saturación (`1.52×` en trazo, `1.48×` en lavado base), mientras los contornos `2H/HB/6B` permanecen en grafito oscuro; en papeles oscuros (`blueprint_white`, `night_chalk`), la capa tonal invierte a tiza (`1 − d`) en modo `screen`.
+
+**6. Geometría curva 3D, cámara paramétrica y audio ASMR**
+
+La malla `PlaneGeometry(sw, sh, 28, 22)` eleva cada vértice según el entorno físico (con `cx, cy ∈ [0, 1]` acotados para evitar `NaN` en los bordes) y el lápiz hexagonal 3D evalúa esa misma función en tiempo real para apoyar la punta con precisión milimétrica:
+
+$$
+\Delta y_{\text{espiral}} = 0.068\sin\!\big(\pi\,c_x^{0.72}\big) + 0.24\,(c_x - 0.65)_+\,(c_y - 0.65)_+, \qquad \Delta y_{\text{diario}} = 0.14\sin\!\big(0.92\pi\,c_x^{0.65}\big) + 0.18\,(c_x - 0.70)_+\,(c_y - 0.70)_+
+$$
+
+La distancia base de cámara (`FOV = 36°`) se calcula paramétricamente desde la relación de aspecto del lienzo (`9:16`, `1:1`, `16:9`) para mantener márgenes seguros sobre títulos y contadores (`fillH = 0.39` vertical / `0.49` horizontal, `fillW = 0.78 / 0.72`):
+
+$$
+d_{\text{hero}} = \frac{1}{\mathrm{zoom}}\max\!\left(\frac{H_{\text{hoja}}}{2\,\tan(18^\circ)\,\text{fill}_H},\;\frac{W_{\text{marco}}}{2\,\tan(18^\circ)\,a_{\text{canvas}}\,\text{fill}_W}\right)
+$$
+
+El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por un filtro `bandpass` cuya frecuencia y factor `Q` siguen la etapa activa: `HB` (`3300 Hz`, `Q = 3.2`), `2B` (`2450 Hz`, `Q = 2.1`), `4B/6B` (`1850 Hz`, `Q = 2.1`) y *tortillón* (`1250 Hz`, `Q = 1.15`), replicado exactamente en `OfflineAudioContext` (`48 kHz`) al exportar MP4/MOV/WebM.
+
+**Parámetros reales**: `environment` (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, `flat_sheet`), `deskSurface` (`oak_wood`, `dark_walnut`, `studio_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`, `orbit_reveal`), `cameraZoom` (`0.65×–1.65×`), `medium` (`graphite_white`, `graphite_cream`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`sketch_natural`, `crosshatch`, `flow_contour`, `scribble`, `stipple`), `activeDuration` (`10–60 s`, def. `24 s`), `detailLevel` (`0.50–1.60×`), `hatchDensity` (`0.60–1.60×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `26%`), `paperGrain` (`0–100%`, def. `42%`), toggles `showPencil`, `showProps` y `showHighlights`.
 
 ---
 
@@ -1081,7 +1140,7 @@ Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado 
 | **`bilateral_smooth`** | Filtro bilateral 2 pasadas (`512×512`) | `20.6 ms` | **`17.8 ms`** | **`1.16×`** | `maxDiff = 0` |
 | **`dither_quantize_rgb`** | Floyd-Steinberg (`512×512`, `6` tonos) | `18.1 ms` | `18.7 ms` | `0.97×` | `diffs = 0` |
 
-Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic` y `StringArt` `5×5`), `rubik_kmeans` (k-means++ determinista `12` iteraciones) y `paint_nn_order` (grilla espacial `24×24`).
+Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` y `PencilSketch 3D`), `rubik_kmeans` (k-means++ determinista `12` iteraciones) y `paint_nn_order` (`PaintStroke 3D` y `PencilSketch 3D`, grilla espacial `24×24`).
 
 **Conteo de lenguajes (`.gitattributes`)**: [`index.html`](./index.html), `prismCoreBytes.ts` y `prism_core.wasm` están marcados como `linguist-generated=true` en [`.gitattributes`](./.gitattributes) para que las estadísticas del repositorio reflejen el código fuente real (TypeScript, CSS, Rust, Python, HTML y Shell) en lugar de quedar ocultas por el bundle compilado.
 
@@ -1239,7 +1298,7 @@ flowchart TD
     App --> Shell["StudioInspectorShell (348 px, pestañas persistentes)"]
     App --> Base["5 Motores Base (Fourier · PixelCut · PaintStroke · MacroMural · SoundFunc)"]
     App --> Lab["LabWorkspace + GenerativeLabEngine"]
-    Lab --> Extra["7 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch)"]
+    Lab --> Extra["7 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch 3D)"]
     Base --> Shared["videoExportCore · dither · imageFraming · dropHelper · threeDispose · ConfirmReplaceModal"]
     Extra --> Shared
     Shared --> Wasm["prism-core (Rust/WASM · fallback TS · Blob Worker StringArt)"]
