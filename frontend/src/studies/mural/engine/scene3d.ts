@@ -1497,6 +1497,27 @@ export class MuralScene3D {
     this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
     this.houseUniforms.uHaloColor.value.set(config.haloColor || '#2596e8');
 
+    // Explicit user sky/backdrop override stays locked regardless of environment preset switches
+    const hasCustomSky = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
+    const fog = this.scene.fog as THREE.Fog;
+    if (hasCustomSky) {
+      const base = new THREE.Color(config.sceneBgColor);
+      const mid = base.clone().lerp(new THREE.Color('#ffffff'), 0.08);
+      const horizon = base.clone().lerp(new THREE.Color('#ffffff'), 0.16);
+      this.skyDome.uniforms.uZenith.value.copy(base);
+      this.skyDome.uniforms.uMid.value.copy(mid);
+      this.skyDome.uniforms.uHorizon.value.copy(horizon);
+      this.skyDome.uniforms.uCloudOpacity.value = 0.06;
+      fog.color.copy(horizon);
+    } else {
+      const envPal = ENV_PALETTES[config.environment];
+      this.skyDome.uniforms.uZenith.value.set(envPal.skyZenith);
+      this.skyDome.uniforms.uMid.value.set(envPal.skyMid);
+      this.skyDome.uniforms.uHorizon.value.set(envPal.skyHorizon);
+      this.skyDome.uniforms.uCloudOpacity.value = envPal.cloudOpacity;
+      fog.color.set(envPal.fogColor);
+    }
+
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1559,5 +1580,8 @@ export function compositeMuralSceneWithOverlay(params: {
     highlightHeadline: isReveal,
     watermark: config.watermark,
     milestonePop: pose.milestonePop,
+    textColor: config.overlayTextColor,
+    strokeColor: config.overlayStrokeColor,
+    accentColor: config.overlayAccentColor,
   });
 }

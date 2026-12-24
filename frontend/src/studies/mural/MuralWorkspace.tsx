@@ -48,6 +48,10 @@ export const MURAL_INITIAL_CONFIG: StudioConfig = {
   imageZoom: 1.0,
   imageOffsetX: 0,
   imageOffsetY: 0,
+  sceneBgColor: 'auto',
+  overlayTextColor: 'auto',
+  overlayStrokeColor: 'auto',
+  overlayAccentColor: 'auto',
 };
 
 interface MuralWorkspaceProps {

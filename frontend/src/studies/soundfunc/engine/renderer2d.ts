@@ -96,11 +96,53 @@ const PALETTES: Record<Exclude<SoundFuncTheme, 'auto'>, ThemePalette> = {
   },
 };
 
-function resolvePalette(theme: SoundFuncTheme, appTheme: ResolvedTheme): ThemePalette {
-  if (theme === 'auto') {
-    return appTheme === 'dark' ? PALETTES.dark : PALETTES.paper;
-  }
-  return PALETTES[theme] || PALETTES.paper;
+function hexToRgba(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function resolvePalette(
+  theme: SoundFuncTheme,
+  appTheme: ResolvedTheme,
+  config: SoundFuncConfig,
+): ThemePalette {
+  const base =
+    theme === 'auto'
+      ? appTheme === 'dark'
+        ? PALETTES.dark
+        : PALETTES.paper
+      : PALETTES[theme] || PALETTES.paper;
+
+  const hasBg = Boolean(config.canvasBgColor && config.canvasBgColor !== 'auto');
+  const hasText = Boolean(config.textColor && config.textColor !== 'auto');
+  const hasAccent = Boolean(config.accentColor && config.accentColor !== 'auto');
+  if (!hasBg && !hasText && !hasAccent) return base;
+
+  return {
+    ...base,
+    bg: hasBg ? config.canvasBgColor : base.bg,
+    titleColor: hasText ? config.textColor : base.titleColor,
+    formulaInk: hasText ? config.textColor : base.formulaInk,
+    axisLabel: hasText ? config.textColor : base.axisLabel,
+    bpmColor: hasText ? hexToRgba(config.textColor, 0.72) : base.bpmColor,
+    watermark: hasText ? hexToRgba(config.textColor, 0.38) : base.watermark,
+    curveMelody: hasText ? config.textColor : base.curveMelody,
+    curveBass: hasAccent ? config.accentColor : base.curveBass,
+    dotCore: hasAccent ? config.accentColor : base.dotCore,
+    dotHalo: hasAccent ? hexToRgba(config.accentColor, 0.28) : base.dotHalo,
+    highlightBg: hasAccent ? config.accentColor : base.highlightBg,
+    highlightText: hasAccent
+      ? (() => {
+          const m = /^#([0-9a-f]{6})$/i.exec(config.accentColor.trim());
+          if (!m) return base.highlightText;
+          const n = parseInt(m[1], 16);
+          const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+          return lum > 145 ? '#0b0d12' : '#f8fafc';
+        })()
+      : base.highlightText,
+  };
 }
 
 function roundRectPath(
@@ -263,7 +305,7 @@ export function renderSoundFuncFrame(params: {
   resolvedAppTheme: ResolvedTheme;
 }): void {
   const { ctx, width, height, model, config, currentTimeSec, resolvedAppTheme } = params;
-  const palette = resolvePalette(config.graphTheme, resolvedAppTheme);
+  const palette = resolvePalette(config.graphTheme, resolvedAppTheme, config);
   const { score } = model;
 
   ctx.save();

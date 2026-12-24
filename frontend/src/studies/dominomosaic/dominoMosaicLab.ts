@@ -536,7 +536,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       rebuildMesh(floorId);
       lastClackBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -555,6 +555,30 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         if (Math.abs(camera.aspect - nextAspect) > 1e-4) {
           camera.aspect = nextAspect;
           camera.updateProjectionMatrix();
+        }
+      }
+
+      if (scene) {
+        const spec = FLOOR_SPECS[floorId];
+        const hasCustomBg = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
+        const bgHex = hasCustomBg ? config.sceneBgColor : spec.bg;
+        const fogHex = hasCustomBg ? config.sceneBgColor : spec.fog;
+        scene.background = new THREE.Color(bgHex);
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.set(fogHex);
+        }
+        if (floorMesh) {
+          const fm = floorMesh.material as THREE.MeshStandardMaterial;
+          const nextMap = hasCustomBg ? null : floorTex;
+          if (fm.map !== nextMap) {
+            fm.map = nextMap;
+            fm.needsUpdate = true;
+          }
+          if (hasCustomBg) {
+            fm.color.set(config.sceneBgColor);
+          } else {
+            fm.color.set('#ffffff');
+          }
         }
       }
 

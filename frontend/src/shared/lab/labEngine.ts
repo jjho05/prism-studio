@@ -115,6 +115,10 @@ export class GenerativeLabEngine {
       imageZoom: 1.0,
       imageOffsetX: 0,
       imageOffsetY: 0,
+      sceneBgColor: 'auto',
+      overlayTextColor: 'auto',
+      overlayStrokeColor: 'auto',
+      overlayAccentColor: 'auto',
     };
     this.params = { ...def.defaultParams };
     this.renderer = def.createRenderer();
@@ -775,6 +779,9 @@ export class GenerativeLabEngine {
         highlightHeadline: meta.highlightHeadline,
         watermark: this.config.watermark,
         milestonePop: meta.milestonePop ?? 0,
+        textColor: this.config.overlayTextColor,
+        strokeColor: this.config.overlayStrokeColor,
+        accentColor: this.config.overlayAccentColor,
       });
     }
   }

@@ -6,6 +6,26 @@ export interface Scene3dOverlayParams {
   highlightHeadline?: boolean;
   watermark: string;
   milestonePop?: number;
+  /** Optional explicit colors; omitted/'auto' preserves default white text, black outline & yellow reveal accent. */
+  textColor?: string;
+  strokeColor?: string;
+  accentColor?: string;
+  watermarkColor?: string;
+}
+
+function resolveColorOr(raw: string | undefined, fallback: string): string {
+  if (!raw || raw === 'auto') return fallback;
+  return raw;
+}
+
+function withAlphaHex(color: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /**
@@ -28,6 +48,21 @@ export function drawScene3dTextOverlay(
     milestonePop = 0,
   } = params;
 
+  const textFill = resolveColorOr(params.textColor, '#ffffff');
+  const outlineFill = resolveColorOr(params.strokeColor, 'rgba(0, 0, 0, 0.92)');
+  const accentFill = resolveColorOr(params.accentColor, '#fde047');
+  const popFill = resolveColorOr(params.accentColor, '#fef08a');
+  const wmFill = resolveColorOr(
+    params.watermarkColor,
+    params.textColor && params.textColor !== 'auto'
+      ? withAlphaHex(params.textColor, 0.88)
+      : 'rgba(255, 255, 255, 0.88)',
+  );
+  const wmOutline =
+    params.strokeColor && params.strokeColor !== 'auto'
+      ? withAlphaHex(params.strokeColor, 0.78)
+      : 'rgba(0, 0, 0, 0.72)';
+
   const isLandscape = w > h * 1.15;
   const isCompactHeight = h <= w * 1.15;
   const baseScale = Math.min(w, h) / 1080;
@@ -44,7 +79,7 @@ export function drawScene3dTextOverlay(
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(3, Math.round(13 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+    ctx.strokeStyle = outlineFill;
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 14 * scale;
     ctx.shadowOffsetY = 3.5 * scale;
@@ -54,7 +89,7 @@ export function drawScene3dTextOverlay(
     lines.forEach((line, i) => {
       const y = startY + i * lineHeight;
       ctx.strokeText(line, w / 2, y, maxTextWidth);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = textFill;
       ctx.fillText(line, w / 2, y, maxTextWidth);
     });
     ctx.restore();
@@ -74,7 +109,7 @@ export function drawScene3dTextOverlay(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+    ctx.strokeStyle = outlineFill;
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 12 * scale;
     ctx.shadowOffsetY = 3 * scale;
@@ -83,7 +118,7 @@ export function drawScene3dTextOverlay(
     ctx.font = `900 ${eyeFont}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.lineWidth = Math.max(3, Math.round(10 * scale));
     ctx.strokeText(eyebrowText, w / 2, eyebrowY, maxTextWidth);
-    ctx.fillStyle = milestonePop > 0.25 ? '#fef08a' : '#ffffff';
+    ctx.fillStyle = milestonePop > 0.25 ? popFill : textFill;
     ctx.fillText(eyebrowText, w / 2, eyebrowY, maxTextWidth);
 
     const mainFont = Math.round(60 * scale);
@@ -91,10 +126,10 @@ export function drawScene3dTextOverlay(
     ctx.lineWidth = Math.max(3.5, Math.round(12 * scale));
     ctx.strokeText(headlineText, w / 2, headlineY, maxTextWidth);
     ctx.fillStyle = highlightHeadline
-      ? '#fde047'
+      ? accentFill
       : milestonePop > 0.25
-        ? '#fef08a'
-        : '#ffffff';
+        ? popFill
+        : textFill;
     ctx.fillText(headlineText, w / 2, headlineY, maxTextWidth);
     ctx.restore();
   }
@@ -109,13 +144,13 @@ export function drawScene3dTextOverlay(
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(2, Math.round(6 * scale));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.strokeStyle = wmOutline;
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 10 * scale;
     ctx.shadowOffsetY = 2 * scale;
     const wmY = isCompactHeight ? h * 0.94 : h * 0.87;
     ctx.strokeText(wmText, w / 2, wmY, maxTextWidth);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fillStyle = wmFill;
     ctx.fillText(wmText, w / 2, wmY, maxTextWidth);
     ctx.restore();
   }

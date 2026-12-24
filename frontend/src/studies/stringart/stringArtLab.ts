@@ -19,6 +19,7 @@ function createStringArtRenderer(): LabRendererHandle {
   let cachedH = 0;
   let cachedCount = -1;
   let cachedPlanRef: StringArtPlan | null = null;
+  let cachedBgOverride = 'auto';
 
   const computeBoardMetrics = (w: number, h: number, curPlan: StringArtPlan) => {
     const maxW = w * 0.84;
@@ -49,15 +50,22 @@ function createStringArtRenderer(): LabRendererHandle {
     w: number,
     h: number,
     curPlan: StringArtPlan,
+    bgOverride: string,
   ) => {
     const isDark = curPlan.mode === 'white_on_black';
-    ctx.fillStyle = isDark ? '#07080b' : '#ebe6dc';
+    const hasCustomBg = Boolean(bgOverride && bgOverride !== 'auto');
+    ctx.fillStyle = hasCustomBg ? bgOverride : isDark ? '#07080b' : '#ebe6dc';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle matte gallery vignette
+    // Keep explicit user background pure (very light vignette only) when manually locked
     const vg = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.12, w * 0.5, h * 0.48, Math.max(w, h) * 0.72);
-    vg.addColorStop(0, isDark ? 'rgba(30,36,48,0.22)' : 'rgba(255,255,255,0.45)');
-    vg.addColorStop(1, isDark ? 'rgba(0,0,0,0.65)' : 'rgba(130,115,92,0.22)');
+    if (hasCustomBg) {
+      vg.addColorStop(0, 'rgba(255,255,255,0.06)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.18)');
+    } else {
+      vg.addColorStop(0, isDark ? 'rgba(30,36,48,0.22)' : 'rgba(255,255,255,0.45)');
+      vg.addColorStop(1, isDark ? 'rgba(0,0,0,0.65)' : 'rgba(130,115,92,0.22)');
+    }
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
 
@@ -116,7 +124,7 @@ function createStringArtRenderer(): LabRendererHandle {
       cachedCount = -1;
       lastPluckIdx = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -131,14 +139,23 @@ function createStringArtRenderer(): LabRendererHandle {
       const total = plan.chords.length;
       const targetCount = Math.max(0, Math.min(total, Math.round(eased * total)));
 
-      if (cachedPlanRef !== plan || cachedW !== w || cachedH !== h || targetCount < cachedCount || cachedCount < 0) {
+      const bgKey = config.sceneBgColor || 'auto';
+      if (
+        cachedPlanRef !== plan ||
+        cachedW !== w ||
+        cachedH !== h ||
+        cachedBgOverride !== bgKey ||
+        targetCount < cachedCount ||
+        cachedCount < 0
+      ) {
         cacheCanvas.width = w;
         cacheCanvas.height = h;
         const cCtx = cacheCanvas.getContext('2d')!;
-        paintBaseBoard(cCtx, w, h, plan);
+        paintBaseBoard(cCtx, w, h, plan, bgKey);
         cachedPlanRef = plan;
         cachedW = w;
         cachedH = h;
+        cachedBgOverride = bgKey;
         cachedCount = 0;
       }
 

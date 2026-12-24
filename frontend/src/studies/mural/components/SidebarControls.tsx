@@ -6,6 +6,7 @@ import {
   RestartIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioColorAutoRow } from '../../../shared/StudioColorControl';
 import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import type { SharedVideoFormat } from '../../../shared/videoExportCore';
@@ -76,6 +77,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openFramingAdv, setOpenFramingAdv] = useState(false);
   const [openHaloAdv, setOpenHaloAdv] = useState(false);
+  const [openColorsAdv, setOpenColorsAdv] = useState(false);
   const [openAudioAdv, setOpenAudioAdv] = useState(false);
 
   const isBusy = snapshot.exporting;
@@ -441,6 +443,59 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
             placeholder="Marca de agua (@cuenta)"
           />
+
+          <div className="macos-disclosure">
+            <button
+              type="button"
+              className="macos-disclosure-btn"
+              aria-expanded={openColorsAdv}
+              onClick={() => setOpenColorsAdv((v) => !v)}
+            >
+              <span className="macos-disclosure-title">
+                <span className={`macos-disclosure-arrow ${openColorsAdv ? 'is-open' : ''}`}>›</span>
+                Colores de fondo y letras
+              </span>
+              <span className="macos-disclosure-meta">
+                {config.sceneBgColor === 'auto' ? 'Auto' : config.sceneBgColor.toUpperCase()}
+              </span>
+            </button>
+            {openColorsAdv && (
+              <div className="macos-disclosure-content">
+                <StudioColorAutoRow
+                  label="Cielo / fondo"
+                  value={config.sceneBgColor}
+                  fallbackHex="#3b7ab8"
+                  swatches={['#3b7ab8', '#0d1526', '#d97757', '#18181b', '#e5e7eb']}
+                  disabled={isBusy}
+                  onChange={(sceneBgColor) => onUpdateConfig({ sceneBgColor })}
+                />
+                <StudioColorAutoRow
+                  label="Color de letras"
+                  value={config.overlayTextColor}
+                  fallbackHex="#ffffff"
+                  swatches={['#ffffff', '#111827', '#fef08a', '#38bdf8', '#34d399']}
+                  disabled={isBusy}
+                  onChange={(overlayTextColor) => onUpdateConfig({ overlayTextColor })}
+                />
+                <StudioColorAutoRow
+                  label="Contorno de texto"
+                  value={config.overlayStrokeColor}
+                  fallbackHex="#000000"
+                  swatches={['#000000', '#1e293b', '#ffffff']}
+                  disabled={isBusy}
+                  onChange={(overlayStrokeColor) => onUpdateConfig({ overlayStrokeColor })}
+                />
+                <StudioColorAutoRow
+                  label="Acento de revelado"
+                  value={config.overlayAccentColor}
+                  fallbackHex="#fde047"
+                  swatches={['#fde047', '#38bdf8', '#34d399', '#fb7185', '#f97316']}
+                  disabled={isBusy}
+                  onChange={(overlayAccentColor) => onUpdateConfig({ overlayAccentColor })}
+                />
+              </div>
+            )}
+          </div>
 
           <div className="macos-disclosure">
             <button

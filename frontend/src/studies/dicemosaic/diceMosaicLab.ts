@@ -581,7 +581,8 @@ function createDiceMosaicRenderer(): LabRendererHandle {
   };
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 13.5 + holdSec,
+    // Double speed: active drop cut in half from 13.5s to 6.75s
+    getBaseDurationSec: (_params, holdSec) => 6.75 + holdSec,
     getSummaryMeta: () =>
       gridCols > 0 ? `${gridCols}×${gridRows} (${(gridCols * gridRows).toLocaleString('en-US')} dados)` : 'Listo',
     getPhaseLabel: (prog, isReveal) =>
@@ -629,7 +630,7 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       rebuildDiceMesh(theme);
       lastClickBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -649,6 +650,25 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         if (Math.abs(camera.aspect - nextAspect) > 1e-4) {
           camera.aspect = nextAspect;
           camera.updateProjectionMatrix();
+        }
+      }
+
+      if (scene) {
+        const pal = DICE_PALETTES[theme];
+        const hasCustomBg = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
+        if (hasCustomBg) {
+          scene.background = new THREE.Color(config.sceneBgColor);
+          if (feltMesh) {
+            const c = new THREE.Color(config.sceneBgColor);
+            const lum = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+            c.lerp(new THREE.Color(lum > 0.5 ? '#000000' : '#ffffff'), 0.1);
+            (feltMesh.material as THREE.MeshStandardMaterial).color.copy(c);
+          }
+        } else {
+          scene.background = new THREE.Color(pal.bg);
+          if (feltMesh) {
+            (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
+          }
         }
       }
 

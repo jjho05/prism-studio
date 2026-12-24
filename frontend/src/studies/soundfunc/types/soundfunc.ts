@@ -42,6 +42,9 @@ export interface SoundFuncConfig {
   watermark: string;
   aspect: CanvasAspect;
   graphTheme: SoundFuncTheme;
+  canvasBgColor: string;
+  textColor: string;
+  accentColor: string;
   cameraMode: CameraMode;
   cameraZoom: number;
   synthTimbre: SynthTimbre;

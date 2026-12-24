@@ -4,6 +4,7 @@ import {
   TrashIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioColorAutoRow } from '../../../shared/StudioColorControl';
 import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
@@ -699,6 +700,31 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               ))}
             </div>
           </div>
+
+          <StudioColorAutoRow
+            label="Fondo de gráfica"
+            value={config.canvasBgColor}
+            fallbackHex="#f2f2ef"
+            swatches={['#f2f2ef', '#f8f2e4', '#0c0f16', '#131b26', '#18181b']}
+            disabled={isBusy}
+            onChange={(canvasBgColor) => onUpdateConfig({ canvasBgColor })}
+          />
+          <StudioColorAutoRow
+            label="Color de letras"
+            value={config.textColor}
+            fallbackHex="#141414"
+            swatches={['#141414', '#f8fafc', '#1e293b', '#fef08a', '#38bdf8']}
+            disabled={isBusy}
+            onChange={(textColor) => onUpdateConfig({ textColor })}
+          />
+          <StudioColorAutoRow
+            label="Color de acento"
+            value={config.accentColor}
+            fallbackHex="#10b981"
+            swatches={['#10b981', '#38bdf8', '#f59e0b', '#fb7185', '#a855f7']}
+            disabled={isBusy}
+            onChange={(accentColor) => onUpdateConfig({ accentColor })}
+          />
 
           <div className="macos-prop-row">
             <span className="macos-prop-label">Cámara</span>

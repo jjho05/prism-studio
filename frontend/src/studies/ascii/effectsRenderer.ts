@@ -45,6 +45,7 @@ export interface AsciiRenderParams {
   charSet?: string;
   customChars?: string;
   retroPalette?: string;
+  bgOverrideHex?: string;
 }
 
 export interface PaletteSpec {
@@ -289,7 +290,7 @@ export class AsciiEffectProcessor {
   }
 
   private getParamKey(p: AsciiRenderParams): string {
-    return `${p.effect}|${p.colorMode}|${p.cols}|${p.strength.toFixed(2)}|${p.contrast.toFixed(2)}|${p.saturation.toFixed(2)}|${p.brightness.toFixed(2)}|${p.invert ? 1 : 0}|${p.ditherMethod}|${p.charSet || 'auto'}|${p.customChars || ''}|${p.retroPalette || 'auto'}`;
+    return `${p.effect}|${p.colorMode}|${p.cols}|${p.strength.toFixed(2)}|${p.contrast.toFixed(2)}|${p.saturation.toFixed(2)}|${p.brightness.toFixed(2)}|${p.invert ? 1 : 0}|${p.ditherMethod}|${p.charSet || 'auto'}|${p.customChars || ''}|${p.retroPalette || 'auto'}|${p.bgOverrideHex || 'auto'}`;
   }
 
   private ensureBaked(p: AsciiRenderParams, targetW: number, targetH: number): void {
@@ -301,7 +302,8 @@ export class AsciiEffectProcessor {
     this.bakedEffectCanvas.height = targetH;
     const ctx = this.bakedEffectCanvas.getContext('2d')!;
     const pal = ASCII_PALETTES[p.colorMode];
-    ctx.fillStyle = pal.bg;
+    const hasBgOverride = Boolean(p.bgOverrideHex && p.bgOverrideHex !== 'auto');
+    ctx.fillStyle = hasBgOverride ? p.bgOverrideHex! : pal.bg;
     ctx.fillRect(0, 0, targetW, targetH);
 
     const eff = p.effect;
@@ -515,7 +517,12 @@ export class AsciiEffectProcessor {
     }
 
     if (eff === 'dots' || eff === 'halftone' || eff === 'stippling' || eff === 'pointillize') {
-      ctx.fillStyle = eff === 'halftone' || eff === 'stippling' ? '#f5f2eb' : pal.bg;
+      const hasBgOverride = Boolean(p.bgOverrideHex && p.bgOverrideHex !== 'auto');
+      ctx.fillStyle = hasBgOverride
+        ? p.bgOverrideHex!
+        : eff === 'halftone' || eff === 'stippling'
+          ? '#f5f2eb'
+          : pal.bg;
       ctx.fillRect(0, 0, w, h);
       const countScale = eff === 'stippling' ? 1.15 : 1.0;
       const maxR = Math.min(cellW, cellH) * 0.56 * Math.min(1.25, strength);
@@ -755,7 +762,8 @@ export class AsciiEffectProcessor {
 
     if (eff === 'engraving' || eff === 'lines') {
       const darkBg = eff === 'lines';
-      ctx.fillStyle = darkBg ? pal.bg : '#f4efe4';
+      const hasBgOverride = Boolean(p.bgOverrideHex && p.bgOverrideHex !== 'auto');
+      ctx.fillStyle = hasBgOverride ? p.bgOverrideHex! : darkBg ? pal.bg : '#f4efe4';
       ctx.fillRect(0, 0, w, h);
       const lineCount = Math.max(36, Math.min(120, Math.round(rows * 0.95)));
       const lh = h / lineCount;
@@ -1636,7 +1644,9 @@ export class AsciiEffectProcessor {
     if (!ctx || totalCells === 0) return { lockedCount: 0, totalCells: 0, isReveal: true, progress: 1 };
 
     const pal = ASCII_PALETTES[params.colorMode];
-    ctx.fillStyle = pal.bg;
+    const resolvedBg =
+      params.bgOverrideHex && params.bgOverrideHex !== 'auto' ? params.bgOverrideHex : pal.bg;
+    ctx.fillStyle = resolvedBg;
     ctx.fillRect(0, 0, w, h);
 
     const direct = Boolean(params.directFrame);
@@ -1693,7 +1703,7 @@ export class AsciiEffectProcessor {
       this.fxCanvas.height = ih;
     }
     const fCtx = this.fxCtx;
-    fCtx.fillStyle = pal.bg;
+    fCtx.fillStyle = resolvedBg;
     fCtx.fillRect(0, 0, iw, ih);
 
     let lockedCount = 0;
@@ -1830,7 +1840,7 @@ export class AsciiEffectProcessor {
       const revealAlpha = 1 - smoothBand(0, 0.35, rawP);
       if (revealAlpha > 0.01) {
         fCtx.save();
-        fCtx.fillStyle = pal.bg;
+        fCtx.fillStyle = resolvedBg;
         fCtx.globalAlpha = revealAlpha * 0.65;
         fCtx.fillRect(0, 0, iw, ih);
         fCtx.restore();

@@ -140,11 +140,14 @@ function createAsciiRenderer(): LabRendererHandle {
       hasSource = true;
       lastTickBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       if (!hasSource) {
         return { eyebrowText: 'MATRIX ASCII', headlineText: 'LISTO' };
       }
       const rp = readRenderParams(params);
+      if (config.sceneBgColor && config.sceneBgColor !== 'auto') {
+        rp.bgOverrideHex = config.sceneBgColor;
+      }
       const res = processor.renderFrame({ canvas, timeSec, durationSec, holdSec, params: rp, isPreview });
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const meta = ASCII_EFFECT_MAP.get(rp.effect);

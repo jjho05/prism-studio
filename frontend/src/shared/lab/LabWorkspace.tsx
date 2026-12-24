@@ -16,6 +16,7 @@ import {
 import { ConfirmReplaceModal } from '../ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../dropHelper';
 import type { SharedImageFitMode, SharedSlabAspectMode } from '../imageFraming';
+import { StudioColorAutoRow } from '../StudioColorControl';
 import {
   StudioAccordion,
   StudioInspectorShell,
@@ -91,6 +92,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const [openPostFx, setOpenPostFx] = useState(false);
   const [openToggles, setOpenToggles] = useState(true);
   const [openText, setOpenText] = useState(true);
+  const [openColors, setOpenColors] = useState(true);
   const [openAudio, setOpenAudio] = useState(true);
   const [galleryCollapsed, setGalleryCollapsed] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
@@ -871,6 +873,50 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                         <span className="macos-switch-track" />
                       </span>
                     </label>
+                  </>
+                )}
+              </StudioAccordion>
+
+              <StudioAccordion
+                title="Colores y apariencia"
+                meta={config.sceneBgColor === 'auto' ? 'Auto' : config.sceneBgColor.toUpperCase()}
+                open={openColors}
+                onToggle={() => setOpenColors((v) => !v)}
+              >
+                <StudioColorAutoRow
+                  label="Fondo del escenario"
+                  value={config.sceneBgColor}
+                  fallbackHex="#0e1118"
+                  swatches={['#0b0c10', '#18181b', '#ebe6dc', '#f8fafc', '#10211d']}
+                  disabled={isBusy}
+                  onChange={(sceneBgColor) => engine.updateConfig({ sceneBgColor })}
+                />
+                {!isDirectMode && (
+                  <>
+                    <StudioColorAutoRow
+                      label="Color de letras"
+                      value={config.overlayTextColor}
+                      fallbackHex="#ffffff"
+                      swatches={['#ffffff', '#111827', '#fef08a', '#38bdf8', '#34d399']}
+                      disabled={isBusy}
+                      onChange={(overlayTextColor) => engine.updateConfig({ overlayTextColor })}
+                    />
+                    <StudioColorAutoRow
+                      label="Contorno de texto"
+                      value={config.overlayStrokeColor}
+                      fallbackHex="#000000"
+                      swatches={['#000000', '#1e293b', '#ffffff']}
+                      disabled={isBusy}
+                      onChange={(overlayStrokeColor) => engine.updateConfig({ overlayStrokeColor })}
+                    />
+                    <StudioColorAutoRow
+                      label="Acento de revelado"
+                      value={config.overlayAccentColor}
+                      fallbackHex="#fde047"
+                      swatches={['#fde047', '#38bdf8', '#34d399', '#fb7185', '#f97316']}
+                      disabled={isBusy}
+                      onChange={(overlayAccentColor) => engine.updateConfig({ overlayAccentColor })}
+                    />
                   </>
                 )}
               </StudioAccordion>

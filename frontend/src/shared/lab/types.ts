@@ -33,6 +33,10 @@ export interface LabBaseConfig {
   imageZoom: number;
   imageOffsetX: number;
   imageOffsetY: number;
+  sceneBgColor: string;
+  overlayTextColor: string;
+  overlayStrokeColor: string;
+  overlayAccentColor: string;
 }
 
 export interface LabControlOption {

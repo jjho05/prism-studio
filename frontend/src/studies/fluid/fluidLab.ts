@@ -243,6 +243,7 @@ const DISPLAY_FRAG = `
   uniform float uSunraysEnabled;
   uniform float uPhotoAspect;
   uniform float uCanvasAspect;
+  uniform vec3 uBgColor;
 
   vec2 mirrorUv(vec2 uv) {
     vec2 m = mod(uv, 2.0);
@@ -389,7 +390,7 @@ const DISPLAY_FRAG = `
       float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0);
       // Mix photo straight from velvet black + live Pavel luminous filaments
       vec3 dyeGlow = pavelDye * (1.28 - revealBase * 0.92) + vec3(spec * (1.0 - revealBase));
-      vec3 baseDark = vec3(0.008, 0.01, 0.018);
+      vec3 baseDark = uBgColor;
       outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * (0.48 * (1.0 - revealBase)), photoMask);
     } else {
       // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
@@ -677,6 +678,7 @@ function createFluidRenderer(): LabRendererHandle {
         uSunraysEnabled: { value: 1 },
         uPhotoAspect: { value: 1 },
         uCanvasAspect: { value: 1 },
+        uBgColor: { value: new THREE.Color(0.008, 0.01, 0.018) },
       });
 
       const geo = new THREE.PlaneGeometry(2, 2);
@@ -919,7 +921,7 @@ function createFluidRenderer(): LabRendererHandle {
       lastRenderTime = 0;
       lastSwooshBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -973,6 +975,11 @@ function createFluidRenderer(): LabRendererHandle {
         dispMat.uniforms.uSunraysEnabled.value = sunrays ? 1 : 0;
         dispMat.uniforms.uPhotoAspect.value = photoAspect;
         dispMat.uniforms.uCanvasAspect.value = aspect;
+        if (config.sceneBgColor && config.sceneBgColor !== 'auto') {
+          (dispMat.uniforms.uBgColor.value as THREE.Color).set(config.sceneBgColor);
+        } else {
+          (dispMat.uniforms.uBgColor.value as THREE.Color).setRGB(0.008, 0.01, 0.018);
+        }
         blit(dispMat, null);
       }
 

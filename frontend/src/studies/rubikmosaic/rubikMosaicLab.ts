@@ -497,7 +497,7 @@ function createRubikMosaicRenderer(): LabRendererHandle {
       rebuildMeshes();
       lastClickBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -517,6 +517,14 @@ function createRubikMosaicRenderer(): LabRendererHandle {
           camera.aspect = nextAspect;
           camera.updateProjectionMatrix();
         }
+      }
+
+      if (scene) {
+        const bgHex =
+          config.sceneBgColor && config.sceneBgColor !== 'auto'
+            ? config.sceneBgColor
+            : '#0c0e14';
+        scene.background = new THREE.Color(bgHex);
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
