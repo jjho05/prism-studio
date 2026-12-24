@@ -328,8 +328,12 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     for (const [k, v] of Object.entries(def.defaultParams)) {
       if (params[k] !== v) patch[k] = v;
     }
-    if (Object.keys(patch).length > 0) engine.updateParams(patch);
-    engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+    if (Object.keys(patch).length > 0) {
+      engine.updateParams(patch);
+      engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+    } else {
+      engine.reportNotice('Ya están en los valores base.', false);
+    }
   }, [def.defaultParams, engine, params, snapshot.exporting, snapshot.isPreparing]);
 
   const isPreview = snapshot.activeViewTab === 'preview' && !snapshot.exporting;

@@ -153,6 +153,12 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!suiteNotice) return;
+    const t = window.setTimeout(() => setSuiteNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [suiteNotice]);
+
+  useEffect(() => {
     const onUrlChange = () => {
       const h = window.location.hash.replace(/^#\/?/, '').toLowerCase() as RouteView;
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';

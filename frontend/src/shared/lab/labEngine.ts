@@ -85,6 +85,7 @@ export class GenerativeLabEngine {
   private exportMessage = '';
   private urlFeedback = '';
   private urlFeedbackError = false;
+  private noticeTimer = 0;
   private dragBaseX = 0;
   private dragBaseY = 0;
   private dragAccumX = 0;
@@ -192,9 +193,28 @@ export class GenerativeLabEngine {
     };
   }
 
+  private clearNoticeTimer(): void {
+    if (this.noticeTimer) {
+      window.clearTimeout(this.noticeTimer);
+      this.noticeTimer = 0;
+    }
+  }
+
   public reportNotice(msg: string, isError: boolean): void {
+    this.clearNoticeTimer();
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
+    if (msg && !msg.startsWith('Cargando')) {
+      const ttlMs = isError ? 5000 : 2800;
+      this.noticeTimer = window.setTimeout(() => {
+        this.noticeTimer = 0;
+        if (this.urlFeedback === msg) {
+          this.urlFeedback = '';
+          this.urlFeedbackError = false;
+          this.emit();
+        }
+      }, ttlMs);
+    }
     this.emit();
   }
 
@@ -1052,10 +1072,12 @@ export class GenerativeLabEngine {
   }
 
   public suspend(): void {
+    this.clearNoticeTimer();
     this.stopLoop();
   }
 
   public dispose(): void {
+    this.clearNoticeTimer();
     this.stopLoop();
     this.sourceCanvas = null;
     this.processed = null;

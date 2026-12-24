@@ -50,6 +50,7 @@ export class MuralStudioEngine {
   private compareOriginal = false;
   private urlFeedback = '';
   private urlFeedbackError = false;
+  private noticeTimer = 0;
 
   private scene3d: MuralScene3D | null = null;
   private displayCanvas: HTMLCanvasElement | null = null;
@@ -191,9 +192,28 @@ export class MuralStudioEngine {
     this.renderCurrentDisplay();
   }
 
+  private clearNoticeTimer(): void {
+    if (this.noticeTimer) {
+      window.clearTimeout(this.noticeTimer);
+      this.noticeTimer = 0;
+    }
+  }
+
   public reportNotice(msg: string, isError = false): void {
+    this.clearNoticeTimer();
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
+    if (msg && !msg.startsWith('Cargando')) {
+      const ttlMs = isError ? 5000 : 2800;
+      this.noticeTimer = window.setTimeout(() => {
+        this.noticeTimer = 0;
+        if (this.urlFeedback === msg) {
+          this.urlFeedback = '';
+          this.urlFeedbackError = false;
+          this.emit();
+        }
+      }, ttlMs);
+    }
     this.emit();
   }
 
@@ -213,6 +233,7 @@ export class MuralStudioEngine {
   }
 
   public suspend(): void {
+    this.clearNoticeTimer();
     this.abortExportRequested = true;
     this.loadSeq++;
     this.stopLoop();
