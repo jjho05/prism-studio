@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/Build%20gzip-~733%20kB-06b6d4?style=flat-square" alt="Build ~733 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
+  <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
   <img src="https://img.shields.io/badge/Fuentes-woff2%20Offline-6366f1?style=flat-square" alt="Fuentes woff2 offline" />
 </p>
 
@@ -21,9 +22,10 @@
   <a href="#arquitectura-visual-del-hub">Hub</a> ·
   <a href="#matemáticas-compartidas-de-la-suite">Matemáticas base</a> ·
   <a href="#documentación-por-laboratorio">Los 11 laboratorios</a> ·
+  <a href="#complejidad-computacional-comparada">Complejidad</a> ·
   <a href="#cómo-ejecutar">Ejecutar</a> ·
   <a href="#referencia-de-la-api-local-de-youtube">API YouTube</a> ·
-  <a href="#exportación-y-compatibilidad">Exportación</a> ·
+  <a href="#exportación-muxer-iso-bmff-y-compatibilidad">ISO BMFF &amp; Export</a> ·
   <a href="#cómo-añadir-un-12º-laboratorio">Extender</a> ·
   <a href="#arquitectura">Arquitectura</a> ·
   <a href="#privacidad-y-seguridad-auditada">Seguridad</a> ·
@@ -47,27 +49,27 @@
 - **Mosaicos 3D**: [02 · PixelCut 3D](#02--pixelcut-3d) · [07 · DiceMosaic 3D](#07--dicemosaic-3d) · [08 · RubikMosaic 3D](#08--rubikmosaic-3d) · [09 · DominoMosaic 3D](#09--dominomosaic-3d)
 - **Arte & Simulación**: [03 · PaintStroke 3D](#03--paintstroke-3d) · [05 · MacroMural 3D](#05--macromural-3d) · [06 · StringArt](#06--stringart) · [11 · FluidReveal](#11--fluidreveal)
 - **Matemática & Código**: [01 · Fourier Studio](#01--fourier-studio) · [04 · SoundFunc](#04--soundfunc) · [10 · MatrixASCII](#10--matrixascii)
-- **Referencia de ingeniería**: [Matemáticas compartidas](#matemáticas-compartidas-de-la-suite) · [API local de YouTube](#referencia-de-la-api-local-de-youtube) · [Exportación y compatibilidad](#exportación-y-compatibilidad) · [Extensión (12º lab)](#cómo-añadir-un-12º-laboratorio) · [Seguridad auditada](#privacidad-y-seguridad-auditada)
+- **Referencia técnica**: [Matemáticas compartidas](#matemáticas-compartidas-de-la-suite) · [Complejidad comparada](#complejidad-computacional-comparada) · [API local de YouTube](#referencia-de-la-api-local-de-youtube) · [Muxer ISO BMFF & exportación](#exportación-muxer-iso-bmff-y-compatibilidad) · [Extender (12º lab)](#cómo-añadir-un-12º-laboratorio) · [Seguridad auditada](#privacidad-y-seguridad-auditada)
 
 ---
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio compila **11 laboratorios independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.1 MB` sin comprimir / **`~733 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis de señal de audio, la síntesis sonora y la codificación de video se ejecutan localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.1 MB` sin comprimir / **`~733 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
-| **Procesamiento** | 100% cliente (RAM + GPU local); los archivos no salen del equipo | Subida a servidores externos y colas de espera |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~733 kB` gzip) o GitHub Pages | Backends dedicados, cookies y límites por usuario |
-| **Ecosistema** | 11 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas sueltas incompatibles entre sí |
-| **Flujo de datos** | **Enviar imagen** transfiere el insumo entre los 10 labs visuales | Descargar y volver a subir manualmente |
-| **Video y audio** | **WebCodecs** (H.264 + AAC MP4/MOV), `MediaRecorder`, `WAV 48 kHz`, `PNG` | WebM sin sincronía o exportación restringida |
+| **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~733 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Ecosistema** | 11 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
+| **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 10 labs visuales | Descargar y volver a subir manualmente |
+| **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `PNG` | WebM sin sincronía o exportación de pago |
 
 ---
 
 ## Arquitectura visual del Hub
 
-El Hub reúne un **Launch Dock** de 11 iconos con acentos propios, una cuadrícula `3×4` con vistas previas animadas fieles a cada motor, filtro/búsqueda por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y la celda `Entrada rápida` (`Archivo`, `Pegar`, `URL`).
+El Hub integra un **Launch Dock** de 11 iconos con acentos propios, cuadrícula `3×4` con vistas previas animadas que replican cada motor real, filtro y buscador por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y la celda `Entrada rápida` (`Archivo`, `Pegar`, `URL`).
 
 <table>
   <tr>
@@ -86,23 +88,23 @@ El Hub reúne un **Launch Dock** de 11 iconos con acentos propios, una cuadrícu
 
 ## Matemáticas compartidas de la suite
 
-Antes de entrar a cada laboratorio, estos son los bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y en las utilidades de color y animación que reutilizan múltiples motores.
+Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y [`frontend/src/shared/imageFraming.ts`](./frontend/src/shared/imageFraming.ts).
 
-### Luminancia perceptual y transferencia de color
+### 1. Luminancia perceptual y transferencia de color
 
-- **Rec. 601** (usada en `PaintStroke`, `StringArt`, `RubikMosaic` y `MatrixASCII`):
+- **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikMosaic` y `MatrixASCII`):
 
 $$
 L_{601} = 0.299\,R + 0.587\,G + 0.114\,B
 $$
 
-- **Rec. 709** (usada en `DiceMosaic` sobre espacio lineal):
+- **Rec. 709** (empleada en `DiceMosaic` sobre espacio lineal):
 
 $$
 L_{709} = 0.2126\,R + 0.7152\,G + 0.0722\,B
 $$
 
-- **Codificación lineal → sRGB (IEC 61966-2-1)** (`linearToSrgb` en `DiceMosaic`):
+- **Transferencia lineal → sRGB (IEC 61966-2-1)** (`linearToSrgb`):
 
 $$
 \mathrm{sRGB}(c) = \begin{cases}
@@ -111,21 +113,31 @@ $$
 \end{cases}
 $$
 
-### Distancia cromática perceptual *redmean*
+### 2. Distancia cromática perceptual *redmean*
 
-Para aproximar la sensibilidad humana a tonos de piel y sombras sin transformar todo a CIELAB por píxel, `pickClosestRgbIndex` minimiza:
+Para cuantizar tonos de piel y sombras sin el costo de convertir cada píxel a CIELAB, `pickClosestRgbIndex` minimiza la métrica ponderada *redmean*:
 
 $$
 d^2(\mathbf{c}_1, \mathbf{c}_2) = \left(2 + \frac{\bar{r}}{256}\right)\Delta R^2 + 4\,\Delta G^2 + \left(2 + \frac{255 - \bar{r}}{256}\right)\Delta B^2, \qquad \bar{r} = \frac{R_1 + R_2}{2}
 $$
 
-### Cuantización y tramado (dithering)
+### 3. Recorte automático de fondo por *flood-fill* (`imageFraming.ts`)
 
-Los laboratorios `DiceMosaic 3D`, `RubikMosaic 3D` y el efecto `Dither` de `MatrixASCII` comparten los 5 algoritmos:
+1. **Recorte de márgenes transparentes**: elimina filas/columnas perimetrales donde $\alpha \le 12$.
+2. **Detección automática de fondo**: muestrea las 4 esquinas y borde perimetral buscando coincidencias con radio euclidiano RGB $\|\mathbf{c}_1 - \mathbf{c}_2\|_2 < 24$.
+3. **Flood-fill exterior (y huecos opcionales)**: expande desde el borde (o semillas del cuentagotas) aceptando píxeles que cumplen:
 
-1. **Color más cercano (`closest`)**: proyección directa sin propagación de error.
-2. **Gradiente tonal (`gradient`)**: ordena la paleta por luminancia, normaliza entre los percentiles `p04` y `p96` de la imagen y particiona en $k$ bandas uniformes (útil para retratos).
-3. **Tramado ordenado Bayer `4×4` (`ordered`)**: añade un sesgo periódico $b(x, y) = \big(M_{x\bmod 4,\, y\bmod 4} - 8.5\big)\cdot \rho$ con $\rho \in [1.4, 5.6]$ usando:
+$$
+(R - R_0)^2 + (G - G_0)^2 + (B - B_0)^2 \le \tau^2, \qquad \tau = \max(8,\, \mathrm{bgTol})
+$$
+
+### 4. Los 5 algoritmos de cuantización y tramado (`dither.ts`)
+
+Compartidos entre `DiceMosaic 3D`, `RubikMosaic 3D` y el efecto `Dither` de `MatrixASCII`:
+
+1. **Color más cercano (`closest`)**: proyección directa $\arg\min_i d^2(\mathbf{c}, \mathbf{p}_i)$ sin propagación de residuo.
+2. **Gradiente tonal (`gradient`)**: ordena la paleta por $L_{601}$, normaliza la luminancia entre percentiles `p04` y `p96`, y mapea uniformemente al índice $\lfloor t \cdot k \rfloor$.
+3. **Tramado ordenado Bayer `4×4` (`ordered`)**: agrega un umbral periódico $b(x,y) = (M_{x\bmod 4,\,y\bmod 4} - 8.5)\cdot\rho$ con $\rho = 1.4 + 4.2\,g$ (`g` = `grainStrength`):
 
 $$
 M_{4\times 4} = \begin{bmatrix}
@@ -136,22 +148,44 @@ M_{4\times 4} = \begin{bmatrix}
 \end{bmatrix}
 $$
 
-4. **Difusión de error Floyd-Steinberg (`error_diffusion`)**: propaga el residuo $\mathbf{e} = \mathbf{c} - \mathbf{p}_{\text{best}}$ con pesos relativos $(7, 3, 5, 1)$ hacia $(x+1,y)$, $(x-1,y+1)$, $(x,y+1)$ y $(x+1,y+1)$ (factor escalado por `grainStrength`).
-5. **Difusión de error Atkinson (`atkinson`)**: distribuye el residuo en 6 vecinos con peso uniforme `ratio` $\in [0.08, 0.155]$ hacia $(x+1,y)$, $(x+2,y)$, $(x-1,y+1)$, $(x,y+1)$, $(x+1,y+1)$ y $(x,y+2)$, preservando blancos y sombras más limpias.
-
-### Curva de interpolación suave (`smoothstep`)
-
-Utilizada en trayectorias de cámara, cuchillo de `PixelCut` y máscaras de shaders:
+4. **Difusión Floyd-Steinberg (`error_diffusion`)**: propaga el vector de error $\mathbf{e} = \mathbf{c} - \mathbf{p}_{\text{best}}$ escalado por `ratio` $= 0.024 + 0.036\,g$ (en la variante clásica $\frac{1}{16} = 0.0625$):
 
 $$
-s(t) = t^2(3 - 2t), \qquad t = \mathrm{clamp}\left(x,\, 0,\, 1\right)
+K_{\mathrm{FS}} = \text{ratio} \cdot \begin{bmatrix}
+\cdot & \star & 7 \\
+3 & 5 & 1
+\end{bmatrix}
+$$
+
+5. **Difusión Atkinson (`atkinson`)**: distribuye el residuo en 6 vecinos (`ratio` $= 0.08 + 0.075\,g$; en la variante clásica $\frac{1}{8} = 0.125$, disipando $\frac{2}{8}$ para mantener blancos y negros limpios):
+
+$$
+K_{\mathrm{Atk}} = \text{ratio} \cdot \begin{bmatrix}
+\cdot & \star & 1 & 1 \\
+1 & 1 & 1 & \cdot \\
+\cdot & 1 & \cdot & \cdot
+\end{bmatrix}
+$$
+
+### 5. Curvas de interpolación y ángulos mínimos
+
+- **Smoothstep cúbico de Hermite** (cuchillo 3D, cámaras, shaders):
+
+$$
+s(t) = t^2(3 - 2t), \qquad t = \mathrm{clamp}(x,\, 0,\, 1)
+$$
+
+- **Geodésica angular mínima en $S^1$** (evita giros de `350°` en lugar de `-10°`):
+
+$$
+\Delta\theta = \big((\theta_b - \theta_a + \pi) \bmod 2\pi\big) - \pi, \qquad \theta(t) = \theta_a + s(t)\,\Delta\theta
 $$
 
 ---
 
 ## Documentación por laboratorio
 
-Cada estudio se documenta de forma abierta e independiente con sus etiquetas de tecnología/algoritmo, captura real, funcionamiento interno, **matemática exacta del código fuente** y parámetros reales.
+Cada estudio está documentado de manera independiente y abierta, con etiquetas de motor/algoritmo, captura real del build, flujo interno, **ecuaciones exactas del código fuente**, parámetros y rangos reales.
 
 ---
 
@@ -163,37 +197,64 @@ Cada estudio se documenta de forma abierta e independiente con sus etiquetas de 
   <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
   <img src="https://img.shields.io/badge/Motor-Canvas%202D-0f172a?style=flat-square" alt="Canvas 2D" />
   <img src="https://img.shields.io/badge/Algoritmo-FFT%20Radix--2%20%2B%20TSP-4db2ff?style=flat-square" alt="FFT Radix-2 + TSP" />
+  <img src="https://img.shields.io/badge/Complejidad-O(N%20log%20N)-0284c7?style=flat-square" alt="O(N log N)" />
   <img src="https://img.shields.io/badge/Audio-Web%20Audio%20Sint%C3%A9tico-10b981?style=flat-square" alt="Web Audio" />
 </p>
 
 <img src="./docs/screenshots/lab-fourier.jpg" alt="Fourier Studio trazando el símbolo pi con 6,717 epiciclos en iteración 5 de 5 y fórmula compleja" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Convierte una imagen o silueta en curvas vectoriales cerradas, une segmentos mediante una heurística voraz tipo *Traveling Salesperson Problem* (**TSP**) con prueba de inversión de dirección, aplica una **Transformada Rápida de Fourier 2D compleja** (`fftRadix2`) sobre potencias de 2 y reproduce la reconstrucción como una cadena de círculos giratorios (epiciclos) ordenados por amplitud descendente. También incluye el modo **Ondas de señal 1D** y el ejemplo integrado **Simulación π**.
+```mermaid
+flowchart LR
+    A["Imagen / Silueta"] --> B["Recorte fondo + Bordes"]
+    B --> C["Unión TSP + Inversión"]
+    C --> D["Remuestreo N = 2^m"]
+    D --> E["FFT Radix-2 (Cooley-Tukey)"]
+    E --> F["Orden |c_k| + Filtro Energía"]
+    F --> G["Epiciclos 2D / Ondas 1D + Audio"]
+```
 
-**Fundamento matemático** ([`fourierMath.ts`](./frontend/src/studies/fourier/engine/fourierMath.ts))
-Las $N$ muestras del contorno se codifican en el plano complejo $z_n = x_n + i y_n$. La FFT radix-2 calcula los coeficientes de frecuencia discreta $k \in [-N/2,\, N/2]$:
+**Cómo funciona por dentro**
+Extrae contornos cerrados desde la imagen, los encadena con heurística voraz *Traveling Salesperson Problem* (**TSP**) eligiendo si conviene invertir cada segmento, remuestrea a una longitud potencia de 2 ($N = 2^m$; hasta `8,192` muestras en modo denso) y ejecuta una **FFT compleja iterativa in-place** (`fftRadix2`) con permutación *bit-reversal*. Reconstruye la figura sumando epiciclos rotatorios ordenados por amplitud descendente, o bien proyecta series 1D en el modo **Ondas de señal**.
+
+**Fundamento matemático — Serie 2D y mariposa Cooley-Tukey** ([`fourierMath.ts`](./frontend/src/studies/fourier/engine/fourierMath.ts))
+Las muestras se representan en $\mathbb{C}$ como $z_n = x_n + i y_n$. La DFT discreta se factoriza en pasos de longitud $L = 2, 4, \dots, N$ con raíz primitiva $W_L = e^{\pm i 2\pi / L}$:
 
 $$
-c_k = \frac{1}{N}\sum_{n=0}^{N-1} z_n\, e^{-i\,\frac{2\pi k n}{N}}, \qquad |c_k| = \sqrt{\Re(c_k)^2 + \Im(c_k)^2}, \qquad \phi_k = \mathrm{atan2}\!\big(\Im(c_k),\, \Re(c_k)\big)
+u = X[i+j], \qquad v = W_L^j \cdot X[i+j+L/2], \qquad \begin{cases} X[i+j] \leftarrow u + v \\ X[i+j+L/2] \leftarrow u - v \end{cases}
 $$
 
-Tras separar el término DC ($c_0$) y ordenar los armónicos AC por $|c_k|$ descendente, se conserva la fracción $K$ marcada por `harmonicsPct`. La **fidelidad energética** mostrada en pantalla corresponde al cociente de energía de Parseval AC retenida:
+Al normalizar por $N$ y doblar índices a frecuencias centradas $k \in [-N/2,\, N/2]$:
 
 $$
-E_{\text{retenida}}(\%) = \frac{\sum_{k \in K} |c_k|^2}{\sum_{k \neq 0} |c_k|^2} \times 100, \qquad z(t) = c_0 + \sum_{k \in K} c_k\, e^{i k t}
+c_k = \frac{1}{N}\sum_{n=0}^{N-1} z_n\,e^{-i\,\frac{2\pi k n}{N}}, \qquad |c_k| = \sqrt{\Re(c_k)^2 + \Im(c_k)^2}, \qquad \phi_k = \mathrm{atan2}\!\big(\Im(c_k),\,\Re(c_k)\big)
 $$
 
-En la unión de contornos **TSP**, se decide si invertir un segmento comparando el costo euclidiano `costKeep` frente a `costFlip` con histéresis de `0.25 px` (`costFlip + 0.25 < costKeep`) para evitar giros inestables.
+Separando el offset DC ($c_0$) y reteniendo el subconjunto $K$ de armónicos AC de mayor magnitud, la **fidelidad energética** (teorema de Parseval) y la trayectoria parcial son:
+
+$$
+E_{\text{retenida}}(\%) = \frac{\sum_{k \in K} |c_k|^2}{\sum_{k \neq 0} |c_k|^2} \times 100, \qquad z(t) = c_0 + \sum_{k \in K} c_k\,e^{i k t}
+$$
+
+En el encadenamiento **TSP**, se invierte un contorno solo cuando $\mathrm{costFlip} + 0.25 < \mathrm{costKeep}$ (histéresis de `0.25 px` que estabiliza las uniones).
+
+**Fundamento matemático — Las 5 series de Fourier 1D exactas** ([`waveRenderer.ts`](./frontend/src/studies/fourier/engine/waveRenderer.ts))
+
+| Señal | Fórmula exacta implementada en `buildWaveHarmonics` |
+| :--- | :--- |
+| **Onda cuadrada** | $f(t) = \dfrac{4}{\pi}\displaystyle\sum_{m=1}^{N}\frac{\sin\!\big((2m-1)t\big)}{2m-1}$ |
+| **Diente de sierra** | $f(t) = \dfrac{2}{\pi}\displaystyle\sum_{k=1}^{N}\frac{(-1)^{k+1}}{k}\sin(kt)$ |
+| **Onda triangular** | $f(t) = \dfrac{8}{\pi^2}\displaystyle\sum_{m=1}^{N}\frac{(-1)^{m+1}}{(2m-1)^2}\sin\!\big((2m-1)t\big)$ |
+| **Tren de pulsos** ($D = 0.24$) | $f(t) = \displaystyle\sum_{k=1}^{N}\frac{2}{k\pi}\sin(k\pi D)\cos(kt)$ |
+| **Senoidal rectificada** | $f(t) = \dfrac{2}{\pi} - \dfrac{4}{\pi}\displaystyle\sum_{k=1}^{N}\frac{\cos(2kt)}{4k^2 - 1}$ |
+| **Señal de imagen 2D** | Toma los $N$ armónicos AC dominantes de `imageArms[0]` normalizados a la suma de los 4 mayores |
 
 **Parámetros y rangos reales**
-- `traceMode`: trazo continuo único (`single`, hasta `8,192` pasos en modo denso) o multibrazo (`2–48` brazos).
-- `edgeDetail`: `10%–100%` · `harmonicsPct`: `1%–100%` · `strokeWidth`: `6–60` (`8–45` en ondas).
-- `progressive` (`2–5` etapas) o `simultaneous` (`100%`) · `fillAlpha`: `0%–100%` · `bgTol`: `5–90`.
-- **Ondas de señal 1D**: `square`, `sawtooth`, `triangle`, `pulse`, `rectified`, `image_signal` · `waveMaxHarmonics`: `1–60` · `speed`: `2–30`.
-- **Timbres**: `tiktok_crystal`, `soft_harmonic`, `digital_pulse`.
+- `traceMode`: `single` (1 trazo TSP, hasta `8,192` pasos) o multibrazo (`2–48` brazos).
+- `edgeDetail`: `10%–100%` · `harmonicsPct`: `1%–100%` · `strokeWidth`: `6–60` (`8–45` en ondas) · `fillAlpha`: `0%–100%`.
+- `progressive` (`2–5` etapas) / `simultaneous` (`100%`) · `bgTol`: `5–90` · `waveMaxHarmonics`: `1–60` · `speed`: `2–30`.
+- **Timbres sintéticos**: `tiktok_crystal`, `soft_harmonic`, `digital_pulse`.
 
-**Consejo técnico**: en retratos o fotos con ruido de fondo, reduce `edgeDetail` a `50–65%` y usa `remove_holes` en logotipos con huecos cerrados para no gastar armónicos en trazos irrelevantes.
+**Consejo técnico**: en retratos o imágenes complejas, baja `edgeDetail` a `50–65%` y activa `remove_holes` para logotipos con interiores cerrados.
 
 ---
 
@@ -211,31 +272,38 @@ En la unión de contornos **TSP**, se decide si invertir un segmento comparando 
 
 <img src="./docs/screenshots/lab-pixelcut.jpg" alt="PixelCut 3D completado con 254 cortes y 16,384 píxeles sobre mesa de jardín" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Coloca la imagen en un bloque 3D sólido (con materiales físicos) y la subdivide ronda por ronda alternando cortes en los ejes $X$ y $Z$ mediante un cuchillo 3D animado. Cada ronda duplica el número de bloques visibles (`1 → 2 → 4 → 8 → … → 16,384`) mientras cada celda hereda el color promedio de su región, disparando síntesis de audio ASMR sincronizada exactamente al `34%` de cada corte.
+**Cómo funciona por dentro**
+Posiciona la imagen sobre un bloque 3D y lo subdivide ronda por ronda alternando cortes en los ejes $X$ y $Z$ con un cuchillo animado. Cada ronda duplica la cantidad de bloques visibles (`1 → 2 → 4 → 8 → … → 16,384`) promediando el color de cada celda, acompañado por síntesis acústica ASMR disparada en el instante exacto de impacto (`34%` de cada corte).
 
-**Fundamento matemático** ([`timelinePlanner.ts`](./frontend/src/studies/pixelcut/engine/timelinePlanner.ts))
-Para alcanzar una cuadrícula ortogonal de $W \times H$ celdas (siendo $W = 2^a$ y $H = 2^b$), el número total de píxeles/bloques y de cortes físicos requeridos es exacto:
-
-$$
-P = W \cdot H = 2^{a+b}, \qquad C(W, H) = (W - 1) + (H - 1)
-$$
-
-Por ejemplo: `8×8 → 14 cortes`, `32×32 → 62 cortes`, `64×64 → 126 cortes`, `128×64 → 190 cortes`, `128×128 → 254 cortes` (`16,384 px`).
-
-La pose del cuchillo entre los keyframes `start → chopBottom → sliceEnd → liftEnd` se interpola con *smoothstep* $s(t) = 3t^2 - 2t^3$ y rotación angular por el arco más corto en $[-\pi, \pi]$:
+**Fundamento matemático** ([`timelinePlanner.ts`](./frontend/src/studies/pixelcut/engine/timelinePlanner.ts) y [`audioSynth.ts`](./frontend/src/studies/pixelcut/engine/audioSynth.ts))
+Para una malla de $W \times H$ píxeles físicos ($W = 2^a$, $H = 2^b$), el conteo de bloques y el número exacto de cortes planos es:
 
 $$
-\Delta\theta = \big((\theta_b - \theta_a + \pi) \bmod 2\pi\big) - \pi, \qquad \theta(t) = \theta_a + s(t)\,\Delta\theta
+P = W \cdot H = 2^{a+b}, \qquad C(W, H) = (W - 1) + (H - 1), \qquad R = a + b \text{ rondas}
 $$
 
-**Parámetros y rangos reales**
-- **Resoluciones**: `64 px (8×8 · 14)`, `128`, `256`, `512`, `1024`, `2048`, `4096`, `8192`, **`16384 px (128×128 · 254 cortes)`**.
-- **Escenarios**: `garden_table` (Jardín Viral), `studio_clean`, `wood_studio`, `dark_marble`, `pastel_minimal`.
-- **Materiales**: `clay_matte` (Arcilla Mate), `soap_glossy` (Jabón Glossy), `marble_stone` (Mármol), `cake_velvet` (Pastel).
-- **Proporción del bloque**: `auto`, `1:1`, `3:4`, `4:5`, `4:3`, `16:9` · Encuadre: `contain`, `cover`, `stretch` · Relleno: `solid`, `gradient`, `blur`.
+| Objetivo | Cuadrícula ($W \times H$) | Rondas ($2^r$) | Cortes exactos $C(W,H)$ |
+| :---: | :---: | :---: | :---: |
+| `64 px` | `8 × 8` | `6` | `14` |
+| `128 px` | `16 × 8` | `7` | `22` |
+| `256 px` | `16 × 16` | `8` | `30` |
+| `512 px` | `32 × 16` | `9` | `46` |
+| `1,024 px` | `32 × 32` | `10` | `62` |
+| `2,048 px` | `64 × 32` | `11` | `94` |
+| `4,096 px` | `64 × 64` | `12` | `126` |
+| `8,192 px` | `128 × 64` | `13` | `190` |
+| **`16,384 px`** | **`128 × 128`** | **`14`** | **`254`** |
 
-**Consejo técnico**: `4096 px` o `16384 px` mantienen una silueta clara incluso en rostros; en fondos planos activa el cuentagotas con `Quitar exterior` y color sólido contrastado.
+**Cinemática del cuchillo y síntesis DSP ASMR**:
+- Cada corte recorre 4 keyframes (`start → chopBottom → sliceEnd → liftEnd`) interpolados con `smoothstep` y rotación angular mínima `lerpAngle`.
+- El bus maestro pasa por un `DynamicsCompressorNode` (`threshold = -10 dB`, `ratio = 5:1`).
+- Cada impacto combina un **barrido de ruido blanco** (`0.4 s` cacheado en `WeakMap`) filtrado por pasa-banda exponencial $f_{\mathrm{bp}}(t): 1800 \to 5200\;\mathrm{Hz}$ en `0.38 s`, más un ***thock* subgrave** cuya frecuencia cae exponencialmente hacia `48 Hz` en `0.065 s`, modulado por *pitch jitter* determinista:
+
+$$
+j(i) = 0.92 + 0.01\cdot\big((17\,i) \bmod 16\big) \in [0.92,\, 1.07]
+$$
+
+**Opciones reales**: escenarios `garden_table`, `studio_clean`, `wood_studio`, `dark_marble`, `pastel_minimal`; materiales `clay_matte`, `soap_glossy`, `marble_stone`, `cake_velvet`; proporción del bloque `auto`, `1:1`, `3:4`, `4:5`, `4:3`, `16:9`; relleno `solid`, `gradient`, `blur`.
 
 ---
 
@@ -246,38 +314,46 @@ $$
   <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
   <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
   <img src="https://img.shields.io/badge/Motor-Three.js%20%2B%20Canvas-0f172a?style=flat-square" alt="Three.js + Canvas" />
-  <img src="https://img.shields.io/badge/Algoritmo-Tensor%20de%20Estructura%202D-f97316?style=flat-square" alt="Tensor de estructura" />
-  <img src="https://img.shields.io/badge/Trazos-B%C3%A9zier%20Cuadr%C3%A1ticos-ea580c?style=flat-square" alt="Bézier cuadráticos" />
+  <img src="https://img.shields.io/badge/Algoritmo-Hertzmann%20%2B%20Tensor%202D-f97316?style=flat-square" alt="Hertzmann + Tensor 2D" />
+  <img src="https://img.shields.io/badge/PRNG-mulberry32%20Determinista-ea580c?style=flat-square" alt="mulberry32" />
+  <img src="https://img.shields.io/badge/Grilla%20NN-24%C3%9724%20Espacial-c2410c?style=flat-square" alt="Grilla 24x24" />
 </p>
 
 <img src="./docs/screenshots/lab-paintstroke.jpg" alt="PaintStroke 3D mostrando un tigre blanco pintado con 5,306 trazos sobre caballete" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Construye una obra pictórica continua `0% → 100%` sobre un caballete 3D guiada por **error residual**: coloca primero pinceladas anchas de contexto y progresa hacia micro-pinceladas recortadas contra los bordes de la imagen para no emborronar ojos, contornos ni tipografía.
+**Cómo funciona por dentro**
+Implementa un planificador pictórico multiescala inspirado en **Hertzmann** que simula en vivo un lienzo offscreen: compara en cada etapa el estado pintado contra el objetivo estilizado, selecciona semillas de mayor error residual, traza curvas **Bézier cuadráticas** tangentes a los bordes (recortadas cuando cambia bruscamente el color para evitar sangrado) y ordena las pinceladas minimizando los desplazamientos del pincel 3D.
 
 **Fundamento matemático** ([`painterEngine.ts`](./frontend/src/studies/paintstroke/engine/painterEngine.ts))
-Sobre la luminancia suavizada con doble desenfoque gaussiano `3×3`, se aplica el operador de **Sobel** $(g_x, g_y)$ y se construye un **tensor de estructura 2D** suavizado para orientar cada pincelada tangencialmente a los bordes:
+1. **Doble suavizado gaussiano `3×3` + Sobel**:
 
 $$
-\|\nabla L\| = \sqrt{g_x^2 + g_y^2}, \qquad d = \overline{g_y^2 - g_x^2}, \qquad c = \overline{-2 g_x g_y}
+K_G = \frac{1}{16}\begin{bmatrix}1&2&1\\2&4&2\\1&2&1\end{bmatrix}, \qquad
+S_x = \begin{bmatrix}-1&0&1\\-2&0&2\\-1&0&1\end{bmatrix}, \qquad
+S_y = \begin{bmatrix}-1&-2&-1\\0&0&0\\1&2&1\end{bmatrix}
 $$
 
-Cuando la coherencia local $\sqrt{d^2 + c^2} > 0.0022$, el ángulo tangente de la curva cuadrática de Bézier se obtiene con:
+2. **Tensor de estructura 2D y orientación tangente**: con $(g_x, g_y)$ obtenidos de Sobel se suavizan $d = \overline{g_y^2 - g_x^2}$ y $c = \overline{-2 g_x g_y}$. Donde la coherencia $\sqrt{d^2 + c^2} > 0.0022$, la dirección del trazo es perpendicular al gradiente:
 
 $$
-\theta(x, y) = \frac{1}{2}\mathrm{atan2}(c,\, d)
+\|\nabla L\| = \sqrt{g_x^2 + g_y^2}, \qquad \theta(x, y) = \frac{1}{2}\mathrm{atan2}(c,\, d)
 $$
 
-Si la zona es plana (baja coherencia), el ángulo cae en un campo sinusoidal orgánico `0.42 + 0.55 sin(0.015x + 0.012y)`. Para el modo `Por tonos`, las pinceladas se agrupan en 5 cubetas de luminancia $L_{601} / 255$ con umbrales `0.22`, `0.44`, `0.66` y `0.84`.
+   En regiones planas usa un campo fluido $\theta_0(x,y) = 0.42 + 0.55\sin(0.015x + 0.012y)$.
 
-**Parámetros y rangos reales**
-- **Estilos**: `oil_impasto` (Óleo Impasto), `watercolor` (Acuarela Aguada), `acrylic_bold` (Acrílico Vivo), `charcoal_sketch` (Carboncillo / Sepia).
-- **Orden de pintado**: `layers` (Por capas), `progressive` (Desde el centro), `sweep` (Barrido arriba → abajo), `palette` (Sombras → luces).
-- **Detalle**: `fast`, `medium` *(recomendado)*, `high`, `ultra`.
-- **Escenarios**: `art_studio`, `warm_atelier`, `clean_gallery`, `dark_studio`.
-- **Audio de trazo**: `canvas_brush`, `watercolor_soft`, `impasto_palette`, `charcoal_dry`.
+3. **Etapas multiescala Hertzmann (`maxColorDrift`)**: las pasadas progresan desde brochazos anchos hasta el remate ultrafino (ojos, brillos, tipografía) reduciendo el umbral máximo de deriva de color permitido:
 
-**Consejo técnico**: `medium` + `progressive` logra la mejor relación entre tiempo de cálculo y efecto sorpresa progresivo en retratos.
+$$
+\text{maxColorDrift}: \quad 92 \;\to\; 54 \;\to\; 38 \;\to\; 28 \;\to\; 20 \;\to\; 15 \text{ (Etapa 5B)}
+$$
+
+4. **Determinismo y ordenamiento espacial `24×24`**: emplea el PRNG `mulberry32` (semilla `1337 + 17w + 31h`, incremento `0x6d2b79f5`) para que *scrub* y exportación coincidan píxel por píxel. El vecino más cercano se busca por anillos concéntricos en una grilla `24×24` con poda exacta cuando la mejor distancia hallada ya es menor al borde del anillo siguiente:
+
+$$
+d_{\text{best}}^2 \le \left(\frac{r - 1}{24}\right)^2 \quad \Longrightarrow \quad \text{detener expansión}
+$$
+
+**Parámetros reales**: estilos `oil_impasto`, `watercolor`, `acrylic_bold`, `charcoal_sketch`; orden `layers`, `progressive`, `sweep`, `palette` (5 cubetas tonales en `L_601/255` con cortes `0.22, 0.44, 0.66, 0.84`); detalle `fast`, `medium` *(recomendado)*, `high`, `ultra`; escenarios `art_studio`, `warm_atelier`, `clean_gallery`, `dark_studio`; audio `canvas_brush`, `watercolor_soft`, `impasto_palette`, `charcoal_dry`.
 
 ---
 
@@ -289,36 +365,58 @@ Si la zona es plana (baja coherencia), el ángulo cae en un campo sinusoidal org
   <img src="https://img.shields.io/badge/Entrada-Audio%20%7C%20MIDI%20%7C%20F%C3%B3rmula-1e293b?style=flat-square" alt="Audio MIDI Fórmula" />
   <img src="https://img.shields.io/badge/Algoritmo-YIN%20Pitch%20%2B%20AST-10b981?style=flat-square" alt="YIN + AST" />
   <img src="https://img.shields.io/badge/Rango-MIDI%2024%E2%80%93108-059669?style=flat-square" alt="MIDI 24-108" />
-  <img src="https://img.shields.io/badge/Audio-WAV%2048%20kHz-047857?style=flat-square" alt="WAV 48 kHz" />
+  <img src="https://img.shields.io/badge/Funciones%20AST-27%20built--ins-047857?style=flat-square" alt="27 funciones AST" />
+  <img src="https://img.shields.io/badge/Export-WAV%2048%20kHz-065f46?style=flat-square" alt="WAV 48 kHz" />
 </p>
 
 <img src="./docs/screenshots/lab-soundfunc.jpg" alt="SoundFunc mostrando la gráfica cartesiana y ecuaciones piecewise sincronizadas a 93.9 BPM" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Extrae melodía y bajo desde archivos MP3/WAV/M4A/MP4, archivos `.mid`, captura de pestaña (hasta `24 s`) o clips de YouTube locales (`iniciar.py` / Vite), los cuantiza a una escala y los compila en ecuaciones **`piecewise`** estilo Desmos cuyas subexpresiones se iluminan en sincronía con cada nota reproducida. También permite editar en un **Piano Roll** dinámico (`MIDI 24–108`) o escribir ecuaciones arbitrarias en **Fórmula Libre**.
+**Cómo funciona por dentro**
+Analiza audio (MP3/WAV/M4A/MP4, captura de pestaña hasta `24 s`, o clips locales de YouTube vía `iniciar.py`/Vite) y archivos `.mid`, extrae dos pistas (**melodía** + **bajo**), estima el **BPM**, ajusta las alturas a una escala tonal y compila el resultado en **ecuaciones `piecewise` estilo Desmos** que se resaltan en tiempo real al compás de la reproducción. Incluye un **Piano Roll** interactivo dinámico (`MIDI 24–108`) y editor **Fórmula Libre**.
 
-**Fundamento matemático** ([`audioAnalyzer.ts`](./frontend/src/studies/soundfunc/engine/audioAnalyzer.ts) y [`mathParser.ts`](./frontend/src/studies/soundfunc/engine/mathParser.ts))
-Para estimar la frecuencia fundamental $f_0$ de melodía (ventana `~36 ms`) y bajo (ventana `~55 ms`), implementa el algoritmo **YIN** con diferencia normalizada acumulativa (`CMND`) e interpolación parabólica del mínimo $\tau$:
+**Fundamento matemático — Pitch YIN y Tempo** ([`audioAnalyzer.ts`](./frontend/src/studies/soundfunc/engine/audioAnalyzer.ts))
+Sobre ventanas de `~36 ms` (melodía) y `~55 ms` (bajo), el detector **YIN** calcula la función de diferencia cuadrática, su normalización media acumulativa (`CMND`) y refina el mínimo $\tau$ por interpolación parabólica:
 
 $$
 d_t(\tau) = \sum_{j=0}^{W-1}\big(s_{t+j} - s_{t+j+\tau}\big)^2, \qquad d'_t(\tau) = \frac{\tau\, d_t(\tau)}{\sum_{j=1}^{\tau} d_t(j)}, \qquad \hat{\tau} = \tau + \frac{s_2 - s_0}{2(2s_1 - s_2 - s_0)}
 $$
 
-La conversión a altura MIDI estándar y la estimación de **BPM** por autocorrelación sobre $\text{BPM} \in [68, 168]$ con prior gaussiano centrado en `108 BPM` (para evitar saltos de doble/mitad de tempo) siguen:
+La nota MIDI (cuantizada a escala mayor/menor) y el tempo por autocorrelación en $\text{BPM} \in [68, 168]$ con prior gaussiano en `108 BPM` (evita saltos de octava rítmica `½×`/`2×`) cumplen:
 
 $$
-m = \mathrm{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\text{BPM}) = \exp\!\left(-\left(\frac{\text{BPM} - 108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\text{BPM}\cdot s_{\text{beat}}}
+m = \mathrm{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\text{BPM}) = \exp\!\left(-\left(\frac{\text{BPM}-108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\text{BPM}\cdot s_{\text{beat}}}
 $$
 
-El compilador de **Fórmula Libre** usa un parser de descenso recursivo AST propio (cero `eval` / `new Function`, tope de `8,000` operaciones) con soporte para `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` y `piecewise`.
+**Ecuaciones generadas por el compilador (`formulaCompiler.ts`)**
+- **Melodía (`y`)** con envolvente de decaimiento exponencial (`v = mod(steps, 1)`, gate `v < 0.81`):
 
-**Presets y parámetros reales**
-- **4 presets musicales**: `Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`.
-- **5 presets de Fórmula Libre**: `Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`.
-- **Mezcla y batería**: `Synth / Comparar / Original` · beats `Sin beat / Groove / Drop 7/7` · control continuo de BPM (`½×` / `2×`) · temas `Papel / Oscuro / Crema / Auto` · cámara `Centrado / Seguimiento`.
-- **Exportación extra**: `WAV` estéreo **`48 kHz`** vía `OfflineAudioContext`.
+$$
+y(x) = \frac{1}{s_y}\cdot \begin{cases}
+M(k) - \delta + 1.1\,e^{-18\,v}, & M(k) > 0 \;\land\; v < 0.81 \\
+\mathrm{undef}\;(0/0), & \text{en otro caso}
+\end{cases}
+$$
 
-**Consejo técnico**: carga un preset musical y usa *Abrir ecuaciones en Fórmula Libre* para modificar frecuencias o tramos sin empezar de cero.
+- **Bajo (`y₂`)** agrupado en spans de duración `gate = 0.91 · Δm`:
+
+$$
+y_2(x) = \frac{1}{s_y}\cdot \begin{cases}
+-B - \delta + (B + 8.858)\,e^{-8\,t}, & t < \mathrm{gate}(m) \\
+\mathrm{undef}\;(0/0), & \text{en otro caso}
+\end{cases}
+$$
+
+- **Batería sintetizada matemáticamente** (`groove` y `drop`):
+
+$$
+\text{Kick}(u) = \frac{-15 + 22\,e^{-9u}}{7.79}, \qquad \text{Snare}(u) = \frac{2 + 5.5\,e^{-10u} + 2.6\sin(85\pi u)}{7.79}, \qquad \text{Hat}(u) = \frac{18.5 + 2.4\sin(150\pi u)}{7.79}
+$$
+
+**Síntesis DSP Web Audio (`synthEngine.ts`)**: compresor maestro (`threshold = -12 dB`, `knee = 10`, `ratio = 4:1`, ganancia `0.95`), Kick senoidal con barrido `145 Hz → 42 Hz` en `0.14 s` y Snare híbrido (ruido HPF `1200 Hz` + cuerpo triangular `195 → 98 Hz`).
+
+**Parser AST seguro (`mathParser.ts`)**: descenso recursivo puro (cero `eval` / `new Function`, tope de `8,000` evaluaciones) con **27 funciones integradas**: `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` + `piecewise`.
+
+**Presets reales**: 4 musicales (`Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`) y 5 de Fórmula Libre (`Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`). Exportación adicional a **WAV estéreo `48 kHz`**.
 
 ---
 
@@ -335,30 +433,35 @@ El compilador de **Fórmula Libre** usa un parser de descenso recursivo AST prop
 
 <img src="./docs/screenshots/lab-macromural.jpg" alt="MacroMural 3D: retrato de luchador proyectado sobre 11,926 casas en ladera 3D" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Construye un cerro 3D poblado con miles de viviendas instanciadas (azoteas, lámina, tabique y tinacos), árboles y cielo dinámico con nubes. La imagen objetivo se proyecta anamórficamente desde el punto de vista óptimo (*sweet spot*), de modo que cada casa recibe el color exacto que corresponde a su posición en el *frustum* de la cámara maestra — desde otros ángulos el mural se fragmenta por el relieve y solo al alinearse la órbita se recompone la figura.
+**Cómo funciona por dentro**
+Modela una ladera inspirada en la Sierra de Guadalupe con hasta **`~16,000` viviendas instanciadas** (muros, azoteas, lámina, tabique y tinacos), árboles, mapa de entorno equirectangular sintético (`128×64`) y cielo con nubes dinámicas. La imagen se proyecta anamórficamente usando la matriz de una cámara maestra (*sweet spot*): desde ángulos laterales el mural se quiebra en la topografía y al alinearse la órbita vuelve a encajar con precisión.
 
-**Fundamento matemático** ([`scene3d.ts`](./frontend/src/studies/mural/engine/scene3d.ts))
-El campo de altura del cerro combina armónicos trigonométricos de base con cuatro lomas gaussianas (`mainPeak`, `leftPeak`, `rightRidge`, `farRPeak`):
-
-$$
-y(x, z) = \sum_{k=1}^{4} A_k \exp\!\Big(-\big(\Delta x_k^2 + \Delta z_k^2\big)\Big) + y_{\text{estratos}}(x, z)
-$$
-
-Cada lote se rota respecto a la traza urbana mediante la matriz planar $\mathrm{SO}(2)$ (`cos rotY`, `sin rotY`). La proyección anamórfica evalúa la matriz `sweetCamera.projectionMatrix` sobre las coordenadas de mundo de cada vivienda, mientras que el encuadre orbital esférico en vivo calcula:
+**Fundamento matemático — Topografía multi-gaussiana** ([`scene3d.ts`](./frontend/src/studies/mural/engine/scene3d.ts))
+La rampa base y las ondulaciones del terreno siguen:
 
 $$
-x_c = x_0 + r\cos(\phi)\sin(\theta), \qquad H_{\text{vista}} = d\cdot\tan\!\left(\frac{\text{FOV}}{2}\right)
+y_{\text{base}}(x, z) = 12.2\cdot\mathrm{clamp}\!\left(\frac{29 - z}{48},\, 0,\, 1\right)^{1.18} + 0.52\sin(0.048x + 0.3) + 0.32\cos(0.09z - 0.03x) + 0.12\sin(0.14x + 0.13z)
 $$
 
-**Parámetros y rangos reales**
-- **Escenarios**: `cdmx_hill` (Cerro CDMX día), `golden_sunset`, `night_city`, `coastal_hill`.
-- **Cobertura**: `full_hill` (Todo el cerro) o `hero_center` (Colonia central con halo).
-- **Cámaras**: `combo` (Órbita + Pintado viral), `orbit` (Ángulo secreto), `paint` (Ola en vivo).
-- **Densidad**: `medium (~8,000 casas)`, `dense (~12,000 casas)`, `ultra (~16,000 casas)`.
-- **Audio**: `roller_soft` (Rodillo suave), `spray_mist` (Aerosol urbano), `aerial_wind` (Brisa de cerro).
+Hacia el fondo ($z \in [-14, -25]$) se suma el relieve volcánico con desplazamiento lateral $w_x = x + 1.4\sin(0.19z)$ y 4 picos elípticos gaussianos + 4 octavas de cañadas erosionadas (`gullies`):
 
-**Consejo técnico**: en GPUs integradas, `medium` o `dense` aceleran considerablemente la exportación MP4 manteniendo excelente definición.
+$$
+y_{\text{sierra}}(x, z) = \sum_{k=1}^{4} A_k \exp\!\left(-\left(\frac{w_x - x_k}{\sigma_{x,k}}\right)^2 - \left(\frac{z - z_k}{\sigma_{z,k}}\right)^2\right) + G(x, z)
+$$
+
+| Pico volcánico | Centro $(x_k, z_k)$ | Ancho $(\sigma_{x,k}, \sigma_{z,k})$ | Altura $A_k$ |
+| :--- | :---: | :---: | :---: |
+| `mainPeak` | `(-5.0, -33.5)` | `(14.5, 11.8)` | `10.6` |
+| `leftPeak` | `(-31.5, -34.5)` | `(12.5, 11.5)` | `9.8` |
+| `rightRidge` | `(19.5, -33.0)` | `(21.0, 12.5)` | `5.8` |
+| `farRPeak` | `(42.0, -35.0)` | `(14.0, 12.0)` | `4.5` |
+
+**Proyección anamórfica y cámara esférica**:
+- Cámara maestra: `LOOK_TARGET = (0, 8.9, -7.5)`, `SWEET_CAM_POS = (0, 14.8, 56.0)`, `SWEET_CAM_FOV = 30.5°` (FOV adaptativo: `45°` en `9:16`, `30.5°` en `16:9`).
+- Cada vivienda se orienta mediante rotación $\mathrm{SO}(2)$ (`cos rotY`, `sin rotY`), y su UV anamórfico se obtiene proyectando sus coordenadas de mundo a través de `sweetCamera.projectionMatrix`.
+- Órbita en vivo: $x_c = x_0 + r\cos(\phi)\sin(\theta)$, $y_c = y_0 + r\sin(\phi)$, $z_c = z_0 + r\cos(\phi)\cos(\theta)$.
+
+**Parámetros reales**: escenarios `cdmx_hill`, `golden_sunset`, `night_city`, `coastal_hill`; cobertura `full_hill` / `hero_center`; modos `combo` (Órbita + Pintado), `orbit`, `paint`; densidad `medium (~8k)`, `dense (~12k)`, `ultra (~16k)`; audio `roller_soft`, `spray_mist`, `aerial_wind`.
 
 ---
 
@@ -370,37 +473,30 @@ $$
   <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
   <img src="https://img.shields.io/badge/Motor-Canvas%202D%20Incremental-0f172a?style=flat-square" alt="Canvas 2D" />
   <img src="https://img.shields.io/badge/Algoritmo-Greedy%20%2B%20fjzll%20%2B%20Roy-eab308?style=flat-square" alt="Greedy fjzll Roy" />
-  <img src="https://img.shields.io/badge/Escala-100%E2%80%93280%20clavos-ca8a04?style=flat-square" alt="100-280 clavos" />
+  <img src="https://img.shields.io/badge/Cach%C3%A9-O(%CE%94%20cuerdas)%2Fframe-ca8a04?style=flat-square" alt="O(delta cuerdas)" />
 </p>
 
 <img src="./docs/screenshots/lab-stringart.jpg" alt="StringArt: hilorama rectangular adaptado de 220 clavos y 2,600 cuerdas" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Teje una secuencia continua de cuerdas entre clavos perimetrales sobre bastidor **rectangular adaptado**, circular o cuadrado. Para mantener `60 fps` al animar miles de hilos, usa un caché offscreen incremental en complejidad $O(\Delta\text{cuerdas})$ por cuadro en vez de redibujar todo el historial.
+**Cómo funciona por dentro**
+Construye un hilorama de hilo continuo sobre bastidor **rectangular adaptado**, circular o cuadrado. La reproducción en vivo mantiene un lienzo caché incremental: cada cuadro dibuja solo las cuerdas nuevas (`O(Δ cuerdas)`) en vez de redibujar los miles de segmentos previos.
 
 **Fundamento matemático** ([`algorithm.ts`](./frontend/src/studies/stringart/algorithm.ts))
-Sea $R$ la matriz de error residual (mayor valor = mayor necesidad de tinta en ese píxel) y $L_{i,j}$ el conjunto de píxeles muestreados entre los clavos $i$ y $j$. En cada paso se elige el clavo $j^*$ fuera de la cola tabú reciente (`20` clavos en `sum`, `22` en `avg`) que maximiza:
+Sea $R$ la matriz residual (`0–255`, mayor valor = más oscuridad pendiente) y $L_{i,j}$ los píxeles sobre la cuerda entre los clavos $i$ y $j$. Con cola tabú de los últimos `20` clavos (`sum`) o `22` (`avg`), el paso voraz elige $j^*$ que maximiza:
 
 $$
 S_{\text{avg}}(i, j) = \frac{1}{|L_{i,j}|}\sum_{p \in L_{i,j}} R[p], \qquad S_{\text{sum}}(i, j) = \frac{1}{|L_{i,j}|^{0.28}}\sum_{p \in L_{i,j}} R[p]
 $$
 
-El exponente `0.28` en el modo *fjzll* (`sum`) atenúa el sesgo hacia cuerdas largas que de otro modo saturarían los bordes. Tras fijar el hilo se descuenta el residual:
+El amortiguamiento $|L_{i,j}|^{0.28}$ en el optimizador *fjzll* (`sum`) evita que cuerdas perimetrales largas acaparen todo el presupuesto en detrimento de los rasgos faciales. Después de colocar cada cuerda se actualiza el residual:
 
 $$
 R[p] \leftarrow \mathrm{clamp}\big(R[p] - \alpha,\; R_{\min},\; 255\big), \qquad R_{\min} = \begin{cases} 0, & \text{modo } \texttt{sum} \\ -18, & \text{modo } \texttt{avg} \end{cases}
 $$
 
-En **Color adaptativo** (*Roy Hachnochi*), se selecciona la paleta desde un diccionario de `24` hilos por votación gaussiana normalizada $w_c = \exp\!\big(-\|\mathbf{x} - \mathbf{c}\|_2 / 128\big)$, anclando el negro para conservar ojos y contornos, y suavizando cada máscara con desenfoque separable `5×5`.
+En **Color adaptativo** (*Roy Hachnochi*), cada píxel muestreado vota sobre un diccionario fijo de `24` hilos con kernel gaussiano normalizado $w_c = \exp\!\big(-\|\mathbf{x} - \mathbf{c}\|_2 / 128\big)$, anclando el hilo negro para preservar ojos y contornos, y filtrando cada máscara con un *box blur* separable `5×5`.
 
-**Parámetros y rangos reales**
-- `frame`: `rect_auto` (Rectangular adaptado), `circle` (Circular), `square` (Cuadrado).
-- `mode`: `black_on_white`, `white_on_black`, `adaptive_color` (Roy), `color_rgb` (CMYK).
-- `solverMode`: `avg` (Promedio balanceado) o `sum` (fjzll clamp `0–255`).
-- `nailCount`: `100–280` (paso `10`, defecto `220`) · `lineCount`: `600–4,200` (paso `100`, defecto `2,600`).
-- `contrast`: `0.80×–1.80×` · `threadOpacity`: `14%–42%`.
-
-**Consejo técnico**: para retratos oscuros dramáticos usa `white_on_black`, `240` clavos y `3,200` cuerdas.
+**Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`100–280`, paso `10`, def. `220`), `lineCount` (`600–4,200`, paso `100`, def. `2,600`), `contrast` (`0.80×–1.80×`), `threadOpacity` (`14%–42%`).
 
 ---
 
@@ -417,31 +513,36 @@ En **Color adaptativo** (*Roy Hachnochi*), se selecciona la paleta desde un dicc
 
 <img src="./docs/screenshots/lab-dicemosaic.jpg" alt="DiceMosaic 3D con 9,216 dados bicolor blanco y negro mediante shader SDF" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Reconstruye una imagen con hasta **`18,000` dados 3D** (`InstancedMesh`) cuyos puntos (*pips*) se dibujan analíticamente en el fragment shader mediante **Signed Distance Fields (SDF)**, evitando sangrado o desenfoque de texturas a cualquier nivel de zoom. En modo `dual_bw` combina 6 caras negras + 6 blancas para lograr **12 tonos físicos reales**.
+**Cómo funciona por dentro**
+Renderiza hasta **`18,000` dados 3D** con un único `InstancedMesh`. En lugar de texturas rasterizadas (que se borronean al acercar cámara), cada punto (*pip*) y cada bisel lateral se evalúan analíticamente en GPU mediante **Signed Distance Fields (SDF)**. En `dual_bw` combina `6` dados negros + `6` blancos para ofrecer **12 niveles reales de reflectancia física**.
 
 **Fundamento matemático** ([`diceMosaicLab.ts`](./frontend/src/studies/dicemosaic/diceMosaicLab.ts))
-Primero se aplica una máscara de enfoque `3×3` (`unsharp mask`, `amount = 0.34`) y luego se calibra la luminancia real esperada de cada cara $p \in \{1,\dots,6\}$ con radios calibrados $r_p \in \{0.086,\, 0.110,\, 0.120,\, 0.130,\, 0.140,\, 0.150\}$:
+1. **Realce `3×3` (*unsharp mask*, `amount = 0.34`)** para rescatar ojos, cejas, pelo y texto antes del muestreo:
 
 $$
-a_p = \min\!\big(0.62,\; p\,\pi\, r_p^2\big), \qquad L_p = (1 - a_p)\,L_{\text{cuerpo}} + a_p\,L_{\text{pip}}, \qquad \hat{L}_p = \mathrm{sRGB}(L_p)
+L' = \mathrm{clamp}\!\big(L + 0.34\,(L - K_G * L),\, 0,\, 1\big)
 $$
 
-En GPU, la geometría de los puntos evalúa el campo de distancia con signo $d(\mathbf{p})$ hacia los centros de cada cara y suaviza analíticamente el borde con `smoothstep`:
+2. **Calibración física de área y reflectancia lineal por cara** ($a_p = \min(0.62, p\pi r_p^2)$):
+
+| Cara ($p$) | Radio UV ($r_p$) | Cobertura real ($a_p$) | Luminancia física lineal |
+| :---: | :---: | :---: | :---: |
+| `1` | `0.086` | `~2.3%` | $(1 - 0.023)\,L_{\text{cuerpo}} + 0.023\,L_{\text{pip}}$ |
+| `2` | `0.110` | `~7.6%` | $(1 - 0.076)\,L_{\text{cuerpo}} + 0.076\,L_{\text{pip}}$ |
+| `3` | `0.120` | `~13.6%` | $(1 - 0.136)\,L_{\text{cuerpo}} + 0.136\,L_{\text{pip}}$ |
+| `4` | `0.130` | `~21.2%` | $(1 - 0.212)\,L_{\text{cuerpo}} + 0.212\,L_{\text{pip}}$ |
+| `5` | `0.140` | `~30.8%` | $(1 - 0.308)\,L_{\text{cuerpo}} + 0.308\,L_{\text{pip}}$ |
+| `6` | `0.150` | `~42.4%` | $(1 - 0.424)\,L_{\text{cuerpo}} + 0.424\,L_{\text{pip}}$ |
+
+3. **Evaluación SDF y anti-aliasing analítico en el fragment shader**:
 
 $$
-d(\mathbf{p}) = \min_{k=1}^{p} \|\mathbf{p} - \mathbf{c}_k\|_2 - r_p, \qquad \alpha_{\text{pip}} = 1 - \mathrm{smoothstep}(-\text{aa},\; \text{aa},\; d(\mathbf{p}))
+d(\mathbf{p}) = \min_{k=1}^{p} \|\mathbf{p} - \mathbf{c}_k\|_2 - r_p, \qquad \alpha_{\text{pip}} = 1 - \mathrm{smoothstep}(-\mathrm{aa},\, \mathrm{aa},\, d(\mathbf{p}))
 $$
 
-El sombreado de la concavidad del punto usa `clamp(0.92 + 0.08·d/r, 0.88, 1.0)` y el bisel lateral se desvanece por píxel con `smoothstep`.
+   La concavidad del punto atenúa la luz con `clamp(0.92 + 0.08 · d / r, 0.88, 1.0)` y los biseles de esquina se suavizan por tamaño de píxel proyectado.
 
-**Parámetros y rangos reales**
-- `theme`: `dual_bw` (12 tonos Blanco+Negro), `obsidian_white`, `ivory_black`, `casino_red`, `brass_gold`.
-- `ditherMethod`: los 5 algoritmos compartidos (`Floyd-Steinberg`, `Atkinson`, `Bayer 4×4`, `Closest`, `Gradient`).
-- `cols`: `24–140` (paso `2`, defecto `96`; total capado en `18,000` dados).
-- `pattern`: `wave`, `spiral`, `rows` · `contrast`: `0.75×–1.80×` · `camZoom`: `0.80×–1.50×`.
-
-**Consejo técnico**: `dual_bw` + `Floyd-Steinberg` o `Atkinson` maximiza la lectura de ojos, bigotes y cabello.
+**Parámetros reales**: `theme` (`dual_bw`, `obsidian_white`, `ivory_black`, `casino_red`, `brass_gold`), `ditherMethod` (los 5 compartidos), `cols` (`24–140`, paso `2`, def. `96`, tope `18,000` dados), `pattern` (`wave`, `spiral`, `rows`), `contrast` (`0.75×–1.80×`), `camZoom` (`0.80×–1.50×`).
 
 ---
 
@@ -458,30 +559,23 @@ El sombreado de la concavidad del punto usa `clamp(0.92 + 0.08·d/r, 0.88, 1.0)`
 
 <img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikMosaic 3D: mural 18×18 de 324 cubos 3×3 reales" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Construye un mural físico de verdaderos **cubos `3×3` con proporción `1:1:1` de profundidad** (stickers redondeados con clearcoat `0.35` en las 6 caras e iluminación `PMREM` `RoomEnvironment`). Anima dos actos: apilado en el bastidor y una ola de giros 3D donde cada cubo sale hacia cámara, rota y encaja con el color resuelto.
+**Cómo funciona por dentro**
+Construye un mural con verdaderos **cubos `3×3` de profundidad `1:1:1`**, stickers moldeados en las 6 caras, barniz físico `clearcoat = 0.35` e iluminación `PMREM` (`RoomEnvironment`). Acto 1: apilado en bastidor. Acto 2 (`0.28 → 0.86`): cada cubo emerge en $Z$, gira mecánicamente en 3D y encaja en la paleta resuelta.
 
 **Fundamento matemático** ([`rubikMosaicLab.ts`](./frontend/src/studies/rubikmosaic/rubikMosaicLab.ts))
-En modo `adaptive_6`, la paleta óptima de $k = 6$ stickers se extrae mediante **k-means++ determinista** (sembrado por punto más lejano tras anclar el píxel de menor luminancia, evitando que un fondo grande acapare varios stickers) y `12` iteraciones de refinamiento bajo distancia perceptual RGB:
+En `adaptive_6`, la paleta óptima de $k = 6$ stickers se calcula mediante **k-means++ determinista**: ancla primero el píxel de menor luminancia $L_{601}$, elige greedy los $k-1$ centroides más alejados en RGB perceptual y ejecuta `12` iteraciones minimizando:
 
 $$
 d^2(\mathbf{x}, \boldsymbol{\mu}_c) = 0.30\,(x_R - \mu_{c,R})^2 + 0.59\,(x_G - \mu_{c,G})^2 + 0.11\,(x_B - \mu_{c,B})^2
 $$
 
-Cada cubo muestra $3\times 3$ stickers frontales (`tilesX = 3·cubesX`, `tilesY = 3·cubesY`). Durante el segundo acto ($u \in [0, 1]$), el desplazamiento hacia cámara y el giro angular siguen:
+El número total de stickers frontales es $9 \cdot \mathrm{cubesX} \cdot \mathrm{cubesY}$ (`18×18` → `324` cubos / `2,916` stickers). Durante la fase de resolución ($u \in [0,1]$):
 
 $$
-\Delta z(u) = 0.72\,s\,\sin(\pi u), \qquad \theta(u) = 2\pi\, u^{0.85}
+\Delta z(u) = 0.72\,s\,\sin(\pi u), \qquad \theta(u) = 2\pi\,u^{0.85}
 $$
 
-**Parámetros y rangos reales**
-- `palette`: `adaptive_6` (6 tonos k-means++), `wca_no_green`, `wca_classic`, `high_contrast`, `pastel_pop`.
-- `ditherMethod`: 5 algoritmos compartidos + `ditherGrain`: `10%–100%`.
-- `cubesX`: `8–24` (defecto `18` → `324` cubos / `2,916` stickers en `1:1`).
-- `order`: `cubes`, `center_out`, `diagonal`, `random`.
-- `activeDuration`: `12–40 s` (defecto `20 s`) · `saturation`: `0.70×–1.70×` · `camZoom`: `0.80×–1.40×`.
-
-**Consejo técnico**: usa `wca_no_green` si buscas fidelidad al catálogo oficial WCA en retratos humanos.
+**Parámetros reales**: `palette` (`adaptive_6`, `wca_no_green`, `wca_classic`, `high_contrast`, `pastel_pop`), `ditherMethod` (5 compartidos) + `ditherGrain` (`10%–100%`), `cubesX` (`8–24`, def. `18`), `order` (`cubes`, `center_out`, `diagonal`, `random`), `activeDuration` (`12–40 s`, def. `20 s`), `saturation` (`0.70×–1.70×`), `camZoom` (`0.80×–1.40×`).
 
 ---
 
@@ -498,29 +592,31 @@ $$
 
 <img src="./docs/screenshots/lab-dominomosaic.jpg" alt="DominoMosaic 3D: 14,622 fichas sobre piso de madera estilo Hevesh5" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Coreografía física en 3 actos estilo *Hevesh5* sobre piso procedural de madera, concreto o pizarra (`PCFSoftShadowMap` `2048×2048` + `RoomEnvironment` PMREM): (1) cadena curva inicial, (2) divisor piramidal de `8` niveles que abre la onda a todo el ancho, y (3) caída en cascada de **`11,000–23,000` fichas** que al tumbarse revelan la imagen final.
+```mermaid
+flowchart LR
+    A["Acto 1: Cadena curva inicial"] --> B["Acto 2: Divisor piramidal (8 niveles)"]
+    B --> C["Acto 3: Cascada 11k–23k fichas"]
+    C --> D["Grúa cenital + Reveal final"]
+```
+
+**Cómo funciona por dentro**
+Coreografía física en 3 actos estilo *Hevesh5* con sombras suaves `PCFSoftShadowMap` (`2048×2048`), reflejos `PMREM` (`RoomEnvironment`) y texturas procedurales `512×512` con `anisotropy = 4` para los 3 pisos (`wood_gym`, `concrete_studio`, `slate_dark`).
 
 **Fundamento matemático** ([`dominoMosaicLab.ts`](./frontend/src/studies/dominomosaic/dominoMosaicLab.ts))
-La curva de arranque sigue una sinusoide amortiguada parametrizada en $u \in [0, 1]$:
+- **Trayectoria de la fila curva inicial** ($u \in [0, 1]$):
 
 $$
 x(u) = 1.45\sin(1.35\pi u)\,(1 - 0.88\,u)
 $$
 
-La caída de cada ficha aproxima la aceleración angular de un péndulo invertido ($\ddot{\theta} \propto \sin\theta$), seguida por un rebote inelástico subamortiguado al impactar la ficha siguiente ($t_s = t - t_{\text{impacto}}$):
+- **Divisor piramidal**: `8` niveles binarios/lineales (`tiers = 8`) que abren la onda desde un único vértice `apexZ` hasta cubrir todo el ancho `worldW`.
+- **Dinámica de caída y rebote inelástico**: la inclinación sigue la aceleración del péndulo invertido ($\ddot{\theta} \propto \sin\theta$), y al aterrizar sobre la ficha vecina oscila con amortiguamiento exponencial ($t_s = t - t_{\text{fin}}$):
 
 $$
-\Delta\theta_{\text{rebote}}(t_s) = 0.045\, e^{-52\,t_s}\sin(115\,t_s)
+\Delta\theta_{\text{rebote}}(t_s) = 0.045\,e^{-52\,t_s}\sin(115\,t_s)
 $$
 
-**Parámetros y rangos reales**
-- `floor`: `wood_gym` (Madera estudio), `concrete_studio`, `slate_dark`.
-- `colorMode`: `full_color`, `two_tone` (blanco/negro), `neon_indigo`.
-- `cols`: `48–160` (paso `4`, defecto `120`) · `wave`: `fan_cascade`, `radial`, `diagonal`.
-- `activeDuration`: `14–55 s` (defecto `34 s`) · `camZoom`: `0.80×–1.40×`.
-
-**Consejo técnico**: `two_tone` sobre `wood_gym` a `120–140` columnas resalta logos y retratos contrastados con máxima limpieza.
+**Parámetros reales**: `floor` (`wood_gym`, `concrete_studio`, `slate_dark`), `colorMode` (`full_color`, `two_tone`, `neon_indigo`), `cols` (`48–160`, paso `4`, def. `120`), `wave` (`fan_cascade`, `radial`, `diagonal`), `activeDuration` (`14–55 s`, def. `34 s`), `camZoom` (`0.80×–1.40×`).
 
 ---
 
@@ -537,42 +633,41 @@ $$
 
 <img src="./docs/screenshots/lab-matrixascii.jpg" alt="MatrixASCII con panel lateral derecho de 105 efectos en 10 categorías y gato en fósforo verde CRT" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Laboratorio de estética retro, imprenta y óptica con un panel derecho dedicado (`264 px`) que lista **105 efectos reales** buscables en 10 categorías, más una cadena **Post-FX apilable** independiente del efecto base.
-
-**Distribución exacta de los 105 efectos** ([`effectsCatalog.ts`](./frontend/src/studies/ascii/effectsCatalog.ts))
-- `Impresión & Papel` (`18`): Dither, Stippling, Risograph, Comic, Sketch, Engraving, Warhol (`2×2`), Blueprint, Halftone, etc.
-- `Cristal & Óptica` (`15`): Diamond Glass, Hexagon Glass, lentes y cristal acanalado.
-- `Geométrico` (`13`): Voronoi, Low Poly y teselaciones vectoriales.
-- `Luz & Color` (`11`): mapas tonales, duotonos y fósforos.
-- `Material & Textura` (`11`): relieves, tejidos e impresos.
-- `Glitch & Señal` (`10`): rasgado horizontal, interferencia y barrido CRT.
-- `ASCII & Texto` (`9`): Characters, ASCII Studio, Keycap ASCII, Block, Dots, Mixed, Braille `2×4`, Matrix Katakana, Binary.
-- `Distorsión` (`8`): pinch/barrel óptico, ondas y deformaciones.
-- `Pixel & Bloques` (`6`): Pixel Art, Mosaic, LEGO studs 3D, Voxel isométrico, Hex Mosaic, LED Matrix.
-- `Desenfoque & Enfoque` (`4`): suavizado y realce de bordes.
+**Cómo funciona por dentro**
+Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** en 10 categorías con búsqueda instantánea, más un pipeline **Post-FX apilable** independiente del efecto base.
 
 **Fundamento matemático** ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
-- **Codificación Braille Unicode `2×4`**: cada bloque de `8` subpíxeles binarizados $(b_0,\dots,b_7) \in \{0,1\}^8$ mapea directamente a un carácter en el bloque Unicode `U+2800`:
+- **Codificación Braille Unicode `2×4`**: mapea los 8 subpíxeles binarizados $(b_0, \dots, b_7) \in \{0, 1\}^8$ directamente al bloque Unicode `U+2800`:
 
 $$
 \text{codepoint} = \texttt{0x2800} + \sum_{k=0}^{7} b_k\,2^k
 $$
 
-- **Halftone / puntos por densidad perceptual**: con luminancia $L_{601} \in [0, 1]$, el radio del punto aplica compresión de potencia $r = r_{\max}\,(1 - L)^{0.72}$ (o $L^{0.72}$ en modo invertido).
+- **Halftone / puntos perceptuales**: con $L_{601} \in [0,1]$, $r = r_{\max}(1 - L)^{0.72}$ (o $L^{0.72}$ invertido).
 - **Distorsión óptica radial** (*pinch / barrel* con intensidad $\alpha$):
 
 $$
-r' = r^{\,1 + 0.55\,\alpha} \quad (\text{barril}), \qquad r' = r^{\,1 - 0.36\,\alpha} \quad (\text{cojín})
+r'_{\text{barril}} = r^{\,1 + 0.55\,\alpha}, \qquad r'_{\text{cojín}} = r^{\,1 - 0.36\,\alpha}
 $$
 
-- **Post-FX CRT**: `Glitch Tear` parte el marco en $\lceil 10 g \rceil$ franjas con desplazamiento determinista recortado (`clip`) al lienzo; `RGB Split` separa canales reales R/B en $\pm\Delta x \in [1, 24]\,\text{px}$.
+- **Post-FX**: `Glitch Tear` divide la imagen en $\lceil 10 g \rceil$ franjas con desplazamiento determinista recortado (`clip`) dentro del marco (`shift ∈ [-22g, +22g] px`); `RGB Split` separa canales reales R/B en $\pm\Delta x \in [1, 24]\;\mathrm{px}$.
 
-**Parámetros y rangos reales**
-- `colorMode`: `matrix_green`, `true_color`, `amber_crt`, `cyber_cyan`, `synthwave`, `monochrome`.
-- `revealMode`: `rain_lock`, `scanline`, `decrypt`, `pixel_wave`, `radial_iris`.
-- `cols`: `32–128` · `strength`: `0.30×–1.60×` · `contrast`: `0.60×–2.00×` · `saturation`: `0.00×–2.00×` · `brightness`: `-35%` a `+35%`.
-- **Post-FX**: `fxScanlines`, `fxRgbSplit` (`0–18 px`), `fxBloom`, `fxGrain`, `fxGlitch`, `fxVignette`, `fxCurvature`, `invert`.
+**Catálogo completo de los 105 efectos reales** ([`effectsCatalog.ts`](./frontend/src/studies/ascii/effectsCatalog.ts))
+
+| Categoría | Total | Efectos incluidos |
+| :--- | :---: | :--- |
+| **Impresión & Papel** | `18` | Dither (Bayer/FS/Atkinson) · Stippling · Risograph · Comic · Sketch · Engraving · Warhol (2×2) · Blueprint · Halftone · Woodblock · Posterize · Mezzotint · Pointillize · Crosshatch · CMYK Drops · Cyanotype · Honeycomb Screen · Crumpled Print |
+| **Cristal & Óptica** | `15` | Frosted Glass · Tinted Glass · Shatter · Vitrine · Glass Orb · Fluted Glass · Cross Reeded · Hammered · Diamond Glass · Hexagon Glass · Ice Crackle · Chevron Prism · Seedy Bubbles · Glass Pixel · Jello |
+| **Geométrico** | `13` | Cross · Diamond · Lines · Diagonal · Low Poly · Droste · Truchet · Iso Extrude · Flow Field · Lattice · Topography · Schematic · Neon Grid |
+| **Luz & Color** | `11` | Disco · Anaglyph 3D · Gradient Map · Prism · Dreamdust · Light Wind · Kaleidoscope · Warpbloom · Duotone · Edge Glow · Aberration |
+| **Material & Textura** | `11` | Waves · Oil Paint · Watercolor · Chrome · Thin-Film · Marble · Molten Metal · Crystallize · Emboss · Petrol Sheen · Heat Tint |
+| **Glitch & Señal** | `10` | CRT Screen · Pixel Sort · Forensics · Digital Distortion · Datamosh · Lofi · RGB Split · Scanline · Thermal · Beacon |
+| **ASCII & Texto** | `9` | Characters · ASCII Studio · Keycap ASCII · Block (`░▒▓█`) · Dots · Mixed · Braille (`2×4`) · Matrix Katakana · Binary (`0/1`) |
+| **Distorsión** | `8` | Smudge · Pinch · Spherize · Twirl · ZigZag · Ripple · Polar · Shear |
+| **Pixel & Bloques** | `6` | Pixel Art · Mosaic · LEGO (studs 3D) · Voxel (isométrico) · Hex Mosaic · LED Matrix |
+| **Desenfoque & Enfoque** | `4` | Motion Blur · Tilt-Shift · Gaussian Blur · Radial Blur |
+
+**Parámetros reales**: `colorMode` (`matrix_green`, `true_color`, `amber_crt`, `cyber_cyan`, `synthwave`, `monochrome`), `revealMode` (`rain_lock`, `scanline`, `decrypt`, `pixel_wave`, `radial_iris`), `cols` (`32–128`), `strength` (`0.30×–1.60×`), `contrast` (`0.60×–2.00×`), `saturation` (`0.00×–2.00×`), `brightness` (`-35%` a `+35%`), `fxScanlines`, `fxRgbSplit` (`0–18 px`), `fxBloom`, `fxGrain`, `fxGlitch`, `fxVignette`, `fxCurvature`, `invert`.
 
 ---
 
@@ -584,60 +679,79 @@ $$
   <img src="https://img.shields.io/badge/Entrada-Imagen-1e293b?style=flat-square" alt="Entrada Imagen" />
   <img src="https://img.shields.io/badge/Motor-WebGL2%20FBO%20Shaders-0f172a?style=flat-square" alt="WebGL2 FBO" />
   <img src="https://img.shields.io/badge/F%C3%ADsica-Navier--Stokes%202D-06b6d4?style=flat-square" alt="Navier-Stokes 2D" />
-  <img src="https://img.shields.io/badge/Post--FX-Bloom%20%2B%20Sunrays-0e7490?style=flat-square" alt="Bloom + Sunrays" />
+  <img src="https://img.shields.io/badge/Grillas-SIM%20128%20%7C%20DYE%20512-0891b2?style=flat-square" alt="SIM 128 DYE 512" />
+  <img src="https://img.shields.io/badge/Post--FX-Bloom%20L3%20%2B%20Sunrays%2016-0e7490?style=flat-square" alt="Bloom + Sunrays" />
 </p>
 
 <img src="./docs/screenshots/lab-fluidreveal.jpg" alt="FluidReveal: simulación Navier-Stokes a pantalla completa condensando un gato" width="100%" />
 
-**Qué hace y cómo funciona por dentro**
-Simulación de fluidos **Navier-Stokes incompresible** a pantalla completa (sin recuadro cerrado, adaptada a `9:16`, `1:1` o `16:9`) inspirada en el pipeline de *PavelDoGreat*: arranca en turbulencia caótica con filamentos luminosos, `shading` líquido 3D, `bloom` piramidal (`BLOOM_LEVELS = 3`) y `sunrays` volumétricos, y va desenrollando y condensando la fotografía original. Incluye verificación explícita de `EXT_color_buffer_float` y rebobinado determinista.
+```mermaid
+flowchart LR
+    S["1. Splat (u, dye)"] --> C["2. Curl ω"]
+    C --> V["3. Vorticity Conf."]
+    V --> D["4. Divergence ∇·u"]
+    D --> P["5. 18× Jacobi Pressure"]
+    P --> G["6. Gradient Subtract"]
+    G --> A["7. Advection (u, dye)"]
+    A --> FX["Bloom (3 niv.) + Sunrays (16 it.) + Display"]
+```
 
-**Fundamento matemático** ([`fluidLab.ts`](./frontend/src/studies/fluid/fluidLab.ts))
-En cada paso de simulación $\Delta t$ sobre grillas `ping-pong` FBO se ejecutan sucesivamente:
+**Cómo funciona por dentro**
+Solver Euleriano **Navier-Stokes 2D incompresible** a pantalla completa (`SIM_RES = 128×128`, `DYE_RES = 512×512`, `BLOOM_LEVELS = 3`, `dt ∈ [0.012, 0.0334] s`) sobre pares `ping-pong` FBO WebGL2 con verificación de `EXT_color_buffer_float` y rebobinado determinista (20 pasos de precalentamiento antes del cuadro 0).
 
-1. **Inyección de tinta y momento (*splat* gaussiano)**:
+**Fundamento matemático — Las 7 pasadas del solver** ([`fluidLab.ts`](./frontend/src/studies/fluid/fluidLab.ts))
 
-$$
-\mathbf{s}(\mathbf{x}) = \mathbf{c}\,\exp\!\left(-\frac{\|\mathbf{x} - \mathbf{p}\|^2}{\max(1.5\times 10^{-5},\, r)}\right)
-$$
-
-2. **Vorticidad y confinamiento** (preserva remolinos finos frente a la disipación numérica):
-
-$$
-\omega = \frac{1}{2}\!\left(\frac{\partial v}{\partial x} - \frac{\partial u}{\partial y}\right), \qquad \mathbf{F} = \varepsilon\,\frac{\nabla|\omega|}{\|\nabla|\omega|\| + 10^{-4}}\times\omega
-$$
-
-3. **Divergencia y proyección de presión de Jacobi** (incompresibilidad $\nabla\cdot\mathbf{u} = 0$):
-
-$$
-p_{i,j}^{(k+1)} = \frac{p_{L}^{(k)} + p_{R}^{(k)} + p_{B}^{(k)} + p_{T}^{(k)} - (\nabla\cdot\mathbf{u})_{i,j}}{4}, \qquad \mathbf{u} \leftarrow \mathbf{u} - \nabla p
-$$
-
-4. **Advección semi-lagrangiana con disipación**:
+1. **Splat gaussiano**: $\mathbf{s}(\mathbf{x}) = \mathbf{c}\exp\!\left(-\dfrac{\|\mathbf{x} - \mathbf{p}\|^2}{\max(1.5\times 10^{-5},\, r)}\right)$.
+2. **Vorticidad (curl)**: $\omega = \dfrac{1}{2}\left(\dfrac{\partial v}{\partial x} - \dfrac{\partial u}{\partial y}\right)$.
+3. **Confinamiento de vorticidad**: $\mathbf{F} = \varepsilon\,\dfrac{\nabla|\omega|}{\|\nabla|\omega|\| + 10^{-4}}\times\omega$ (reinyecta rotación perdida por disipación numérica).
+4. **Divergencia**: $\nabla\cdot\mathbf{u} = \dfrac{1}{2}(u_R - u_L + v_T - v_B)$ con frontera reflexiva (*no-slip*).
+5. **18 iteraciones de Jacobi para presión**: $p_{i,j}^{(k+1)} = \dfrac{p_L^{(k)} + p_R^{(k)} + p_B^{(k)} + p_T^{(k)} - (\nabla\cdot\mathbf{u})_{i,j}}{4}$.
+6. **Proyección Helmholtz–Hodge**: $\mathbf{u} \leftarrow \mathbf{u} - \nabla p$ garantizando $\nabla\cdot\mathbf{u} \approx 0$.
+7. **Advección semi-lagrangiana con disipación** ($\lambda_u = 0.25$ para velocidad, $\lambda_{\text{dye}} = 1.1$ para tinta):
 
 $$
-\mathbf{q}(\mathbf{x},\, t+\Delta t) = \frac{\mathbf{q}\big(\mathbf{x} - \Delta t\,\mathbf{u}(\mathbf{x}),\, t\big)}{1 + \lambda\,\Delta t}
+\mathbf{q}(\mathbf{x},\, t + \Delta t) = \frac{\mathbf{q}\big(\mathbf{x} - \Delta t\,\mathbf{u}(\mathbf{x}),\, t\big)}{1 + \lambda\,\Delta t}
 $$
 
-5. **Post-procesado**: *bloom* con umbral cuadrático *soft-knee*, rayos volumétricos radiales (`16` iteraciones, `density = 0.3`, `decay = 0.95`, `exposure = 0.72`) y conversión gamma IEC `linearToGamma`.
+**Curvas de transición caos → fotografía** (`uReveal` $= p \in [0, 1]$):
 
-**Parámetros y rangos reales**
-- `mode`: `pavel_chaos` (Caos HSV → Foto), `unswirl_full` (Foto como líquido), `ebru_full` (Mármol Ebru).
-- `colorTheme`: `pavel_hsv`, `photo_vivid`, `neon_cyber`.
-- `activeDuration`: `12–60 s` (defecto `28 s`) · `swirlStrength`: `0.60×–2.00×` · `vorticity`: `14–60` (defecto `40`).
-- Toggles: `shading`, `bloom`, `sunrays`.
+$$
+\mathrm{chaos}(p) = \Big(\mathrm{clamp}\big(1 - s_{0.06,\,0.96}(p),\,0,\,1\big)\Big)^{1.32}, \qquad \mathrm{revealBase}(p) = s_{0.22,\,0.92}(p)
+$$
+
+El *bloom* piramidal usa umbral cuadrático *soft-knee* (`threshold = 0.6`) y los rayos volumétricos radiales acumulan `16` iteraciones (`density = 0.3`, `decay = 0.95`, `exposure = 0.72`, `weight = 0.85`).
+
+**Parámetros reales**: `mode` (`pavel_chaos`, `unswirl_full`, `ebru_full`), `colorTheme` (`pavel_hsv`, `photo_vivid`, `neon_cyber`), `activeDuration` (`12–60 s`, def. `28 s`), `swirlStrength` (`0.60×–2.00×`), `vorticity` (`14–60`, def. `40`), toggles `shading`, `bloom`, `sunrays`.
+
+---
+
+## Complejidad computacional comparada
+
+| Estudio | Fase de preparación | Render por cuadro | Memoria dominante |
+| :--- | :--- | :--- | :--- |
+| **Fourier Studio** | $O(N \log N)$ FFT + $O(C^2)$ TSP | $O(|K|)$ suma de epiciclos | Buffers `Float64Array(N)` |
+| **PixelCut 3D** | $O(W \cdot H)$ árbol de cortes | $O(P)$ bloques (draw/instanced) | Geometría y color por celda |
+| **PaintStroke 3D** | $O(W \cdot H \cdot \text{pasadas})$ + NN grilla `24×24` | $O(\Delta\text{trazos})$ incremental | Canvas simulado + `errBuf` |
+| **SoundFunc** | $O(S \cdot W \cdot \tau_{\max})$ YIN | $O(\text{puntos visibles})$ + AST $\le 8\text{k}$ | Pistas `Float32Array` |
+| **MacroMural 3D** | $O(H_{\text{casas}})$ instancing (`8k–16k`) | GPU `InstancedMesh` | Buffers de instancia + terreno |
+| **StringArt** | $O(L \cdot N_{\text{clavos}} \cdot \overline{|l|})$ greedy | $O(\Delta\text{cuerdas})$ caché offscreen | Residual `Float32Array` |
+| **DiceMosaic 3D** | $O(W \cdot H)$ unsharp + dither | GPU `InstancedMesh` SDF (`≤18k`) | 1 shader analítico (cero atlas) |
+| **RubikMosaic 3D** | $O(12 \cdot k \cdot S)$ k-means++ | GPU `InstancedMesh` (`≤576` cubos) | Texturas de stickers + PMREM |
+| **DominoMosaic 3D** | $O(C \cdot R)$ layout (`≤23k`) | GPU `InstancedMesh` + `2048²` shadow | Instancias + `RoomEnvironment` |
+| **MatrixASCII** | $O(\text{cols} \cdot \text{rows})$ | $O(\text{celdas})$ + Post-FX | Canvas offscreen de efecto |
+| **FluidReveal** | 20 pasos precalentamiento FBO | $O(\text{SIM}^2 \cdot 18 + \text{DYE}^2)$ GPU | 2× vel + 2× press + 2× dye + bloom |
 
 ---
 
 ## Cómo ejecutar
 
 ### Opción 1 — Archivo portable [`index.html`](./index.html)
-Abre [`index.html`](./index.html) directamente en el navegador o publícalo en GitHub Pages. No requiere instalación para ninguno de los 10 motores de imagen ni para presets, archivos locales, MIDI y fórmulas en **SoundFunc**.
+Abre [`index.html`](./index.html) directamente o publícalo en GitHub Pages. No requiere instalación para los 10 motores de imagen ni para presets, archivos locales, MIDI y fórmulas en **SoundFunc**.
 
 > **macOS**: [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) ejecuta `open "./index.html"` vía `file://` (en `file://` no corre el puente de YouTube y algunos navegadores restringen `navigator.clipboard.read()`).
 
 ### Opción 2 — Lanzador local endurecido con soporte YouTube ([`iniciar.py`](./iniciar.py))
-Requiere Python 3 y (solo para extraer audio de YouTube) [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) y [`ffmpeg`](https://ffmpeg.org/):
+Requiere Python 3 y (solo para YouTube) [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) y [`ffmpeg`](https://ffmpeg.org/):
 
 ```bash
 python3 iniciar.py
@@ -658,7 +772,7 @@ npm run build       # tsc --noEmit && vite build → ../index.html (archivo úni
 
 ## Referencia de la API local de YouTube
 
-Implementada de forma simétrica en [`iniciar.py`](./iniciar.py) y [`frontend/vite.config.ts`](./frontend/vite.config.ts) únicamente para `127.0.0.1` / `localhost`:
+Implementada simétricamente en [`iniciar.py`](./iniciar.py) y [`frontend/vite.config.ts`](./frontend/vite.config.ts) solo para `127.0.0.1` / `localhost`:
 
 | Método y ruta | Cuerpo JSON | Respuesta `200 OK` | Códigos de error (`iniciar.py`) |
 | :--- | :--- | :--- | :--- |
@@ -672,26 +786,36 @@ curl -sS http://127.0.0.1:4198/api/yt-status
 
 ---
 
-## Exportación y compatibilidad
+## Exportación, muxer ISO BMFF y compatibilidad
 
-### Pipelines de salida ([`videoExportCore.ts`](./frontend/src/shared/videoExportCore.ts))
+[`videoExportCore.ts`](./frontend/src/shared/videoExportCore.ts) incluye un **muxer binario ISO BMFF propio** (sin `ffmpeg.wasm` de `30 MB`) que ensambla los átomos MP4 (`isom`/`avc1`) y MOV QuickTime (`qt  `) directamente en `Uint8Array`, con `vidTimescale = 90,000 Hz` y `vidStep = round(90000 / fps)`:
 
-| Formato | Resoluciones (`9:16` / `1:1` / `16:9`) | Motor de codificación | Notas técnicas |
+```mermaid
+flowchart TD
+    Root["Archivo MP4 / MOV"] --> FTYP["ftyp (isom/avc1 ó qt  )"]
+    Root --> MOOV["moov"]
+    Root --> MDAT["mdat (chunks H.264 + AAC)"]
+    MOOV --> MVHD["mvhd"]
+    MOOV --> VTRAK["trak (video) → tkhd → mdia (mdhd, hdlr, minf)"]
+    MOOV --> ATRAK["trak (audio) → tkhd → mdia (mdhd, hdlr, minf)"]
+    VTRAK --> VSTBL["stbl: stsd (avc1/avcC) · stts · stss · stsc · stsz · stco"]
+    ATRAK --> ASTBL["stbl: stsd (mp4a/esds) · stts · stsc · stsz · stco"]
+```
+
+| Formato | Resoluciones (`9:16` / `1:1` / `16:9`) | Motor | Detalles técnicos |
 | :--- | :--- | :--- | :--- |
-| **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Muxer ISO BMFF propio (`ftyp`/`moov`/`mdat`), backpressure de cola y aislamiento de errores de audio |
-| **MOV** | Mismas resoluciones | **WebCodecs** QuickTime (`ftyp qt`) | Cancelación limpia desde barra de transporte o pestaña `Export` |
-| **WebM** *(o fallback Safari MP4)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de arrancar audio; `ObjectURL` revocado a los `30 s` |
+| **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
+| **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
+| **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
-
-### Compatibilidad por entorno
 
 | Entorno | 10 estudios imagen | SoundFunc (Local/MIDI/Fórmula) | YouTube (`/api/yt-*`) | Export MP4/MOV |
 | :--- | :---: | :---: | :---: | :---: |
 | Chrome / Edge / Brave (escritorio) | Completo | Completo (+ captura de pestaña) | Con `iniciar.py` / Vite | WebCodecs nativo |
 | Firefox (escritorio) | Completo | Completo | Con `iniciar.py` / Vite | WebM / fallback según versión |
 | Safari (macOS / iOS moderno) | Completo | Completo | Con `iniciar.py` (macOS) | `MediaRecorder` MP4 / WebM |
-| GitHub Pages / estático | Completo | Sin YouTube (cero sondeos a `/api/yt-status`) | No aplica | Según navegador |
+| GitHub Pages / estático | Completo | Sin YouTube (cero sondeos) | No aplica | Según navegador |
 | `file://` ([`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command)) | Completo | Sin YouTube (`clipboard.read()` restringible) | No aplica | Según navegador |
 
 ---
@@ -747,7 +871,7 @@ La interfaz de controles, pestañas persistentes, transporte, zoom, pan, compara
    };
    ```
 2. **Registra el estudio** en [`frontend/src/config/brand.ts`](./frontend/src/config/brand.ts) (`StudyId` + `STUDY_CATALOG`) y en [`frontend/src/studies/extraLabs.ts`](./frontend/src/studies/extraLabs.ts) (`EXTRA_LAB_DEFS`).
-3. **Compila**: `cd frontend && npm run build`. El nuevo estudio aparece automáticamente en el Launch Dock, el Hub, `SuiteNavbar`, la ruta `#milab` y el menú **Enviar imagen**.
+3. **Compila**: `cd frontend && npm run build`. El estudio aparecerá automáticamente en Launch Dock, Hub, `SuiteNavbar`, ruta `#milab` y el menú **Enviar imagen**.
 
 ---
 
@@ -818,8 +942,8 @@ prism-studio/
 
 **Atajos**: `Cmd / Ctrl + V` pegar imagen/enlace global · `Esc` cerrar menús, salir de pantalla completa o cancelar reemplazo · `Rueda` zoom anclado al cursor (respeta Piano Roll y scroll móvil) · `Doble clic` en slider procedural restablece valor por defecto · `Atrás / Adelante` historial real `#hash`.
 
-**Hitos recientes (`68+` commits)**:
-- **`fb62fa6`** · Capturas reales de los 11 estudios, hero dark/light adaptable y documentación técnica completa.
+**Hitos recientes (`69+` commits)**:
+- **`405d830` / `5076f0c` / `fb62fa6`** · Capturas reales de los 11 estudios, hero dark/light adaptable, documentación técnica por estudio y ecuaciones compatibilizadas con MathJax de GitHub (`\mathrm`).
 - **`ba54eaa`** · Ola 1: correcciones P0 de estado/WebGL/DoS, endurecimiento de `iniciar.py` y Vite `/api/yt-*`, eliminación de `wsrv.nl`.
 - **`cb13110` / `c3860ef`** · Ola 2: sincronía `videoExportCore` (`AudioEncoder`, fallback Safari MP4, `captureStream(0)`), pestañas persistentes, `FluidReveal`, `MatrixASCII` y encuadre 3D dinámico.
 - **`eca7516`** · Hash routing con historial real (`pushState` + `popstate`) y recorte de `1.9 MB` usando únicamente fuentes `woff2`.
@@ -832,4 +956,4 @@ prism-studio/
 
 ## Stack técnico
 
-React `19` · TypeScript `5.8` (`strict: true`) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
+React `19` · TypeScript `5.8` (`strict: true`) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF propio · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
