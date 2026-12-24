@@ -39,7 +39,7 @@ function createAsciiRenderer(): LabRendererHandle {
   let lastTickBucket = -1;
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 8.8 + holdSec,
+    getBaseDurationSec: (_params, holdSec) => 17.6 + holdSec,
     getSummaryMeta: (params) => {
       const meta = ASCII_EFFECT_MAP.get(String(params.effect || 'characters'));
       const g = processor.getGridInfo();
@@ -193,10 +193,17 @@ export const ASCII_LAB: LabDefinition = {
       label: 'Animación de revelado',
       options: [
         { value: 'rain_lock', label: 'Lluvia Matrix que fija' },
-        { value: 'scanline', label: 'Barrido CRT línea a línea' },
+        { value: 'scanline', label: 'Cascada vertical (T → B)' },
+        { value: 'sweep_bt', label: 'Ascenso vertical (B → T)' },
+        { value: 'sweep_lr', label: 'Barrido horizontal (I → D)' },
+        { value: 'sweep_rl', label: 'Barrido inverso (D → I)' },
+        { value: 'pixel_wave', label: 'Ola diagonal (↘)' },
+        { value: 'diag_tr', label: 'Diagonal inversa (↗)' },
         { value: 'decrypt', label: 'Desencriptado aleatorio' },
-        { value: 'pixel_wave', label: 'Ola diagonal' },
-        { value: 'radial_iris', label: 'Iris radial' },
+        { value: 'radial_iris', label: 'Iris radial (centro → bordes)' },
+        { value: 'ripple_in', label: 'Onda entrante (bordes → centro)' },
+        { value: 'spiral_lock', label: 'Espiral desde el centro' },
+        { value: 'shimmer', label: 'Pulso / Shimmer continuo' },
       ],
     },
     {

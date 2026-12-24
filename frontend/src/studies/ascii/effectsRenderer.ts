@@ -8,7 +8,19 @@ export type AsciiColorMode =
   | 'monochrome'
   | 'true_color';
 
-export type AsciiRevealMode = 'rain_lock' | 'scanline' | 'decrypt' | 'pixel_wave' | 'radial_iris';
+export type AsciiRevealMode =
+  | 'rain_lock'
+  | 'scanline'
+  | 'sweep_bt'
+  | 'sweep_lr'
+  | 'sweep_rl'
+  | 'pixel_wave'
+  | 'diag_tr'
+  | 'decrypt'
+  | 'radial_iris'
+  | 'ripple_in'
+  | 'spiral_lock'
+  | 'shimmer';
 
 export interface AsciiRenderParams {
   effect: string;
@@ -246,11 +258,19 @@ export class AsciiEffectProcessor {
     const gN = this.cols * this.rows;
     this.cellRand = new Float32Array(gN);
     for (let i = 0; i < gN; i++) {
-      this.cellRand[i] = ((i * 2654435761) >>> 0) / 4294967296;
+      // SplitMix-style 32-bit avalanche mix (avoids diagonal banding on power-of-2 grid widths)
+      let x = (i + 0x9e3779b9) >>> 0;
+      x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+      x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+      x = (x ^ (x >>> 16)) >>> 0;
+      this.cellRand[i] = x / 4294967296;
     }
     this.colDelay = new Float32Array(this.cols);
     for (let c = 0; c < this.cols; c++) {
-      this.colDelay[c] = ((c * 37 + 13) % 23) / 68;
+      let x = (c * 2654435761 + 0x6d2b79f5) >>> 0;
+      x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0;
+      x = (x ^ (x >>> 12)) >>> 0;
+      this.colDelay[c] = (x / 4294967296) * 0.28;
     }
     this.bakedKey = '';
   }
@@ -1626,6 +1646,11 @@ export class AsciiEffectProcessor {
     const activeDur = Math.max(0.2, durationSec - holdSec);
     const rawP = isPreview ? 1 : clamp01(timeSec / activeDur);
     const isReveal = rawP >= 0.999;
+    const easeOut = (t: number) => 1 - Math.pow(1 - clamp01(t), 2.2);
+    const smoothBand = (edge0: number, edge1: number, x: number) => {
+      const t = clamp01((x - edge0) / Math.max(1e-4, edge1 - edge0));
+      return t * t * (3 - 2 * t);
+    };
 
     // Compose reveal into fxCanvas before Post-FX stack (avoid reallocating when unchanged)
     if (this.fxCanvas.width !== iw || this.fxCanvas.height !== ih) {
@@ -1637,68 +1662,223 @@ export class AsciiEffectProcessor {
     fCtx.fillRect(0, 0, iw, ih);
 
     let lockedCount = 0;
+    const mode = params.revealMode;
+    const drawGlowLine = (x0: number, y0: number, x1: number, y1: number, isVertical: boolean, alpha: number) => {
+      if (alpha <= 0.01) return;
+      const g = isVertical
+        ? fCtx.createLinearGradient(x0 - 18, 0, x0 + 18, 0)
+        : fCtx.createLinearGradient(0, y0 - 18, 0, y0 + 18);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, pal.glow);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      fCtx.save();
+      fCtx.globalAlpha = clamp01(alpha);
+      fCtx.fillStyle = g;
+      if (isVertical) fCtx.fillRect(x0 - 18, 0, 36, ih);
+      else fCtx.fillRect(0, y0 - 18, iw, 36);
+      fCtx.strokeStyle = pal.head;
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.moveTo(x0, y0);
+      fCtx.lineTo(x1, y1);
+      fCtx.stroke();
+      fCtx.restore();
+    };
+
     if (isPreview || isReveal) {
       lockedCount = totalCells;
       fCtx.drawImage(this.bakedEffectCanvas, 0, 0);
-    } else if (params.revealMode === 'scanline') {
-      const beamY = ih * Math.min(1, rawP * 1.04);
-      fCtx.drawImage(this.bakedEffectCanvas, 0, 0, iw, beamY, 0, 0, iw, beamY);
-      fCtx.fillStyle = `${pal.glow}aa`;
-      fCtx.fillRect(0, Math.max(0, beamY - 3), iw, 5);
-      lockedCount = Math.round(totalCells * Math.min(1, rawP * 1.04));
-    } else if (params.revealMode === 'radial_iris') {
-      const rIris = Math.hypot(iw, ih) * 0.54 * rawP;
+      if (!isPreview && mode === 'shimmer') {
+        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.1);
+        const sweepX = ((timeSec * 0.24) % 1.4 - 0.2) * iw;
+        const sg = fCtx.createLinearGradient(sweepX - iw * 0.16, 0, sweepX + iw * 0.16, 0);
+        sg.addColorStop(0, 'rgba(0,0,0,0)');
+        sg.addColorStop(0.5, `${pal.glow}38`);
+        sg.addColorStop(1, 'rgba(0,0,0,0)');
+        fCtx.save();
+        fCtx.globalCompositeOperation = 'screen';
+        fCtx.globalAlpha = 0.35 + pulse * 0.25;
+        fCtx.fillStyle = sg;
+        fCtx.fillRect(0, 0, iw, ih);
+        fCtx.restore();
+      }
+    } else if (mode === 'scanline') {
+      const p = clamp01(rawP / 0.96);
+      const beamY = Math.round(ih * p);
+      if (beamY >= 1) {
+        fCtx.drawImage(this.bakedEffectCanvas, 0, 0, iw, beamY, 0, 0, iw, beamY);
+      }
+      const fade = 1 - smoothBand(0.88, 1, p);
+      drawGlowLine(0, beamY, iw, beamY, false, fade * 0.9);
+      lockedCount = Math.round(totalCells * p);
+    } else if (mode === 'sweep_bt') {
+      const p = clamp01(rawP / 0.96);
+      const visH = Math.round(ih * p);
+      const topY = ih - visH;
+      if (visH >= 1) {
+        fCtx.drawImage(this.bakedEffectCanvas, 0, topY, iw, visH, 0, topY, iw, visH);
+      }
+      const fade = 1 - smoothBand(0.88, 1, p);
+      drawGlowLine(0, topY, iw, topY, false, fade * 0.9);
+      lockedCount = Math.round(totalCells * p);
+    } else if (mode === 'sweep_lr') {
+      const p = clamp01(rawP / 0.96);
+      const visW = Math.round(iw * p);
+      if (visW >= 1) {
+        fCtx.drawImage(this.bakedEffectCanvas, 0, 0, visW, ih, 0, 0, visW, ih);
+      }
+      const fade = 1 - smoothBand(0.88, 1, p);
+      drawGlowLine(visW, 0, visW, ih, true, fade * 0.9);
+      lockedCount = Math.round(totalCells * p);
+    } else if (mode === 'sweep_rl') {
+      const p = clamp01(rawP / 0.96);
+      const visW = Math.round(iw * p);
+      const leftX = iw - visW;
+      if (visW >= 1) {
+        fCtx.drawImage(this.bakedEffectCanvas, leftX, 0, visW, ih, leftX, 0, visW, ih);
+      }
+      const fade = 1 - smoothBand(0.88, 1, p);
+      drawGlowLine(leftX, 0, leftX, ih, true, fade * 0.9);
+      lockedCount = Math.round(totalCells * p);
+    } else if (mode === 'radial_iris') {
+      const p = clamp01(rawP / 0.96);
+      const maxR = Math.hypot(iw, ih) * 0.52;
+      const rIris = maxR * easeOut(p);
+      if (rIris >= 1) {
+        fCtx.save();
+        fCtx.beginPath();
+        fCtx.arc(iw * 0.5, ih * 0.5, rIris, 0, Math.PI * 2);
+        fCtx.clip();
+        fCtx.drawImage(this.bakedEffectCanvas, 0, 0);
+        fCtx.restore();
+      }
+      const ringAlpha = (1 - smoothBand(0.82, 1, p)) * 0.75;
+      if (ringAlpha > 0.01 && rIris >= 1) {
+        fCtx.save();
+        fCtx.globalAlpha = ringAlpha;
+        fCtx.strokeStyle = pal.glow;
+        fCtx.lineWidth = 3;
+        fCtx.beginPath();
+        fCtx.arc(iw * 0.5, ih * 0.5, rIris, 0, Math.PI * 2);
+        fCtx.stroke();
+        fCtx.restore();
+      }
+      lockedCount = Math.round(totalCells * Math.min(1, p * p * 1.15 + p * 0.15));
+    } else if (mode === 'ripple_in') {
+      const p = clamp01(rawP / 0.96);
+      const maxR = Math.hypot(iw, ih) * 0.52;
+      const holeR = Math.max(0, maxR * (1 - p));
       fCtx.save();
       fCtx.beginPath();
-      fCtx.arc(iw * 0.5, ih * 0.5, rIris, 0, Math.PI * 2);
-      fCtx.clip();
+      fCtx.rect(0, 0, iw, ih);
+      if (holeR >= 1) {
+        fCtx.arc(iw * 0.5, ih * 0.5, holeR, 0, Math.PI * 2, true);
+      }
+      fCtx.clip('evenodd');
       fCtx.drawImage(this.bakedEffectCanvas, 0, 0);
       fCtx.restore();
-      fCtx.strokeStyle = `${pal.glow}99`;
-      fCtx.lineWidth = 3;
-      fCtx.beginPath();
-      fCtx.arc(iw * 0.5, ih * 0.5, rIris, 0, Math.PI * 2);
-      fCtx.stroke();
-      lockedCount = Math.round(totalCells * rawP);
+      const ringAlpha = (1 - smoothBand(0.85, 1, p)) * 0.8;
+      if (ringAlpha > 0.01 && holeR >= 1) {
+        fCtx.save();
+        fCtx.globalAlpha = ringAlpha;
+        fCtx.strokeStyle = pal.glow;
+        fCtx.lineWidth = 3;
+        fCtx.beginPath();
+        fCtx.arc(iw * 0.5, ih * 0.5, holeR, 0, Math.PI * 2);
+        fCtx.stroke();
+        fCtx.restore();
+      }
+      lockedCount = Math.round(totalCells * p);
+    } else if (mode === 'shimmer') {
+      fCtx.drawImage(this.bakedEffectCanvas, 0, 0);
+      // Soft progressive luminance emergence + traveling wave highlight
+      const revealAlpha = 1 - smoothBand(0, 0.35, rawP);
+      if (revealAlpha > 0.01) {
+        fCtx.save();
+        fCtx.fillStyle = pal.bg;
+        fCtx.globalAlpha = revealAlpha * 0.65;
+        fCtx.fillRect(0, 0, iw, ih);
+        fCtx.restore();
+      }
+      const sweepX = ((timeSec * 0.28) % 1.4 - 0.2) * iw;
+      const sg = fCtx.createLinearGradient(sweepX - iw * 0.18, 0, sweepX + iw * 0.18, 0);
+      sg.addColorStop(0, 'rgba(0,0,0,0)');
+      sg.addColorStop(0.5, `${pal.glow}44`);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      fCtx.save();
+      fCtx.globalCompositeOperation = 'screen';
+      fCtx.fillStyle = sg;
+      fCtx.fillRect(0, 0, iw, ih);
+      fCtx.restore();
+      lockedCount = Math.round(totalCells * Math.min(1, 0.25 + rawP * 0.75));
     } else {
-      // Cell-based animated decode (rain_lock / decrypt / pixel_wave)
+      // Cell-based animated decode (rain_lock / decrypt / pixel_wave / diag_tr / spiral_lock)
+      // Uses exact integer-bounded cell rects to eliminate edge clipping & grid seams across browsers.
       const cw = iw / this.cols;
       const ch = ih / this.rows;
-      const frameTick = Math.floor(timeSec * 14);
+      const frameTick = Math.floor(timeSec * 12);
       const rainGlyphs = '01アイウエオ#%*+-=';
-      fCtx.font = `700 ${Math.max(7, ch * 0.92).toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
+      fCtx.font = `700 ${Math.max(7, ch * 0.9).toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       fCtx.textAlign = 'center';
       fCtx.textBaseline = 'middle';
 
       for (let r = 0; r < this.rows; r++) {
+        const y0 = Math.round(r * ch);
+        const y1 = Math.round((r + 1) * ch);
+        const chPx = y1 - y0;
+        if (chPx <= 0) continue;
         const rowNorm = r / Math.max(1, this.rows - 1);
+
         for (let c = 0; c < this.cols; c++) {
+          const x0 = Math.round(c * cw);
+          const x1 = Math.round((c + 1) * cw);
+          const cwPx = x1 - x0;
+          if (cwPx <= 0) continue;
           const i = r * this.cols + c;
           const colNorm = c / Math.max(1, this.cols - 1);
-          let locked = false;
-          let head = false;
-          if (params.revealMode === 'decrypt') {
-            locked = rawP >= this.cellRand[i] * 0.94;
-            head = !locked && rawP >= this.cellRand[i] * 0.94 - 0.05;
-          } else if (params.revealMode === 'pixel_wave') {
-            const wave = rawP * 1.45 - (colNorm * 0.25 + rowNorm * 0.2);
-            locked = wave >= 0.02;
-            head = wave >= -0.04 && wave < 0.02;
+
+          let threshold = 0;
+          let isTrail = false;
+          let headDist = 1;
+          if (mode === 'decrypt') {
+            threshold = this.cellRand[i] * 0.9;
+            headDist = threshold - rawP;
+            isTrail = headDist > 0 && headDist < 0.06;
+          } else if (mode === 'pixel_wave') {
+            threshold = (colNorm * 0.45 + rowNorm * 0.35 + this.cellRand[i] * 0.08);
+            headDist = threshold - rawP;
+            isTrail = headDist > 0 && headDist < 0.065;
+          } else if (mode === 'diag_tr') {
+            threshold = (colNorm * 0.45 + (1 - rowNorm) * 0.35 + this.cellRand[i] * 0.08);
+            headDist = threshold - rawP;
+            isTrail = headDist > 0 && headDist < 0.065;
+          } else if (mode === 'spiral_lock') {
+            const dx = colNorm - 0.5;
+            const dy = rowNorm - 0.5;
+            const dist = Math.min(1, Math.hypot(dx, dy) / 0.72);
+            const ang = (Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2);
+            threshold = clamp01(dist * 0.68 + ((ang + dist * 1.8) % 1) * 0.24);
+            headDist = threshold - rawP;
+            isTrail = headDist > 0 && headDist < 0.06;
           } else {
-            const colHead = rawP * 1.42 - this.colDelay[c];
-            locked = rowNorm <= colHead;
-            head = Math.abs(rowNorm - colHead) < 0.045;
+            // rain_lock: colDelay in [0, 0.28], row sweeps across 0.62 -> guaranteed 100% lock by rawP = 0.90!
+            threshold = this.colDelay[c] + rowNorm * 0.62;
+            headDist = threshold - rawP;
+            isTrail = headDist > 0 && headDist < 0.14;
           }
 
-          const dx = c * cw;
-          const dy = r * ch;
-          if (locked) {
+          if (rawP >= threshold) {
             lockedCount++;
-            fCtx.drawImage(this.bakedEffectCanvas, dx, dy, cw + 0.5, ch + 0.5, dx, dy, cw + 0.5, ch + 0.5);
-          } else if (head || (c * 13 + r * 7 + frameTick) % 9 === 0) {
+            fCtx.drawImage(this.bakedEffectCanvas, x0, y0, cwPx, chPx, x0, y0, cwPx, chPx);
+          } else if (isTrail) {
+            const glowFrac = 1 - headDist / (mode === 'rain_lock' ? 0.14 : 0.065);
             const gch = rainGlyphs[(c * 19 + r * 29 + frameTick * 3) % rainGlyphs.length];
-            fCtx.fillStyle = head ? pal.head : `${pal.glow}44`;
-            fCtx.fillText(gch, dx + cw * 0.5, dy + ch * 0.5);
+            fCtx.fillStyle = glowFrac > 0.7 ? pal.head : `${pal.glow}${glowFrac > 0.35 ? 'bb' : '55'}`;
+            fCtx.fillText(gch, x0 + cwPx * 0.5, y0 + chPx * 0.5);
+          } else if ((c * 13 + r * 7 + frameTick) % 11 === 0) {
+            const gch = rainGlyphs[(c * 17 + r * 23 + frameTick * 2) % rainGlyphs.length];
+            fCtx.fillStyle = `${pal.glow}38`;
+            fCtx.fillText(gch, x0 + cwPx * 0.5, y0 + chPx * 0.5);
           }
         }
       }

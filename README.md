@@ -883,7 +883,7 @@ $$
 | **Pixel & Bloques** | `6` | Pixel Art · Mosaic · LEGO (studs 3D) · Voxel (isométrico) · Hex Mosaic · LED Matrix |
 | **Desenfoque & Enfoque** | `4` | Motion Blur · Tilt-Shift · Gaussian Blur · Radial Blur |
 
-**Parámetros reales**: `colorMode` (`matrix_green`, `true_color`, `amber_crt`, `cyber_cyan`, `synthwave`, `monochrome`), `revealMode` (`rain_lock`, `scanline`, `decrypt`, `pixel_wave`, `radial_iris`), `cols` (`32–128`), `strength` (`0.30×–1.60×`), `contrast` (`0.60×–2.00×`), `saturation` (`0.00×–2.00×`), `brightness` (`-35%` a `+35%`), `fxScanlines`, `fxRgbSplit` (`0–18 px`), `fxBloom`, `fxGrain`, `fxGlitch`, `fxVignette`, `fxCurvature`, `invert`.
+**Parámetros reales**: `colorMode` (`matrix_green`, `true_color`, `amber_crt`, `cyber_cyan`, `synthwave`, `monochrome`), `revealMode` (`rain_lock`, `scanline`, `sweep_bt`, `sweep_lr`, `sweep_rl`, `pixel_wave`, `diag_tr`, `decrypt`, `radial_iris`, `ripple_in`, `spiral_lock`, `shimmer`), `cols` (`32–128`), `strength` (`0.30×–1.60×`), `contrast` (`0.60×–2.00×`), `saturation` (`0.00×–2.00×`), `brightness` (`-35%` a `+35%`), `fxScanlines`, `fxRgbSplit` (`0–18 px`), `fxBloom`, `fxGrain`, `fxGlitch`, `fxVignette`, `fxCurvature`, `invert`.
 
 ---
 
