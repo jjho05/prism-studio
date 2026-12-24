@@ -7,7 +7,13 @@ import { disposeSceneAndRenderer } from '../../shared/threeDispose';
 
 type DominoColorMode = 'full_color' | 'two_tone' | 'neon_indigo';
 type DominoFloor = 'wood_gym' | 'concrete_studio' | 'slate_dark';
-type DominoWave = 'fan_cascade' | 'radial' | 'diagonal';
+type DominoWave =
+  | 'fan_cascade'
+  | 's_snake'
+  | 'spiral_in'
+  | 'double_split'
+  | 'radial'
+  | 'diagonal';
 
 interface FloorSpec {
   bg: string;
@@ -168,6 +174,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
   let instances: DominoInstance[] = [];
   let starterPath: Array<{ x: number; z: number; t: number }> = [];
+  let activeWave: DominoWave = 'fan_cascade';
   let cols = 0;
   let rows = 0;
   let worldW = 10.6;
@@ -358,11 +365,12 @@ function createDominoMosaicRenderer(): LabRendererHandle {
     getBaseDurationSec: (params, holdSec) => Math.max(14, Math.min(55, Number(params.activeDuration ?? 34))) + holdSec,
     getSummaryMeta: () =>
       instances.length > 0 ? `${cols}×${rows} (${instances.length.toLocaleString('en-US')} fichas reales)` : 'Listo',
-    getPhaseLabel: (prog, isReveal) => {
+    getPhaseLabel: (prog, isReveal, params) => {
       if (isReveal) return `${instances.length.toLocaleString('en-US')} fichas caídas · 100%`;
-      if (prog < 0.17) return 'Cadena inicial · 1 → 32';
-      if (prog < 0.27) return 'División piramidal';
-      return `Cascada masiva ${Math.round(prog * 100)}%`;
+      const wMode = (params.wave as DominoWave) || 'fan_cascade';
+      if (prog < 0.17) return wMode === 'double_split' ? 'Doble cadena inicial' : 'Cadena inicial · 1 → 32';
+      if (prog < 0.27 && wMode === 'fan_cascade') return 'División piramidal';
+      return `Cascada ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
       const floorId = (params.floor as DominoFloor) || 'wood_gym';
@@ -382,6 +390,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       const colorMode = (params.colorMode as DominoColorMode) || 'full_color';
       const wave = (params.wave as DominoWave) || 'fan_cascade';
+      activeWave = wave;
 
       worldW = 10.6;
       worldD = worldW / Math.max(0.45, Math.min(2.2, aspect));
@@ -401,87 +410,137 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       instances = [];
       starterPath = [];
 
-      // ─── Act 1: Curved single-file starter domino chain (classic Hevesh5 lead-in!) ───
       const backZ = -worldD * 0.5;
-      const splitterEntryZ = backZ - 1.95;
-      apexZ = splitterEntryZ;
-      const starterLen = 30;
-      const sSpacing = Math.max(0.145, tileH * 0.62);
-      const pts: Array<{ x: number; z: number }> = [];
-      for (let k = 0; k < starterLen; k++) {
-        const u = k / (starterLen - 1); // 0 = start tip, 1 = splitter apex
-        const z = splitterEntryZ - (1 - u) * (starterLen * sSpacing * 0.92);
-        const x = Math.sin(u * Math.PI * 1.35) * 1.45 * (1 - u * 0.88);
-        pts.push({ x, z });
-      }
-      for (let k = 0; k < starterLen; k++) {
-        const cur = pts[k];
-        const next = pts[Math.min(starterLen - 1, k + 1)];
-        const prev = pts[Math.max(0, k - 1)];
-        const yaw = Math.atan2(next.x - prev.x, next.z - prev.z);
-        const u = k / (starterLen - 1);
-        const trigger = 0.015 + u * 0.155;
-        starterPath.push({ x: cur.x, z: cur.z, t: trigger });
-        const accW = Math.max(0.135, tileW * 2.15);
-        const accH = accW * 1.92;
-        const accT = accH * 0.16;
-        // Alternate white + accent starter pieces for unmistakable kinetic motion
-        const col = k % 4 === 0 ? neutralRgb : starterRgb;
-        instances.push({
-          x: cur.x,
-          z: cur.z,
-          yaw,
-          trigger,
-          fallDur: 0.042,
-          restTilt: 1.32,
-          scaleW: accW,
-          scaleH: accH,
-          scaleT: accT,
-          sideR: col[0], sideG: col[1], sideB: col[2],
-          revealR: col[0], revealG: col[1], revealB: col[2],
-          kind: 'starter',
-        });
-      }
-
-      // ─── Act 2: Continuous branching pyramid splitter fanning symmetrically from 1 apex across full width ───
-      const tiers = 8;
-      const splitStartZ = splitterEntryZ + 0.14;
-      const splitEndZ = backZ - Math.max(0.18, stepZ * 0.92);
-      for (let tr = 0; tr < tiers; tr++) {
-        const f = tr / (tiers - 1);
-        const z = splitStartZ + f * (splitEndZ - splitStartZ);
-        const halfSpan = 0.22 + f * (worldW * 0.49 - 0.22);
-        const count = Math.max(3, Math.round(3 + f * 42));
-        for (let m = 0; m < count; m++) {
-          const s = count === 1 ? 0 : (m / (count - 1)) * 2 - 1;
-          const x = s * halfSpan;
-          const prevHalf = Math.max(0.1, halfSpan - (worldW * 0.49) / (tiers * 1.1));
-          const dx = x - s * prevHalf;
-          const dz = Math.max(0.1, (splitEndZ - splitStartZ) / tiers);
-          const yaw = Math.atan2(dx * 0.72, dz);
-          const trig = 0.172 + f * 0.088 + Math.abs(s) * 0.015;
-          const col = tr % 2 === 0 ? splitterRgb : starterRgb;
-          // Keep splitter dominoes visible & bold relative to the denser 12k+ field
-          const pW = Math.max(0.105, tileW * 1.55);
-          const pH = pW * 1.85;
+      const addStarterChain = (
+        pts: Array<{ x: number; z: number }>,
+        recordCameraPath: boolean,
+        tStart = 0.015,
+        tEnd = 0.175,
+        accentEvery = 4,
+      ) => {
+        for (let k = 0; k < pts.length; k++) {
+          const cur = pts[k];
+          const next = pts[Math.min(pts.length - 1, k + 1)];
+          const prev = pts[Math.max(0, k - 1)];
+          const yaw = Math.atan2(next.x - prev.x, next.z - prev.z);
+          const u = pts.length > 1 ? k / (pts.length - 1) : 0;
+          const trigger = tStart + u * (tEnd - tStart);
+          if (recordCameraPath) {
+            starterPath.push({ x: cur.x, z: cur.z, t: trigger });
+          }
+          const accW = Math.max(0.135, tileW * 2.1);
+          const accH = accW * 1.92;
+          const accT = accH * 0.16;
+          const col = k % accentEvery === 0 ? neutralRgb : starterRgb;
           instances.push({
-            x,
-            z,
+            x: cur.x,
+            z: cur.z,
             yaw,
-            trigger: trig,
-            fallDur: 0.044,
+            trigger,
+            fallDur: 0.042,
             restTilt: 1.32,
-            scaleW: pW,
-            scaleH: pH,
-            scaleT: pH * 0.16,
+            scaleW: accW,
+            scaleH: accH,
+            scaleT: accT,
             sideR: col[0], sideG: col[1], sideB: col[2],
             revealR: col[0], revealG: col[1], revealB: col[2],
-            kind: 'splitter',
+            kind: 'starter',
           });
         }
+      };
+
+      // ─── Act 1 & 2: Physically matched starter chains per fall pattern ───
+      if (wave === 'fan_cascade') {
+        const splitterEntryZ = backZ - 2.15;
+        apexZ = splitterEntryZ;
+        const starterLen = 32;
+        const sSpacing = Math.max(0.135, tileH * 0.56);
+        const pts: Array<{ x: number; z: number }> = [];
+        for (let k = 0; k < starterLen; k++) {
+          const u = k / (starterLen - 1);
+          const z = splitterEntryZ - (1 - u) * (starterLen * sSpacing * 0.9);
+          const x = Math.sin(u * Math.PI * 1.2) * 1.1 * (1 - u * 0.9);
+          pts.push({ x, z });
+        }
+        addStarterChain(pts, true, 0.012, 0.168);
+
+        // Tightly set 12-tier fan splitter bridging seamlessly into the full width of the field
+        const tiers = 12;
+        const splitStartZ = splitterEntryZ + 0.12;
+        const splitEndZ = backZ - Math.max(0.16, stepZ * 0.9);
+        for (let tr = 0; tr < tiers; tr++) {
+          const f = tr / (tiers - 1);
+          const z = splitStartZ + f * (splitEndZ - splitStartZ);
+          const halfSpan = 0.22 + f * (worldW * 0.495 - 0.22);
+          const count = Math.max(3, Math.round(3 + f * 54));
+          for (let m = 0; m < count; m++) {
+            const s = count === 1 ? 0 : (m / (count - 1)) * 2 - 1;
+            const x = s * halfSpan;
+            const prevHalf = Math.max(0.08, halfSpan - (worldW * 0.495) / (tiers * 1.05));
+            const dx = x - s * prevHalf;
+            const dz = Math.max(0.09, (splitEndZ - splitStartZ) / tiers);
+            const yaw = Math.atan2(dx * 0.68, dz);
+            const trig = 0.168 + f * 0.094 + Math.abs(s) * 0.014;
+            const col = tr % 2 === 0 ? splitterRgb : starterRgb;
+            const pW = Math.max(0.105, tileW * 1.52);
+            const pH = pW * 1.85;
+            instances.push({
+              x,
+              z,
+              yaw,
+              trigger: trig,
+              fallDur: 0.044,
+              restTilt: 1.32,
+              scaleW: pW,
+              scaleH: pH,
+              scaleT: pH * 0.16,
+              sideR: col[0], sideG: col[1], sideB: col[2],
+              revealR: col[0], revealG: col[1], revealB: col[2],
+              kind: 'splitter',
+            });
+          }
+        }
+      } else if (wave === 'double_split') {
+        apexZ = 0;
+        const leftPts: Array<{ x: number; z: number }> = [];
+        const rightPts: Array<{ x: number; z: number }> = [];
+        const nPts = 24;
+        for (let k = 0; k < nPts; k++) {
+          const u = k / (nPts - 1);
+          const lx = -worldW * 0.5 - 2.6 + u * 2.55;
+          const lz = Math.sin(u * Math.PI * 1.25) * 0.85 * (1 - u * 0.85);
+          leftPts.push({ x: lx, z: lz });
+          rightPts.push({ x: -lx, z: -lz });
+        }
+        addStarterChain(leftPts, true, 0.012, 0.18);
+        addStarterChain(rightPts, false, 0.012, 0.18);
+      } else if (wave === 'spiral_in' || wave === 's_snake' || wave === 'diagonal') {
+        const entryX = -worldW * 0.5 + stepX * 1.5;
+        const entryZ = backZ - 0.18;
+        apexZ = entryZ;
+        const pts: Array<{ x: number; z: number }> = [];
+        const nPts = 26;
+        for (let k = 0; k < nPts; k++) {
+          const u = k / (nPts - 1);
+          const x = entryX - (1 - u) * 2.3 + Math.sin(u * Math.PI) * 0.35;
+          const z = entryZ - (1 - u) * 2.85;
+          pts.push({ x, z });
+        }
+        addStarterChain(pts, true, 0.012, 0.18);
+      } else {
+        apexZ = 0;
+        const pts: Array<{ x: number; z: number }> = [];
+        const nPts = 24;
+        for (let k = 0; k < nPts; k++) {
+          const u = k / (nPts - 1);
+          const z = backZ - 2.4 + u * 2.4;
+          const x = Math.sin(u * Math.PI * 1.2) * 0.45 * (1 - u);
+          pts.push({ x, z });
+        }
+        addStarterChain(pts, true, 0.012, 0.18);
       }
 
-      // ─── Act 3: Dense full-resolution portrait domino field ───
+      // ─── Act 3: Dense full-resolution portrait domino field with real wave yaw! ───
       for (let rz = 0; rz < rows; rz++) {
         const wz = (rz - (rows - 1) * 0.5) * stepZ;
         const v = rz / Math.max(1, rows - 1);
@@ -504,22 +563,77 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             rb = Math.min(1, lum * 0.98 + 0.18);
           }
 
-          const jitter = ((rz * 37 + cx * 71) % 13) / 1100;
+          const jitter = ((rz * 37 + cx * 71) % 13) / 1400;
           let fieldT = v;
-          if (wave === 'radial') {
-            fieldT = Math.min(1, Math.hypot(u - 0.5, v) * 0.88);
+          let yaw = 0;
+          let startT = 0.255;
+          let spanT = 0.64;
+
+          if (wave === 's_snake') {
+            const evenRow = rz % 2 === 0;
+            const along = evenRow ? u : 1 - u;
+            fieldT = (rz + along) / Math.max(1, rows);
+            yaw = evenRow ? Math.PI * 0.5 : -Math.PI * 0.5;
+            startT = 0.185;
+            spanT = 0.72;
+          } else if (wave === 'spiral_in') {
+            const ring = Math.min(cx, rz, cols - 1 - cx, rows - 1 - rz);
+            const maxRing = Math.max(1, Math.floor(Math.min(cols, rows) * 0.5));
+            const topD = rz - ring;
+            const botD = rows - 1 - ring - rz;
+            const leftD = cx - ring;
+            const rightD = cols - 1 - ring - cx;
+            const wLen = Math.max(1, cols - 1 - ring * 2);
+            const hLen = Math.max(1, rows - 1 - ring * 2);
+            const perim = 2 * (wLen + hLen);
+            let frac = 0;
+            if (topD === 0) {
+              frac = leftD / perim;
+              yaw = Math.PI * 0.5;
+            } else if (rightD === 0) {
+              frac = (wLen + topD) / perim;
+              yaw = 0;
+            } else if (botD === 0) {
+              frac = (wLen + hLen + rightD) / perim;
+              yaw = -Math.PI * 0.5;
+            } else {
+              frac = (wLen * 2 + hLen + botD) / perim;
+              yaw = Math.PI;
+            }
+            const rNorm = ring / maxRing;
+            const ringProgress = 1 - Math.pow(1 - rNorm, 1.55);
+            const ringWidth = 1.55 * Math.pow(Math.max(0.05, 1 - rNorm), 0.55) / maxRing;
+            fieldT = Math.min(1, ringProgress + frac * ringWidth * 0.92);
+            startT = 0.185;
+            spanT = 0.72;
+          } else if (wave === 'double_split') {
+            const fromSide = Math.min(u, 1 - u) * 2;
+            const vSpread = Math.abs(v - 0.5) * 2;
+            fieldT = Math.min(1, fromSide * 0.82 + vSpread * 0.18);
+            yaw = u < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5;
+            startT = 0.185;
+            spanT = 0.71;
+          } else if (wave === 'radial') {
+            const maxRad = Math.hypot(worldW * 0.5, worldD * 0.5);
+            fieldT = Math.min(1, Math.hypot(wx, wz) / Math.max(0.1, maxRad));
+            yaw = Math.atan2(wx, wz);
+            startT = 0.185;
+            spanT = 0.71;
           } else if (wave === 'diagonal') {
-            fieldT = Math.min(1, u * 0.36 + v * 0.64);
+            fieldT = Math.min(1, u * 0.45 + v * 0.55);
+            yaw = Math.atan2(worldW, worldD);
+            startT = 0.185;
+            spanT = 0.71;
           } else {
-            // Natural fan-driven wave: center columns lead slightly behind the pyramid split!
-            fieldT = Math.min(1, v * 0.92 + Math.abs(u - 0.5) * 0.11);
+            fieldT = Math.min(1, v * 0.92 + Math.abs(u - 0.5) * 0.10);
+            yaw = 0;
           }
 
           instances.push({
             x: wx,
             z: wz,
-            yaw: 0,
-            trigger: 0.26 + fieldT * 0.63 + jitter,
+            yaw,
+            trigger: startT + fieldT * spanT + jitter,
             fallDur: 0.056,
             restTilt,
             scaleW: tileW,
@@ -613,7 +727,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         dominoMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // ─── 3-Act Cinematic Tracking Camera (Hevesh5 Drone Choreography!) ───
+      // ─── C¹-Continuous 3-Act Drone Choreography (ZERO jumps between acts!) ───
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
       const aspect = w / Math.max(1, h);
@@ -625,58 +739,120 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const fitDist = Math.max(dW, dH);
       const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
 
-      let camX = 0, camY = finalDist, camZ = 0.01;
-      let lookX = 0, lookY = 0.02, lookZ = 0;
+      const smooth = (t: number) => t * t * (3 - 2 * t);
+      const backZ = -worldD * 0.5;
+      const sampleStarter = (uRaw: number) => {
+        const len = starterPath.length;
+        if (len === 0) return { x: 0, z: apexZ };
+        const idxF = Math.max(0, Math.min(1, uRaw)) * (len - 1);
+        const i0 = Math.floor(idxF);
+        const i1 = Math.min(len - 1, i0 + 1);
+        const f = idxF - i0;
+        return {
+          x: THREE.MathUtils.lerp(starterPath[i0].x, starterPath[i1].x, f),
+          z: THREE.MathUtils.lerp(starterPath[i0].z, starterPath[i1].z, f),
+        };
+      };
 
-      if (!isPreview && rawP < 0.19) {
-        // Act 1: Low tracking shot centered slightly behind the wave front so crashing dominoes stay dead center!
-        const u = Math.max(0, Math.min(1, (rawP - 0.015) / 0.155));
-        const frontIdx = Math.min(starterPath.length - 1, Math.max(0, Math.floor(u * (starterPath.length - 1))));
-        const lookIdx = Math.max(0, frontIdx - 2);
-        const pt = starterPath[lookIdx] ?? { x: 0, z: apexZ - 2 };
-        camX = pt.x + 2.45;
-        camY = 1.48 + u * 1.15;
-        camZ = pt.z - 0.65;
-        lookX = pt.x;
-        lookY = 0.22;
-        lookZ = pt.z + 0.35;
-      } else if (!isPreview && rawP < 0.34) {
-        // Act 2: Pulls up over the triangular pyramid split as the wave fans across the entire field!
-        const u = (rawP - 0.19) / 0.15;
-        const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-        camX = THREE.MathUtils.lerp(2.45, 5.4, e);
-        camY = THREE.MathUtils.lerp(3.0, 7.6, e);
-        camZ = THREE.MathUtils.lerp(apexZ + 1.8, worldD * 0.34, e);
-        lookX = 0;
-        lookY = 0.12;
-        lookZ = THREE.MathUtils.lerp(apexZ + 1.2, -worldD * 0.18, e);
+      const evalAct1 = (u: number) => {
+        const p = sampleStarter(u);
+        if (activeWave === 'double_split') {
+          return {
+            pos: new THREE.Vector3(0, THREE.MathUtils.lerp(9.8, 12.2, u), THREE.MathUtils.lerp(8.2, 6.2, u)),
+            look: new THREE.Vector3(0, 0.08, 0),
+          };
+        }
+        if (activeWave === 'radial') {
+          return {
+            pos: new THREE.Vector3(THREE.MathUtils.lerp(1.4, 2.2, u), THREE.MathUtils.lerp(4.2, 7.6, u), THREE.MathUtils.lerp(backZ - 4.8, -worldD * 0.16, u)),
+            look: new THREE.Vector3(0, 0.12, THREE.MathUtils.lerp(backZ + 1.8, 0, u)),
+          };
+        }
+        if (activeWave === 'spiral_in' || activeWave === 's_snake' || activeWave === 'diagonal') {
+          return {
+            pos: new THREE.Vector3(
+              THREE.MathUtils.lerp(-worldW * 0.5 - 3.6, -worldW * 0.25, u),
+              THREE.MathUtils.lerp(3.1, 6.4, u),
+              THREE.MathUtils.lerp(backZ - 4.6, backZ + 1.4, u),
+            ),
+            look: new THREE.Vector3(
+              THREE.MathUtils.lerp(-worldW * 0.18, 0, u),
+              0.12,
+              THREE.MathUtils.lerp(backZ + 2.2, -worldD * 0.08, u),
+            ),
+          };
+        }
+        // fan_cascade: Hero behind-the-chain view straight down starter dominoes into the pyramid & mural!
+        return {
+          pos: new THREE.Vector3(
+            THREE.MathUtils.lerp(0.75 + p.x * 0.3, 2.6, u),
+            THREE.MathUtils.lerp(2.5, 7.8, u),
+            THREE.MathUtils.lerp(p.z - 2.6, apexZ - 0.8, u),
+          ),
+          look: new THREE.Vector3(
+            THREE.MathUtils.lerp(p.x * 0.2, 0, u),
+            0.12,
+            THREE.MathUtils.lerp(apexZ + 2.4, backZ + 3.2, u),
+          ),
+        };
+      };
+
+      const act2EndPos = new THREE.Vector3(
+        activeWave === 'double_split' ? 0 : activeWave === 'spiral_in' ? 2.8 : 2.8,
+        Math.min(finalDist * 0.80, 12.6),
+        activeWave === 'fan_cascade' ? 1.4 : Math.max(2.6, worldD * 0.20),
+      );
+      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.14 : 0);
+
+      let camPos: THREE.Vector3;
+      let lookAt: THREE.Vector3;
+
+      if (isPreview) {
+        camPos = new THREE.Vector3(0, finalDist, 0.01);
+        lookAt = new THREE.Vector3(0, 0.02, 0);
+      } else if (rawP < 0.19) {
+        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / 0.19))));
+        camPos = a1.pos;
+        lookAt = a1.look;
+      } else if (rawP < 0.36) {
+        const a1End = evalAct1(1);
+        const e = smooth((rawP - 0.19) / 0.17);
+        camPos = a1End.pos.clone().lerp(act2EndPos, e);
+        lookAt = a1End.look.clone().lerp(act2EndLook, e);
       } else {
-        // Act 3: Sweeping crane ascent over thousands of falling glossy dominoes -> overhead lock!
-        const u = isPreview ? 1 : Math.min(1, (rawP - 0.34) / 0.62);
-        const e = 1 - Math.pow(1 - u, 2.4);
-        const waveFrontZ = THREE.MathUtils.lerp(-worldD * 0.3, 0, e);
-        camX = THREE.MathUtils.lerp(5.4, 0, e);
-        camY = THREE.MathUtils.lerp(7.6, finalDist * 0.985, e);
-        camZ = THREE.MathUtils.lerp(worldD * 0.34, 0.22, e);
-        lookX = 0;
-        lookY = THREE.MathUtils.lerp(0.12, 0.0, e);
-        lookZ = THREE.MathUtils.lerp(waveFrontZ, 0.0, e);
+        const e = 1 - Math.pow(1 - Math.min(1, (rawP - 0.36) / 0.60), 2.35);
+        camPos = act2EndPos.clone().lerp(new THREE.Vector3(0, finalDist * 0.99, 0.08), e);
+        lookAt = act2EndLook.clone().lerp(new THREE.Vector3(0, 0.0, 0.0), e);
       }
 
-      camera!.position.set(camX, camY, camZ);
-      camera!.lookAt(lookX, lookY, lookZ);
+      camera!.position.copy(camPos);
+      camera!.lookAt(lookAt);
       renderer!.render(scene!, camera!);
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
       const isReveal = rawP >= 0.999;
+      const midLabel =
+        activeWave === 's_snake'
+          ? 'SERPIENTE EN S'
+          : activeWave === 'spiral_in'
+            ? 'ESPIRAL CENTRAL'
+            : activeWave === 'double_split'
+              ? 'DOBLE CHOQUE'
+              : activeWave === 'radial'
+                ? 'ONDA 360°'
+                : activeWave === 'diagonal'
+                  ? 'CASCADA DIAGONAL'
+                  : 'DIVISIÓN PIRAMIDAL';
       return {
         eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${instances.length.toLocaleString('en-US')} FICHAS`,
         headlineText: isReveal
           ? 'CADENA COMPLETADA'
           : rawP < 0.17
-            ? 'FICHA 1 INICIADA'
+            ? activeWave === 'double_split'
+              ? 'DOBLE INICIO'
+              : 'FICHA 1 INICIADA'
             : rawP < 0.27
-              ? 'DIVISIÓN PIRAMIDAL'
+              ? midLabel
               : `${Math.round(rawP * 100)}% DERRIBADO`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
@@ -802,11 +978,14 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
     {
       kind: 'select',
       key: 'wave',
-      label: 'Dirección de cascada',
+      label: 'Tipo de caída',
       options: [
-        { value: 'fan_cascade', label: 'Abanico piramidal (realista)' },
-        { value: 'radial', label: 'Expansión radial' },
-        { value: 'diagonal', label: 'Diagonal' },
+        { value: 'fan_cascade', label: 'Abanico piramidal (Hevesh5)' },
+        { value: 's_snake', label: 'Serpiente en S (zig-zag)' },
+        { value: 'spiral_in', label: 'Espiral hacia el centro' },
+        { value: 'double_split', label: 'Doble choque lateral' },
+        { value: 'radial', label: 'Onda expansiva 360° (radial)' },
+        { value: 'diagonal', label: 'Cascada diagonal (45°)' },
       ],
     },
     {
