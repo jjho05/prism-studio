@@ -36,7 +36,7 @@ const MARQUEE_ITEMS: ReadonlyArray<string> = [
   'MACROMURAL 3D · ~16,000 CASAS',
   'STRINGART · BASTIDOR ADAPTADO',
   'DICEMOSAIC 3D · BICOLOR 12 TONOS',
-  'RUBIKMOSAIC 3D · CUBOS 3×3 REALES',
+  'RUBIKCUBE 3D · CUBO GIGANTE N×N',
   'DOMINOMOSAIC 3D · CASCADA PIRAMIDAL',
   'MATRIXASCII · 105 EFECTOS Y CRT',
   'FLUIDREVEAL · NAVIER-STOKES GPU',
@@ -59,7 +59,7 @@ const PIPELINE_STEPS: ReadonlyArray<{ step: string; title: string; desc: string;
   {
     step: '03',
     title: 'Síntesis en 11 motores',
-    desc: 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubos 3×3, dominó, 105 efectos ASCII, fluidos y fórmulas.',
+    desc: 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos y fórmulas.',
     tag: 'WEBGL · 2D · AUDIO',
   },
   {

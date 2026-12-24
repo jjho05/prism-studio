@@ -1127,62 +1127,45 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
     };
 
     const drawRubikDemo = (tSec: number, w: number, h: number) => {
-      // Matches real default: square 1:1 rack of TRUE 3D cubes with adaptive_6 portrait palette + spin wave
+      // Single giant N×N×N self-solving cube isometric preview
       ctx.fillStyle = isLight ? '#eee9ec' : '#0f0d12';
       ctx.fillRect(0, 0, w, h);
-      const pal = ['#1a1625', '#4c1d95', '#be185d', '#f472b6', '#fbbf24', '#f8fafc'];
-      const n = 5; // 5x5 real 3x3 cubes = 15x15 stickers
-      const rack = Math.min(w * 0.54, h * 0.82);
-      const step = rack / n;
-      const ox = (w - rack) * 0.5;
-      const oy = (h - rack) * 0.5;
-
-      // Matte anodized frame
-      ctx.fillStyle = '#09090d';
-      ctx.fillRect(ox - 10, oy - 10, rack + 20, rack + 20);
-      ctx.strokeStyle = 'rgba(236,72,153,0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(ox - 10, oy - 10, rack + 20, rack + 20);
-
-      const prog = (tSec * 0.22) % 1.25;
+      const n = 6;
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const s = Math.min(w, h) * 0.36;
+      const twist = Math.sin(tSec * 1.15) * 0.08;
+      const proj = (x: number, y: number, z: number): [number, number] => {
+        const a = 0.62 + twist;
+        const rx = x * Math.cos(a) + z * Math.sin(a);
+        const rz = -x * Math.sin(a) + z * Math.cos(a);
+        return [cx + rx * s, cy + (y * 0.88 - rz * 0.42) * s];
+      };
+      const pal = ['#1a1625', '#be185d', '#f472b6', '#fbbf24', '#f8fafc', '#ff5800'];
+      const drawQuad = (pts: Array<[number, number]>, col: string) => {
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#09090d';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < 4; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      };
+      // Front face (+Z), Top face (+Y), Right face (+X)
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
-          const wave = (r * n + c) / (n * n);
-          const spinT = Math.max(0, Math.min(1, (prog * 1.4 - wave * 0.7) / 0.35));
-          const sx = spinT < 1 ? Math.max(0.2, Math.abs(Math.cos((1 - spinT) * Math.PI))) : 1;
-          const cx = ox + (c + 0.5) * step;
-          const cy = oy + (r + 0.5) * step;
-          const cw = step - 3;
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.scale(sx, 1);
-          // 3D depth edge peeking out while rotating
-          ctx.fillStyle = '#18181f';
-          ctx.fillRect(-cw * 0.5, -cw * 0.5, cw, cw);
-
-          // 3x3 glossy stickers per cube
-          const st = cw / 3;
-          for (let sr = 0; sr < 3; sr++) {
-            for (let sc = 0; sc < 3; sc++) {
-              const u = (c * 3 + sc) / (n * 3 - 1);
-              const v = (r * 3 + sr) / (n * 3 - 1);
-              const dist = Math.hypot((u - 0.5) * 1.15, (v - 0.48) * 1.05);
-              const tIdx = spinT > 0.5 ? Math.min(5, Math.max(0, Math.round((1 - dist) * 5.6))) : ((r * 13 + c * 7 + sr * 5 + sc * 3) % 6);
-              ctx.fillStyle = pal[tIdx];
-              const rx = -cw * 0.5 + sc * st + 1.5;
-              const ry = -cw * 0.5 + sr * st + 1.5;
-              const rw = st - 3;
-              ctx.beginPath();
-              if (typeof ctx.roundRect === 'function') {
-                ctx.roundRect(rx, ry, rw, rw, 2);
-              } else {
-                ctx.rect(rx, ry, rw, rw);
-              }
-              ctx.fill();
-            }
-          }
-          ctx.restore();
+          const u0 = -1 + (c / n) * 2;
+          const u1 = -1 + ((c + 1) / n) * 2;
+          const v0 = -1 + (r / n) * 2;
+          const v1 = -1 + ((r + 1) / n) * 2;
+          const topIdx = (r + c) % 3 === 0 ? 4 : 4;
+          drawQuad([proj(u0, -1, v0), proj(u1, -1, v0), proj(u1, -1, v1), proj(u0, -1, v1)], topIdx === 4 ? '#f8fafc' : '#ff5800');
+          drawQuad([proj(1, v0, u0), proj(1, v0, u1), proj(1, v1, u1), proj(1, v1, u0)], '#ff5800');
+          const d = Math.hypot((u0 + u1) * 0.5, (v0 + v1) * 0.5);
+          const fIdx = Math.min(4, Math.max(0, Math.floor((1 - d * 0.65) * 4.9)));
+          drawQuad([proj(u0, v0, 1), proj(u1, v0, 1), proj(u1, v1, 1), proj(u0, v1, 1)], pal[fIdx]);
         }
       }
     };

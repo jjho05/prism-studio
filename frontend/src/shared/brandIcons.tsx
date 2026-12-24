@@ -157,7 +157,7 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   mural: `MacroMural 3D — ${STUDIO_BRAND.name}`,
   stringart: `StringArt — ${STUDIO_BRAND.name}`,
   dicemosaic: `DiceMosaic 3D — ${STUDIO_BRAND.name}`,
-  rubikmosaic: `RubikMosaic 3D — ${STUDIO_BRAND.name}`,
+  rubikmosaic: `RubikCube 3D — ${STUDIO_BRAND.name}`,
   dominomosaic: `DominoMosaic 3D — ${STUDIO_BRAND.name}`,
   ascii: `MatrixASCII — ${STUDIO_BRAND.name}`,
   fluid: `FluidReveal — ${STUDIO_BRAND.name}`,

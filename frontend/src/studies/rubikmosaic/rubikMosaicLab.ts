@@ -7,15 +7,68 @@ import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
 import { wasmRubikKmeans } from '../../shared/wasm/prismCore';
 
-type RubikPaletteId = 'adaptive_6' | 'wca_classic' | 'wca_no_green' | 'high_contrast' | 'pastel_pop';
-type RubikOrder = 'cubes' | 'diagonal' | 'center_out' | 'random';
+type RubikPaletteId =
+  | 'full_color'
+  | 'adaptive_6'
+  | 'wca_classic'
+  | 'wca_no_green'
+  | 'high_contrast'
+  | 'pastel_pop';
 
-const FIXED_PALETTES: Record<Exclude<RubikPaletteId, 'adaptive_6'>, string[]> = {
+const FIXED_PALETTES: Record<Exclude<RubikPaletteId, 'adaptive_6' | 'full_color'>, string[]> = {
   wca_classic: ['#f8fafc', '#ffd500', '#ff5800', '#c41e3a', '#009b48', '#0046ad'],
   wca_no_green: ['#f8fafc', '#ffd500', '#ff5800', '#c41e3a', '#0046ad'],
   high_contrast: ['#f8fafc', '#ffd500', '#ff5800', '#b71234', '#0046ad', '#14161c'],
   pastel_pop: ['#fff8f0', '#fde047', '#fb923c', '#f43f5e', '#10b981', '#38bdf8'],
 };
+
+// Classic glossy Rubik's vinyl colors for the 5 non-image faces
+const SIDE_FACE_COLORS: ReadonlyArray<[number, number, number]> = [
+  [248, 250, 252], // +Y white (top)
+  [255, 213, 0],   // -Y yellow (bottom)
+  [255, 88, 0],    // +X orange (right)
+  [196, 30, 58],   // -X red (left)
+  [0, 118, 214],   // -Z blue (back)
+];
+
+const AXIS_VECS: ReadonlyArray<THREE.Vector3> = [
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  new THREE.Vector3(0, 0, 1),
+];
+const FRONT_NORMAL = new THREE.Vector3(0, 0, 1);
+
+interface SliceMove {
+  axis: 0 | 1 | 2;
+  layerStart: number;
+  layerEnd: number;
+  dir: 1 | -1;
+}
+
+interface CubieState {
+  // Doubled integer lattice coords centered at 0: h = 2*i - (N - 1)
+  hx0: number;
+  hy0: number;
+  hz0: number;
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
+interface StickerState {
+  cubieIdx: number;
+  // Initial integer face normal on solved cube
+  nx0: number;
+  ny0: number;
+  nz0: number;
+  // Current rotated integer face normal
+  nx: number;
+  ny: number;
+  nz: number;
+  r: number;
+  g: number;
+  b: number;
+}
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
@@ -26,10 +79,6 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
-/**
- * Deterministic 6-color k-means clustering extracting the optimal adaptive cube-sticker palette
- * directly from the photo (anchors darkest shadow + brightest highlight so likeness stays razor-sharp!).
- */
 function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): Array<[number, number, number]> {
   const wasmPal = wasmRubikKmeans(rgb, pixelCount, k);
   if (wasmPal) return wasmPal;
@@ -39,19 +88,18 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
     const o = i * 3;
     samples.push([rgb[o], rgb[o + 1], rgb[o + 2]]);
   }
-  if (samples.length < k) {
-    return FIXED_PALETTES.wca_classic.map(hexToRgb);
-  }
+  if (samples.length < k) return FIXED_PALETTES.wca_classic.map(hexToRgb);
 
-  // Deterministic farthest-point seeding (k-means++) so bright sky doesn't hog 3 of the 6 stickers!
-  // Anchor darkest shadow first, then greedily pick the sample farthest in perceptual RGB from chosen centroids.
   let darkIdx = 0;
   let minLum = Infinity;
   for (let i = 0; i < samples.length; i++) {
     const l = 0.299 * samples[i][0] + 0.587 * samples[i][1] + 0.114 * samples[i][2];
-    if (l < minLum) { minLum = l; darkIdx = i; }
+    if (l < minLum) {
+      minLum = l;
+      darkIdx = i;
+    }
   }
-  const centroids: Array<[number, number, number]> = [[samples[darkIdx][0], samples[darkIdx][1], samples[darkIdx][2]]];
+  const centroids: Array<[number, number, number]> = [[...samples[darkIdx]]];
   while (centroids.length < k) {
     let bestIdx = 0;
     let bestScore = -1;
@@ -65,11 +113,13 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
         const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
         if (d < nearest) nearest = d;
       }
-      if (nearest > bestScore) { bestScore = nearest; bestIdx = i; }
+      if (nearest > bestScore) {
+        bestScore = nearest;
+        bestIdx = i;
+      }
     }
-    centroids.push([samples[bestIdx][0], samples[bestIdx][1], samples[bestIdx][2]]);
+    centroids.push([...samples[bestIdx]]);
   }
-
   for (let iter = 0; iter < 12; iter++) {
     const sumR = new Float64Array(k);
     const sumG = new Float64Array(k);
@@ -84,7 +134,10 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
         const dg = g - centroids[c][1];
         const db = b - centroids[c][2];
         const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-        if (d < bestD) { bestD = d; best = c; }
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
       }
       sumR[best] += r;
       sumG[best] += g;
@@ -97,8 +150,6 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
       }
     }
   }
-
-  // Gently polish contrast so stickers look like crisp physical enamel/vinyl hues
   return centroids.map(([r, g, b]) => [
     Math.max(8, Math.min(248, Math.round(r))),
     Math.max(8, Math.min(248, Math.round(g))),
@@ -106,39 +157,9 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
   ]);
 }
 
-/** Glossy rounded single-sticker texture for front 3×3 tile instances. */
+/** Glossy molded rounded-square vinyl sticker texture. */
 function createStickerTileTexture(): THREE.CanvasTexture {
   const s = 128;
-  const c = document.createElement('canvas');
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#08090d';
-  ctx.fillRect(0, 0, s, s);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.roundRect(8, 8, s - 16, s - 16, 20);
-  ctx.fill();
-
-  // Molded subtle dome sheen
-  const g = ctx.createLinearGradient(0, 10, s, s - 10);
-  g.addColorStop(0, 'rgba(255,255,255,0.0)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.12)');
-  g.addColorStop(1, 'rgba(0,0,0,0.16)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(8, 8, s - 16, s - 16, 20);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** Full 3×3 Rubik sticker-grid texture for the 5 side/back faces of every real 1:1:1 cube body! */
-function createSideGridTexture(palette: ReadonlyArray<[number, number, number]>, seedOffset: number): THREE.CanvasTexture {
-  const s = 192;
   const c = document.createElement('canvas');
   c.width = s;
   c.height = s;
@@ -146,55 +167,93 @@ function createSideGridTexture(palette: ReadonlyArray<[number, number, number]>,
   ctx.fillStyle = '#090a0e';
   ctx.fillRect(0, 0, s, s);
 
-  const cell = s / 3;
-  for (let r = 0; r < 3; r++) {
-    for (let col = 0; col < 3; col++) {
-      const idx = (r * 5 + col * 3 + seedOffset) % palette.length;
-      const [rr, gg, bb] = palette[idx];
-      ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
-      ctx.beginPath();
-      ctx.roundRect(col * cell + 5, r * cell + 5, cell - 10, cell - 10, 9);
-      ctx.fill();
-    }
-  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(7, 7, s - 14, s - 14, 18);
+  ctx.fill();
+
+  const g = ctx.createLinearGradient(0, 8, s, s - 8);
+  g.addColorStop(0, 'rgba(255,255,255,0.12)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.16)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.roundRect(7, 7, s - 14, s - 14, 18);
+  ctx.fill();
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function quantizeToRubik(opts: {
+/** Exact right-handed integer 90° rotation matching THREE.Quaternion.setFromAxisAngle(axis, dir * PI/2). */
+function rotateIntVec90(
+  x: number,
+  y: number,
+  z: number,
+  axis: 0 | 1 | 2,
+  dir: 1 | -1,
+): [number, number, number] {
+  if (axis === 0) return [x, -dir * z, dir * y];
+  if (axis === 1) return [dir * z, y, -dir * x];
+  return [-dir * y, dir * x, z];
+}
+
+function makeRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function generateBigCubeScramble(dim: number, moveCount: number): SliceMove[] {
+  const rng = makeRng(dim * 131 + moveCount * 977 + 2026);
+  const moves: SliceMove[] = [];
+  let prevAxis = -1;
+  for (let i = 0; i < moveCount; i++) {
+    let axis = Math.floor(rng() * 3) as 0 | 1 | 2;
+    if (axis === prevAxis) {
+      axis = ((axis + 1 + Math.floor(rng() * 2)) % 3) as 0 | 1 | 2;
+    }
+    prevAxis = axis;
+    const dir: 1 | -1 = rng() < 0.5 ? 1 : -1;
+    // Earlier scramble moves (= final solve moves!) use dramatic wide slabs & crisp outer turns;
+    // mix single slices + multi-layer slabs so the portrait breaks into iconic readable blocks!
+    const fromLow = rng() < 0.5;
+    const isWide = rng() < 0.62;
+    const maxSlab = Math.max(2, Math.floor(dim * 0.42));
+    const thickness = isWide ? 2 + Math.floor(rng() * (maxSlab - 1)) : 1;
+    const offset = rng() < 0.72 ? 0 : Math.floor(rng() * Math.max(1, Math.floor(dim * 0.28)));
+    const layerStart = fromLow
+      ? Math.min(dim - thickness, offset)
+      : Math.max(0, dim - thickness - offset);
+    const layerEnd = Math.min(dim - 1, layerStart + thickness - 1);
+    moves.push({ axis, layerStart, layerEnd, dir });
+  }
+  return moves;
+}
+
+function sampleFrontFaceColors(opts: {
   sourceCanvas: HTMLCanvasElement;
-  cubesX: number;
+  dim: number;
   paletteId: RubikPaletteId;
   ditherMethod: DitherMethod;
   ditherGrain: number;
   saturation: number;
-}): {
-  tilesX: number;
-  tilesY: number;
-  cubesX: number;
-  cubesY: number;
-  targetIdx: Uint8Array;
-  scrambledIdx: Uint8Array;
-  paletteRgb: Array<[number, number, number]>;
-} {
-  const aspect = opts.sourceCanvas.width / Math.max(1, opts.sourceCanvas.height);
-  const cubesX = Math.max(8, Math.min(26, Math.round(opts.cubesX)));
-  const cubesY = Math.max(8, Math.min(26, Math.round(cubesX / Math.max(0.45, Math.min(2.2, aspect)))));
-  const tilesX = cubesX * 3;
-  const tilesY = cubesY * 3;
-  const N = tilesX * tilesY;
-
+}): Uint8Array {
+  const N = opts.dim;
+  const total = N * N;
   const tmp = document.createElement('canvas');
-  tmp.width = tilesX;
-  tmp.height = tilesY;
+  tmp.width = N;
+  tmp.height = N;
   const tCtx = tmp.getContext('2d', { willReadFrequently: true })!;
-  tCtx.drawImage(opts.sourceCanvas, 0, 0, tilesX, tilesY);
-  const img = tCtx.getImageData(0, 0, tilesX, tilesY).data;
+  tCtx.drawImage(opts.sourceCanvas, 0, 0, N, N);
+  const img = tCtx.getImageData(0, 0, N, N).data;
 
-  const rgb = new Float32Array(N * 3);
   const sat = Math.max(0.6, Math.min(1.8, opts.saturation));
-  for (let i = 0; i < N; i++) {
+  const rgb = new Float32Array(total * 3);
+  for (let i = 0; i < total; i++) {
     const o = i * 4;
     const r = img[o];
     const g = img[o + 1];
@@ -205,67 +264,131 @@ function quantizeToRubik(opts: {
     rgb[i * 3 + 2] = Math.max(0, Math.min(255, lum + (b - lum) * sat));
   }
 
-  const palRgb = opts.paletteId === 'adaptive_6'
-    ? extractAdaptivePalette(rgb, N, 6)
-    : FIXED_PALETTES[opts.paletteId].map(hexToRgb);
+  const out = new Uint8Array(total * 3);
+  if (opts.paletteId === 'full_color') {
+    for (let i = 0; i < total * 3; i++) {
+      out[i] = Math.round(rgb[i]);
+    }
+    return out;
+  }
 
-  const targetIdx = quantizeRgbPalette({
+  const palRgb =
+    opts.paletteId === 'adaptive_6'
+      ? extractAdaptivePalette(rgb, total, 6)
+      : FIXED_PALETTES[opts.paletteId].map(hexToRgb);
+
+  const idx = quantizeRgbPalette({
     rgb,
-    width: tilesX,
-    height: tilesY,
+    width: N,
+    height: N,
     palette: palRgb,
     method: opts.ditherMethod,
     grainStrength: opts.ditherGrain,
   });
-
-  const scrambledIdx = new Uint8Array(N);
-  for (let y = 0; y < tilesY; y++) {
-    for (let x = 0; x < tilesX; x++) {
-      const i = y * tilesX + x;
-      scrambledIdx[i] = (x * 7 + y * 13 + targetIdx[i] * 3 + Math.floor((x * y) / 5)) % palRgb.length;
-    }
+  for (let i = 0; i < total; i++) {
+    const c = palRgb[idx[i]];
+    out[i * 3] = c[0];
+    out[i * 3 + 1] = c[1];
+    out[i * 3 + 2] = c[2];
   }
-
-  return { tilesX, tilesY, cubesX, cubesY, targetIdx, scrambledIdx, paletteRgb: palRgb };
+  return out;
 }
 
-function createRubikMosaicRenderer(): LabRendererHandle {
+function easeInOutQuart(t: number): number {
+  return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+}
+
+function createRubikCubeRenderer(): LabRendererHandle {
   let renderer: THREE.WebGLRenderer | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
   let envRT: THREE.WebGLRenderTarget | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
-  let rackGroup: THREE.Group | null = null;
-  let cubeBodyMesh: THREE.InstancedMesh | null = null;
-  let tileMesh: THREE.InstancedMesh | null = null;
-  let cubeGeo: THREE.BoxGeometry | null = null;
-  let cubeMats: THREE.Material[] = [];
-  let tileGeo: THREE.BoxGeometry | null = null;
-  let tileMat: THREE.MeshPhysicalMaterial | null = null;
+  let bodyMesh: THREE.InstancedMesh | null = null;
+  let stickerMesh: THREE.InstancedMesh | null = null;
+  let bodyGeo: THREE.BoxGeometry | null = null;
+  let bodyMat: THREE.MeshStandardMaterial | null = null;
+  let stickerGeo: THREE.BoxGeometry | null = null;
+  let stickerMat: THREE.MeshPhysicalMaterial | null = null;
   let stickerTex: THREE.CanvasTexture | null = null;
-  let sideTextures: THREE.CanvasTexture[] = [];
 
-  let tilesX = 0;
-  let tilesY = 0;
-  let cubesX = 0;
-  let cubesY = 0;
-  let targetIdx: Uint8Array = new Uint8Array(0);
-  let scrambledIdx: Uint8Array = new Uint8Array(0);
-  let paletteRgb: Array<[number, number, number]> = [];
-  let cubeBuildOrder: Float32Array = new Float32Array(0);
-  let cubeSolveOrder: Float32Array = new Float32Array(0);
-  let cubeTwistAxis: Uint8Array = new Uint8Array(0);
-  let cubeSize = 0.56;
-  let cubeGap = 0.024;
-  let worldW = 10;
-  let worldH = 10;
-  let lastClickBucket = -1;
+  let dim = 0;
+  let cubies: CubieState[] = [];
+  let stickers: StickerState[] = [];
+  let scrambleMoves: SliceMove[] = [];
+  let solveMoves: SliceMove[] = [];
+  let cachedSolveStep = -1;
+  let lastClickMove = -1;
+  let pitch = 0.25;
+  const cubeHalfSpan = 2.65;
 
-  const cubeMat4 = new THREE.Matrix4();
-  const cubeObj = new THREE.Object3D();
-  const localTileObj = new THREE.Object3D();
-  const worldTileMat4 = new THREE.Matrix4();
+  const posTmp = new THREE.Vector3();
+  const nrmTmp = new THREE.Vector3();
+  const quatTmp = new THREE.Quaternion();
+  const sliceQuat = new THREE.Quaternion();
+  const matTmp = new THREE.Matrix4();
+  const scaleBody = new THREE.Vector3(1, 1, 1);
+  const scaleSticker = new THREE.Vector3(1, 1, 1);
   const colorTmp = new THREE.Color();
+
+  const applyMoveInPlace = (m: SliceMove) => {
+    const hMin = 2 * m.layerStart - (dim - 1);
+    const hMax = 2 * m.layerEnd - (dim - 1);
+    const inSlice = new Uint8Array(cubies.length);
+    for (let i = 0; i < cubies.length; i++) {
+      const c = cubies[i];
+      const h = m.axis === 0 ? c.hx : m.axis === 1 ? c.hy : c.hz;
+      if (h >= hMin && h <= hMax) {
+        inSlice[i] = 1;
+        const [nhx, nhy, nhz] = rotateIntVec90(c.hx, c.hy, c.hz, m.axis, m.dir);
+        c.hx = nhx;
+        c.hy = nhy;
+        c.hz = nhz;
+      }
+    }
+    for (let i = 0; i < stickers.length; i++) {
+      const st = stickers[i];
+      if (!inSlice[st.cubieIdx]) continue;
+      const [nnx, nny, nnz] = rotateIntVec90(st.nx, st.ny, st.nz, m.axis, m.dir);
+      st.nx = nnx;
+      st.ny = nny;
+      st.nz = nnz;
+    }
+  };
+
+  const resetToSolved = () => {
+    for (let i = 0; i < cubies.length; i++) {
+      const c = cubies[i];
+      c.hx = c.hx0;
+      c.hy = c.hy0;
+      c.hz = c.hz0;
+    }
+    for (let i = 0; i < stickers.length; i++) {
+      const st = stickers[i];
+      st.nx = st.nx0;
+      st.ny = st.ny0;
+      st.nz = st.nz0;
+    }
+  };
+
+  const resetToScrambled = () => {
+    resetToSolved();
+    for (let i = 0; i < scrambleMoves.length; i++) {
+      applyMoveInPlace(scrambleMoves[i]);
+    }
+    cachedSolveStep = 0;
+  };
+
+  const seekSolveStep = (step: number) => {
+    const clamped = Math.max(0, Math.min(solveMoves.length, step));
+    if (cachedSolveStep < 0 || clamped < cachedSolveStep) {
+      resetToScrambled();
+    }
+    while (cachedSolveStep < clamped) {
+      applyMoveInPlace(solveMoves[cachedSolveStep]);
+      cachedSolveStep++;
+    }
+  };
 
   const ensureScene = (w: number, h: number) => {
     if (!renderer) {
@@ -278,7 +401,7 @@ function createRubikMosaicRenderer(): LabRendererHandle {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.06;
     }
     renderer.setSize(w, h, false);
     renderer.setPixelRatio(1);
@@ -286,227 +409,189 @@ function createRubikMosaicRenderer(): LabRendererHandle {
     if (!scene) {
       scene = new THREE.Scene();
       scene.background = new THREE.Color('#0c0e14');
-      camera = new THREE.PerspectiveCamera(35, w / Math.max(1, h), 0.1, 160);
+      camera = new THREE.PerspectiveCamera(34, w / Math.max(1, h), 0.1, 140);
 
       pmrem = new THREE.PMREMGenerator(renderer);
       envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.65;
+      scene.environmentIntensity = 0.72;
 
       scene.add(new THREE.HemisphereLight('#f8fafc', '#181c28', 0.95));
-      const key = new THREE.DirectionalLight('#fff8ed', 2.0);
-      key.position.set(11, 14, 18);
-      key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
-      key.shadow.camera.left = -12;
-      key.shadow.camera.right = 12;
-      key.shadow.camera.top = 12;
-      key.shadow.camera.bottom = -12;
-      key.shadow.bias = -0.0004;
+      const key = new THREE.DirectionalLight('#fff8ed', 2.05);
+      key.position.set(11, 13, 16);
       scene.add(key);
 
-      const rim = new THREE.DirectionalLight('#dbeafe', 0.72);
-      rim.position.set(-12, -5, 10);
+      const rim = new THREE.DirectionalLight('#dbeafe', 0.85);
+      rim.position.set(-12, -5, 11);
       scene.add(rim);
 
-      rackGroup = new THREE.Group();
-      scene.add(rackGroup);
+      const back = new THREE.DirectionalLight('#fce7f3', 0.45);
+      back.position.set(0, -10, -12);
+      scene.add(back);
     }
-
     if (camera) {
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
     }
   };
 
-  const rebuildRackFrame = () => {
-    if (!rackGroup) return;
-    const disposedMats = new Set<THREE.Material>();
-    while (rackGroup.children.length > 0) {
-      const ch = rackGroup.children[0] as THREE.Mesh;
-      ch.geometry?.dispose();
-      const mat = ch.material as THREE.Material | undefined;
-      if (mat && !disposedMats.has(mat)) {
-        disposedMats.add(mat);
-        mat.dispose();
-      }
-      rackGroup.remove(ch);
-    }
-
-    const pad = 0.28;
-    const fw = worldW + pad * 2;
-    const fh = worldH + pad * 2;
-    const backDepth = cubeSize * 1.15;
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#12151e',
-      roughness: 0.48,
-      metalness: 0.42,
-    });
-
-    // Rear backing plate holding the 3D cubes
-    const backMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.2), frameMat);
-    backMesh.position.z = -backDepth * 0.5 - 0.1;
-    backMesh.receiveShadow = true;
-    rackGroup.add(backMesh);
-
-    // 4 subtle anodized aluminum bezel rails around the mosaic perimeter
-    const railD = cubeSize * 0.72;
-    const railZ = -cubeSize * 0.22;
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(fw, pad, railD), frameMat);
-    topRail.position.set(0, fh * 0.5 - pad * 0.5, railZ);
-    const botRail = new THREE.Mesh(new THREE.BoxGeometry(fw, pad, railD), frameMat);
-    botRail.position.set(0, -fh * 0.5 + pad * 0.5, railZ);
-    const leftRail = new THREE.Mesh(new THREE.BoxGeometry(pad, fh, railD), frameMat);
-    leftRail.position.set(-fw * 0.5 + pad * 0.5, 0, railZ);
-    const rightRail = new THREE.Mesh(new THREE.BoxGeometry(pad, fh, railD), frameMat);
-    rightRail.position.set(fw * 0.5 - pad * 0.5, 0, railZ);
-    rackGroup.add(topRail, botRail, leftRail, rightRail);
-  };
-
   const rebuildMeshes = () => {
     if (!scene) return;
-    if (cubeBodyMesh) {
-      scene.remove(cubeBodyMesh);
-      cubeBodyMesh.dispose();
-      cubeBodyMesh = null;
+    if (bodyMesh) {
+      scene.remove(bodyMesh);
+      bodyMesh.dispose();
+      bodyMesh = null;
     }
-    if (tileMesh) {
-      scene.remove(tileMesh);
-      tileMesh.dispose();
-      tileMesh = null;
+    if (stickerMesh) {
+      scene.remove(stickerMesh);
+      stickerMesh.dispose();
+      stickerMesh = null;
     }
-    cubeGeo?.dispose();
-    tileGeo?.dispose();
-    for (const m of cubeMats) m.dispose();
-    cubeMats = [];
-    tileMat?.dispose();
-    stickerTex?.dispose();
-    for (const st of sideTextures) st.dispose();
-    sideTextures = [];
+    bodyGeo?.dispose();
+    bodyMat?.dispose();
+    stickerGeo?.dispose();
+    stickerMat?.dispose();
 
-    const totalCubes = cubesX * cubesY;
-    const totalTiles = tilesX * tilesY;
-    if (totalCubes === 0) return;
+    if (cubies.length === 0 || stickers.length === 0) return;
 
-    // ─── Layer 1: TRUE 1:1:1 FULL-DEPTH 3D RUBIK'S CUBES (side = depth = cubeSize!) ───
-    cubeGeo = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-    const blackCoreMat = new THREE.MeshPhysicalMaterial({
-      color: '#0a0b10',
-      roughness: 0.36,
-      metalness: 0.14,
-      clearcoat: 0.35,
+    if (!stickerTex) {
+      stickerTex = createStickerTileTexture();
+    }
+
+    bodyGeo = new THREE.BoxGeometry(pitch * 0.965, pitch * 0.965, pitch * 0.965);
+    bodyMat = new THREE.MeshStandardMaterial({
+      color: '#12151c',
+      roughness: 0.4,
+      metalness: 0.08,
     });
-    sideTextures = [0, 1, 2, 3, 4].map((seed) => createSideGridTexture(paletteRgb, seed * 2 + 1));
-    const sideMats = sideTextures.map(
-      (tex) =>
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          map: tex,
-          roughness: 0.22,
-          metalness: 0.06,
-          clearcoat: 0.65,
-          clearcoatRoughness: 0.16,
-        }),
-    );
-    // BoxGeometry face order: +X, -X, +Y, -Y, +Z (covered by live tiles!), -Z
-    cubeMats = [sideMats[0], sideMats[1], sideMats[2], sideMats[3], blackCoreMat, sideMats[4]];
-    cubeBodyMesh = new THREE.InstancedMesh(cubeGeo, cubeMats, totalCubes);
-    cubeBodyMesh.castShadow = totalCubes <= 400;
-    cubeBodyMesh.receiveShadow = true;
-    scene.add(cubeBodyMesh);
+    bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, cubies.length);
+    bodyMesh.frustumCulled = false;
+    scene.add(bodyMesh);
 
-    // ─── Layer 2: Glossy raised 3×3 front stickers mounted flush on each cube's +Z face ───
-    stickerTex = createStickerTileTexture();
-    const stickerStep = cubeSize / 3;
-    tileGeo = new THREE.BoxGeometry(stickerStep * 0.96, stickerStep * 0.96, cubeSize * 0.055);
-    tileMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
+    stickerGeo = new THREE.BoxGeometry(pitch * 0.9, pitch * 0.9, Math.max(0.012, pitch * 0.055));
+    stickerMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff',
       map: stickerTex,
-      roughness: 0.16,
-      metalness: 0.05,
+      roughness: 0.22,
+      metalness: 0.02,
       clearcoat: 0.72,
-      clearcoatRoughness: 0.12,
+      clearcoatRoughness: 0.14,
     });
-    tileMesh = new THREE.InstancedMesh(tileGeo, tileMat, totalTiles);
-    scene.add(tileMesh);
+    stickerMesh = new THREE.InstancedMesh(stickerGeo, stickerMat, stickers.length);
+    stickerMesh.frustumCulled = false;
+    for (let i = 0; i < stickers.length; i++) {
+      const st = stickers[i];
+      colorTmp.setRGB(st.r / 255, st.g / 255, st.b / 255, THREE.SRGBColorSpace);
+      stickerMesh.setColorAt(i, colorTmp);
+    }
+    if (stickerMesh.instanceColor) stickerMesh.instanceColor.needsUpdate = true;
+    scene.add(stickerMesh);
   };
 
   return {
-    getBaseDurationSec: (params, holdSec) => Math.max(12, Math.min(40, Number(params.activeDuration ?? 20))) + holdSec,
-    getSummaryMeta: () =>
-      cubesX > 0 ? `${cubesX}×${cubesY} (${(cubesX * cubesY).toLocaleString('en-US')} cubos 3D)` : 'Listo',
+    getBaseDurationSec: (params, holdSec) =>
+      Math.max(10, Math.min(40, Number(params.activeDuration ?? 22))) + holdSec,
+    getSummaryMeta: (params) => {
+      const n = dim || Math.round(Number(params.cubeDim ?? 22));
+      const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 30));
+      return `Cubo ${n}×${n}×${n} · ${m} giros`;
+    },
     getPhaseLabel: (prog, isReveal) => {
-      if (isReveal) return `${(cubesX * cubesY).toLocaleString('en-US')} cubos · 100%`;
-      if (prog < 0.28) return 'Apilando cubos 3D';
-      return `Resolviendo capas ${Math.round(prog * 100)}%`;
+      if (isReveal) return `Cubo ${dim}×${dim}×${dim} resuelto`;
+      return `Armando cubo ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
-      const q = quantizeToRubik({
+      const nextDim = Math.max(10, Math.min(32, Math.round(Number(params.cubeDim ?? 22))));
+      const moveCount = Math.max(14, Math.min(48, Math.round(Number(params.scrambleMoves ?? 30))));
+      const palId = (params.palette as RubikPaletteId) || 'full_color';
+      const ditherMethod = (params.ditherMethod as DitherMethod) || 'error_diffusion';
+      const ditherGrain = Number(params.ditherGrain ?? 0.42);
+      const saturation = Number(params.saturation ?? 1.12);
+
+      dim = nextDim;
+      pitch = (cubeHalfSpan * 2) / dim;
+      const frontRgb = sampleFrontFaceColors({
         sourceCanvas: ctx.processed.preparedCanvas,
-        cubesX: Number(params.cubesX ?? 18),
-        paletteId: ((params.palette as RubikPaletteId) || 'adaptive_6'),
-        ditherMethod: ((params.ditherMethod as DitherMethod) || 'error_diffusion'),
-        ditherGrain: Number(params.ditherGrain ?? 0.44),
-        saturation: Number(params.saturation ?? 1.18),
+        dim,
+        paletteId: palId,
+        ditherMethod,
+        ditherGrain,
+        saturation,
       });
-      tilesX = q.tilesX;
-      tilesY = q.tilesY;
-      cubesX = q.cubesX;
-      cubesY = q.cubesY;
-      targetIdx = q.targetIdx;
-      scrambledIdx = q.scrambledIdx;
-      paletteRgb = q.paletteRgb;
 
-      const orderMode = (params.order as RubikOrder) || 'cubes';
-      const totalCubes = cubesX * cubesY;
-      cubeBuildOrder = new Float32Array(totalCubes);
-      cubeSolveOrder = new Float32Array(totalCubes);
-      cubeTwistAxis = new Uint8Array(totalCubes);
+      cubies = [];
+      stickers = [];
+      const pushSticker = (
+        cubieIdx: number,
+        nx: number,
+        ny: number,
+        nz: number,
+        r: number,
+        g: number,
+        b: number,
+      ) => {
+        stickers.push({ cubieIdx, nx0: nx, ny0: ny, nz0: nz, nx, ny, nz, r, g, b });
+      };
 
-      for (let cy = 0; cy < cubesY; cy++) {
-        const v = cy / Math.max(1, cubesY - 1);
-        for (let cx = 0; cx < cubesX; cx++) {
-          const u = cx / Math.max(1, cubesX - 1);
-          const ci = cy * cubesX + cx;
-          const jitter = ((cx * 53 + cy * 97) % 19) / 190;
-          // Act 1: build bottom-up / left-right like assembling a physical mural rack!
-          cubeBuildOrder[ci] = Math.min(0.95, (1 - v) * 0.68 + u * 0.24 + jitter * 0.4);
-          cubeTwistAxis[ci] = (cx + cy) % 3;
+      for (let iy = 0; iy < dim; iy++) {
+        for (let ix = 0; ix < dim; ix++) {
+          for (let iz = 0; iz < dim; iz++) {
+            const onXMin = ix === 0;
+            const onXMax = ix === dim - 1;
+            const onYMin = iy === 0;
+            const onYMax = iy === dim - 1;
+            const onZMin = iz === 0;
+            const onZMax = iz === dim - 1;
+            if (!onXMin && !onXMax && !onYMin && !onYMax && !onZMin && !onZMax) {
+              continue; // hollow interior shell — zero wasted hidden geometry!
+            }
+            const cIdx = cubies.length;
+            const hx = 2 * ix - (dim - 1);
+            const hy = 2 * iy - (dim - 1);
+            const hz = 2 * iz - (dim - 1);
+            cubies.push({ hx0: hx, hy0: hy, hz0: hz, hx, hy, hz });
 
-          if (orderMode === 'diagonal') {
-            cubeSolveOrder[ci] = Math.min(0.95, u * 0.46 + v * 0.46 + jitter * 0.5);
-          } else if (orderMode === 'center_out') {
-            cubeSolveOrder[ci] = Math.min(0.95, Math.hypot(u - 0.5, v - 0.5) * 1.25 + jitter * 0.4);
-          } else if (orderMode === 'random') {
-            cubeSolveOrder[ci] = ((cx * 73 + cy * 137) % 100) / 108;
-          } else {
-            cubeSolveOrder[ci] = Math.min(0.95, v * 0.72 + u * 0.22 + jitter * 0.25);
+            if (onZMax) {
+              // Image row 0 = TOP (iy = dim - 1)
+              const imgRow = dim - 1 - iy;
+              const o = (imgRow * dim + ix) * 3;
+              pushSticker(cIdx, 0, 0, 1, frontRgb[o], frontRgb[o + 1], frontRgb[o + 2]);
+            }
+            if (onZMin) pushSticker(cIdx, 0, 0, -1, ...SIDE_FACE_COLORS[4]);
+            if (onYMax) pushSticker(cIdx, 0, 1, 0, ...SIDE_FACE_COLORS[0]);
+            if (onYMin) pushSticker(cIdx, 0, -1, 0, ...SIDE_FACE_COLORS[1]);
+            if (onXMax) pushSticker(cIdx, 1, 0, 0, ...SIDE_FACE_COLORS[2]);
+            if (onXMin) pushSticker(cIdx, -1, 0, 0, ...SIDE_FACE_COLORS[3]);
           }
         }
       }
 
-      const maxDim = Math.max(cubesX, cubesY);
-      const cellPitch = 10.2 / maxDim;
-      cubeGap = cellPitch * 0.055;
-      cubeSize = cellPitch - cubeGap;
-      worldW = cubesX * cellPitch;
-      worldH = cubesY * cellPitch;
+      scrambleMoves = generateBigCubeScramble(dim, moveCount);
+      solveMoves = scrambleMoves
+        .slice()
+        .reverse()
+        .map((m) => ({
+          axis: m.axis,
+          layerStart: m.layerStart,
+          layerEnd: m.layerEnd,
+          dir: (m.dir === 1 ? -1 : 1) as 1 | -1,
+        }));
+      cachedSolveStep = -1;
+      lastClickMove = -1;
 
       ensureScene(ctx.width, ctx.height);
-      rebuildRackFrame();
       rebuildMeshes();
-      lastClickBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      if (!ctx || cubesX === 0) {
-        return { eyebrowText: 'RUBIKMOSAIC 3D', headlineText: 'LISTO' };
+      if (!ctx || dim === 0 || cubies.length === 0) {
+        return { eyebrowText: 'RUBIKCUBE 3D', headlineText: 'LISTO' };
       }
+
       if (!renderer || !scene || !camera) {
         ensureScene(w, h);
-        rebuildRackFrame();
         rebuildMeshes();
       } else {
         if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
@@ -529,150 +614,142 @@ function createRubikMosaicRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const pitch = cubeSize + cubeGap;
-      const stickerStep = cubeSize / 3;
-      const totalCubes = cubesX * cubesY;
-      let solvedCubes = 0;
+      const totalMoves = solveMoves.length;
 
-      if (cubeBodyMesh && tileMesh) {
-        for (let cy = 0; cy < cubesY; cy++) {
-          const baseY = ((cubesY - 1) * 0.5 - cy) * pitch;
-          for (let cx = 0; cx < cubesX; cx++) {
-            const baseX = (cx - (cubesX - 1) * 0.5) * pitch;
-            const ci = cy * cubesX + cx;
+      let activeMove: SliceMove | null = null;
+      let moveShown = totalMoves;
+      let hMin = 0;
+      let hMax = 0;
+      let hasSliceRot = false;
 
-            // Act 1 (0 -> 0.28): Real 3D cubes fly in & snap into the rack!
-            const buildT = isPreview ? 1 : Math.max(0, Math.min(1, (rawP - cubeBuildOrder[ci] * 0.22) / 0.08));
-            const buildEase = 1 - Math.pow(1 - buildT, 3);
-            const dropZ = (1 - buildEase) * 4.5;
-            const dropScale = buildT <= 0.001 ? 0.0001 : Math.min(1, 0.35 + buildEase * 0.65);
-
-            // Act 2 (0.28 -> 0.86): Cube pops forward, twists mechanically in 3D, locks solved!
-            const solveLocal = isPreview
-              ? 1
-              : Math.max(0, Math.min(1, (rawP - (0.28 + cubeSolveOrder[ci] * 0.50)) / 0.11));
-            if (solveLocal >= 0.96) solvedCubes++;
-
-            const popZ = isPreview ? 0 : Math.sin(solveLocal * Math.PI) * cubeSize * 0.72;
-            // Mechanical speedcube 3-step snap rotation (2π full turn back to exact front face!)
-            let rotX = 0, rotY = 0, rotZ = 0;
-            if (!isPreview && solveLocal > 0 && solveLocal < 1) {
-              const turn = Math.pow(solveLocal, 0.85) * Math.PI * 2;
-              const axis = cubeTwistAxis[ci];
-              if (axis === 0) rotY = turn;
-              else if (axis === 1) rotX = turn;
-              else rotZ = Math.sin(solveLocal * Math.PI) * Math.PI * 0.5;
-            }
-            // Add slight wobble during arrival in Act 1
-            const arrivalTwist = (1 - buildEase) * 0.65;
-
-            cubeObj.position.set(baseX, baseY, dropZ + popZ);
-            cubeObj.rotation.set(rotX + arrivalTwist * 0.4, rotY + arrivalTwist * 0.6, rotZ);
-            cubeObj.scale.set(dropScale, dropScale, dropScale);
-            cubeObj.updateMatrix();
-            cubeMat4.copy(cubeObj.matrix);
-            cubeBodyMesh.setMatrixAt(ci, cubeMat4);
-
-            // Update the 9 glossy front stickers STRICTLY attached to this physical cube's +Z face!
-            const stageStep = isPreview ? 3 : Math.floor(solveLocal * 3);
-            for (let sy = 0; sy < 3; sy++) {
-              const ty = cy * 3 + sy;
-              for (let sx = 0; sx < 3; sx++) {
-                const tx = cx * 3 + sx;
-                const ti = ty * tilesX + tx;
-
-                localTileObj.position.set(
-                  (sx - 1) * stickerStep,
-                  (1 - sy) * stickerStep,
-                  cubeSize * 0.5 + cubeSize * 0.02,
-                );
-                localTileObj.rotation.set(0, 0, 0);
-                localTileObj.scale.set(1, 1, 1);
-                localTileObj.updateMatrix();
-                worldTileMat4.multiplyMatrices(cubeMat4, localTileObj.matrix);
-                tileMesh.setMatrixAt(ti, worldTileMat4);
-
-                let cIdx: number;
-                if (stageStep >= 2) {
-                  cIdx = targetIdx[ti];
-                } else if (stageStep === 1) {
-                  // Mid-solve cycling colors across real palette
-                  cIdx = (scrambledIdx[ti] + sx + sy * 2 + 1) % paletteRgb.length;
-                } else {
-                  cIdx = scrambledIdx[ti];
-                }
-                const rgb = paletteRgb[cIdx];
-                colorTmp.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
-                tileMesh.setColorAt(ti, colorTmp);
-              }
-            }
-          }
-        }
-        cubeBodyMesh.instanceMatrix.needsUpdate = true;
-        tileMesh.instanceMatrix.needsUpdate = true;
-        if (tileMesh.instanceColor) tileMesh.instanceColor.needsUpdate = true;
+      if (isPreview || rawP >= 0.999 || totalMoves === 0) {
+        seekSolveStep(totalMoves);
+        moveShown = totalMoves;
+      } else {
+        const floatIdx = rawP * totalMoves;
+        const stepIdx = Math.min(totalMoves - 1, Math.floor(floatIdx));
+        const localT = floatIdx - stepIdx;
+        seekSolveStep(stepIdx);
+        activeMove = solveMoves[stepIdx];
+        moveShown = stepIdx + (localT >= 0.5 ? 1 : 0);
+        const eased = easeInOutQuart(localT);
+        const theta = activeMove.dir * (Math.PI * 0.5) * eased;
+        sliceQuat.setFromAxisAngle(AXIS_VECS[activeMove.axis], theta);
+        hMin = 2 * activeMove.layerStart - (dim - 1);
+        hMax = 2 * activeMove.layerEnd - (dim - 1);
+        hasSliceRot = true;
       }
 
-      // Dramatic 3/4 gallery angle showing TRUE 1:1:1 cubic depth -> crisp frontal hero reveal!
+      const inActiveSlice = new Uint8Array(cubies.length);
+      if (bodyMesh) {
+        for (let i = 0; i < cubies.length; i++) {
+          const c = cubies[i];
+          posTmp.set(c.hx * 0.5 * pitch, c.hy * 0.5 * pitch, c.hz * 0.5 * pitch);
+          if (hasSliceRot && activeMove) {
+            const coord = activeMove.axis === 0 ? c.hx : activeMove.axis === 1 ? c.hy : c.hz;
+            if (coord >= hMin && coord <= hMax) {
+              inActiveSlice[i] = 1;
+              posTmp.applyQuaternion(sliceQuat);
+              matTmp.compose(posTmp, sliceQuat, scaleBody);
+              bodyMesh.setMatrixAt(i, matTmp);
+              continue;
+            }
+          }
+          quatTmp.identity();
+          matTmp.compose(posTmp, quatTmp, scaleBody);
+          bodyMesh.setMatrixAt(i, matTmp);
+        }
+        bodyMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      if (stickerMesh) {
+        const faceOff = pitch * 0.49;
+        for (let i = 0; i < stickers.length; i++) {
+          const st = stickers[i];
+          const c = cubies[st.cubieIdx];
+          nrmTmp.set(st.nx, st.ny, st.nz);
+          posTmp.set(
+            c.hx * 0.5 * pitch + st.nx * faceOff,
+            c.hy * 0.5 * pitch + st.ny * faceOff,
+            c.hz * 0.5 * pitch + st.nz * faceOff,
+          );
+          if (inActiveSlice[st.cubieIdx]) {
+            posTmp.applyQuaternion(sliceQuat);
+            nrmTmp.applyQuaternion(sliceQuat);
+            quatTmp.setFromUnitVectors(FRONT_NORMAL, nrmTmp);
+          } else {
+            quatTmp.setFromUnitVectors(FRONT_NORMAL, nrmTmp);
+          }
+          matTmp.compose(posTmp, quatTmp, scaleSticker);
+          stickerMesh.setMatrixAt(i, matTmp);
+        }
+        stickerMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // Dynamic 3/4 hero orbit during scramble/solve -> crisp square lock onto +Z portrait reveal!
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
       const aspect = w / Math.max(1, h);
-      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov ?? 36) * 0.5));
-      const safeW = isPortrait ? 0.78 : 0.72;
-      const safeH = isPortrait ? 0.54 : 0.62;
-      const dW = (worldW * 0.5) / (tanHalfFov * aspect * safeW);
-      const dH = (worldH * 0.5) / (tanHalfFov * safeH);
-      const fitDist = Math.max(dW, dH);
-      const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov ?? 34) * 0.5));
+      const diagRadius = cubeHalfSpan * 1.48;
+      const safeW = isPortrait ? 0.78 : 0.70;
+      const safeH = isPortrait ? 0.52 : 0.62;
+      const dW = diagRadius / (tanHalfFov * aspect * safeW);
+      const dH = diagRadius / (tanHalfFov * safeH);
+      const baseDist = Math.max(dW, dH) / Math.max(0.75, Math.min(1.4, camZoom));
 
-      let yaw = 0, camPitch = 0, dist = finalDist;
-      if (!isPreview && rawP < 0.28) {
-        const u = rawP / 0.28;
-        yaw = 0.72 - u * 0.14;
-        camPitch = -0.32 + u * 0.08;
-        dist = finalDist * 0.92;
-      } else if (!isPreview && rawP < 0.90) {
-        const u = (rawP - 0.28) / 0.62;
-        const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-        yaw = THREE.MathUtils.lerp(0.58, 0.0, e);
-        camPitch = THREE.MathUtils.lerp(-0.24, 0.0, e);
-        dist = THREE.MathUtils.lerp(finalDist * 0.94, finalDist, e);
+      let yaw = 0;
+      let elev = 0;
+      let dist = baseDist * 0.86;
+      if (isPreview) {
+        // Unmistakable solid 3D cube depth while keeping the entire portrait readable!
+        yaw = 0.34;
+        elev = 0.24;
+        dist = baseDist * 1.04;
+      } else if (rawP < 0.86) {
+        const u = rawP / 0.86;
+        // Graceful 3/4 sweep showing top, right, left, and front faces as layers click into place
+        yaw = Math.sin(u * Math.PI * 1.6 + 0.55) * 0.56;
+        elev = 0.36 + Math.cos(u * Math.PI * 1.2) * 0.14;
+        dist = baseDist * (1.08 - u * 0.08);
+      } else {
+        const u = (rawP - 0.86) / 0.14;
+        const e = 1 - Math.pow(1 - u, 3);
+        const startYaw = Math.sin(1.6 * Math.PI + 0.55) * 0.56;
+        const startElev = 0.36 + Math.cos(1.2 * Math.PI) * 0.14;
+        yaw = THREE.MathUtils.lerp(startYaw, 0.0, e);
+        elev = THREE.MathUtils.lerp(startElev, 0.0, e);
+        dist = THREE.MathUtils.lerp(baseDist * 1.0, baseDist * 0.86, e);
       }
 
-      camera!.position.set(
-        Math.sin(yaw) * Math.cos(camPitch) * dist,
-        Math.sin(camPitch) * dist,
-        Math.cos(yaw) * Math.cos(camPitch) * dist,
-      );
+      const cx = Math.sin(yaw) * Math.cos(elev) * dist;
+      const cy = Math.sin(elev) * dist;
+      const cz = Math.cos(yaw) * Math.cos(elev) * dist;
+      camera!.position.set(cx, cy, cz);
       camera!.lookAt(0, 0, 0);
+
       renderer!.render(scene!, camera!);
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `${solvedCubes.toLocaleString('en-US')} / ${totalCubes.toLocaleString('en-US')} CUBOS 3D`,
-        headlineText: isReveal
-          ? 'MOSAICO COMPLETADO'
-          : rawP < 0.28
-            ? 'ARMANDO PARED 3D'
-            : `${Math.round(rawP * 100)}% RESUELTO`,
+        eyebrowText: `${moveShown} / ${totalMoves} GIROS · ${dim}×${dim}×${dim}`,
+        headlineText: isReveal ? 'CUBO RESUELTO' : `${Math.round(rawP * 100)}% ARMADO`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
     onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
-      if (soundVol <= 1 || cubesX === 0) return;
+      if (soundVol <= 1 || solveMoves.length === 0) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
       if (curTime >= activeDur) return;
-      const prog = curTime / activeDur;
-      const density = prog < 0.28 ? 11 : 22;
-      const bucket = Math.floor(curTime * density);
-      if (bucket !== lastClickBucket) {
-        lastClickBucket = bucket;
+      const moveIdx = Math.floor((curTime / activeDur) * solveMoves.length);
+      if (moveIdx !== lastClickMove) {
+        lastClickMove = moveIdx;
         playSoftClick({
-          freq: (prog < 0.28 ? 380 : 520) + ((bucket * 127) % 340),
-          decaySec: 0.032,
-          gain: (soundVol / 100) * 0.04,
+          freq: 420 + ((moveIdx * 97) % 280),
+          decaySec: 0.036,
+          gain: (soundVol / 100) * 0.052,
           type: 'triangle',
         });
       }
@@ -683,8 +760,8 @@ function createRubikMosaicRenderer(): LabRendererHandle {
         durationSec,
         holdSec,
         soundVol,
-        baseHz: 480,
-        eventDensityPerSec: 18,
+        baseHz: 460,
+        eventDensityPerSec: 1.5,
         wave: 'triangle',
         chordBaseHz: 349.23,
       }),
@@ -693,7 +770,7 @@ function createRubikMosaicRenderer(): LabRendererHandle {
         disposeSceneAndRenderer({
           scene,
           renderer,
-          sharedTextures: [...(stickerTex ? [stickerTex] : []), ...sideTextures],
+          sharedTextures: stickerTex ? [stickerTex] : [],
         });
       }
       envRT?.dispose();
@@ -703,15 +780,13 @@ function createRubikMosaicRenderer(): LabRendererHandle {
       envRT = null;
       scene = null;
       camera = null;
-      rackGroup = null;
-      cubeBodyMesh = null;
-      tileMesh = null;
-      cubeGeo = null;
-      cubeMats = [];
-      tileGeo = null;
-      tileMat = null;
+      bodyMesh = null;
+      stickerMesh = null;
+      bodyGeo = null;
+      bodyMat = null;
+      stickerGeo = null;
+      stickerMat = null;
       stickerTex = null;
-      sideTextures = [];
     },
   };
 }
@@ -719,19 +794,19 @@ function createRubikMosaicRenderer(): LabRendererHandle {
 export const RUBIK_MOSAIC_LAB: LabDefinition = {
   id: 'rubikmosaic',
   studyId: 'rubikmosaic',
-  displayName: 'RubikMosaic 3D',
-  shortName: 'RubikMosaic',
-  badge: 'Cubos 3×3 Reales',
+  displayName: 'RubikCube 3D',
+  shortName: 'RubikCube',
+  badge: 'Cubo Gigante 3D',
   accent: '#ec4899',
-  emptyTitle: 'Espacio de trabajo RubikMosaic 3D',
+  emptyTitle: 'Espacio de trabajo RubikCube 3D',
   emptyDescription:
-    'Cubos Rubik 3×3 reales (1:1:1 de profundidad) con paleta adaptada a tu imagen (k-means 6 tonos) o WCA clásica. Se apilan en el bastidor y giran en 3D hasta completar el mural.',
-  generateLabel: 'Armar mural 3×3',
-  compareRightTitle: 'MURAL RUBIK 3D',
-  exportPrefix: 'rubikmosaic',
-  subjectNoun: 'mosaico de cubos',
-  defaultTopText: '¿RECONOCES\nEL MOSAICO?',
-  defaultWatermark: '@rubikmosaic.studio',
+    'Un solo cubo Rubik gigante N×N×N que inicia mezclado y se arma solo mediante giros reales de 90° por capas hasta revelar tu imagen en la cara frontal.',
+  generateLabel: 'Armar cubo 3D',
+  compareRightTitle: 'CUBO RESUELTO',
+  exportPrefix: 'rubikcube',
+  subjectNoun: 'cubo Rubik gigante',
+  defaultTopText: '¿RECONOCES\nEL CUBO?',
+  defaultWatermark: '@rubikcube.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#0c0e14',
   defaultFitMode: 'cover',
@@ -741,24 +816,33 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 72,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cubesX', 'palette', 'ditherMethod', 'ditherGrain', 'saturation', 'order', 'activeDuration'],
+  rebuildKeys: [
+    'cubeDim',
+    'scrambleMoves',
+    'palette',
+    'ditherMethod',
+    'ditherGrain',
+    'saturation',
+    'activeDuration',
+  ],
   defaultParams: {
-    cubesX: 18,
-    palette: 'adaptive_6',
+    cubeDim: 22,
+    scrambleMoves: 30,
+    palette: 'full_color',
     ditherMethod: 'error_diffusion',
-    ditherGrain: 0.44,
-    order: 'cubes',
-    saturation: 1.18,
-    activeDuration: 20,
+    ditherGrain: 0.42,
+    saturation: 1.12,
+    activeDuration: 22,
     camZoom: 1.0,
   },
   controls: [
     {
       kind: 'select',
       key: 'palette',
-      label: 'Paleta de stickers',
+      label: 'Paleta de la cara frontal',
       options: [
-        { value: 'adaptive_6', label: 'Adaptada a tu imagen (6 tonos k-means)' },
+        { value: 'full_color', label: 'Color real de la foto' },
+        { value: 'adaptive_6', label: 'Adaptada (6 tonos k-means)' },
         { value: 'wca_no_green', label: 'WCA sin Verde (ideal retratos)' },
         { value: 'wca_classic', label: 'Clásica WCA (6 colores)' },
         { value: 'high_contrast', label: 'Alto contraste (incluye Negro)' },
@@ -768,8 +852,9 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
     {
       kind: 'select',
       key: 'ditherMethod',
-      label: 'Algoritmo (Roman-/mosaic)',
+      label: 'Algoritmo Dither',
       options: DITHER_METHOD_OPTIONS,
+      visibleWhen: (p) => p.palette !== 'full_color',
     },
     {
       kind: 'slider',
@@ -779,32 +864,31 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       max: 1.0,
       step: 0.05,
       format: (v) => `${Math.round(v * 100)}%`,
-      visibleWhen: (p) => p.ditherMethod !== 'closest' && p.ditherMethod !== 'gradient',
+      visibleWhen: (p) =>
+        p.palette !== 'full_color' && p.ditherMethod !== 'closest' && p.ditherMethod !== 'gradient',
     },
     {
       kind: 'slider',
-      key: 'cubesX',
-      label: 'Cubos por fila (1:1:1)',
-      min: 8,
-      max: 24,
-      step: 1,
+      key: 'cubeDim',
+      label: 'Tamaño del cubo (N×N×N)',
+      min: 10,
+      max: 32,
+      step: 2,
+      format: (v) => `${v}×${v}×${v}`,
     },
     {
-      kind: 'select',
-      key: 'order',
-      label: 'Secuencia de giro',
-      options: [
-        { value: 'cubes', label: 'Fila por fila' },
-        { value: 'center_out', label: 'Centro hacia afuera' },
-        { value: 'diagonal', label: 'Ola diagonal' },
-        { value: 'random', label: 'Aleatorio' },
-      ],
+      kind: 'slider',
+      key: 'scrambleMoves',
+      label: 'Giros de mezcla',
+      min: 14,
+      max: 48,
+      step: 2,
     },
     {
       kind: 'slider',
       key: 'activeDuration',
       label: 'Duración animación',
-      min: 12,
+      min: 10,
       max: 40,
       step: 1,
       unit: 's',
@@ -828,5 +912,5 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       format: (v) => `${v.toFixed(2)}×`,
     },
   ],
-  createRenderer: createRubikMosaicRenderer,
+  createRenderer: createRubikCubeRenderer,
 };
