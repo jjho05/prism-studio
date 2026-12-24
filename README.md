@@ -95,24 +95,26 @@ Antes de entrar a cada laboratorio, este mapa resume de qué **rama o materia ma
 
 | Estudio | Disciplinas / Materias principales | Temas específicos aplicados |
 | :--- | :--- | :--- |
-| **01 · Fourier Studio** | Análisis Armónico · Análisis Complejo · Álgebra Lineal · Optimización Combinatoria | Series/DFT, Cooley–Tukey Radix-2, raíces en $\mathbb{C}$, Parseval, TSP voraz |
-| **02 · PixelCut 3D** | Combinatoria · Geometría Discreta · Topología ($S^1$) · Acústica / DSP | Subdivisión diádica $2^n$, Hermite, geodésicas $S^1$, filtro pasa-banda, *jitter* modular |
+| **01 · Fourier Studio** | Análisis Armónico · Análisis Complejo · Álgebra Lineal · Optimización Combinatoria | Series/DFT, Cooley–Tukey Radix-2, raíces en ℂ, Parseval, TSP voraz |
+| **02 · PixelCut 3D** | Combinatoria · Geometría Discreta · Topología en S¹ · Acústica / DSP | Subdivisión diádica 2ⁿ, Hermite, geodésicas S¹, filtro pasa-banda, *jitter* modular |
 | **03 · PaintStroke 3D** | Cálculo Multivariable · Álgebra Lineal Espectral · Geometría de Curvas · Probabilidad | Convolución, Sobel, tensor de estructura (autovectores), Bézier, PRNG `mulberry32` |
 | **04 · SoundFunc** | DSP · Análisis Numérico · Teoría Musical Matemática · Lenguajes Formales | YIN (CMND), Lagrange 3 pts, escala log `12-TET`, prior gaussiano, `piecewise`, AST |
-| **05 · MacroMural 3D** | Geometría Analítica · Geometría Proyectiva ($\mathbb{P}^3$) · Grupos de Lie ($\mathrm{SO}(2)$) | Gaussianas bivariadas, homografía/matriz `MVP` anamórfica, coordenadas esféricas |
-| **06 · StringArt** | Optimización Combinatoria · Teoría de Grafos · Geometría Discreta · Estadística | Greedy + tabú en $K_N$, Bresenham, *Matching Pursuit* discreto, kernel gaussiano |
+| **05 · MacroMural 3D** | Geometría Analítica · Geometría Proyectiva ℙ³ · Grupos de Lie SO(2) | Gaussianas bivariadas, matriz `MVP` anamórfica, coordenadas esféricas |
+| **06 · StringArt** | Optimización Combinatoria · Teoría de Grafos · Geometría Discreta · Estadística | Greedy + tabú en grafo completo `K_N`, Bresenham, *Matching Pursuit*, kernel gaussiano |
 | **07 · DiceMosaic 3D** | Geometría Analítica · Cálculo de Imágenes · Fotometría Lineal | Campos de distancia con signo (SDF), conjuntos de nivel, *unsharp mask*, cobertura óptica |
-| **08 · RubikMosaic 3D** | Álgebra Lineal Numérica · Estadística / ML · Geometría Computacional · $\mathrm{SO}(3)$ | Agrupamiento **k-means++**, celdas de Voronoi, tramado, rotaciones en ejes principales |
+| **08 · RubikMosaic 3D** | Álgebra Lineal Numérica · Estadística / ML · Geometría Computacional · SO(3) | Agrupamiento **k-means++**, celdas de Voronoi, tramado, rotaciones en ejes principales |
 | **09 · DominoMosaic 3D** | Física Matemática / Mecánica Clásica · Ecuaciones Diferenciales (EDO) | Péndulo invertido (aprox. acelerada), oscilador subamortiguado, divisor piramidal |
-| **10 · MatrixASCII** | Matemática Discreta · Teoría de Codificación · Geometría Conforme · DSP 2D | Biyección $\mathbb{Z}_2^8 \to$ Braille, ley de potencia, distorsión radial, RGB split |
+| **10 · MatrixASCII** | Matemática Discreta · Teoría de Codificación · Geometría Conforme · DSP 2D | Biyección `ℤ₂⁸ →` Braille, ley de potencia, distorsión radial, RGB split |
 | **11 · FluidReveal** | Física Matemática · Ecuaciones en Derivadas Parciales (EDP) · Álgebra Numérica | Navier–Stokes 2D, Helmholtz–Hodge, Poisson–Jacobi, confinamiento de vorticidad |
 
 Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y [`frontend/src/shared/imageFraming.ts`](./frontend/src/shared/imageFraming.ts).
 
 ### 1. Luminancia perceptual y transferencia de color
 
-> **Materia**: Colorimetría / Álgebra Lineal (combinaciones convexas) y Análisis Real (función a trozos).
-> **Tema específico**: Funcionales lineales de luminancia (`Rec. 601` / `Rec. 709`) y curva gamma electro-óptica IEC 61966-2-1.
+- **Materia**: Colorimetría / Álgebra Lineal (combinaciones convexas) y Análisis Real (función a trozos).
+- **Tema específico**: Funcionales lineales de luminancia (`Rec. 601` / `Rec. 709`) y curva gamma electro-óptica IEC 61966-2-1.
+
+Los tres coeficientes de luminancia forman una **combinación convexa** (suman `1.0`) que pondera la sensibilidad diferencial de los conos humanos (M > L > S): el ojo distingue más matices en verde (`58.7–71.5%`) que en rojo (`21.3–29.9%`) o azul (`7.2–11.4%`).
 
 - **Rec. 601** (empleada en `PaintStroke`, `StringArt`, `RubikMosaic` y `MatrixASCII`):
 
@@ -126,7 +128,7 @@ $$
 L_{709} = 0.2126\,R + 0.7152\,G + 0.0722\,B
 $$
 
-- **Transferencia lineal → sRGB (IEC 61966-2-1)** (`linearToSrgb`):
+- **Transferencia lineal → sRGB (IEC 61966-2-1)** (`linearToSrgb`): los monitores no responden de forma lineal al voltaje ni el ojo percibe la luz linealmente (ley de Weber–Fechner). La función une un tramo lineal cerca de cero (evita pendiente infinita en `c = 0`) con una ley de potencia `1 / 2.4` continua en `c = 0.0031308`:
 
 $$
 \mathrm{sRGB}(c) = \begin{cases}
@@ -137,38 +139,42 @@ $$
 
 ### 2. Distancia cromática perceptual *redmean*
 
-> **Materia**: Álgebra Lineal / Espacios Métricos.
-> **Tema específico**: Norma euclidiana ponderada dependiente de la media roja (*métrica redmean*).
+- **Materia**: Álgebra Lineal / Espacios Métricos.
+- **Tema específico**: Norma euclidiana ponderada dependiente de la media roja (*métrica redmean*).
 
-Para cuantizar tonos de piel y sombras sin el costo de convertir cada píxel a CIELAB, `pickClosestRgbIndex` minimiza la métrica ponderada *redmean*:
+En el cubo RGB estándar, dos tonos igualmente separados por distancia euclidiana pueden verse muy distintos para el ojo humano (especialmente en piel y sombras). *Redmean* aproxima la métrica perceptual de CIELAB manteniendo una evaluación algebraica directa en tres sumas y tres multiplicaciones:
 
 $$
 d^2(\mathbf{c}_1, \mathbf{c}_2) = \left(2 + \frac{\bar{r}}{256}\right)\Delta R^2 + 4\,\Delta G^2 + \left(2 + \frac{255 - \bar{r}}{256}\right)\Delta B^2, \qquad \bar{r} = \frac{R_1 + R_2}{2}
 $$
 
+Cuando los colores tienen poca componente roja (`r̄ ≈ 0`), el peso en azul sube a `~3.0` y el rojo baja a `2.0`; cuando son cálidos (`r̄ ≈ 255`), se invierte. El canal verde domina siempre con peso `4.0`.
+
 ### 3. Recorte automático de fondo por *flood-fill* (`imageFraming.ts`)
 
-> **Materia**: Teoría de Grafos y Geometría Discreta (malla $\mathbb{Z}^2$ con vecindad-4).
-> **Tema específico**: Búsqueda en anchura (**BFS**) por bola euclidiana en $\mathbb{R}^3$ (espacio RGB).
+- **Materia**: Teoría de Grafos y Geometría Discreta (malla entera `ℤ²` con vecindad-4).
+- **Tema específico**: Búsqueda en anchura (**BFS**) por bola euclidiana en `ℝ³` (espacio RGB).
 
-1. **Recorte de márgenes transparentes**: elimina filas/columnas perimetrales donde $\alpha \le 12$.
-2. **Detección automática de fondo**: muestrea las 4 esquinas y borde perimetral buscando coincidencias con radio euclidiano RGB $\|\mathbf{c}_1 - \mathbf{c}_2\|_2 < 24$.
-3. **Flood-fill exterior (y huecos opcionales)**: expande desde el borde (o semillas del cuentagotas) aceptando píxeles que cumplen:
+La imagen se modela como un grafo no dirigido donde cada píxel es un vértice conectado a sus 4 vecinos ortogonales (arriba, abajo, izquierda, derecha). Dos vértices pertenecen a la misma componente de fondo si el color del píxel cae dentro de la bola cerrada de radio `τ` centrada en el color semilla `(R₀, G₀, B₀)`:
 
 $$
 (R - R_0)^2 + (G - G_0)^2 + (B - B_0)^2 \le \tau^2, \qquad \tau = \max(8,\, \mathrm{bgTol})
 $$
 
+1. **Recorte de márgenes transparentes**: elimina filas/columnas perimetrales donde `α ≤ 12`.
+2. **Detección automática de fondo**: muestrea las 4 esquinas y borde perimetral buscando coincidencias con radio euclidiano RGB `‖c₁ − c₂‖₂ < 24`.
+3. **Expansión BFS** (con aceleración Rust/WASM `bg_flood_fill`, `1.88×`): recorre una sola vez cada vértice (`O(W · H)`) en tiempo y memoria. En modo `remove_holes`, también evalúa semillas interiores capturadas con cuentagotas.
+
 ### 4. Los 5 algoritmos de cuantización y tramado (`dither.ts`)
 
-> **Materia**: Análisis Numérico, Procesamiento Digital de Imágenes y Teoría de Aproximación.
-> **Tema específico**: Cuantización vectorial, *halftoning* ordenado con matrices umbral recursivas (**Bayer**) y difusión discreta de error (kernels causales 2D).
+- **Materia**: Análisis Numérico, Procesamiento Digital de Imágenes y Teoría de Aproximación.
+- **Tema específico**: Cuantización vectorial, *halftoning* ordenado con matrices umbral recursivas (**Bayer**) y difusión discreta de error (kernels causales 2D).
 
-Compartidos entre `DiceMosaic 3D`, `RubikMosaic 3D` y el efecto `Dither` de `MatrixASCII`:
+Al reducir una fotografía de `16.7 millones` de colores a una paleta discreta de `k = 6–12` tonos aparecen bandas artificiales (*posterización*). El tramado (*dithering*) sustituye el error de cuantización de cada píxel por modulación espacial de alta frecuencia que el ojo promedia localmente (filtro pasa-bajas retinal). Compartidos entre `DiceMosaic 3D`, `RubikMosaic 3D` y el efecto `Dither` de `MatrixASCII`:
 
-1. **Color más cercano (`closest`)**: proyección directa $\arg\min_i d^2(\mathbf{c}, \mathbf{p}_i)$ sin propagación de residuo.
-2. **Gradiente tonal (`gradient`)**: ordena la paleta por $L_{601}$, normaliza la luminancia entre percentiles `p04` y `p96`, y mapea uniformemente al índice $\lfloor t \cdot k \rfloor$.
-3. **Tramado ordenado Bayer `4×4` (`ordered`)**: agrega un umbral periódico $b(x,y) = (M_{x\bmod 4,\,y\bmod 4} - 8.5)\cdot\rho$ con $\rho = 1.4 + 4.2\,g$ (`g` = `grainStrength`):
+1. **Color más cercano (`closest`)**: proyección directa al índice `i` que minimiza `d²(c, pᵢ)` sin propagar residuo.
+2. **Gradiente tonal (`gradient`)**: ordena la paleta por `L₆₀₁`, normaliza la luminancia entre percentiles `p04` y `p96` (elimina *outliers* de ruido extremo) y mapea uniformemente al índice `⌊t · k⌋`.
+3. **Tramado ordenado Bayer `4×4` (`ordered`)**: matriz umbral periódica sin propagación de estado (paralelizable por píxel). Suma `b(x,y) = (M[x mod 4, y mod 4] − 8.5) · ρ` con `ρ = 1.4 + 4.2 · g`:
 
 $$
 M_{4\times 4} = \begin{bmatrix}
@@ -179,19 +185,19 @@ M_{4\times 4} = \begin{bmatrix}
 \end{bmatrix}
 $$
 
-4. **Difusión Floyd-Steinberg (`error_diffusion`)**: propaga el vector de error $\mathbf{e} = \mathbf{c} - \mathbf{p}_{\text{best}}$ escalado por `ratio` $= 0.024 + 0.036\,g$ (en la variante clásica $\frac{1}{16} = 0.0625$):
+4. **Difusión Floyd–Steinberg (`error_diffusion`)**: algoritmo causal en orden de barrido que conserva la energía total del error (`7 + 3 + 5 + 1 = 16`, factor clásico `1/16 = 0.0625`; en la suite escalado por `ratio = 0.024 + 0.036 · g` para regular grano):
 
 $$
-K_{\mathrm{FS}} = \text{ratio} \cdot \begin{bmatrix}
+K_{\mathrm{FS}} = \mathrm{ratio} \cdot \begin{bmatrix}
 \cdot & \star & 7 \\
 3 & 5 & 1
 \end{bmatrix}
 $$
 
-5. **Difusión Atkinson (`atkinson`)**: distribuye el residuo en 6 vecinos (`ratio` $= 0.08 + 0.075\,g$; en la variante clásica $\frac{1}{8} = 0.125$, disipando $\frac{2}{8}$ para mantener blancos y negros limpios):
+5. **Difusión Atkinson (`atkinson`)**: distribuye solo `6/8` del residuo en 6 vecinos (`ratio = 0.08 + 0.075 · g`; variante clásica `1/8 = 0.125`) y descarta deliberadamente `2/8` para evitar saturación en zonas muy claras u oscuras:
 
 $$
-K_{\mathrm{Atk}} = \text{ratio} \cdot \begin{bmatrix}
+K_{\mathrm{Atk}} = \mathrm{ratio} \cdot \begin{bmatrix}
 \cdot & \star & 1 & 1 \\
 1 & 1 & 1 & \cdot \\
 \cdot & 1 & \cdot & \cdot
@@ -200,16 +206,16 @@ $$
 
 ### 5. Curvas de interpolación y ángulos mínimos
 
-> **Materia**: Cálculo / Análisis Numérico y Topología Diferencial elemental.
-> **Tema específico**: Polinomios cúbicos de Hermite con derivada nula en extremos ($s'(0)=s'(1)=0$) y distancia geodésica en el grupo circular $S^1 = \mathbb{R}/2\pi\mathbb{Z}$.
+- **Materia**: Cálculo / Análisis Numérico y Topología Diferencial elemental.
+- **Tema específico**: Polinomios cúbicos de Hermite con derivada nula en extremos (`s'(0) = s'(1) = 0`) y distancia geodésica en el grupo circular `S¹ = ℝ / 2πℤ`.
 
-- **Smoothstep cúbico de Hermite** (cuchillo 3D, cámaras, shaders):
+- **Smoothstep cúbico de Hermite** (cuchillo 3D, cámaras, shaders): único polinomio cúbico que cumple `s(0) = 0`, `s(1) = 1`, `s'(0) = 0` y `s'(1) = 0`, logrando arranques y frenados suaves (clase `C¹`):
 
 $$
 s(t) = t^2(3 - 2t), \qquad t = \mathrm{clamp}(x,\, 0,\, 1)
 $$
 
-- **Geodésica angular mínima en $S^1$** (evita giros de `350°` en lugar de `-10°`):
+- **Geodésica angular mínima en `S¹`**: interpolar linealmente entre `355°` y `5°` produciría una vuelta entera de `-350°`. Reducir la diferencia al intervalo `[-π, π]` selecciona siempre el arco más corto (`+10°`):
 
 $$
 \Delta\theta = \big((\theta_b - \theta_a + \pi) \bmod 2\pi\big) - \pi, \qquad \theta(t) = \theta_a + s(t)\,\Delta\theta
@@ -247,46 +253,56 @@ flowchart LR
     F --> G["Epiciclos 2D / Ondas 1D + Audio"]
 ```
 
-**Cómo funciona por dentro**
-Extrae contornos cerrados desde la imagen, los encadena con heurística voraz *Traveling Salesperson Problem* (**TSP**) eligiendo si conviene invertir cada segmento, remuestrea a una longitud potencia de 2 ($N = 2^m$; hasta `8,192` muestras en modo denso) y ejecuta una **FFT compleja iterativa in-place** (`fftRadix2`) con permutación *bit-reversal*. Reconstruye la figura sumando epiciclos rotatorios ordenados por amplitud descendente, o bien proyecta series 1D en el modo **Ondas de señal**.
+#### Cómo funciona por dentro
 
-**Fundamento matemático — Serie 2D y mariposa Cooley-Tukey** ([`fourierMath.ts`](./frontend/src/studies/fourier/engine/fourierMath.ts))
+Extrae contornos cerrados desde la imagen (recorte de fondo + detector de bordes con histéresis), los encadena con heurística voraz *Traveling Salesperson Problem* (**TSP**) eligiendo si conviene invertir la dirección de cada segmento, remuestrea por longitud de arco a una potencia de 2 (`N = 2ᵐ`; hasta `8,192` muestras en modo denso) y ejecuta una **FFT compleja iterativa in-place** (`fftRadix2`) acelerada en Rust/WASM (`2.61×`). La animación reconstruye la silueta sumando epiciclos rotatorios ordenados por amplitud descendente en modo progresivo (`2–5` etapas) o simultáneo, y también ofrece un modo de **Ondas de señal 1D**.
 
-> **Disciplinas**: Análisis Matemático (Análisis Armónico) · Análisis Complejo · Álgebra Lineal · Análisis Numérico · Optimización Combinatoria / Teoría de Grafos.
-> **Temas específicos**: Transformada Discreta de Fourier (**DFT**), factorización *divide-and-conquer* de **Cooley–Tukey (Radix-2)** con permutación *bit-reversal*, raíces primitivas de la unidad en $\mathbb{C}$, base ortonormal en $\mathbb{C}^N$, **teorema de Parseval** y heurística voraz para el Problema del Agente Viajero (**TSP**).
-> **De dónde viene**: en $\mathbb{C}^N$, los vectores exponenciales $\{e^{i 2\pi k n / N}\}_{k=0}^{N-1}$ forman una base ortogonal. Descomponer el contorno cerrado en sus coeficientes $c_k$ equivale a proyectar la curva como producto interno sobre cada armónico; en el plano complejo cada término $c_k e^{ikt}$ es literalmente un vector que gira a velocidad angular $k$ (un epiciclo). La factorización Radix-2 parte una DFT de tamaño $N$ en dos mitades pares/impares, bajando el costo de $O(N^2)$ a $O(N\log N)$.
+#### Fundamento matemático — Serie 2D y mariposa Cooley–Tukey ([`fourierMath.ts`](./frontend/src/studies/fourier/engine/fourierMath.ts))
 
-Las muestras se representan en $\mathbb{C}$ como $z_n = x_n + i y_n$. La DFT discreta se factoriza en pasos de longitud $L = 2, 4, \dots, N$ con raíz primitiva $W_L = e^{\pm i 2\pi / L}$:
+- **Disciplinas / Materias**: Análisis Matemático (Análisis Armónico) · Análisis Complejo · Álgebra Lineal · Análisis Numérico · Optimización Combinatoria / Teoría de Grafos.
+- **Temas específicos**: Transformada Discreta de Fourier (**DFT**), factorización *divide-and-conquer* de **Cooley–Tukey (Radix-2)** con permutación *bit-reversal*, raíces primitivas de la unidad en `ℂ`, producto interno y base ortogonal en `ℂᴺ`, **teorema de Parseval** y heurística voraz para el Problema del Agente Viajero (**TSP**).
+
+**De dónde viene y por qué funciona**: en el espacio vectorial complejo `ℂᴺ`, las exponenciales discretas `e^(i 2π k n / N)` constituyen una **base ortogonal**. Calcular el coeficiente `c_k` equivale exactamente a proyectar el contorno cerrado `z_n = x_n + i y_n` sobre el `k`-ésimo vector de esa base mediante producto interno. En el plano complejo, multiplicar por `e^(i k t)` rota el vector `c_k` a velocidad angular `k` sin cambiar su longitud: de ahí nacen los **epiciclos** encadenados punta con cola.
+
+La factorización **Cooley–Tukey Radix-2** divide recursivamente una DFT de tamaño `N` en subproblemas pares e impares, reduciendo el costo aritmético de `O(N²)` (`~67 millones` de operaciones para `N = 8,192`) a `O(N log₂ N)` (`~106 mil` operaciones). Cada *mariposa* combina dos entradas con la raíz primitiva `W_L = e^(± i 2π / L)`:
 
 $$
 u = X[i+j], \qquad v = W_L^j \cdot X[i+j+L/2], \qquad \begin{cases} X[i+j] \leftarrow u + v \\ X[i+j+L/2] \leftarrow u - v \end{cases}
 $$
 
-Al normalizar por $N$ y doblar índices a frecuencias centradas $k \in [-N/2,\, N/2]$:
+Al normalizar por `N` y doblar los índices a frecuencias centradas `k ∈ [-N/2, N/2]` (las frecuencias altas positivas y negativas representan giros en sentido antihorario y horario respectivamente):
 
 $$
 c_k = \frac{1}{N}\sum_{n=0}^{N-1} z_n\,e^{-i\,\frac{2\pi k n}{N}}, \qquad |c_k| = \sqrt{\Re(c_k)^2 + \Im(c_k)^2}, \qquad \phi_k = \mathrm{atan2}\!\big(\Im(c_k),\,\Re(c_k)\big)
 $$
 
-Separando el offset DC ($c_0$) y reteniendo el subconjunto $K$ de armónicos AC de mayor magnitud, la **fidelidad energética** (teorema de Parseval) y la trayectoria parcial son:
+Separando la componente continua DC (`c₀`, centroide geométrico del contorno) y reteniendo el subconjunto `K` de armónicos AC de mayor magnitud, la **fidelidad energética** —respaldada por la **identidad de Parseval**, que conserva la norma `L²` al cambiar de base temporal a frecuencial— y la reconstrucción parcial son:
 
 $$
 E_{\text{retenida}}(\%) = \frac{\sum_{k \in K} |c_k|^2}{\sum_{k \neq 0} |c_k|^2} \times 100, \qquad z(t) = c_0 + \sum_{k \in K} c_k\,e^{i k t}
 $$
 
-En el encadenamiento **TSP**, se invierte un contorno solo cuando $\mathrm{costFlip} + 0.25 < \mathrm{costKeep}$ (histéresis de `0.25 px` que estabiliza las uniones).
+**Variables y compromisos numéricos:**
 
-**Fundamento matemático — Las 5 series de Fourier 1D exactas** ([`waveRenderer.ts`](./frontend/src/studies/fourier/engine/waveRenderer.ts))
-Estas formas clásicas provienen de la **expansión en serie trigonométrica de funciones periódicas** ($f \in L^2[-\pi,\pi]$): la rapidez con que decaen los coeficientes refleja la regularidad de la señal — las funciones con discontinuidades de salto (*cuadrada*, *sierra*, *pulsos*) decaen como $O(1/k)$ y exhiben el **fenómeno de Gibbs**, mientras que las continuas con esquina (*triangular*, *senoidal rectificada*) decaen como $O(1/k^2)$ y convergen más suave.
+| Elemento | Rol matemático | Detalle / caso límite en el motor |
+| :--- | :--- | :--- |
+| `c₀` | Offset DC (promedio) | Fija el anclaje central de la figura; se excluye del denominador de energía AC |
+| `|c_k|, φ_k` | Radio y fase del epiciclo `k` | Se ordenan por amplitud descendente para que los rasgos grandes aparezcan primero |
+| Histéresis TSP | `costFlip + 0.25 < costKeep` | Evita alternar inversiones inestables en segmentos simétricos |
+| `fft_radix2` | Núcleo `f64` en Rust/WASM | Precisión doble IEEE-754; error inverso medido `< 1e-11` |
 
-| Señal | Fórmula exacta implementada en `buildWaveHarmonics` |
-| :--- | :--- |
-| **Onda cuadrada** | $f(t) = \dfrac{4}{\pi}\displaystyle\sum_{m=1}^{N}\frac{\sin\!\big((2m-1)t\big)}{2m-1}$ |
-| **Diente de sierra** | $f(t) = \dfrac{2}{\pi}\displaystyle\sum_{k=1}^{N}\frac{(-1)^{k+1}}{k}\sin(kt)$ |
-| **Onda triangular** | $f(t) = \dfrac{8}{\pi^2}\displaystyle\sum_{m=1}^{N}\frac{(-1)^{m+1}}{(2m-1)^2}\sin\!\big((2m-1)t\big)$ |
-| **Tren de pulsos** ($D = 0.24$) | $f(t) = \displaystyle\sum_{k=1}^{N}\frac{2}{k\pi}\sin(k\pi D)\cos(kt)$ |
-| **Senoidal rectificada** | $f(t) = \dfrac{2}{\pi} - \dfrac{4}{\pi}\displaystyle\sum_{k=1}^{N}\frac{\cos(2kt)}{4k^2 - 1}$ |
-| **Señal de imagen 2D** | Toma los $N$ armónicos AC dominantes de `imageArms[0]` normalizados a la suma de los 4 mayores |
+#### Fundamento matemático — Las 5 series de Fourier 1D exactas ([`waveRenderer.ts`](./frontend/src/studies/fourier/engine/waveRenderer.ts))
+
+En el modo **Ondas de señal**, las curvas salen de la **expansión en serie trigonométrica de funciones periódicas** en `L²[-π, π]`. La tasa de decaimiento de los coeficientes depende directamente de la **suavidad (regularidad)** de la señal: las ondas con saltos discontinuos (*cuadrada*, *sierra*, *pulsos*) decaen lentamente como `O(1/k)` y muestran el clásico sobreimpulso de `~9%` (**fenómeno de Gibbs**); las ondas continuas con derivada discontinua en esquinas (*triangular*, *senoidal rectificada*) decaen como `O(1/k²)` y convergen mucho más rápido.
+
+| Señal | Fórmula exacta implementada en `buildWaveHarmonics` | Decaimiento |
+| :--- | :--- | :---: |
+| **Onda cuadrada** | $f(t) = \dfrac{4}{\pi}\displaystyle\sum_{m=1}^{N}\frac{\sin\!\big((2m-1)t\big)}{2m-1}$ | `O(1/k)` (Gibbs) |
+| **Diente de sierra** | $f(t) = \dfrac{2}{\pi}\displaystyle\sum_{k=1}^{N}\frac{(-1)^{k+1}}{k}\sin(kt)$ | `O(1/k)` (Gibbs) |
+| **Onda triangular** | $f(t) = \dfrac{8}{\pi^2}\displaystyle\sum_{m=1}^{N}\frac{(-1)^{m+1}}{(2m-1)^2}\sin\!\big((2m-1)t\big)$ | `O(1/k²)` |
+| **Tren de pulsos** (`D = 0.24`) | $f(t) = \displaystyle\sum_{k=1}^{N}\frac{2}{k\pi}\sin(k\pi D)\cos(kt)$ | `O(1/k)` (Gibbs) |
+| **Senoidal rectificada** | $f(t) = \dfrac{2}{\pi} - \dfrac{4}{\pi}\displaystyle\sum_{k=1}^{N}\frac{\cos(2kt)}{4k^2 - 1}$ | `O(1/k²)` |
+| **Señal de imagen 2D** | Toma los `N` armónicos AC dominantes de `imageArms[0]` normalizados a la suma de los 4 mayores | Empírico |
 
 **Parámetros y rangos reales**
 - `traceMode`: `single` (1 trazo TSP, hasta `8,192` pasos) o multibrazo (`2–48` brazos).
@@ -312,22 +328,24 @@ Estas formas clásicas provienen de la **expansión en serie trigonométrica de 
 
 <img src="./docs/screenshots/lab-pixelcut.jpg" alt="PixelCut 3D completado sobre fotografía real de tigre de Bengala con 254 cortes y 16,384 píxeles en mesa de jardín" width="100%" />
 
-**Cómo funciona por dentro**
-Posiciona la imagen sobre un bloque 3D y lo subdivide ronda por ronda alternando cortes en los ejes $X$ y $Z$ con un cuchillo animado. Cada ronda duplica la cantidad de bloques visibles (`1 → 2 → 4 → 8 → … → 16,384`) promediando el color de cada celda, acompañado por síntesis acústica ASMR disparada en el instante exacto de impacto (`34%` de cada corte).
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`timelinePlanner.ts`](./frontend/src/studies/pixelcut/engine/timelinePlanner.ts) y [`audioSynth.ts`](./frontend/src/studies/pixelcut/engine/audioSynth.ts))
+Posiciona la fotografía sobre un bloque sólido 3D y lo subdivide ronda por ronda alternando planos de corte en los ejes `X` y `Z` mediante un cuchillo animado en `Three.js`. Cada ronda duplica la resolución visible (`1 → 2 → 4 → 8 → … → 16,384` bloques), promediando el color RGB real de cada subcelda, mientras un motor **Web Audio** dispara golpes ASMR sincronizados exactamente en el `34%` de cada corte (instante de impacto contra la mesa). Al final la cámara hace un acercamiento suave y centra el mosaico para el *reveal*.
 
-> **Disciplinas**: Combinatoria y Geometría Discreta · Cálculo (interpolación suave) · Topología elemental ($S^1$) · Acústica / Procesamiento Digital de Señales (**DSP**) · Aritmética Modular.
-> **Temas específicos**: Particionamiento binario diádico en potencias de 2, invariante combinatoria de cortes ortogonales, interpolación cúbica de Hermite, camino más corto en $S^1$, síntesis sustractiva de ruido blanco con filtro pasa-banda exponencial y *jitter* determinista en $\mathbb{Z}/16\mathbb{Z}$.
-> **De dónde viene**: por inducción sobre los ejes $X$ y $Z$, alcanzar $W = 2^a$ columnas y $H = 2^b$ filas exige exactamente $W - 1$ cortes en $X$ y $H - 1$ en $Z$, sin importar en qué orden se alternen. En audio, el barrido del filtro pasa-banda modela la fricción espectral del corte y el seno grave amortiguado aproxima la respuesta al impulso de un golpe sobre madera.
+#### Fundamento matemático ([`timelinePlanner.ts`](./frontend/src/studies/pixelcut/engine/timelinePlanner.ts) y [`audioSynth.ts`](./frontend/src/studies/pixelcut/engine/audioSynth.ts))
 
-Para una malla de $W \times H$ píxeles físicos ($W = 2^a$, $H = 2^b$), el conteo de bloques y el número exacto de cortes planos es:
+- **Disciplinas / Materias**: Combinatoria y Geometría Discreta · Cálculo (interpolación cúbica) · Topología elemental en `S¹` · Acústica y Procesamiento Digital de Señales (**DSP**) · Teoría de Números (aritmética modular).
+- **Temas específicos**: Particionamiento binario diádico (`2ᵃ × 2ᵇ`), invariante combinatoria de cortes ortogonales en el plano, interpolación de **Hermite**, geodésica angular mínima en `S¹`, filtros digitales pasa-banda (*biquad*), síntesis sustractiva de ruido blanco y *pitch jitter* en `ℤ/16ℤ`.
+
+**De dónde viene y por qué funciona**: si se parte un rectángulo mediante cortes rectos completos paralelos a los ejes, cada corte sobre `X` incrementa en `+1` el número de columnas y cada corte sobre `Z` incrementa en `+1` el número de filas. Por inducción matemática, llegar a una grilla diádica de `W = 2ᵃ` por `H = 2ᵇ` celdas requiere **exactamente** `C(W, H) = (W − 1) + (H − 1)` cortes, con independencia del orden en que se alternen las rondas:
 
 $$
 P = W \cdot H = 2^{a+b}, \qquad C(W, H) = (W - 1) + (H - 1), \qquad R = a + b \text{ rondas}
 $$
 
-| Objetivo | Cuadrícula ($W \times H$) | Rondas ($2^r$) | Cortes exactos $C(W,H)$ |
+**Ejemplo comprobable**: para el máximo `16,384 px` (`128 × 128`, es decir `a = 7, b = 7`), el total es `R = 14` rondas de duplicación y `C = (128 − 1) + (128 − 1) = 254` cortes exactos — el mismo número que muestra el contador en vivo (`254 CUTS`).
+
+| Objetivo | Cuadrícula (`W × H`) | Rondas (`2ʳ`) | Cortes exactos `C(W,H)` |
 | :---: | :---: | :---: | :---: |
 | `64 px` | `8 × 8` | `6` | `14` |
 | `128 px` | `16 × 8` | `7` | `22` |
@@ -339,10 +357,12 @@ $$
 | `8,192 px` | `128 × 64` | `13` | `190` |
 | **`16,384 px`** | **`128 × 128`** | **`14`** | **`254`** |
 
-**Cinemática del cuchillo y síntesis DSP ASMR**:
-- Cada corte recorre 4 keyframes (`start → chopBottom → sliceEnd → liftEnd`) interpolados con `smoothstep` y rotación angular mínima `lerpAngle`.
-- El bus maestro pasa por un `DynamicsCompressorNode` (`threshold = -10 dB`, `ratio = 5:1`).
-- Cada impacto combina un **barrido de ruido blanco** (`0.4 s` cacheado en `WeakMap`) filtrado por pasa-banda exponencial $f_{\mathrm{bp}}(t): 1800 \to 5200\;\mathrm{Hz}$ en `0.38 s`, más un ***thock* subgrave** cuya frecuencia cae exponencialmente hacia `48 Hz` en `0.065 s`, modulado por *pitch jitter* determinista:
+**Cinemática en `S¹` y síntesis acústica DSP ASMR**:
+
+- Cada corte recorre 4 poses clave (`start → chopBottom → sliceEnd → liftEnd`) interpoladas con **smoothstep cúbico de Hermite** para acelerar y desacelerar la hoja sin saltos bruscos de velocidad.
+- La rotación `rotY` de la hoja al alternar de eje `X` a eje `Z` se evalúa mediante la geodésica mínima `lerpAngle` en `S¹`, evitando giros antinaturales de `270°` cuando basta girar `90°`.
+- El sonido de cada impacto usa **síntesis sustractiva**: un buffer cacheado de ruido blanco (`0.4 s` en `WeakMap`) atraviesa un filtro pasa-banda con barrido exponencial de frecuencia (`1800 Hz → 5200 Hz` en `0.38 s`) que emula la fricción de la cuchilla abriendo el material, sumado a un *thock* subgrave cuya frecuencia decae exponencialmente hacia `48 Hz` en `0.065 s` (respuesta aproximada de una placa de madera).
+- Un compresor `DynamicsCompressorNode` (`threshold = -10 dB`, `ratio = 5:1`) evita distorsión cuando los cortes finales se acumulan en ráfagas rápidas, y el *pitch jitter* determinista modula el tono entre `0.92×` y `1.07×` usando un generador congruencial `mod 16` (coprimo con `17`, recorre los 16 valores sin repetirse):
 
 $$
 j(i) = 0.92 + 0.01\cdot\big((17\,i) \bmod 16\big) \in [0.92,\, 1.07]
@@ -366,23 +386,18 @@ $$
 
 <img src="./docs/screenshots/lab-paintstroke.jpg" alt="PaintStroke 3D pintando La joven de la perla de Vermeer con 6,314 pinceladas de óleo sobre caballete 3D" width="100%" />
 
-**Cómo funciona por dentro**
-Implementa un planificador pictórico multiescala inspirado en **Hertzmann** que simula en vivo un lienzo offscreen: compara en cada etapa el estado pintado contra el objetivo estilizado, selecciona semillas de mayor error residual, traza curvas **Bézier cuadráticas** tangentes a los bordes (recortadas cuando cambia bruscamente el color para evitar sangrado) y ordena las pinceladas minimizando los desplazamientos del pincel 3D.
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`painterEngine.ts`](./frontend/src/studies/paintstroke/engine/painterEngine.ts))
+Implementa un planificador pictórico multiescala inspirado en **Aaron Hertzmann** (SIGGRAPH 1998) que mantiene una simulación en memoria de un lienzo *offscreen*. En cada capa compara lo ya pintado contra la imagen objetivo estilizada, siembra trazos donde el error residual es mayor, curva cada pincelada siguiendo **Bézier cuadráticas** tangentes a los bordes (interrumpiendo el trazo cuando el color cambia bruscamente para no emborronar rasgos como ojos o labios) y finalmente reordena los miles de trazos minimizando el recorrido aéreo del pincel 3D sobre el caballete.
 
-> **Disciplinas**: Cálculo Multivariable y Análisis Vectorial · Álgebra Lineal (teoría espectral) · Procesamiento de Imágenes · Geometría Diferencial de Curvas · Probabilidad / Números Pseudoaleatorios · Estructuras de Datos Geométricas.
-> **Temas específicos**: Convolución 2D gaussiana y operador gradiente de **Sobel**, **tensor de estructura de Harris–Förstner** (diagonalización de matriz simétrica $2\times 2$), curvas **Bézier cuadráticas** guiadas por campo tangente, optimización residual multiescala (**Hertzmann**), PRNG `mulberry32` y búsqueda de vecino más cercano (**NN**) con poda espacial.
+#### Fundamento matemático ([`painterEngine.ts`](./frontend/src/studies/paintstroke/engine/painterEngine.ts))
 
-El tensor de estructura promedia localmente el producto exterior del gradiente de luminancia:
+- **Disciplinas / Materias**: Cálculo Multivariable y Análisis Vectorial · Álgebra Lineal (teoría espectral de matrices simétricas) · Procesamiento Digital de Imágenes · Geometría Diferencial de Curvas · Probabilidad / Números Pseudoaleatorios · Estructuras de Datos Espaciales.
+- **Temas específicos**: Convolución discreta 2D, operadores gaussiano y **Sobel**, **tensor de estructura de Harris–Förstner** (autovalores y autovectores en `ℝ²`), curvas **Bézier cuadráticas** sobre campo de direcciones, optimización residual voraz multiescala (**Hertzmann**), PRNG `mulberry32` y búsqueda de vecino más cercano (**NN**) con poda geométrica por cota inferior.
 
-$$
-J = \overline{\nabla L\,\nabla L^\top} = \begin{pmatrix}\overline{g_x^2} & \overline{g_x g_y}\\ \overline{g_x g_y} & \overline{g_y^2}\end{pmatrix}
-$$
+**1. Convolución discreta 2D (doble gaussiano `3×3` + Sobel)**
 
-Sus autovalores $(\lambda_{\max}, \lambda_{\min})$ miden cuánto cambia la imagen a través y a lo largo de un borde; el ángulo del autovector de mínima variación (la **tangente del contorno**, perpendicular a $\nabla L$) se obtiene en forma cerrada mediante la identidad de ángulo doble de matrices simétricas $2\times 2$, y la coherencia $\sqrt{d^2 + c^2} = \lambda_{\max} - \lambda_{\min}$ distingue un borde real de una zona plana.
-
-1. **Doble suavizado gaussiano `3×3` + Sobel**:
+El ruido de alta frecuencia de una fotografía rompe las derivadas numéricas. Primero se suaviza la luminancia con dos pasadas del núcleo gaussiano discreto `K_G` y después se estiman las derivadas parciales `∂L/∂x` y `∂L/∂y` mediante los operadores separables de Sobel:
 
 $$
 K_G = \frac{1}{16}\begin{bmatrix}1&2&1\\2&4&2\\1&2&1\end{bmatrix}, \qquad
@@ -390,21 +405,36 @@ S_x = \begin{bmatrix}-1&0&1\\-2&0&2\\-1&0&1\end{bmatrix}, \qquad
 S_y = \begin{bmatrix}-1&-2&-1\\0&0&0\\1&2&1\end{bmatrix}
 $$
 
-2. **Tensor de estructura 2D y orientación tangente**: con $(g_x, g_y)$ obtenidos de Sobel se suavizan $d = \overline{g_y^2 - g_x^2}$ y $c = \overline{-2 g_x g_y}$. Donde la coherencia $\sqrt{d^2 + c^2} > 0.0022$, la dirección del trazo es perpendicular al gradiente:
+**2. Álgebra Lineal Espectral — Tensor de estructura de Harris–Förstner**
+
+¿Cómo sabe el pincel *en qué dirección* pintar una mejilla o una curva del turbante? Si promediáramos directamente `(g_x, g_y)`, bordes opuestos se cancelarían entre sí. En su lugar se promedia el **producto exterior** del gradiente, construyendo una matriz real simétrica semidefinida positiva `2×2`:
 
 $$
-\|\nabla L\| = \sqrt{g_x^2 + g_y^2}, \qquad \theta(x, y) = \frac{1}{2}\mathrm{atan2}(c,\, d)
+J = \overline{\nabla L\,\nabla L^\top} = \begin{pmatrix}\overline{g_x^2} & \overline{g_x g_y}\\ \overline{g_x g_y} & \overline{g_y^2}\end{pmatrix}
 $$
 
-   En regiones planas usa un campo fluido $\theta_0(x,y) = 0.42 + 0.55\sin(0.015x + 0.012y)$.
-
-3. **Etapas multiescala Hertzmann (`maxColorDrift`)**: las pasadas progresan desde brochazos anchos hasta el remate ultrafino (ojos, brillos, tipografía) reduciendo el umbral máximo de deriva de color permitido:
+Por el **teorema espectral**, `J` tiene autovalores reales `λ_max ≥ λ_min ≥ 0` y autovectores ortogonales: el de `λ_max` apunta a través del borde y el de **`λ_min`** apunta **a lo largo del contorno** (la dirección natural de una pincelada). Usando la identidad trigonométrica de ángulo doble sobre `d = g_y² − g_x²` y `c = −2 g_x g_y` suavizados, el ángulo tangente y la anisotropía del borde se obtienen en forma cerrada sin factorización iterativa:
 
 $$
-\text{maxColorDrift}: \quad 92 \;\to\; 54 \;\to\; 38 \;\to\; 28 \;\to\; 20 \;\to\; 15 \text{ (Etapa 5B)}
+\|\nabla L\| = \sqrt{g_x^2 + g_y^2}, \qquad \mathrm{coherencia} = \sqrt{d^2 + c^2} = \lambda_{\max} - \lambda_{\min}, \qquad \theta(x, y) = \frac{1}{2}\mathrm{atan2}(c,\, d)
 $$
 
-4. **Determinismo y ordenamiento espacial `24×24`**: emplea el PRNG `mulberry32` (semilla `1337 + 17w + 31h`, incremento `0x6d2b79f5`) para que *scrub* y exportación coincidan píxel por píxel. El vecino más cercano se busca por anillos concéntricos en una grilla `24×24` con poda exacta cuando la mejor distancia hallada ya es menor al borde del anillo siguiente:
+Si `coherencia > 0.0022`, el trazo abraza el contorno real (`θ`); en regiones planas sin borde (fondos lisos), usa un campo fluido sintético `θ₀(x, y) = 0.42 + 0.55 · sin(0.015x + 0.012y)` para dar movimiento pictórico. Todo el cálculo corre en Rust/WASM (`paint_gradient_field`, **`6.97×`** más rápido que JS).
+
+**3. Optimización residual multiescala (`maxColorDrift`)**
+
+Inspirado en la técnica académica del óleo (*bloqueo → forma → detalle*), el motor ejecuta pasadas progresivas que reducen el radio del pincel y la tolerancia máxima de deriva cromática entre el inicio del trazo y la imagen objetivo (`paint_error_buf`, **`2.07×`** en WASM):
+
+$$
+\mathrm{maxColorDrift}: \quad 92 \;\to\; 54 \;\to\; 38 \;\to\; 28 \;\to\; 20 \;\to\; 15 \text{ (Etapa 5B)}
+$$
+
+Un valor de `92` permite brochazos largos en fondos y sombras; `15` en la Etapa 5B obliga al pincel fino a detenerse exactamente en bordes de pupilas, pestañas y reflejos.
+
+**4. PRNG determinista y búsqueda espacial `24×24`**
+
+- **`mulberry32`** (semilla `1337 + 17w + 31h`, incremento `0x6d2b79f5`) garantiza determinismo absoluto: mover la barra de tiempo (*scrub*) o exportar a `1080p` produce exactamente los mismos `6,314` trazos.
+- **Ordenamiento de vecino más cercano (NN)** (`paint_nn_order`): distribuye los trazos en una grilla espacial `24×24` y expande anillos concéntricos de radio `r`. Por desigualdad triangular, si la mejor distancia al cuadrado ya es menor o igual a la frontera mínima del siguiente anillo, la búsqueda poda exactamente sin perder optimalidad:
 
 $$
 d_{\text{best}}^2 \le \left(\frac{r - 1}{24}\right)^2 \quad \Longrightarrow \quad \text{detener expansión}
@@ -428,29 +458,38 @@ $$
 
 <img src="./docs/screenshots/lab-soundfunc.jpg" alt="SoundFunc mostrando la gráfica cartesiana y ecuaciones piecewise sincronizadas a 93.9 BPM" width="100%" />
 
-**Cómo funciona por dentro**
-Analiza audio (MP3/WAV/M4A/MP4, captura de pestaña hasta `24 s`, o clips locales de YouTube vía `iniciar.py`/Vite) y archivos `.mid`, extrae dos pistas (**melodía** + **bajo**), estima el **BPM**, ajusta las alturas a una escala tonal y compila el resultado en **ecuaciones `piecewise` estilo Desmos** que se resaltan en tiempo real al compás de la reproducción. Incluye un **Piano Roll** interactivo dinámico (`MIDI 24–108`) y editor **Fórmula Libre**.
+#### Cómo funciona por dentro
 
-**Fundamento matemático — Pitch YIN y Tempo** ([`audioAnalyzer.ts`](./frontend/src/studies/soundfunc/engine/audioAnalyzer.ts))
+Analiza audio (MP3/WAV/M4A/MP4, captura de pestaña hasta `24 s`, o clips locales de YouTube vía `iniciar.py`/Vite) y archivos `.mid`, separa dos pistas monofónicas (**melodía** y **bajo**), estima el **BPM**, cuantiza cada altura a una escala musical y compila la partitura en **ecuaciones `piecewise` estilo Desmos** que se grafican y resaltan en vivo al compás del audio. Incorpora un **Piano Roll** interactivo dinámico (`MIDI 24–108`) y un editor de **Fórmula Libre** con evaluación segura por AST.
 
-> **Disciplinas**: Procesamiento Digital de Señales (**DSP**) · Análisis Numérico · Teoría Musical Matemática · Probabilidad y Estadística · Cálculo a Trozos y Aritmética Modular · Teoría de Lenguajes Formales.
-> **Temas específicos**: Algoritmo **YIN** (diferencia media acumulativa normalizada **CMND**), interpolación parabólica de 3 puntos (Lagrange), escala logarítmica de **temperamento igual (`12-TET`)**, prior gaussiano para estimación de tempo (MAP), funciones definidas por tramos (`piecewise`), decaimiento exponencial de primer orden y gramática libre de contexto (**AST** recursivo).
-> **De dónde viene**: una señal periódica cumple $s_{t+j} \approx s_{t+j+\tau}$ cuando $\tau$ coincide con su periodo fundamental $T_0 = f_s / f_0$; normalizar con la media acumulada evita los sesgos de amplitud y octavas falsas de la autocorrelación cruda. La percepción musical es logarítmica (duplicar frecuencia = subir una octava), por eso el mapeo a MIDI usa $\log_2$. Por último, el prior gaussiano centrado en `108 BPM` actúa como regularizador suave contra errores de doble o medio tiempo (`½×` / `2×`).
+#### Fundamento matemático — Pitch YIN, Temperamento Igual y Tempo ([`audioAnalyzer.ts`](./frontend/src/studies/soundfunc/engine/audioAnalyzer.ts))
 
-Sobre ventanas de `~36 ms` (melodía) y `~55 ms` (bajo), el detector **YIN** calcula la función de diferencia cuadrática, su normalización media acumulativa (`CMND`) y refina el mínimo $\tau$ por interpolación parabólica:
+- **Disciplinas / Materias**: Procesamiento Digital de Señales (**DSP**) · Análisis Numérico · Teoría Musical Matemática · Probabilidad y Estadística · Cálculo a Trozos y Aritmética Modular · Teoría de Lenguajes Formales y Compiladores.
+- **Temas específicos**: Estimador de frecuencia fundamental **YIN** (diferencia media acumulativa normalizada **CMND**), interpolación parabólica de **Lagrange** en 3 puntos, escala logarítmica de **temperamento igual (`12-TET`)**, prior bayesiano gaussiano para tempo (**MAP**), funciones definidas a trozos (`piecewise`), envolventes exponenciales de primer orden, aritmética modular y gramática libre de contexto (**AST** por descenso recursivo).
+
+**1. Detección de altura fundamental `f₀` con YIN (`yin_detect_pitch` en Rust/WASM)**
+
+Una señal periódica de periodo `T₀ = f_s / f₀` cumple `s[t+j] ≈ s[t+j+τ]` cuando el retardo `τ` coincide con `T₀`. La autocorrelación cruda se sesga hacia retardos largos y subarmónicos; YIN resuelve ambos problemas calculando la **diferencia cuadrática** `d_t(τ)`, normalizándola por su **media acumulada** `d'_t(τ)` (**CMND**) y refinando el mínimo discreto a resolución submuestra mediante la parábola única que pasa por los 3 puntos `(τ−1, s₀), (τ, s₁), (τ+1, s₂)`:
 
 $$
 d_t(\tau) = \sum_{j=0}^{W-1}\big(s_{t+j} - s_{t+j+\tau}\big)^2, \qquad d'_t(\tau) = \frac{\tau\, d_t(\tau)}{\sum_{j=1}^{\tau} d_t(j)}, \qquad \hat{\tau} = \tau + \frac{s_2 - s_0}{2(2s_1 - s_2 - s_0)}
 $$
 
-La nota MIDI (cuantizada a escala mayor/menor) y el tempo por autocorrelación en $\text{BPM} \in [68, 168]$ con prior gaussiano en `108 BPM` (evita saltos de octava rítmica `½×`/`2×`) cumplen:
+Se emplean ventanas de `~36 ms` para melodía (mayor resolución temporal en pasajes rápidos) y `~55 ms` para bajo (al menos dos periodos completos en notas graves). La frecuencia fundamental es `f₀ = f_s / τ̂`.
+
+**2. Escala logarítmica musical (`12-TET`) y prior gaussiano de tempo**
+
+La percepción humana del tono es **logarítmica**: duplicar la frecuencia equivale siempre a subir una octava (`12` semitonos, razón `2^(1/12)` por semitono). Con el estándar de concierto `A4 = 440 Hz → MIDI 69`, el mapeo y la estimación de tempo por autocorrelación ponderada en `BPM ∈ [68, 168]` cumplen:
 
 $$
-m = \mathrm{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\text{BPM}) = \exp\!\left(-\left(\frac{\text{BPM}-108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\text{BPM}\cdot s_{\text{beat}}}
+m = \mathrm{round}\!\left(69 + 12\log_2\!\frac{f_0}{440}\right), \qquad w(\mathrm{BPM}) = \exp\!\left(-\left(\frac{\mathrm{BPM}-108}{48}\right)^2\right), \qquad \Delta t_{\text{paso}} = \frac{60}{\mathrm{BPM}\cdot s_{\text{beat}}}
 $$
 
-**Ecuaciones generadas por el compilador (`formulaCompiler.ts`)**
-- **Melodía (`y`)** con envolvente de decaimiento exponencial (`v = mod(steps, 1)`, gate `v < 0.81`):
+El factor gaussiano `w(BPM)` centrado en `108 BPM` (`σ = 48`) actúa como **regularizador MAP** (*Maximum A Posteriori*): penaliza suavemente errores típicos de doble o medio tiempo (`½×` / `2×`), por ejemplo confundir un pulso de `94 BPM` con `188 BPM` o `47 BPM`.
+
+#### Ecuaciones generadas por el compilador (`formulaCompiler.ts`)
+
+- **Melodía `y`** con envolvente de decaimiento exponencial de primer orden (imita la caída rápida de energía de una cuerda pulsada o synth pluck; `v = mod(steps, 1)`, compuerta `v < 0.81` para dejar respiro entre notas):
 
 $$
 y(x) = \frac{1}{s_y}\cdot \begin{cases}
@@ -459,7 +498,7 @@ M(k) - \delta + 1.1\,e^{-18\,v}, & M(k) > 0 \;\land\; v < 0.81 \\
 \end{cases}
 $$
 
-- **Bajo (`y₂`)** agrupado en spans de duración `gate = 0.91 · Δm`:
+- **Bajo `y₂`** agrupado en tramos sostenidos de duración `gate = 0.91 · Δm`:
 
 $$
 y_2(x) = \frac{1}{s_y}\cdot \begin{cases}
@@ -468,17 +507,17 @@ y_2(x) = \frac{1}{s_y}\cdot \begin{cases}
 \end{cases}
 $$
 
-- **Batería sintetizada matemáticamente** (`groove` y `drop`):
+- **Batería sintetizada matemáticamente** (`groove` y `drop`), donde cada golpe se expresa como una curva continua evaluable en la misma gráfica cartesiana:
 
 $$
-\text{Kick}(u) = \frac{-15 + 22\,e^{-9u}}{7.79}, \qquad \text{Snare}(u) = \frac{2 + 5.5\,e^{-10u} + 2.6\sin(85\pi u)}{7.79}, \qquad \text{Hat}(u) = \frac{18.5 + 2.4\sin(150\pi u)}{7.79}
+\mathrm{Kick}(u) = \frac{-15 + 22\,e^{-9u}}{7.79}, \qquad \mathrm{Snare}(u) = \frac{2 + 5.5\,e^{-10u} + 2.6\sin(85\pi u)}{7.79}, \qquad \mathrm{Hat}(u) = \frac{18.5 + 2.4\sin(150\pi u)}{7.79}
 $$
 
-**Síntesis DSP Web Audio (`synthEngine.ts`)**: compresor maestro (`threshold = -12 dB`, `knee = 10`, `ratio = 4:1`, ganancia `0.95`), Kick senoidal con barrido `145 Hz → 42 Hz` en `0.14 s` y Snare híbrido (ruido HPF `1200 Hz` + cuerpo triangular `195 → 98 Hz`).
+#### Síntesis DSP Web Audio y Parser AST seguro
 
-**Parser AST seguro (`mathParser.ts`)**: descenso recursivo puro (cero `eval` / `new Function`, tope de `8,000` evaluaciones) con **27 funciones integradas**: `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` + `piecewise`.
-
-**Presets reales**: 4 musicales (`Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`) y 5 de Fórmula Libre (`Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`). Exportación adicional a **WAV estéreo `48 kHz`**.
+- **Síntesis (`synthEngine.ts`)**: compresor maestro (`threshold = -12 dB`, `knee = 10`, `ratio = 4:1`, ganancia `0.95`), Kick senoidal con barrido `145 Hz → 42 Hz` en `0.14 s` y Snare híbrido (ruido HPF `1200 Hz` + cuerpo triangular `195 → 98 Hz`).
+- **Compilador / Parser AST (`mathParser.ts`)**: parser de **descenso recursivo** puro que construye un árbol sintáctico abstracto sin `eval` ni `new Function`, con tope de `8,000` evaluaciones contra bucles o expresiones patológicas. Incluye **27 funciones integradas**: `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` + `piecewise`.
+- **Presets reales**: 4 musicales (`Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`) y 5 de Fórmula Libre (`Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`). Exportación adicional a **WAV estéreo `48 kHz`**.
 
 ---
 
@@ -495,38 +534,54 @@ $$
 
 <img src="./docs/screenshots/lab-macromural.jpg" alt="MacroMural 3D: La gran ola de Kanagawa de Hokusai proyectada anamórficamente sobre 11,926 casas en ladera 3D" width="100%" />
 
-**Cómo funciona por dentro**
-Modela una ladera inspirada en la Sierra de Guadalupe con hasta **`~16,000` viviendas instanciadas** (muros, azoteas, lámina, tabique y tinacos), árboles, mapa de entorno equirectangular sintético (`128×64`) y cielo con nubes dinámicas. La imagen se proyecta anamórficamente usando la matriz de una cámara maestra (*sweet spot*): desde ángulos laterales el mural se quiebra en la topografía y al alinearse la órbita vuelve a encajar con precisión.
+#### Cómo funciona por dentro
 
-**Fundamento matemático — Topografía multi-gaussiana** ([`scene3d.ts`](./frontend/src/studies/mural/engine/scene3d.ts))
+Modela una ladera inspirada en la Sierra de Guadalupe con hasta **`~16,000` viviendas instanciadas** en `InstancedMesh` (muros, azoteas, techos de lámina, tabique y tinacos), vegetación, un mapa de entorno equirectangular sintético (`128×64`) para reflejos ambientales y cielo con nubes animadas. La fotografía se proyecta **anamórficamente** desde una cámara maestra fija (*sweet spot*): en vistas laterales o aéreas la imagen se desarma a lo largo del relieve, y cuando la órbita vuelve al punto focal la composición encaja al milímetro sobre fachadas y azoteas.
 
-> **Disciplinas**: Geometría Analítica y Superficies · Geometría Proyectiva ($\mathbb{P}^3$) y Álgebra Lineal 3D · Grupos de Lie elementales ($\mathrm{SO}(2)$) · Cálculo Multivariable · Coordenadas Esféricas.
-> **Temas específicos**: Superposición de gaussianas bivariadas elípticas y ondas trigonométricas (modelado topográfico), **proyección anamórfica por matriz vista-proyección (`MVP`)** en coordenadas homogéneas, rotaciones planares $\mathrm{SO}(2)$ y parametrización esférica $(r,\theta,\phi)$.
-> **De dónde viene**: el mural anamórfico es una aplicación directa de **geometría proyectiva**. Un punto de mundo $\mathbf{p} = (x,y,z,1)^\top \in \mathbb{P}^3$ en cada fachada se transforma con la cámara maestra (`sweetCamera`) mediante $\mathbf{q} = P_{\text{sweet}}\,V_{\text{sweet}}\,\mathbf{p}$ y división de perspectiva $(u, v) = \frac{1}{2}(q_x/q_w,\, q_y/q_w) + \frac{1}{2}$. Por invariancia proyectiva, todas las casas ubicadas a profundidades distintas se alinean en una imagen coherente *únicamente* cuando la cámara en vivo coincide con el centro focal de proyección.
+#### Fundamento matemático — Topografía multi-gaussiana y Geometría Proyectiva ([`scene3d.ts`](./frontend/src/studies/mural/engine/scene3d.ts))
 
-La rampa base y las ondulaciones del terreno siguen:
+- **Disciplinas / Materias**: Geometría Analítica y Superficies · Geometría Proyectiva (`ℙ³`) y Álgebra Lineal 3D · Grupos de Lie elementales (`SO(2)`) · Cálculo Multivariable · Coordenadas Esféricas.
+- **Temas específicos**: Superposición de **gaussianas bivariadas elípticas** y armónicos trigonométricos (modelado procedural de relieve), **proyección anamórfica por matriz vista-proyección (`MVP`)** en coordenadas homogéneas, rotaciones planares `SO(2)` y parametrización esférica `(r, θ, φ)` de la cámara orbital.
+
+**1. Superficie topográfica analítica `y(x, z)`**
+
+La pendiente urbana de la ladera sigue una potencia `1.18` (más suave abajo y más empinada arriba) perturbada por tres ondas trigonométricas de frecuencias inconmensurables para romper la simetría artificial:
 
 $$
 y_{\text{base}}(x, z) = 12.2\cdot\mathrm{clamp}\!\left(\frac{29 - z}{48},\, 0,\, 1\right)^{1.18} + 0.52\sin(0.048x + 0.3) + 0.32\cos(0.09z - 0.03x) + 0.12\sin(0.14x + 0.13z)
 $$
 
-Hacia el fondo ($z \in [-14, -25]$) se suma el relieve volcánico con desplazamiento lateral $w_x = x + 1.4\sin(0.19z)$ y 4 picos elípticos gaussianos + 4 octavas de cañadas erosionadas (`gullies`):
+Hacia el horizonte (`z ∈ [-14, -25]`), se deforma lateralmente el eje `x` con `w_x = x + 1.4 · sin(0.19 z)` y se superponen 4 campanas gaussianas elípticas más 4 octavas de cañadas erosionadas `G(x, z)`:
 
 $$
 y_{\text{sierra}}(x, z) = \sum_{k=1}^{4} A_k \exp\!\left(-\left(\frac{w_x - x_k}{\sigma_{x,k}}\right)^2 - \left(\frac{z - z_k}{\sigma_{z,k}}\right)^2\right) + G(x, z)
 $$
 
-| Pico volcánico | Centro $(x_k, z_k)$ | Ancho $(\sigma_{x,k}, \sigma_{z,k})$ | Altura $A_k$ |
+| Pico volcánico | Centro `(x_k, z_k)` | Ancho `(σ_{x,k}, σ_{z,k})` | Altura `A_k` |
 | :--- | :---: | :---: | :---: |
 | `mainPeak` | `(-5.0, -33.5)` | `(14.5, 11.8)` | `10.6` |
 | `leftPeak` | `(-31.5, -34.5)` | `(12.5, 11.5)` | `9.8` |
 | `rightRidge` | `(19.5, -33.0)` | `(21.0, 12.5)` | `5.8` |
 | `farRPeak` | `(42.0, -35.0)` | `(14.0, 12.0)` | `4.5` |
 
-**Proyección anamórfica y cámara esférica**:
-- Cámara maestra: `LOOK_TARGET = (0, 8.9, -7.5)`, `SWEET_CAM_POS = (0, 14.8, 56.0)`, `SWEET_CAM_FOV = 30.5°` (FOV adaptativo: `45°` en `9:16`, `30.5°` en `16:9`).
-- Cada vivienda se orienta mediante rotación $\mathrm{SO}(2)$ (`cos rotY`, `sin rotY`), y su UV anamórfico se obtiene proyectando sus coordenadas de mundo a través de `sweetCamera.projectionMatrix`.
-- Órbita en vivo: $x_c = x_0 + r\cos(\phi)\sin(\theta)$, $y_c = y_0 + r\sin(\phi)$, $z_c = z_0 + r\cos(\phi)\cos(\theta)$.
+**2. Proyección anamórfica en espacio proyectivo `ℙ³`**
+
+Cada vértice de fachada en coordenadas de mundo `p = (x, y, z, 1)ᵀ ∈ ℙ³` obtiene sus coordenadas de textura `(u, v)` proyectándose con la matriz de la **cámara maestra** (`sweetCamera`), seguida de la división de perspectiva clásica (*perspective divide*):
+
+$$
+\mathbf{q} = P_{\text{sweet}}\,V_{\text{sweet}}\,\mathbf{p}, \qquad (u, v) = \frac{1}{2}\!\left(\frac{q_x}{q_w},\,\frac{q_y}{q_w}\right) + \frac{1}{2}
+$$
+
+Por invariancia proyectiva, dos casas situadas a `25 m` de diferencia en profundidad reciben el color exacto que les corresponde en el rayo visual que parte del centro focal `SWEET_CAM_POS = (0, 14.8, 56.0)` mirando a `LOOK_TARGET = (0, 8.9, -7.5)` (`FOV = 30.5°` en `16:9`, `45°` en `9:16`). Cualquier otro punto de vista rompe la colinealidad de los rayos y revela la ilusión óptica.
+
+**3. Orientación `SO(2)` y órbita esférica**
+
+- Cada vivienda rota alrededor del eje vertical `Y` con una matriz planar de `SO(2)` (`cos rotY`, `sin rotY`) para asentarse orgánicamente sobre las curvas de nivel del terreno.
+- La trayectoria aérea en vivo parametriza la cámara en coordenadas esféricas alrededor del pivote `(x₀, y₀, z₀)`:
+
+$$
+x_c = x_0 + r\cos(\phi)\sin(\theta), \qquad y_c = y_0 + r\sin(\phi), \qquad z_c = z_0 + r\cos(\phi)\cos(\theta)
+$$
 
 **Parámetros reales**: escenarios `cdmx_hill`, `golden_sunset`, `night_city`, `coastal_hill`; cobertura `full_hill` / `hero_center`; modos `combo` (Órbita + Pintado), `orbit`, `paint`; densidad `medium (~8k)`, `dense (~12k)`, `ultra (~16k)`; audio `roller_soft`, `spray_mist`, `aerial_wind`.
 
@@ -545,28 +600,47 @@ $$
 
 <img src="./docs/screenshots/lab-stringart.jpg" alt="StringArt: retrato real de Nikola Tesla tejido en hilorama rectangular adaptado de 220 clavos y 3,600 cuerdas" width="100%" />
 
-**Cómo funciona por dentro**
-Construye un hilorama de hilo continuo sobre bastidor **rectangular adaptado**, circular o cuadrado. El cálculo voraz corre fuera del hilo principal mediante un **Web Worker inline (Blob)** ([`stringArtWorker.ts`](./frontend/src/studies/stringart/stringArtWorker.ts)) que invoca el kernel Rust/WASM (con *fallback* transparente a TypeScript); la reproducción en vivo mantiene un lienzo caché incremental que solo dibuja las cuerdas nuevas (`O(Δ cuerdas)`).
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`algorithm.ts`](./frontend/src/studies/stringart/algorithm.ts))
+Construye un hilorama de hilo continuo sobre bastidor **rectangular adaptado**, circular o cuadrado. El cálculo voraz corre fuera del hilo principal mediante un **Web Worker inline (Blob)** ([`stringArtWorker.ts`](./frontend/src/studies/stringart/stringArtWorker.ts)) que invoca el kernel Rust/WASM con caché simétrico de cuerdas (`u16`, hasta **`3.64×`** más rápido que JS y con *fallback* transparente a TypeScript). La reproducción en vivo mantiene un lienzo caché incremental que únicamente dibuja las cuerdas nuevas (`O(Δ cuerdas)`).
 
-> **Disciplinas**: Optimización Combinatoria · Teoría de Grafos · Geometría Discreta / Computacional · Análisis Numérico · Estadística (*Kernel Weighting*).
-> **Temas específicos**: Optimización voraz (*greedy*) con lista tabú sobre el grafo completo $K_N$ ($\binom{N}{2}$ cuerdas: `24,090` con `220` clavos, `39,060` con `280`), rasterización entera de segmentos (**algoritmo de Bresenham**), penalización sublineal de longitud (*fjzll*), aproximación discreta de ***Matching Pursuit***, votación por **kernel gaussiano** en RGB y *box blur* separable `5×5`.
-> **De dónde viene**: reconstruir una imagen con $L$ cuerdas continuas equivale a resolver un problema inverso binario $A\mathbf{x} \approx \mathbf{b}$ ($x_e \in \{0,1\}$), computacionalmente intratable en forma exacta. El algoritmo voraz se comporta como un *Matching Pursuit* discreto: selecciona en cada paso el átomo (cuerda) con mayor correlación contra el error residual y resta su contribución $\alpha$.
+#### Fundamento matemático ([`algorithm.ts`](./frontend/src/studies/stringart/algorithm.ts))
 
-Sea $R$ la matriz residual (`0–255`, mayor valor = más oscuridad pendiente) y $L_{i,j}$ los píxeles sobre la cuerda entre los clavos $i$ y $j$. Con cola tabú de los últimos `20` clavos (`sum`) o `22` (`avg`), el paso voraz elige $j^*$ que maximiza:
+- **Disciplinas / Materias**: Optimización Combinatoria · Teoría de Grafos · Geometría Discreta / Computacional · Análisis Numérico · Estadística (*Kernel Weighting*).
+- **Temas específicos**: Optimización voraz (*greedy*) con **lista tabú** sobre el grafo completo `K_N`, rasterización entera de segmentos (**algoritmo de Bresenham**), penalización sublineal de longitud (*fjzll*), aproximación discreta de ***Matching Pursuit***, votación por **kernel gaussiano** en RGB y *box blur* separable `5×5`.
+
+**1. Formulación como problema inverso sobre `K_N`**
+
+Colocar `N` clavos en el perímetro define un **grafo completo `K_N`** cuyas aristas son todas las cuerdas posibles entre pares de clavos: `E = N(N − 1) / 2`. Para `220` clavos hay **`24,090` cuerdas candidatas**; para `280` clavos hay **`39,060`**. Reconstruir una imagen objetivo `b` usando `L` cuerdas equivale a resolver el sistema lineal binario `A · x ≈ b` con `x_e ∈ {0, 1}`, un problema combinatorio **NP-difícil** en forma exacta.
+
+En lugar de búsqueda exhaustiva, el motor aplica una variante discreta de ***Matching Pursuit***: parte del residual `R` (`0–255`, mayor valor = más oscuridad por cubrir), evalúa en cada paso todas las cuerdas que salen del clavo actual `i`, descarta los últimos `20` clavos visitados (`sum`) o `22` (`avg`) mediante una **lista tabú** (evita ciclos cortos de ida y vuelta sobre la misma zona) y escoge `j*` maximizando la correlación ponderada:
 
 $$
 S_{\text{avg}}(i, j) = \frac{1}{|L_{i,j}|}\sum_{p \in L_{i,j}} R[p], \qquad S_{\text{sum}}(i, j) = \frac{1}{|L_{i,j}|^{0.28}}\sum_{p \in L_{i,j}} R[p]
 $$
 
-El amortiguamiento $|L_{i,j}|^{0.28}$ en el optimizador *fjzll* (`sum`) evita que cuerdas perimetrales largas acaparen todo el presupuesto en detrimento de los rasgos faciales. Después de colocar cada cuerda se actualiza el residual:
+**2. Por qué importa el exponente `0.28` (*fjzll*) y el piso `R_min`**
+
+- El modo **`avg`** divide entre `|L_{i,j}|`: favorece cuerdas cortas de alta densidad media y suele lograr mejor definición facial en retratos (como Tesla).
+- El modo **`sum`** amortigua por `|L_{i,j}|^0.28`: evita el sesgo opuesto (que cuerdas diametrales muy largas absorban todo el presupuesto) manteniendo contraste global nítido.
+- Tras tender la cuerda elegida, cada píxel de la línea `L_{i,j}` descuenta una opacidad `α`:
 
 $$
 R[p] \leftarrow \mathrm{clamp}\big(R[p] - \alpha,\; R_{\min},\; 255\big), \qquad R_{\min} = \begin{cases} 0, & \text{modo } \texttt{sum} \\ -18, & \text{modo } \texttt{avg} \end{cases}
 $$
 
-En **Color adaptativo** (*Roy Hachnochi*), cada píxel muestreado vota sobre un diccionario fijo de `24` hilos con kernel gaussiano normalizado $w_c = \exp\!\big(-\|\mathbf{x} - \mathbf{c}\|_2 / 128\big)$, anclando el hilo negro para preservar ojos y contornos, y filtrando cada máscara con un *box blur* separable `5×5`.
+Permitir `R_min = -18` en `avg` introduce una ligera **penalización por sobre-oscurecimiento**, evitando apilar decenas de hilos redundantes en zonas ya saturadas.
+
+**3. Rasterización Bresenham y color adaptativo (*Roy Hachnochi*)**
+
+- **Bresenham + caché simétrico `u16`**: rasteriza cada cuerda `(a, b)` usando únicamente aritmética entera. Como `L_{a,b} = L_{b,a}` en el sentido no dirigido, `stringart.rs` precalcula y almacena en memoria únicamente el triángulo superior `a < b` empaquetado en `u16`, reduciendo a la mitad la memoria y eliminando recomputaciones en los `4,200` pasos.
+- **Modo `adaptive_color`**: cada píxel muestreado vota sobre un diccionario fijo de `24` hilos con un kernel gaussiano radial:
+
+$$
+w_c(\mathbf{x}) = \exp\!\left(-\frac{\|\mathbf{x} - \mathbf{c}\|_2}{128}\right)
+$$
+
+  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`).
 
 **Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`100–280`, paso `10`, def. `220`), `lineCount` (`600–4,200`, paso `100`, def. `2,600`), `contrast` (`0.80×–1.80×`), `threadOpacity` (`14%–42%`).
 
@@ -585,39 +659,51 @@ En **Color adaptativo** (*Roy Hachnochi*), cada píxel muestreado vota sobre un 
 
 <img src="./docs/screenshots/lab-dicemosaic.jpg" alt="DiceMosaic 3D reconstruyendo la Mona Lisa de Leonardo da Vinci con 10,176 dados bicolor mediante shader SDF" width="100%" />
 
-**Cómo funciona por dentro**
-Renderiza hasta **`18,000` dados 3D** con un único `InstancedMesh`. En lugar de texturas rasterizadas (que se borronean al acercar cámara), cada punto (*pip*) y cada bisel lateral se evalúan analíticamente en GPU mediante **Signed Distance Fields (SDF)**. En `dual_bw` combina `6` dados negros + `6` blancos para ofrecer **12 niveles reales de reflectancia física**.
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`diceMosaicLab.ts`](./frontend/src/studies/dicemosaic/diceMosaicLab.ts))
+Renderiza hasta **`18,000` dados 3D** con una sola llamada de dibujo (`InstancedMesh`). En lugar de aplicar texturas bitmap (que se pixelan o sufren artefactos de *mipmap* al acercar cámara), cada punto (*pip*) cóncavo y cada bisel lateral se evalúan analíticamente en GPU por píxel dentro de un *fragment shader* mediante **Signed Distance Fields (SDF)**. En el tema `dual_bw`, combina `6` dados negros (puntos blancos) + `6` dados blancos (puntos negros) para conseguir **12 niveles reales de reflectancia física**.
 
-> **Disciplinas**: Geometría Analítica y Diferencial Elemental · Cálculo de Imágenes (filtros pasa-altas) · Física Óptica / Fotometría Lineal · Análisis Numérico (anti-aliasing).
-> **Temas específicos**: **Campos de Distancia con Signo (SDF)** en $\mathbb{R}^2$, conjuntos de nivel implícitos $\{d(\mathbf{p}) = 0\}$, interpolación *smoothstep*, realce *unsharp mask* (`3×3`), mezcla lineal de reflectancias por área y difusión discreta de error.
-> **De dónde viene**: una función SDF devuelve la distancia euclidiana exacta al borde de una figura (negativa adentro, positiva afuera) y cumple la propiedad de Lipschitz $\|\nabla d\| = 1$. Esa propiedad permite evaluar círculos y biseles en el *fragment shader* con *anti-aliasing* analítico independiente de la resolución: sin texturas, sin pixelado y sin artefactos al acercar cámara.
+#### Fundamento matemático ([`diceMosaicLab.ts`](./frontend/src/studies/dicemosaic/diceMosaicLab.ts))
 
-1. **Realce `3×3` (*unsharp mask*, `amount = 0.34`)** para rescatar ojos, cejas, pelo y texto antes del muestreo:
+- **Disciplinas / Materias**: Geometría Analítica y Diferencial Elemental · Cálculo de Imágenes (filtros pasa-altas) · Física Óptica / Fotometría Lineal · Análisis Numérico (*anti-aliasing* analítico).
+- **Temas específicos**: **Campos de Distancia con Signo (SDF)** en `ℝ²`, conjuntos de nivel implícitos `{d(p) = 0}`, propiedad Lipschitz-1 (`‖∇d‖ = 1`), interpolación *smoothstep*, realce *unsharp mask* `3×3`, mezcla lineal de reflectancias por área y cuantización con difusión de error.
+
+**1. Realce de alta frecuencia `3×3` (*unsharp mask*, `amount = 0.34`)**
+
+Al submuestrear un retrato a `96–140` columnas, los bordes suaves (ojos, cejas, comisura de la Mona Lisa) pierden contraste. Restar la versión suavizada `K_G * L` aísla el componente de **alta frecuencia** (`∇²L` discreto) y lo suma de vuelta escalado por `0.34` (kernel `unsharp_3x3` acelerado en Rust/WASM):
 
 $$
 L' = \mathrm{clamp}\!\big(L + 0.34\,(L - K_G * L),\, 0,\, 1\big)
 $$
 
-2. **Calibración física de área y reflectancia lineal por cara** ($a_p = \min(0.62, p\pi r_p^2)$):
+**2. Fotometría lineal — por qué los dados NO son uniformes**
 
-| Cara ($p$) | Radio UV ($r_p$) | Cobertura real ($a_p$) | Luminancia física lineal |
+El ojo responde a la **luminancia física lineal** promediada sobre la cara del dado, proporcional al área total cubierta por los puntos circulares `a_p = min(0.62, p · π · r_p²)`:
+
+$$
+L_{\text{cara}}(p) = (1 - a_p)\,L_{\text{cuerpo}} + a_p\,L_{\text{pip}}, \qquad a_p = \min\!\big(0.62,\; p\,\pi\,r_p^2\big)
+$$
+
+En vez de asumir un reparto ingenuo `1/6, 2/6, …, 6/6`, la tabla calibra cada radio UV `r_p` para conservar espacios limpios entre puntos y mapear con precisión los tonos de piel y sombras:
+
+| Cara `p` | Radio UV `r_p` | Cobertura real `a_p` | Fracción de cuerpo `1 − a_p` |
 | :---: | :---: | :---: | :---: |
-| `1` | `0.086` | `~2.3%` | $(1 - 0.023)\,L_{\text{cuerpo}} + 0.023\,L_{\text{pip}}$ |
-| `2` | `0.110` | `~7.6%` | $(1 - 0.076)\,L_{\text{cuerpo}} + 0.076\,L_{\text{pip}}$ |
-| `3` | `0.120` | `~13.6%` | $(1 - 0.136)\,L_{\text{cuerpo}} + 0.136\,L_{\text{pip}}$ |
-| `4` | `0.130` | `~21.2%` | $(1 - 0.212)\,L_{\text{cuerpo}} + 0.212\,L_{\text{pip}}$ |
-| `5` | `0.140` | `~30.8%` | $(1 - 0.308)\,L_{\text{cuerpo}} + 0.308\,L_{\text{pip}}$ |
-| `6` | `0.150` | `~42.4%` | $(1 - 0.424)\,L_{\text{cuerpo}} + 0.424\,L_{\text{pip}}$ |
+| `1` | `0.086` | `~2.3%` | `~97.7%` |
+| `2` | `0.110` | `~7.6%` | `~92.4%` |
+| `3` | `0.120` | `~13.6%` | `~86.4%` |
+| `4` | `0.130` | `~21.2%` | `~78.8%` |
+| `5` | `0.140` | `~30.8%` | `~69.2%` |
+| `6` | `0.150` | `~42.4%` | `~57.6%` |
 
-3. **Evaluación SDF y anti-aliasing analítico en el fragment shader**:
+**3. Geometría Analítica SDF y *anti-aliasing* independiente de resolución**
+
+En un cuadrado unitario centrado, la distancia con signo al punto más cercano es la unión booleana (`min`) de `p` discos de centro `c_k` y radio `r_p`:
 
 $$
 d(\mathbf{p}) = \min_{k=1}^{p} \|\mathbf{p} - \mathbf{c}_k\|_2 - r_p, \qquad \alpha_{\text{pip}} = 1 - \mathrm{smoothstep}(-\mathrm{aa},\, \mathrm{aa},\, d(\mathbf{p}))
 $$
 
-   La concavidad del punto atenúa la luz con `clamp(0.92 + 0.08 · d / r, 0.88, 1.0)` y los biseles de esquina se suavizan por tamaño de píxel proyectado.
+El valor de `d(p)` es negativo dentro del punto, `0` sobre el contorno exacto y positivo afuera. Como toda SDF euclidiana cumple la condición de **Lipschitz-1** (`‖∇d‖ = 1` casi en todas partes), `smoothstep(−aa, aa, d)` produce una transición subpíxel idéntica a cualquier distancia de cámara sin pixelarse jamás. Además, la concavidad interna atenúa la luz con `clamp(0.92 + 0.08 · d / r, 0.88, 1.0)` creando un sombreado esférico realista sin geometría adicional.
 
 **Parámetros reales**: `theme` (`dual_bw`, `obsidian_white`, `ivory_black`, `casino_red`, `brass_gold`), `ditherMethod` (los 5 compartidos), `cols` (`24–140`, paso `2`, def. `96`, tope `18,000` dados), `pattern` (`wave`, `spiral`, `rows`), `contrast` (`0.75×–1.80×`), `camZoom` (`0.80×–1.50×`).
 
@@ -636,26 +722,39 @@ $$
 
 <img src="./docs/screenshots/lab-rubikmosaic.jpg" alt="RubikMosaic 3D: La noche estrellada de Van Gogh en mural 18×18 de 324 cubos 3×3 reales" width="100%" />
 
-**Cómo funciona por dentro**
-Construye un mural con verdaderos **cubos `3×3` de profundidad `1:1:1`**, stickers moldeados en las 6 caras, barniz físico `clearcoat = 0.72` e iluminación `PMREM` (`RoomEnvironment`). Acto 1: apilado en bastidor. Acto 2 (`0.28 → 0.86`): cada cubo emerge en $Z$, gira mecánicamente en 3D y encaja en la paleta resuelta.
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`rubikMosaicLab.ts`](./frontend/src/studies/rubikmosaic/rubikMosaicLab.ts))
+Construye un mural con verdaderos **cubos `3×3` de profundidad `1:1:1`**, stickers moldeados en relieve sobre las 6 caras, barniz físico `clearcoat = 0.72` e iluminación por entorno prefiltrado `PMREM` (`RoomEnvironment`). En el Acto 1 los cubos se apilan en el bastidor de estudio; en el Acto 2 (`0.28 → 0.86`), cada cubo emerge sobre el eje `+Z`, ejecuta una rotación mecánica de `360°` tipo *speedcube* y encaja en el color resuelto.
 
-> **Disciplinas**: Álgebra Lineal Numérica y Ciencia de Datos (Aprendizaje No Supervisado) · Geometría Computacional · Cinemática 3D ($\mathrm{SO}(3)$) · Teoría de Cuantización Vectorial.
-> **Temas específicos**: Agrupamiento **k-means++** determinista, particiones de **Voronoi** en el espacio cromático $\mathbb{R}^3$, tramado espacial y rotaciones finitas sobre ejes principales en $\mathrm{SO}(3)$.
-> **De dónde viene**: k-means busca los $k = 6$ centroides $\{\boldsymbol{\mu}_1,\dots,\boldsymbol{\mu}_k\}$ que minimizan la varianza intraclase (WCSS) bajo una distancia euclidiana ponderada perceptualmente (`0.30, 0.59, 0.11`). Cada píxel queda asignado a su celda de Voronoi más cercana; la inicialización determinista **k-means++** evita mínimos locales pobres separando los centroides iniciales desde el tono más oscuro.
+#### Fundamento matemático ([`rubikMosaicLab.ts`](./frontend/src/studies/rubikmosaic/rubikMosaicLab.ts))
 
-En `adaptive_6`, la paleta óptima de $k = 6$ stickers se calcula mediante **k-means++ determinista**: ancla primero el píxel de menor luminancia $L_{601}$, elige greedy los $k-1$ centroides más alejados en RGB perceptual y ejecuta `12` iteraciones minimizando:
+- **Disciplinas / Materias**: Álgebra Lineal Numérica y Ciencia de Datos (Aprendizaje No Supervisado) · Geometría Computacional · Cinemática 3D (`SO(3)`) · Teoría de Cuantización Vectorial.
+- **Temas específicos**: Agrupamiento **k-means++** determinista, particiones de **Voronoi** en el espacio cromático `ℝ³`, minimización de varianza intraclase (**WCSS**), tramado espacial y rotaciones finitas sobre ejes principales en `SO(3)`.
+
+**1. Cuantización vectorial óptima con k-means++ (`rubik_kmeans` en Rust/WASM)**
+
+Una paleta fija de cubo Rubik estándar (`WCA`) sufre cuando la imagen domina en tonos fríos (como *La noche estrellada*) o tonos cálidos. En `adaptive_6`, el motor formula la selección de `k = 6` colores de sticker como un problema de **agrupamiento k-means** que minimiza la suma de errores cuadráticos intraclase (**WCSS**):
 
 $$
-d^2(\mathbf{x}, \boldsymbol{\mu}_c) = 0.30\,(x_R - \mu_{c,R})^2 + 0.59\,(x_G - \mu_{c,G})^2 + 0.11\,(x_B - \mu_{c,B})^2
+\mathrm{WCSS} = \sum_{c=1}^{6}\sum_{\mathbf{x} \in C_c} d^2(\mathbf{x}, \boldsymbol{\mu}_c), \qquad d^2(\mathbf{x}, \boldsymbol{\mu}_c) = 0.30\,(x_R - \mu_{c,R})^2 + 0.59\,(x_G - \mu_{c,G})^2 + 0.11\,(x_B - \mu_{c,B})^2
 $$
 
-El número total de stickers frontales es $9 \cdot \mathrm{cubesX} \cdot \mathrm{cubesY}$ (`18×18` → `324` cubos / `2,916` stickers). Durante la fase de resolución ($u \in [0,1]$):
+Cada muestra `x` queda asignada a la **celda de Voronoi** del centroide más cercano en la métrica perceptual ponderada (`0.30, 0.59, 0.11` ≈ `Rec. 601`). Como k-means estándar es sensible a la inicialización aleatoria, la variante **determinista k-means++** implementada aquí:
+
+1. Ancla como primer centroide `μ₁` el píxel de menor luminancia `L₆₀₁` (asegura negros profundos para contorno).
+2. Selecciona greedy los `5` centroides restantes eligiendo en cada paso el píxel más lejano al conjunto ya elegido (maximiza cobertura del gamut).
+3. Ejecuta `12` iteraciones de **Lloyd** (asignación → recálculo de media por clúster), produciendo siempre la misma paleta reproducible para la misma imagen.
+
+**2. Conteo geométrico y cinemática en `SO(3)`**
+
+- El mural consta de `cubesX · cubesY` cubos físicos y `9 · cubesX · cubesY` stickers frontales visibles (`18 × 18` → `324` cubos / `2,916` stickers; `24 × 24` → `576` cubos / `5,184` stickers).
+- Durante la fase local normalizada `u ∈ [0, 1]`, cada cubo sale hacia cámara con una trayectoria sinusoidal suave y gira un ciclo completo (vuelve exactamente a su cara frontal resuelta, evitando dejar stickers invertidos al terminar):
 
 $$
 \Delta z(u) = 0.72\,s\,\sin(\pi u), \qquad \theta_{x,y}(u) = 2\pi\,u^{0.85}, \qquad \theta_z(u) = \frac{\pi}{2}\sin(\pi u)
 $$
+
+  El exponente `0.85 < 1` otorga un arranque enérgico y una desaceleración mecánica al encajar en el bastidor (*easing* de *speedcube*).
 
 **Parámetros reales**: `palette` (`adaptive_6`, `wca_no_green`, `wca_classic`, `high_contrast`, `pastel_pop`), `ditherMethod` (5 compartidos) + `ditherGrain` (`10%–100%`), `cubesX` (`8–24`, def. `18`), `order` (`cubes`, `center_out`, `diagonal`, `random`), `activeDuration` (`12–40 s`, def. `20 s`), `saturation` (`0.70×–1.70×`), `camZoom` (`0.80×–1.40×`).
 
@@ -681,27 +780,45 @@ flowchart LR
     C --> D["Grúa cenital + Reveal final"]
 ```
 
-**Cómo funciona por dentro**
-Coreografía física en 3 actos estilo *Hevesh5* con sombras suaves `PCFSoftShadowMap` (`2048×2048`), reflejos `PMREM` (`RoomEnvironment`) y texturas procedurales `512×512` con `anisotropy = 4` para los 3 pisos (`wood_gym`, `concrete_studio`, `slate_dark`).
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`dominoMosaicLab.ts`](./frontend/src/studies/dominomosaic/dominoMosaicLab.ts))
+Coreografía física en 3 actos estilo *Hevesh5* con sombras suaves `PCFSoftShadowMap` (`2048×2048`), reflejos `PMREM` (`RoomEnvironment`) y texturas procedurales `512×512` con filtrado anisotrópico (`anisotropy = 4`) para los 3 pisos (`wood_gym`, `concrete_studio`, `slate_dark`). La escena arranca siguiendo una fila curva de dominós individuales, atraviesa un divisor piramidal de `8` niveles y desencadena la cascada de `11,000–23,000` fichas que revelan la imagen al caer, rematando con un plano cenital de grúa.
 
-> **Disciplinas**: Física Matemática / Mecánica Clásica · Ecuaciones Diferenciales Ordinarias (**EDO**) · Cálculo y Curvas Paramétricas · Combinatoria / Estructuras en Árbol.
-> **Temas específicos**: Ecuación del **péndulo invertido** rígido (referencia física) con sustituto analítico acelerado, **oscilador armónico subamortiguado** (rebote inelástico al impacto), envolvente sinusoidal amortiguada y abanico de propagación por niveles.
-> **De dónde viene**: una ficha rígida homogénea que cae bajo gravedad obedece la EDO $\ddot{\theta} = \frac{3g}{2L}\sin\theta$. Para animar hasta `23,000` fichas en tiempo real dentro de un `InstancedMesh` sin integrar paso a paso una simulación de cuerpos rígidos, el motor reemplaza esa aceleración creciente por una ley de potencia analítica $\theta(u) = \theta_{\text{rest}}\,u^{1.85}$ y modela el micro-rebote del choque usando la solución clásica del oscilador lineal subamortiguado ($\gamma = 52$, $\omega_d = 115$).
+#### Fundamento matemático ([`dominoMosaicLab.ts`](./frontend/src/studies/dominomosaic/dominoMosaicLab.ts))
 
-- **Trayectoria de la fila curva inicial** ($u \in [0, 1]$):
+- **Disciplinas / Materias**: Física Matemática / Mecánica Clásica · Ecuaciones Diferenciales Ordinarias (**EDO**) · Cálculo y Curvas Paramétricas · Combinatoria / Estructuras de Expansión por Niveles.
+- **Temas específicos**: Ecuación del **péndulo invertido** rígido (referencia física) con sustituto analítico acelerado, **oscilador armónico subamortiguado** (rebote inelástico al impacto), envolvente sinusoidal amortiguada y abanico de propagación piramidal.
+
+**1. Referencia física — Ecuación diferencial del péndulo invertido**
+
+Una ficha rectangular homogénea de longitud `L` articulada en su arista inferior bajo gravedad `g` posee momento de inercia `I = (1/3) m L²`. Por la segunda ley rotacional de Newton (`τ = I · α`), el torque gravitacional `m g (L/2) sin θ` produce la EDO no lineal:
+
+$$
+\ddot{\theta} = \frac{3g}{2L}\sin\theta
+$$
+
+Al inicio (`θ ≈ 0°`) la aceleración es pequeña y crece conforme la ficha se inclina. Resolver numéricamente esa EDO junto con detecciones de choque rígido entre **`23,000` cuerpos** en el navegador impediría el *scrubbing* instantáneo en tiempo real.
+
+**2. Sustituto analítico acelerado + oscilador subamortiguado**
+
+El motor preserva el perfil físico cualitativo evaluando cada instancia en forma cerrada en `O(1)` a partir del progreso normalizado `u ∈ [0, 1]` durante la caída y del tiempo pos-impacto `t_s = t − t_fin`:
+
+$$
+\theta(u) = \theta_{\text{rest}}\,u^{1.85}, \qquad \Delta\theta_{\text{rebote}}(t_s) = 0.045\,e^{-52\,t_s}\sin(115\,t_s)
+$$
+
+- **Por qué `u^1.85`**: cerca de `u = 0` la velocidad angular `θ'(u) = 1.85 · u^0.85` arranca suavemente; justo antes del choque (`u → 1`) la ficha acelera bruscamente emulando el incremento de `sin θ`.
+- **De dónde sale el rebote**: es la solución homogénea exacta de un **oscilador armónico lineal subamortiguado** `θ'' + 2γθ' + ω₀²θ = 0` con amortiguamiento `γ = 52` y frecuencia amortiguada `ω_d = 115 rad/s` (en `t_s = 0.08 s` el rebote decae a `e^-4.16 ≈ 1.5%`, dando un *clack* físico creíble sin vibración eterna).
+
+**3. Geometría de la cadena inicial y del divisor**
+
+- **Fila curva inicial** (`u ∈ [0, 1]`): sigue una sinusoide cuya amplitud se extingue linealmente hacia el vértice de entrada `apexZ` (`1 − 0.88 u`), guiando la mirada desde un movimiento serpenteante hasta el disparo frontal:
 
 $$
 x(u) = 1.45\sin(1.35\pi u)\,(1 - 0.88\,u)
 $$
 
-- **Divisor piramidal**: `8` niveles (`tiers = 8`) que abren la onda desde un único vértice `apexZ` hasta cubrir todo el ancho `worldW`.
-- **Dinámica de caída y rebote inelástico** ($u \in [0, 1]$ durante la caída; $t_s = t - t_{\text{fin}}$ tras el impacto):
-
-$$
-\theta(u) = \theta_{\text{rest}}\,u^{1.85}, \qquad \Delta\theta_{\text{rebote}}(t_s) = 0.045\,e^{-52\,t_s}\sin(115\,t_s)
-$$
+- **Divisor piramidal**: `tiers = 8` niveles expanden progresivamente el frente de onda desde un único punto central hasta cubrir la anchura completa `worldW` del mosaico, garantizando propagación simétrica hacia las columnas de la imagen.
 
 **Parámetros reales**: `floor` (`wood_gym`, `concrete_studio`, `slate_dark`), `colorMode` (`full_color`, `two_tone`, `neon_indigo`), `cols` (`48–160`, paso `4`, def. `120`), `wave` (`fan_cascade`, `radial`, `diagonal`), `activeDuration` (`14–55 s`, def. `34 s`), `camZoom` (`0.80×–1.40×`).
 
@@ -720,29 +837,36 @@ $$
 
 <img src="./docs/screenshots/lab-matrixascii.jpg" alt="MatrixASCII con 105 efectos en 10 categorías mostrando a Buzz Aldrin (Apollo 11, NASA) en glifos Block de fósforo verde CRT" width="100%" />
 
-**Cómo funciona por dentro**
-Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** en 10 categorías con búsqueda instantánea, más un pipeline **Post-FX apilable** independiente del efecto base.
+#### Cómo funciona por dentro
 
-**Fundamento matemático** ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
+Estudio completo con panel lateral derecho dedicado (`264 px`) que lista **los 105 efectos reales** agrupados en 10 categorías con búsqueda instantánea, más un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT) que opera de manera ortogonal sobre el lienzo de salida de cualquiera de los 105 efectos base.
 
-> **Disciplinas**: Matemática Discreta y Teoría de la Codificación · Geometría Conforme / Transformaciones Radiales · Procesamiento Digital de Imágenes 2D · Pseudoaleatoriedad Determinista.
-> **Temas específicos**: Biyección $\mathbb{Z}_2^8 \leftrightarrow$ bloque Unicode **Braille** (`U+2800`–`U+28FF`, `256` patrones), cuantización perceptual por ley de potencia ($\gamma = 0.72$), mapeos radiales de distorsión óptica (*barril* y *cojín*), desplazamiento diferencial de canales cromáticos (`RGB Split`) y funciones *hash* deterministas 2D.
-> **De dónde viene**: cada glifo Braille codifica una matriz binaria de $2\times 4$ subpíxeles como un entero de 8 bits en base 2, multiplicando por `8` la densidad efectiva de resolución textual respecto a ASCII plano. Las distorsiones ópticas alteran únicamente el radio polar $r$ respecto al centro del cuadro manteniendo el ángulo $\theta$ intacto (simetría radial).
+#### Fundamento matemático ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
 
-- **Codificación Braille Unicode `2×4`**: mapea los 8 subpíxeles binarizados $(b_0, \dots, b_7) \in \{0, 1\}^8$ directamente al bloque Unicode `U+2800`:
+- **Disciplinas / Materias**: Matemática Discreta y Teoría de la Codificación · Geometría Conforme / Transformaciones Radiales · Procesamiento Digital de Imágenes 2D · Pseudoaleatoriedad Determinista.
+- **Temas específicos**: Biyección `ℤ₂⁸ ↔` bloque Unicode **Braille** (`U+2800`–`U+28FF`, `256` patrones), cuantización perceptual por ley de potencia (`γ = 0.72`), mapeos radiales de distorsión óptica (*barril* y *cojín*), desplazamiento diferencial de canales cromáticos (`RGB Split`) y funciones *hash* deterministas 2D.
+
+**1. Teoría de codificación — Biyección binaria Braille `2×4`**
+
+En ASCII tradicional, cada celda de texto solo representa un escalar de luminancia (`1` grado de libertad). El bloque Unicode **Braille Patterns** (`U+2800` + `0…255`) define una **biyección exacta** entre cada vector binario de 8 bits `(b₀, …, b₇) ∈ {0, 1}⁸` y el glifo correspondiente de una submatriz `2×4`, multiplicando por **`8×`** la resolución espacial efectiva por celda:
 
 $$
-\text{codepoint} = \texttt{0x2800} + \sum_{k=0}^{7} b_k\,2^k
+\mathrm{codepoint} = \texttt{0x2800} + \sum_{k=0}^{7} b_k\,2^k
 $$
 
-- **Halftone / puntos perceptuales**: con $L_{601} \in [0,1]$, $r = r_{\max}(1 - L)^{0.72}$ (o $L^{0.72}$ invertido).
-- **Distorsión óptica radial** (*pinch / barrel* con intensidad $\alpha$):
+**2. Ley de potencia en *halftoning* y geometría radial**
+
+- **Halftone / puntos perceptuales**: el área visible de un disco es `π r²`. Para que el brillo percibido crezca de forma agradable sin ahogar los medios tonos, el radio usa el exponente compresor `0.72` sobre la luminancia `L₆₀₁ ∈ [0, 1]`: `r = r_max · (1 − L)^0.72` (o `L^0.72` si `invert` está activo).
+- **Distorsión óptica radial** (*pinch / spherize / barrel*): preserva el ángulo polar `θ` (simetría rotacional) y transforma exclusivamente la distancia normalizada al centro `r ∈ [0, 1]` con intensidad `α`. Como `r < 1`, elevar a un exponente `> 1` empuja píxeles hacia el borde (**barril**) y `< 1` los comprime hacia el centro (**cojín**):
 
 $$
 r'_{\text{barril}} = r^{\,1 + 0.55\,\alpha}, \qquad r'_{\text{cojín}} = r^{\,1 - 0.36\,\alpha}
 $$
 
-- **Post-FX**: `Glitch Tear` divide la imagen en $\lceil 10 g \rceil$ franjas con desplazamiento determinista recortado (`clip`) dentro del marco (`shift ∈ [-22g, +22g] px`); `RGB Split` separa canales reales R/B en $\pm\Delta x \in [1, 24]\;\mathrm{px}$.
+**3. Post-FX determinista — `Glitch Tear` y aberración cromática**
+
+- **`Glitch Tear`**: particiona la imagen en `⌈10 g⌉` bandas horizontales y desplaza cada banda con un *hash* determinista 2D recortado (`clip`) dentro del marco (`shift ∈ [−22g, +22g] px`), garantizando reproducibilidad cuadro a cuadro al exportar video.
+- **`RGB Split`**: modela la aberración cromática lateral de una lente desplazando los canales `R` y `B` en sentidos opuestos (`±Δx ∈ [1, 24] px`) manteniendo `G` anclado en el centro.
 
 **Catálogo completo de los 105 efectos reales** ([`effectsCatalog.ts`](./frontend/src/studies/ascii/effectsCatalog.ts))
 
@@ -788,41 +912,82 @@ flowchart LR
     A --> FX["Bloom (3 niv.) + Sunrays (16 it.) + Display"]
 ```
 
-**Cómo funciona por dentro**
-Solver Euleriano **Navier-Stokes 2D incompresible** a pantalla completa (`SIM_RES = 128×128`, `DYE_RES = 512×512`, `BLOOM_LEVELS = 3`, `dt ∈ [0.012, 0.0334] s`) sobre pares `ping-pong` FBO WebGL2 con verificación de `EXT_color_buffer_float` y rebobinado determinista (20 pasos de precalentamiento antes del cuadro 0).
+#### Cómo funciona por dentro
 
-**Fundamento matemático — Las 7 pasadas del solver** ([`fluidLab.ts`](./frontend/src/studies/fluid/fluidLab.ts))
+Solver Euleriano **Navier–Stokes 2D incompresible** ejecutado íntegramente en GPU sobre pares `ping-pong` de *framebuffers* WebGL2 (`SIM_RES = 128×128` para velocidad/presión, `DYE_RES = 512×512` para tinta y fotografía, `BLOOM_LEVELS = 3`, `dt ∈ [0.012, 0.0334] s`). Verifica `EXT_color_buffer_float` al iniciar, realiza `20` pasos deterministas de precalentamiento antes del cuadro 0 y soporta rebobinado estable sin acumular deriva.
 
-> **Disciplinas**: Física Matemática / Mecánica de Medios Continuos · Ecuaciones en Derivadas Parciales (**EDP**) · Cálculo Vectorial · Álgebra Lineal Numérica · Análisis Numérico.
-> **Temas específicos**: **Ecuaciones de Navier–Stokes 2D incompresibles**, proyección de **Chorin** (*operator splitting*), **descomposición de Helmholtz–Hodge**, **ecuación elíptica de Poisson** resuelta con iteración de **Jacobi** (`18` pasos), **confinamiento de vorticidad**, advección semi-lagrangiana (método de características) y *ray marching* radial para haces volumétricos.
+#### Fundamento matemático — Navier–Stokes, Chorin y las 7 pasadas GPU ([`fluidLab.ts`](./frontend/src/studies/fluid/fluidLab.ts))
 
-El fluido idealizado incompresible sin fricción dominante obedece la conservación de momento y masa:
+- **Disciplinas / Materias**: Física Matemática / Mecánica de Medios Continuos · Ecuaciones en Derivadas Parciales (**EDP**) · Cálculo Vectorial · Álgebra Lineal Numérica (métodos iterativos) · Análisis Numérico.
+- **Temas específicos**: **Ecuaciones de Navier–Stokes 2D incompresibles**, proyección por división de operadores de **Chorin**, **descomposición de Helmholtz–Hodge**, **ecuación elíptica de Poisson** resuelta con iteración de **Jacobi** (`18` pasadas), **confinamiento de vorticidad**, advección semi-lagrangiana (método de características) y *ray marching* radial para haces volumétricos.
+
+**1. Las ecuaciones continuas de partida**
+
+El fluido idealizado incompresible de densidad constante `ρ` obedece la conservación de momento lineal y la restricción de incompresibilidad (volumen constante en cada celda):
 
 $$
 \frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u} = -\frac{1}{\rho}\nabla p + \mathbf{f}, \qquad \nabla\cdot\mathbf{u} = 0
 $$
 
-Por el teorema de **Helmholtz–Hodge**, todo campo vectorial $\mathbf{w}$ se descompone en una parte libre de divergencia más un gradiente escalar ($\mathbf{w} = \mathbf{u} + \nabla p$). Aplicando divergencia a ambos lados aparece la ecuación de Poisson $\nabla^2 p = \nabla\cdot\mathbf{w}$, cuya solución permite restar $\nabla p$ y recuperar un flujo incompresible en cada cuadro GPU.
+donde `u = (u, v)` es el campo de velocidades, `p` es la presión escalar y `f` agrupa fuerzas externas (*splats* iniciales y vorticidad).
 
-1. **Splat gaussiano**: $\mathbf{s}(\mathbf{x}) = \mathbf{c}\exp\!\left(-\dfrac{\|\mathbf{x} - \mathbf{p}\|^2}{\max(1.5\times 10^{-5},\, r)}\right)$.
-2. **Vorticidad (curl)**: $\omega = \dfrac{1}{2}\left(\dfrac{\partial v}{\partial x} - \dfrac{\partial u}{\partial y}\right)$.
-3. **Confinamiento de vorticidad**: $\mathbf{F} = \varepsilon\,\dfrac{\nabla|\omega|}{\|\nabla|\omega|\| + 10^{-4}}\times\omega$ (reinyecta rotación perdida por disipación numérica).
-4. **Divergencia**: $\nabla\cdot\mathbf{u} = \dfrac{1}{2}(u_R - u_L + v_T - v_B)$ con frontera reflexiva (*no-slip*).
-5. **18 iteraciones de Jacobi para presión**: $p_{i,j}^{(k+1)} = \dfrac{p_L^{(k)} + p_R^{(k)} + p_B^{(k)} + p_T^{(k)} - (\nabla\cdot\mathbf{u})_{i,j}}{4}$.
-6. **Proyección Helmholtz–Hodge**: $\mathbf{u} \leftarrow \mathbf{u} - \nabla p$ garantizando $\nabla\cdot\mathbf{u} \approx 0$.
-7. **Advección semi-lagrangiana con disipación** ($\lambda_u = 0.25$ para velocidad, $\lambda_{\text{dye}} = 1.1$ para tinta):
+**2. Proyección de Chorin y descomposición de Helmholtz–Hodge**
+
+El método de **Chorin** separa el paso temporal en dos etapas: primero actualiza la velocidad libremente (ignorando la presión) obteniendo un campo intermedio `w` con divergencia distinta de cero; luego invoca el **teorema de Helmholtz–Hodge**, que garantiza que todo campo vectorial suficientemente regular se descompone de forma única en una parte libre de divergencia más un gradiente escalar (`w = u + ∇p`). Tomando divergencia a ambos lados aparece la **ecuación elíptica de Poisson**:
+
+$$
+\nabla^2 p = \nabla\cdot\mathbf{w}
+$$
+
+Resolver `p` y restar `∇p` proyecta la velocidad de regreso al subespacio incompresible `∇ · u = 0`. En GPU eso se traduce en exactamente **7 pasadas por cuadro**:
+
+1. **Splat gaussiano**: inyecta impulso y tinta mediante una campana bivariada centrada en `p`:
+
+$$
+\mathbf{s}(\mathbf{x}) = \mathbf{c}\exp\!\left(-\frac{\|\mathbf{x} - \mathbf{p}\|^2}{\max(1.5\times 10^{-5},\, r)}\right)
+$$
+
+2. **Vorticidad escalar (*curl*)**: mide la rotación infinitesimal local del fluido (`ω = ∂v/∂x − ∂u/∂y` discreto en diferencias centradas):
+
+$$
+\omega = \frac{1}{2}\left(\frac{\partial v}{\partial x} - \frac{\partial u}{\partial y}\right)
+$$
+
+3. **Confinamiento de vorticidad**: la advección interpolada introduce disipación numérica que aplasta los remolinos pequeños. Esta fuerza artificial apunta hacia donde crece `|ω|`, devolviendo energía rotacional realista:
+
+$$
+\mathbf{F} = \varepsilon\,\frac{\nabla|\omega|}{\|\nabla|\omega|\| + 10^{-4}} \times \omega
+$$
+
+4. **Divergencia** con condición de frontera reflexiva (*no-slip* en bordes de pantalla):
+
+$$
+\nabla\cdot\mathbf{u} = \frac{1}{2}(u_R - u_L + v_T - v_B)
+$$
+
+5. **18 iteraciones de Jacobi para Poisson**: en diferencias finitas `5-puntos`, el sistema lineal disperso `Ap = b` se relaja en paralelo por cada texel (los valores `L, R, B, T` son vecinos ortogonales):
+
+$$
+p_{i,j}^{(k+1)} = \frac{p_L^{(k)} + p_R^{(k)} + p_B^{(k)} + p_T^{(k)} - (\nabla\cdot\mathbf{u})_{i,j}}{4}
+$$
+
+6. **Sustracción de gradiente**: aplica `u ← u − ∇p` completando la proyección Helmholtz–Hodge (`∇ · u ≈ 0`).
+7. **Advección semi-lagrangiana** (método de características hacia atrás, **incondicionalmente estable** incluso para números de Courant altos; `λ_u = 0.25` para velocidad, `λ_dye = 1.1` para tinta):
 
 $$
 \mathbf{q}(\mathbf{x},\, t + \Delta t) = \frac{\mathbf{q}\big(\mathbf{x} - \Delta t\,\mathbf{u}(\mathbf{x}),\, t\big)}{1 + \lambda\,\Delta t}
 $$
 
-**Curvas de transición caos → fotografía** (`uReveal` $= p \in [0, 1]$):
+**3. Curvas de transición caos → fotografía y Post-FX GPU**
+
+Con `uReveal = p ∈ [0, 1]`, la turbulencia decae con exponente `1.32` mientras la imagen real emerge suavemente mediante `smoothstep` escalados (`s_{a,b}`):
 
 $$
 \mathrm{chaos}(p) = \Big(\mathrm{clamp}\big(1 - s_{0.06,\,0.96}(p),\,0,\,1\big)\Big)^{1.32}, \qquad \mathrm{revealBase}(p) = s_{0.22,\,0.92}(p)
 $$
 
-El *bloom* piramidal usa umbral cuadrático *soft-knee* (`threshold = 0.6`) y los rayos volumétricos radiales acumulan `16` iteraciones (`density = 0.3`, `decay = 0.95`, `exposure = 0.72`, `weight = 0.85`).
+- **Bloom piramidal (`3` niveles)**: aplica umbral cuadrático *soft-knee* (`threshold = 0.6`) y desenfoque/recombinación aditiva.
+- **Rayos volumétricos (*sunrays*)**: *ray marching* radial de `16` muestras por píxel con atenuación geométrica (`density = 0.3`, `decay = 0.95`, `exposure = 0.72`, `weight = 0.85`).
 
 **Parámetros reales**: `mode` (`pavel_chaos`, `unswirl_full`, `ebru_full`), `colorTheme` (`pavel_hsv`, `photo_vivid`, `neon_cyber`), `activeDuration` (`12–60 s`, def. `28 s`), `swirlStrength` (`0.60×–2.00×`), `vorticity` (`14–60`, def. `40`), toggles `shading`, `bloom`, `sunrays`.
 
