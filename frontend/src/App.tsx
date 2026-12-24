@@ -382,14 +382,14 @@ export const App: React.FC = () => {
       } else if (studyId === 'mural' && muralRef.current) {
         const snap = muralRef.current.getSnapshot();
         if (snap.exporting) {
-          setSuiteNotice('Mural 3D está exportando en este momento.');
+          setSuiteNotice('MacroMural 3D está exportando en este momento.');
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
           setPendingHandoff({
             targetStudy: 'mural',
-            targetImageName: snap.imageName || 'Mural 3D',
-            targetSubjectNoun: 'mural 3D',
+            targetImageName: snap.imageName || 'MacroMural 3D',
+            targetSubjectNoun: 'macromural 3D',
             payload,
           });
           return;

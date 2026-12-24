@@ -75,7 +75,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     : 'Esperando imagen';
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label="Inspector de Mural 3D">
+    <aside className="sidebar macos-sidebar" aria-label="Inspector de MacroMural 3D">
       <header className="macos-toolbar">
         <div className="macos-brand-bar">
           <div className="macos-title-group">
@@ -86,7 +86,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <StudyLogoIcon id="mural" size={19} />
             </span>
-            <h1 className="macos-app-title">Mural 3D</h1>
+            <h1 className="macos-app-title">MacroMural 3D</h1>
           </div>
         </div>
       </header>
@@ -534,6 +534,24 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
+              <span>Borde suave (casa por casa)</span>
+              <span className="macos-val-text">{Math.round(config.edgeFeather * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              className="macos-range"
+              style={rangeFillStyle(config.edgeFeather, 0, 1)}
+              min={0}
+              max={1}
+              step={0.02}
+              disabled={isBusy}
+              value={config.edgeFeather}
+              onChange={(e) => onUpdateConfig({ edgeFeather: parseFloat(e.target.value) })}
+            />
+          </div>
+
+          <div className="macos-slider-group">
+            <div className="macos-slider-head">
               <span>Realismo en fachadas y ventanas</span>
               <span className="macos-val-text">{Math.round(config.facadeRealism * 100)}%</span>
             </div>
@@ -581,10 +599,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onClick={onGenerateSimulation}
           >
             {!snapshot.hasGenerated
-              ? 'Generar mural 3D'
+              ? 'Generar MacroMural'
               : snapshot.needsRegenerate
-                ? 'Actualizar mural 3D'
-                : 'Mural al día · Repetir'}
+                ? 'Actualizar MacroMural'
+                : 'Al día · Repetir animación'}
           </button>
 
           <div className="macos-disclosure">
@@ -628,9 +646,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <input
                     type="range"
                     className="macos-range"
-                    style={rangeFillStyle(config.revealHoldSec, 1.5, 7)}
+                    style={rangeFillStyle(config.revealHoldSec, 1.5, 10)}
                     min={1.5}
-                    max={7}
+                    max={10}
                     step={0.1}
                     disabled={isBusy}
                     value={config.revealHoldSec}

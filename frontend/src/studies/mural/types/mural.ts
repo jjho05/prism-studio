@@ -31,6 +31,8 @@ export interface StudioConfig {
   muralScale: number;
   /** How strongly concrete texture, parapet shadows & dark windows punch through paint (0..1). */
   facadeRealism: number;
+  /** Organic house-by-house stepped feather around rectangular mural borders (0 = hard rect, 1 = soft dissolve). */
+  edgeFeather: number;
   /** Paint an accent backing zone across surrounding houses (like Ecatepec/Simi blue zone). */
   haloEnabled: boolean;
   haloColor: string;
@@ -76,6 +78,8 @@ export interface MuralCameraPose {
   paintProgress: number;
   /** Subtle extra zoom-in drift during hold phase (0..1). */
   holdDrift: number;
+  /** Continuous elapsed time in seconds (drives gentle cloud drift & living sky). */
+  timeSec: number;
   /** Active phase label for telemetry & overlay. */
   phase: 'orbit' | 'paint' | 'reveal';
   /** Current percentage shown in counter (0..100). */

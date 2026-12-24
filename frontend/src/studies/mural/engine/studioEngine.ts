@@ -25,7 +25,7 @@ import {
   type ProcessedImageResult,
 } from './imageProcessor';
 import { BUILTIN_PRESETS } from './presets';
-import { getPreviewBlockRect, renderOriginalOrPreviewFrame } from './previewRenderer2d';
+import { getPreviewBlockRect, renderOriginalOrCompareFrame } from './previewRenderer2d';
 import { compositeMuralSceneWithOverlay, MuralScene3D } from './scene3d';
 import { buildMuralTimeline, evaluateMuralTimelineAt } from './timelinePlanner';
 import { exportMuralVideo } from './videoExport';
@@ -52,6 +52,7 @@ export class MuralStudioEngine {
 
   private scene3d: MuralScene3D | null = null;
   private displayCanvas: HTMLCanvasElement | null = null;
+  private previewFinalCanvas: HTMLCanvasElement | null = null;
 
   private playing = false;
   private currentTime = 0;
@@ -483,25 +484,21 @@ export class MuralStudioEngine {
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const cx = ((clientX - rect.left) / rect.width) * this.displayCanvas.width;
-    const cy = ((clientY - rect.top) / rect.height) * this.displayCanvas.height;
-    const pr = getPreviewBlockRect(
-      this.displayCanvas.width,
-      this.displayCanvas.height,
-      this.processed.width,
-      this.processed.height,
-    );
-    const u = (cx - pr.x) / Math.max(1, pr.w);
-    const v = (cy - pr.y) / Math.max(1, pr.h);
-    if (u < 0 || u > 1 || v < 0 || v > 1) return;
+    const cxNorm = (clientX - rect.left) / rect.width;
+    const cyNorm = (clientY - rect.top) / rect.height;
 
-    const pCtx = this.processed.preparedCanvas.getContext('2d', { willReadFrequently: true });
-    if (!pCtx) return;
-    const px = Math.max(0, Math.min(this.processed.width - 1, Math.floor(u * this.processed.width)));
-    const py = Math.max(0, Math.min(this.processed.height - 1, Math.floor(v * this.processed.height)));
-    const d = pCtx.getImageData(px, py, 1, 1).data;
+    const sc = this.ensureScene3d();
+    const uv = sc ? sc.screenToMuralUv(cxNorm, cyNorm) : null;
+    if (!uv) return;
 
-    this.customBgSeeds.push({ nx: u, ny: v, rgb: [d[0], d[1], d[2]] });
+    const oCtx = this.processed.originalCanvas.getContext('2d', { willReadFrequently: true });
+    if (!oCtx) return;
+    const px = Math.max(0, Math.min(this.processed.width - 1, Math.floor(uv.u * this.processed.width)));
+    const py = Math.max(0, Math.min(this.processed.height - 1, Math.floor(uv.v * this.processed.height)));
+    const d = oCtx.getImageData(px, py, 1, 1).data;
+    if (d[3] < 40) return;
+
+    this.customBgSeeds.push({ nx: uv.u, ny: uv.v, rgb: [d[0], d[1], d[2]] });
     this.processed = this.computeProcessed();
     this.scene3d?.setMuralSource(
       this.processed.alphaMaskCanvas,
@@ -659,7 +656,7 @@ export class MuralStudioEngine {
     const url = this.displayCanvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `mural3d_${this.config.aspect.replace(':', 'x')}.png`;
+    a.download = `macromural_${this.config.aspect.replace(':', 'x')}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -739,21 +736,76 @@ export class MuralStudioEngine {
       return;
     }
 
-    if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
-      renderOriginalOrPreviewFrame({
+    if (this.activeViewTab === 'original') {
+      renderOriginalOrCompareFrame({
         targetCanvas: canvas,
         processed: this.processed,
-        mode: this.activeViewTab,
-        compareSplit: this.compareOriginal,
+        mode: 'original',
+        houseCount: this.scene3d?.getHouseCount() || 0,
         config: this.config,
         resolvedTheme: this.resolvedTheme,
       });
       return;
     }
 
-    if (!this.plan) return;
+    // Both 'preview' and 'simulation' render the REAL 3D MacroMural hillside scene!
     const sc = this.ensureScene3d();
     if (!sc) return;
+
+    if (this.activeViewTab === 'preview') {
+      const previewPose = {
+        alignProgress: 1,
+        paintProgress: 1,
+        holdDrift: 0,
+        timeSec: 12.0,
+        phase: 'reveal' as const,
+        headlinePct: 100,
+        milestonePop: 0,
+        yawOffsetRad: 0,
+        pitchOffsetRad: 0,
+        distScale: 1,
+      };
+      sc.renderFrame({
+        config: this.config,
+        pose: previewPose,
+        muralWorldW: this.processed.muralWorldW,
+        muralWorldH: this.processed.muralWorldH,
+      });
+      if (this.compareOriginal) {
+        if (!this.previewFinalCanvas) {
+          this.previewFinalCanvas = document.createElement('canvas');
+        }
+        this.previewFinalCanvas.width = canvas.width;
+        this.previewFinalCanvas.height = canvas.height;
+        compositeMuralSceneWithOverlay({
+          targetCanvas: this.previewFinalCanvas,
+          webglCanvas: sc.getDomCanvas(),
+          config: this.config,
+          pose: previewPose,
+          houseCount: sc.getHouseCount(),
+        });
+        renderOriginalOrCompareFrame({
+          targetCanvas: canvas,
+          processed: this.processed,
+          mode: 'compare',
+          final3dCanvas: this.previewFinalCanvas,
+          houseCount: sc.getHouseCount(),
+          config: this.config,
+          resolvedTheme: this.resolvedTheme,
+        });
+      } else {
+        compositeMuralSceneWithOverlay({
+          targetCanvas: canvas,
+          webglCanvas: sc.getDomCanvas(),
+          config: this.config,
+          pose: previewPose,
+          houseCount: sc.getHouseCount(),
+        });
+      }
+      return;
+    }
+
+    if (!this.plan) return;
     const pose = evaluateMuralTimelineAt(this.plan, this.currentTime);
     sc.renderFrame({
       config: this.config,

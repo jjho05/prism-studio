@@ -105,12 +105,12 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D · SoundFunc · Mural 3D`,
+  hub: `${STUDIO_BRAND.name} — Fourier · PixelCut 3D · PaintStroke 3D · SoundFunc · MacroMural`,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,
   soundfunc: `SoundFunc — ${STUDIO_BRAND.name}`,
-  mural: `Mural 3D — ${STUDIO_BRAND.name}`,
+  mural: `MacroMural 3D — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView): void {

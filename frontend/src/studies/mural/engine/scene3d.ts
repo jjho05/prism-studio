@@ -30,6 +30,8 @@ interface EnvPalette {
   hillBase: string;
   hillDry: string;
   hillScrub: string;
+  cloudColor: string;
+  cloudOpacity: number;
   nightGlow: number;
   exposure: number;
   houseSwatches: string[];
@@ -54,6 +56,8 @@ const ENV_PALETTES: Record<MuralEnvironment, EnvPalette> = {
     hillBase: '#5d4d3e',
     hillDry: '#7f6c56',
     hillScrub: '#373e2c',
+    cloudColor: '#f5f8fc',
+    cloudOpacity: 0.48,
     nightGlow: 0.0,
     exposure: 1.07,
     // Predominantly sunlit chalk-white, pale gray, cool concrete, plus subtle terracotta/blue accents
@@ -89,6 +93,8 @@ const ENV_PALETTES: Record<MuralEnvironment, EnvPalette> = {
     hillBase: '#534036',
     hillDry: '#7c5b46',
     hillScrub: '#3a3b27',
+    cloudColor: '#ffd4b0',
+    cloudOpacity: 0.52,
     nightGlow: 0.14,
     exposure: 1.05,
     houseSwatches: [
@@ -119,6 +125,8 @@ const ENV_PALETTES: Record<MuralEnvironment, EnvPalette> = {
     hillBase: '#272933',
     hillDry: '#3a3744',
     hillScrub: '#1c2620',
+    cloudColor: '#566c96',
+    cloudOpacity: 0.24,
     nightGlow: 1.0,
     exposure: 1.15,
     houseSwatches: [
@@ -149,6 +157,8 @@ const ENV_PALETTES: Record<MuralEnvironment, EnvPalette> = {
     hillBase: '#415d39',
     hillDry: '#637c48',
     hillScrub: '#2e4a2b',
+    cloudColor: '#f8fcff',
+    cloudOpacity: 0.54,
     nightGlow: 0.0,
     exposure: 1.06,
     houseSwatches: [
@@ -240,6 +250,9 @@ function createSkyDome(palette: EnvPalette): {
     uHorizon: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
     uSunCol: { value: THREE.Color };
+    uCloudCol: { value: THREE.Color };
+    uCloudOpacity: { value: number };
+    uTime: { value: number };
   };
 } {
   const uniforms = {
@@ -248,6 +261,9 @@ function createSkyDome(palette: EnvPalette): {
     uHorizon: { value: new THREE.Color(palette.skyHorizon) },
     uSunDir: { value: new THREE.Vector3(...palette.sunDir).normalize() },
     uSunCol: { value: new THREE.Color(palette.sunColor) },
+    uCloudCol: { value: new THREE.Color(palette.cloudColor) },
+    uCloudOpacity: { value: palette.cloudOpacity },
+    uTime: { value: 0.0 },
   };
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -268,13 +284,56 @@ function createSkyDome(palette: EnvPalette): {
       uniform vec3 uHorizon;
       uniform vec3 uSunDir;
       uniform vec3 uSunCol;
+      uniform vec3 uCloudCol;
+      uniform float uCloudOpacity;
+      uniform float uTime;
       varying vec3 vDir;
+
+      float skyHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      float skyNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = skyHash(i);
+        float b = skyHash(i + vec2(1.0, 0.0));
+        float c = skyHash(i + vec2(0.0, 1.0));
+        float d = skyHash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float skyFbm(vec2 p) {
+        float v = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += amp * skyNoise(p);
+          p = p * 2.04 + vec2(1.7, 9.2);
+          amp *= 0.5;
+        }
+        return v;
+      }
+
       void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
+        vec3 dir = normalize(vDir);
+        float h = clamp(dir.y, 0.0, 1.0);
         vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.24, h));
         sky = mix(sky, uZenith, smoothstep(0.20, 0.72, h));
-        float sunAmt = max(dot(normalize(vDir), normalize(uSunDir)), 0.0);
+        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
         sky += uSunCol * (pow(sunAmt, 42.0) * 0.20 + pow(sunAmt, 260.0) * 0.68);
+
+        // Soft drifting high-altitude clouds across the CDMX sky
+        if (h > 0.04 && uCloudOpacity > 0.01) {
+          vec2 uv = dir.xz / (h + 0.22) * 1.45 + vec2(uTime * 0.011, uTime * 0.004);
+          float c1 = skyFbm(uv);
+          float c2 = skyFbm(uv * 2.1 - vec2(uTime * 0.008, 3.1));
+          float density = smoothstep(0.47, 0.78, c1 * 0.78 + c2 * 0.28);
+          float horizonFade = smoothstep(0.05, 0.20, h) * (1.0 - smoothstep(0.75, 0.98, h) * 0.25);
+          vec3 cloudTint = mix(uCloudCol, uSunCol, pow(sunAmt, 8.0) * 0.25);
+          sky = mix(sky, cloudTint, density * horizonFade * uCloudOpacity);
+        }
+
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
@@ -359,6 +418,7 @@ interface HouseShaderUniforms {
   uMuralHalfExtents: { value: THREE.Vector2 };
   uPaintProgress: { value: number };
   uRealism: { value: number };
+  uEdgeFeather: { value: number };
   uHaloEnabled: { value: number };
   uHaloColor: { value: THREE.Color };
   uNightGlow: { value: number };
@@ -509,7 +569,8 @@ export class MuralScene3D {
       uMuralCenterNdc: { value: new THREE.Vector2(0.0, -0.10) },
       uMuralHalfExtents: { value: new THREE.Vector2(0.62, 0.56) },
       uPaintProgress: { value: 1.0 },
-      uRealism: { value: 0.68 },
+      uRealism: { value: 0.62 },
+      uEdgeFeather: { value: 0.36 },
       uHaloEnabled: { value: 1.0 },
       uHaloColor: { value: new THREE.Color('#2596e8') },
       uNightGlow: { value: palette.nightGlow },
@@ -530,6 +591,7 @@ export class MuralScene3D {
         shader.uniforms.uMuralHalfExtents = uniformsRef.uMuralHalfExtents;
         shader.uniforms.uPaintProgress = uniformsRef.uPaintProgress;
         shader.uniforms.uRealism = uniformsRef.uRealism;
+        shader.uniforms.uEdgeFeather = uniformsRef.uEdgeFeather;
         shader.uniforms.uHaloEnabled = uniformsRef.uHaloEnabled;
         shader.uniforms.uHaloColor = uniformsRef.uHaloColor;
         shader.uniforms.uNightGlow = uniformsRef.uNightGlow;
@@ -589,6 +651,7 @@ export class MuralScene3D {
             uniform vec2 uMuralHalfExtents;
             uniform float uPaintProgress;
             uniform float uRealism;
+            uniform float uEdgeFeather;
             uniform float uHaloEnabled;
             uniform vec3 uHaloColor;
             uniform float uNightGlow;
@@ -620,7 +683,15 @@ export class MuralScene3D {
             vec4 projTex = texture2D(uMuralTex, clamp(muralUv, 0.0, 1.0));
 
             float paintAmt = smoothstep(vPaintOrder - 0.04, vPaintOrder + 0.025, uPaintProgress);
-            float subjectMask = clamp(projTex.a, 0.0, 1.0) * inBounds * paintAmt;
+            // Organic stepped house-by-house border fade so opaque photos blend naturally instead of hard black rectangles
+            vec2 hcUv = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
+            float hcEdge = min(min(hcUv.x, 1.0 - hcUv.x), min(hcUv.y, 1.0 - hcUv.y));
+            float borderKeep = 1.0;
+            if (uEdgeFeather > 0.01) {
+              float jitter = (vHouseSeed - 0.5) * uEdgeFeather * 0.24;
+              borderKeep = step(0.0, hcEdge + jitter) * smoothstep(-0.02, max(0.04, uEdgeFeather * 0.34), hcEdge + jitter);
+            }
+            float subjectMask = clamp(projTex.a, 0.0, 1.0) * inBounds * paintAmt * borderKeep;
 
             // Dynamic diagonal street-sweeping halo (like Ecatepec's blue zone trailing uphill-right)
             vec2 hRel = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * vec2(1.22, 1.08));
@@ -630,7 +701,9 @@ export class MuralScene3D {
             float haloAmt = uHaloEnabled * inHaloHouse * paintAmt * (1.0 - subjectMask * 0.96);
 
             vec3 colOut = mix(vBaseCol, uHaloColor, haloAmt * 0.92);
-            vec3 liftedPaint = projTex.rgb * 1.14;
+            // Realistic sunlit latex paint black-point floor (dark sky pixels never look like soot holes in noon sun)
+            float daylightLift = 1.0 - uNightGlow;
+            vec3 liftedPaint = projTex.rgb * mix(1.04, 1.16, daylightLift) + vec3(0.016, 0.020, 0.028) * daylightLift;
             colOut = mix(colOut, liftedPaint, subjectMask);
 
             // Fine concrete stucco, crisp parapet rooftop shadows, and tiny architectural windows
@@ -668,9 +741,10 @@ export class MuralScene3D {
             }
 
             float realism = clamp(uRealism, 0.0, 1.0);
-            float finalWin = mix(windowCut, mix(1.0, windowCut, 0.20 + 0.80 * realism), subjectMask);
-            float finalMod = mix(detailMod, mix(1.0, detailMod, 0.22 + 0.78 * realism), subjectMask);
-            float depthTint = mix(1.0, isRoof > 0.5 ? 1.04 : 0.90, 0.30 + 0.65 * realism);
+            // Keep painted faces ultra crisp while preserving authentic concrete & subtle windows
+            float finalWin = mix(windowCut, mix(1.0, windowCut, 0.12 + 0.52 * realism), subjectMask);
+            float finalMod = mix(detailMod, mix(1.0, detailMod, 0.18 + 0.68 * realism), subjectMask);
+            float depthTint = mix(1.0, isRoof > 0.5 ? 1.04 : 0.91, 0.26 + 0.58 * realism);
             diffuseColor.rgb = colOut * finalMod * finalWin * depthTint;`,
           )
           .replace(
@@ -683,7 +757,7 @@ export class MuralScene3D {
     };
 
     this.houseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.houseMat = makeHouseMat('mural-hillside-houses-v4');
+    this.houseMat = makeHouseMat('mural-hillside-houses-v5');
     this.houseMesh = new THREE.InstancedMesh(this.houseGeo, this.houseMat, MAX_HOUSES);
     this.houseMesh.castShadow = true;
     this.houseMesh.receiveShadow = true;
@@ -695,7 +769,7 @@ export class MuralScene3D {
 
     // Rooftop "cuartitos de azotea" / stair towers sharing the same anamorphic projection shader!
     this.penthouseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v4');
+    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v5');
     this.penthouseMesh = new THREE.InstancedMesh(this.penthouseGeo, this.penthouseMat, MAX_PENTHOUSES);
     this.penthouseMesh.castShadow = false;
     this.penthouseMesh.receiveShadow = true;
@@ -781,6 +855,8 @@ export class MuralScene3D {
     this.skyDome.uniforms.uHorizon.value.set(palette.skyHorizon);
     this.skyDome.uniforms.uSunDir.value.set(...palette.sunDir).normalize();
     this.skyDome.uniforms.uSunCol.value.set(palette.sunColor);
+    this.skyDome.uniforms.uCloudCol.value.set(palette.cloudColor);
+    this.skyDome.uniforms.uCloudOpacity.value = palette.cloudOpacity;
 
     this.hemiLight.color.set(palette.hemiSky);
     this.hemiLight.groundColor.set(palette.hemiGround);
@@ -1005,6 +1081,29 @@ export class MuralScene3D {
     if (this.treeMesh.instanceColor) this.treeMesh.instanceColor.needsUpdate = true;
   }
 
+  public screenToMuralUv(normX: number, normY: number): { u: number; v: number } | null {
+    const ndcX = normX * 2 - 1;
+    const ndcY = -(normY * 2 - 1);
+    const liveDist = this.camera.position.distanceTo(LOOK_TARGET);
+    const sweetDist = SWEET_CAM_POS.distanceTo(LOOK_TARGET);
+    const halfLiveSpanY = liveDist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    const halfSweetSpanY = sweetDist * Math.tan(THREE.MathUtils.degToRad(SWEET_CAM_FOV * 0.5));
+    const scaleY = halfLiveSpanY / Math.max(0.001, halfSweetSpanY);
+    const scaleX = scaleY * this.camera.aspect;
+    const sweetNdcX = ndcX * scaleX;
+    const sweetNdcY = ndcY * scaleY;
+    const cx = this.houseUniforms.uMuralCenterNdc.value.x;
+    const cy = this.houseUniforms.uMuralCenterNdc.value.y;
+    const hx = this.houseUniforms.uMuralHalfExtents.value.x;
+    const hy = this.houseUniforms.uMuralHalfExtents.value.y;
+    if (hx <= 0.001 || hy <= 0.001) return null;
+    const u = (sweetNdcX - cx) / (hx * 2) + 0.5;
+    const vFromBottom = (sweetNdcY - cy) / (hy * 2) + 0.5;
+    const v = 1 - vFromBottom;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+    return { u, v };
+  }
+
   public renderFrame(params: {
     config: StudioConfig;
     pose: MuralCameraPose;
@@ -1021,11 +1120,13 @@ export class MuralScene3D {
       this.rebuildNeighborhood(config.houseDensity, config.environment);
     }
 
-    // Epic full-hillside coverage matching viral macromural scale across 9:16, 1:1 & 16:9!
+    this.skyDome.uniforms.uTime.value = pose.timeSec;
+
+    // Epic hillside coverage balanced cleanly across 9:16 (flanking houses visible!), 1:1 & 16:9
     const imgAspect = muralWorldW / Math.max(0.01, muralWorldH);
     const scale = Math.max(0.4, Math.min(2.2, config.muralScale));
-    const maxSpanW = 1.66 * scale;
-    const maxSpanH = 1.12 * scale;
+    const maxSpanW = 1.48 * scale;
+    const maxSpanH = 1.06 * scale;
     let halfW = maxSpanH * imgAspect * 0.5;
     let halfH = maxSpanH * 0.5;
     if (halfW * 2 > maxSpanW) {
@@ -1036,6 +1137,7 @@ export class MuralScene3D {
     this.houseUniforms.uMuralCenterNdc.value.set(0.0, -0.11);
     this.houseUniforms.uPaintProgress.value = pose.paintProgress;
     this.houseUniforms.uRealism.value = config.facadeRealism;
+    this.houseUniforms.uEdgeFeather.value = config.edgeFeather;
     this.houseUniforms.uHaloEnabled.value = config.haloEnabled ? 1.0 : 0.0;
     this.houseUniforms.uHaloColor.value.set(config.haloColor || '#2596e8');
 
@@ -1044,11 +1146,11 @@ export class MuralScene3D {
     const baseAzimuth = Math.atan2(baseVec.x, baseVec.z);
     const baseElevation = Math.asin(Math.max(-0.98, Math.min(0.98, baseVec.y / baseRadius)));
 
-    // Keep dramatic wide mural dominant across 9:16, 1:1, and 16:9
+    // Keep dramatic wide mural dominant with flanking colonia visible in 9:16, 1:1, and 16:9
     const aspectDistFactor =
-      this.currentAspect === '9:16' ? 1.18 : this.currentAspect === '16:9' ? 0.90 : 0.98;
+      this.currentAspect === '9:16' ? 1.24 : this.currentAspect === '16:9' ? 0.90 : 0.98;
     const baseFov =
-      this.currentAspect === '9:16' ? 39 : this.currentAspect === '16:9' ? 30.5 : SWEET_CAM_FOV;
+      this.currentAspect === '9:16' ? 45 : this.currentAspect === '16:9' ? 30.5 : SWEET_CAM_FOV;
     const safeZoom = Math.max(0.8, Math.min(1.5, config.cameraZoom || 1.0));
 
     const radius = (baseRadius * aspectDistFactor * pose.distScale) / safeZoom;

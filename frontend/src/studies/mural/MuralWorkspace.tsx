@@ -17,20 +17,21 @@ import type { StudioConfig, StudioSnapshot, VideoFormat } from './types/mural';
 export const MURAL_INITIAL_CONFIG: StudioConfig = {
   topText: '¿RECONOCES\nESTE MURAL?',
   showCounters: true,
-  watermark: '@mural.studio',
+  watermark: '@macromural.studio',
   aspect: '9:16',
   slabAspect: 'auto',
   muralMode: 'combo',
   environment: 'cdmx_hill',
   houseDensity: 'dense',
   muralScale: 1.0,
-  facadeRealism: 0.68,
+  facadeRealism: 0.62,
+  edgeFeather: 0.36,
   haloEnabled: true,
   haloColor: '#2596e8',
   orbitSide: 'left',
   cameraZoom: 1.0,
   animSpeed: 1.0,
-  revealHoldSec: 4.0,
+  revealHoldSec: 5.5,
   soundEnabled: true,
   soundPreset: 'roller_soft',
   soundVol: 75,
@@ -169,7 +170,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu imagen en Mural 3D</strong>
+              <strong>Suelta tu imagen en MacroMural 3D</strong>
               <span>PNG, JPG, WebP, SVG o imagen arrastrada del navegador</span>
             </div>
           </div>
@@ -275,7 +276,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
           pending={pendingAction}
           currentImageName={snapshot.imageName}
           videoFormat={videoFormat}
-          subjectNoun="mural 3D"
+          subjectNoun="macromural 3D"
           isBusy={confirmBusy || snapshot.exporting}
           onCancel={handleCancel}
           onDiscardAndContinue={() => void handleDiscardAndContinue()}

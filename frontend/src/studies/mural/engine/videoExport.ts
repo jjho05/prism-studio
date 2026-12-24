@@ -48,7 +48,7 @@ export async function exportMuralVideo(params: {
       totalFrames,
       format,
       canvas: compositeCanvas,
-      filenamePrefix: `mural3d_${config.aspect.replace(':', 'x')}`,
+      filenamePrefix: `macromural_${config.aspect.replace(':', 'x')}`,
       audioEnabled: config.soundEnabled && config.soundVol > 0,
       shouldAbort,
       onProgress,

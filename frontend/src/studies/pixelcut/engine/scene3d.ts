@@ -817,6 +817,21 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     this.renderer.render(this.scene, this.camera);
   }
 
+  public screenToSlabUv(normX: number, normY: number): { nx: number; ny: number } | null {
+    const ndc = new THREE.Vector2(normX * 2 - 1, -(normY * 2 - 1));
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    const prevVis = this.revealPlane.visible;
+    this.revealPlane.visible = true;
+    this.revealPlane.updateMatrixWorld(true);
+    const hits = raycaster.intersectObject(this.revealPlane, false);
+    this.revealPlane.visible = prevVis;
+    if (hits.length === 0 || !hits[0].uv) return null;
+    const { x: u, y: v } = hits[0].uv;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+    return { nx: u, ny: 1 - v };
+  }
+
   public isContextLost(): boolean {
     return this.contextLost;
   }

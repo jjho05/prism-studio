@@ -20,7 +20,7 @@ import {
 } from './imageProcessor';
 import { prepareAdaptedSampledImage, type SampledImage } from './pixelSampler';
 import { BUILTIN_PRESETS } from './presets';
-import { getPreviewBlockRect, renderOriginalOrPreviewFrame } from './previewRenderer2d';
+import { getFinalGridDimensions, getPreviewBlockRect, renderOriginalOrPreviewFrame } from './previewRenderer2d';
 import { compositeSceneWithOverlay, PixelCutScene3D } from './scene3d';
 import { buildTimelinePlan, evaluateTimelineAt } from './timelinePlanner';
 import { exportPixelCutVideo } from './videoExport';
@@ -33,6 +33,8 @@ export class PixelCutStudioEngine {
   private customBgSeeds: CustomBgSeed[] = [];
   private processed: ProcessedImageResult | null = null;
   private sampledImage: SampledImage | null = null;
+  private previewSampledCache: { canvas: HTMLCanvasElement; sampled: SampledImage } | null = null;
+  private previewFinalCanvas: HTMLCanvasElement | null = null;
   private activeSlabWidth = 3.2;
   private activeSlabDepth = 3.2;
   private imageName = '';
@@ -422,18 +424,28 @@ export class PixelCutStudioEngine {
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const cx = ((clientX - rect.left) / rect.width) * this.displayCanvas.width;
-    const cy = ((clientY - rect.top) / rect.height) * this.displayCanvas.height;
-    const blockRect = getPreviewBlockRect(
-      this.displayCanvas.width,
-      this.displayCanvas.height,
-      this.processed.width,
-      this.processed.height,
-    );
-
-    const nx = (cx - blockRect.x) / blockRect.w;
-    const ny = (cy - blockRect.y) / blockRect.h;
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    const cxNorm = (clientX - rect.left) / rect.width;
+    const cyNorm = (clientY - rect.top) / rect.height;
+    let nx: number;
+    let ny: number;
+    if (this.scene3d && !this.scene3d.isContextLost() && !this.compareOriginal) {
+      const hit = this.scene3d.screenToSlabUv(cxNorm, cyNorm);
+      if (!hit) return;
+      nx = hit.nx;
+      ny = hit.ny;
+    } else {
+      const cx = cxNorm * this.displayCanvas.width;
+      const cy = cyNorm * this.displayCanvas.height;
+      const blockRect = getPreviewBlockRect(
+        this.displayCanvas.width,
+        this.displayCanvas.height,
+        this.processed.width,
+        this.processed.height,
+      );
+      nx = (cx - blockRect.x) / blockRect.w;
+      ny = (cy - blockRect.y) / blockRect.h;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    }
 
     const sx = Math.max(0, Math.min(this.processed.width - 1, Math.floor(nx * this.processed.width)));
     const sy = Math.max(0, Math.min(this.processed.height - 1, Math.floor(ny * this.processed.height)));
@@ -963,12 +975,90 @@ export class PixelCutStudioEngine {
         return;
       }
 
-      if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
+      if (this.activeViewTab === 'original') {
         renderOriginalOrPreviewFrame({
           targetCanvas: this.displayCanvas,
           processed: this.processed,
-          mode: this.activeViewTab,
-          compareSplit: this.activeViewTab === 'preview' && this.compareOriginal,
+          mode: 'original',
+          compareSplit: false,
+          config: this.config,
+          resolvedTheme: this.resolvedTheme,
+        });
+        return;
+      }
+
+      if (this.activeViewTab === 'preview') {
+        if (this.scene3d && !this.scene3d.isContextLost()) {
+          if (!this.previewSampledCache || this.previewSampledCache.canvas !== this.processed.preparedCanvas) {
+            this.previewSampledCache = {
+              canvas: this.processed.preparedCanvas,
+              sampled: prepareAdaptedSampledImage(this.processed.preparedCanvas),
+            };
+          }
+          const previewSampled = this.previewSampledCache.sampled;
+          this.scene3d.setSourceTexture(previewSampled.sourceCanvas);
+          const { cols, rows } = getFinalGridDimensions(this.config.maxPixelsTarget);
+          const xEdges = Array.from({ length: cols + 1 }, (_, i) => i / cols);
+          const zEdges = Array.from({ length: rows + 1 }, (_, i) => i / rows);
+          this.scene3d.renderFrame({
+            config: this.config,
+            sampledImage: previewSampled,
+            slabWidth: this.processed.slabWidth,
+            slabDepth: this.processed.slabDepth,
+            xEdges,
+            zEdges,
+            activeCut: null,
+            cutProgress: 1,
+            revealProgress: 1,
+            phase: 'reveal',
+            knifePose: { visible: false, x: 0, y: 3, z: 0, rotY: 0, rotZ: 0 },
+          });
+          const webglCanvas = this.scene3d.getDomCanvas();
+          if (webglCanvas.width > 0 && webglCanvas.height > 0) {
+            const totalCuts = this.plan.cuts.length > 0 ? this.plan.cuts[this.plan.cuts.length - 1].cutNumber : cols + rows - 2;
+            if (this.compareOriginal) {
+              if (!this.previewFinalCanvas) this.previewFinalCanvas = document.createElement('canvas');
+              this.previewFinalCanvas.width = this.displayCanvas.width;
+              this.previewFinalCanvas.height = this.displayCanvas.height;
+              compositeSceneWithOverlay({
+                targetCanvas: this.previewFinalCanvas,
+                webglCanvas,
+                config: this.config,
+                currentCuts: totalCuts,
+                currentPixels: cols * rows,
+                phase: 'reveal',
+                revealProgress: 1,
+                milestonePop: 0,
+              });
+              renderOriginalOrPreviewFrame({
+                targetCanvas: this.displayCanvas,
+                processed: this.processed,
+                mode: 'preview',
+                compareSplit: true,
+                final3dCanvas: this.previewFinalCanvas,
+                config: this.config,
+                resolvedTheme: this.resolvedTheme,
+              });
+            } else {
+              compositeSceneWithOverlay({
+                targetCanvas: this.displayCanvas,
+                webglCanvas,
+                config: this.config,
+                currentCuts: totalCuts,
+                currentPixels: cols * rows,
+                phase: 'reveal',
+                revealProgress: 1,
+                milestonePop: 0,
+              });
+            }
+            return;
+          }
+        }
+        renderOriginalOrPreviewFrame({
+          targetCanvas: this.displayCanvas,
+          processed: this.processed,
+          mode: 'preview',
+          compareSplit: this.compareOriginal,
           config: this.config,
           resolvedTheme: this.resolvedTheme,
         });
@@ -976,6 +1066,7 @@ export class PixelCutStudioEngine {
       }
 
       if (!this.scene3d || this.scene3d.isContextLost() || !this.sampledImage) return;
+      this.scene3d.setSourceTexture(this.sampledImage.sourceCanvas);
       const ev = evaluateTimelineAt(this.plan, this.currentTime, this.activeSlabWidth, this.activeSlabDepth);
       this.scene3d.renderFrame({
         config: this.config,

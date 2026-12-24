@@ -112,7 +112,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               [
                 { id: 'original', label: 'Original' },
                 { id: 'preview', label: 'Vista previa' },
-                { id: 'simulation', label: 'Mural 3D' },
+                { id: 'simulation', label: 'MacroMural 3D' },
               ] as Array<{ id: StageTab; label: string }>
             ).map((tab) => {
               const tabDisabled =
@@ -128,7 +128,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   disabled={tabDisabled}
                   title={
                     tab.id === 'simulation' && !snapshot.hasGenerated
-                      ? 'Primero pulsa Generar mural 3D'
+                      ? 'Primero pulsa Generar macromural'
                       : undefined
                   }
                   className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
@@ -237,7 +237,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={() => engine.generateSimulation()}
             >
               <PlayIcon size={11} />
-              <span>{snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar mural' : 'Mural 3D'}</span>
+              <span>{snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar' : 'Animar 3D'}</span>
             </button>
           </div>
         )}
@@ -257,10 +257,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!snapshot.hasImage && (
           <div className="stage-overlay workspace-empty-state">
-            <h2 className="overlay-title">Espacio de trabajo Mural 3D</h2>
+            <h2 className="overlay-title">Espacio de trabajo MacroMural 3D</h2>
             <p className="overlay-desc">
-              Pinta cualquier imagen sobre cientos de casas en un cerro con efecto anamórfico estilo CDMX.
-              Arrastra una imagen, pégala con Cmd/Ctrl+V o prueba un ejemplo.
+              Pinta cualquier imagen sobre miles de casas en una sierra volcánica estilo CDMX con vista previa
+              3D real. Arrastra una imagen, pégala con Cmd/Ctrl+V o prueba un ejemplo.
             </p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <button

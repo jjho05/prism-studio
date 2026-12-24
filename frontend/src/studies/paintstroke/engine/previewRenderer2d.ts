@@ -32,6 +32,7 @@ export function renderOriginalOrPreviewFrame(params: {
   compareSplit: boolean;
   config: StudioConfig;
   finalPaintedCanvas?: HTMLCanvasElement | null;
+  final3dCanvas?: HTMLCanvasElement | null;
   isUpdatingPreview?: boolean;
   resolvedTheme?: ResolvedTheme;
 }): void {
@@ -42,6 +43,7 @@ export function renderOriginalOrPreviewFrame(params: {
     compareSplit,
     config,
     finalPaintedCanvas = null,
+    final3dCanvas = null,
     isUpdatingPreview = false,
     resolvedTheme = 'dark',
   } = params;
@@ -77,9 +79,9 @@ export function renderOriginalOrPreviewFrame(params: {
   if (mode === 'preview' && compareSplit) {
     const uiScale = Math.max(0.72, Math.min(1.4, Math.min(w, h) / 760));
     const caption =
-      isUpdatingPreview && !finalPaintedCanvas
+      isUpdatingPreview && !finalPaintedCanvas && !final3dCanvas
         ? `Calculando vista previa (${styleLabels[config.paintStyle]})...`
-        : `Resultado final (${styleLabels[config.paintStyle]}) · Lienzo ${ratioTxt}`;
+        : `Resultado final 3D (${styleLabels[config.paintStyle]}) · Lienzo ${ratioTxt}`;
     renderSideBySideCompare({
       ctx,
       logicalW: w,
@@ -87,33 +89,42 @@ export function renderOriginalOrPreviewFrame(params: {
       uiScale,
       canvasBg: stageBg,
       leftTitle: 'ORIGINAL',
-      rightTitle: `PINTURA FINAL · ${styleLabels[config.paintStyle].toUpperCase()}`,
+      rightTitle: `PAINTSTROKE 3D · ${styleLabels[config.paintStyle].toUpperCase()}`,
       caption,
-      contentAspect: processed.width / Math.max(1, processed.height),
+      contentAspect: final3dCanvas
+        ? final3dCanvas.width / Math.max(1, final3dCanvas.height)
+        : processed.width / Math.max(1, processed.height),
       topInset: Math.round(h * 0.045),
       drawLeft: (box) => {
+        const srcAspect = processed.originalCanvas.width / Math.max(1, processed.originalCanvas.height);
+        let dw = box.w;
+        let dh = box.h;
+        if (srcAspect > box.w / Math.max(1, box.h)) dh = box.w / srcAspect;
+        else dw = box.h * srcAspect;
+        const dx = box.x + (box.w - dw) * 0.5;
+        const dy = box.y + (box.h - dh) * 0.5;
         drawCheckerboardRect(
           ctx,
-          box.x,
-          box.y,
-          box.w,
-          box.h,
-          Math.max(10, Math.min(box.w, box.h) / 16),
+          dx,
+          dy,
+          dw,
+          dh,
+          Math.max(10, Math.min(dw, dh) / 16),
           !isLightBackdrop,
         );
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(processed.originalCanvas, box.x, box.y, box.w, box.h);
+        ctx.drawImage(processed.originalCanvas, dx, dy, dw, dh);
         ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
         ctx.lineWidth = Math.max(1, uiScale);
-        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.strokeRect(dx, dy, dw, dh);
       },
       drawRight: (box) => {
         ctx.fillStyle = paperBg;
         ctx.fillRect(box.x, box.y, box.w, box.h);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(finalPaintedCanvas || processed.preparedCanvas, box.x, box.y, box.w, box.h);
+        ctx.drawImage(final3dCanvas || finalPaintedCanvas || processed.preparedCanvas, box.x, box.y, box.w, box.h);
         ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
         ctx.lineWidth = Math.max(1, uiScale);
         ctx.strokeRect(box.x, box.y, box.w, box.h);

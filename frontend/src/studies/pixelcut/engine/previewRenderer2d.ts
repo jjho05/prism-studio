@@ -162,9 +162,10 @@ export function renderOriginalOrPreviewFrame(params: {
   mode: 'original' | 'preview';
   compareSplit: boolean;
   config: StudioConfig;
+  final3dCanvas?: HTMLCanvasElement | null;
   resolvedTheme?: ResolvedTheme;
 }): void {
-  const { targetCanvas, processed, mode, compareSplit, config, resolvedTheme = 'dark' } = params;
+  const { targetCanvas, processed, mode, compareSplit, config, final3dCanvas = null, resolvedTheme = 'dark' } = params;
   const ctx = targetCanvas.getContext('2d');
   if (!ctx) return;
 
@@ -185,9 +186,12 @@ export function renderOriginalOrPreviewFrame(params: {
       : null;
   const ratioTxt = `${processed.slabWidth.toFixed(1)}×${processed.slabDepth.toFixed(1)}`;
 
-  if (mode === 'preview' && compareSplit && finalResult) {
+  if (mode === 'preview' && compareSplit && (final3dCanvas || finalResult)) {
     const uiScale = Math.max(0.72, Math.min(1.4, Math.min(w, h) / 760));
-    const caption = `Resultado final (${finalResult.cols}×${finalResult.rows} · ${finalResult.cols * finalResult.rows} px) · Bloque ${ratioTxt}`;
+    const rightSrc = final3dCanvas || finalResult!.canvas;
+    const caption = finalResult
+      ? `Resultado final 3D (${finalResult.cols}×${finalResult.rows} · ${finalResult.cols * finalResult.rows} px) · Bloque ${ratioTxt}`
+      : `Resultado final 3D · Bloque ${ratioTxt}`;
     renderSideBySideCompare({
       ctx,
       logicalW: w,
@@ -195,25 +199,32 @@ export function renderOriginalOrPreviewFrame(params: {
       uiScale,
       canvasBg: stageBg,
       leftTitle: 'ORIGINAL',
-      rightTitle: `BLOQUE FINAL · ${finalResult.cols}×${finalResult.rows}`,
+      rightTitle: finalResult ? `PIXELCUT 3D · ${finalResult.cols}×${finalResult.rows}` : 'PIXELCUT 3D FINAL',
       caption,
-      contentAspect: processed.width / Math.max(1, processed.height),
+      contentAspect: final3dCanvas ? final3dCanvas.width / Math.max(1, final3dCanvas.height) : processed.width / Math.max(1, processed.height),
       topInset: Math.round(h * 0.045),
       drawLeft: (box) => {
-        drawCheckerboardRect(ctx, box.x, box.y, box.w, box.h, Math.max(10, Math.min(box.w, box.h) / 16), !isLightBackdrop);
+        const srcAspect = processed.originalCanvas.width / Math.max(1, processed.originalCanvas.height);
+        let dw = box.w;
+        let dh = box.h;
+        if (srcAspect > box.w / Math.max(1, box.h)) dh = box.w / srcAspect;
+        else dw = box.h * srcAspect;
+        const dx = box.x + (box.w - dw) * 0.5;
+        const dy = box.y + (box.h - dh) * 0.5;
+        drawCheckerboardRect(ctx, dx, dy, dw, dh, Math.max(10, Math.min(dw, dh) / 16), !isLightBackdrop);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(processed.originalCanvas, box.x, box.y, box.w, box.h);
+        ctx.drawImage(processed.originalCanvas, dx, dy, dw, dh);
         ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
         ctx.lineWidth = Math.max(1, uiScale);
-        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.strokeRect(dx, dy, dw, dh);
       },
       drawRight: (box) => {
         ctx.fillStyle = isLightBackdrop ? '#ffffff' : '#181b22';
         ctx.fillRect(box.x, box.y, box.w, box.h);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(finalResult.canvas, box.x, box.y, box.w, box.h);
+        ctx.drawImage(rightSrc, box.x, box.y, box.w, box.h);
         ctx.strokeStyle = isLightBackdrop ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
         ctx.lineWidth = Math.max(1, uiScale);
         ctx.strokeRect(box.x, box.y, box.w, box.h);

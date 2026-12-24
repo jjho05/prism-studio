@@ -50,6 +50,7 @@ export class PaintStrokeStudioEngine {
 
   private processedVersion = 0;
   private previewPaintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+  private previewFinalCanvas: HTMLCanvasElement | null = null;
   private previewPaintTimer: number | null = null;
 
   private activeViewTab: StageTab = 'preview';
@@ -522,18 +523,28 @@ export class PaintStrokeStudioEngine {
     const rect = this.displayCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const cx = ((clientX - rect.left) / rect.width) * this.displayCanvas.width;
-    const cy = ((clientY - rect.top) / rect.height) * this.displayCanvas.height;
-    const blockRect = getPreviewBlockRect(
-      this.displayCanvas.width,
-      this.displayCanvas.height,
-      this.processed.width,
-      this.processed.height,
-    );
-
-    const nx = (cx - blockRect.x) / blockRect.w;
-    const ny = (cy - blockRect.y) / blockRect.h;
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    const cxNorm = (clientX - rect.left) / rect.width;
+    const cyNorm = (clientY - rect.top) / rect.height;
+    let nx: number;
+    let ny: number;
+    if (this.scene3d && !this.scene3d.isContextLost() && !this.compareOriginal) {
+      const hit = this.scene3d.screenToCanvasUv(cxNorm, cyNorm);
+      if (!hit) return;
+      nx = hit.nx;
+      ny = hit.ny;
+    } else {
+      const cx = cxNorm * this.displayCanvas.width;
+      const cy = cyNorm * this.displayCanvas.height;
+      const blockRect = getPreviewBlockRect(
+        this.displayCanvas.width,
+        this.displayCanvas.height,
+        this.processed.width,
+        this.processed.height,
+      );
+      nx = (cx - blockRect.x) / blockRect.w;
+      ny = (cy - blockRect.y) / blockRect.h;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    }
 
     const sx = Math.max(0, Math.min(this.processed.width - 1, Math.floor(nx * this.processed.width)));
     const sy = Math.max(0, Math.min(this.processed.height - 1, Math.floor(ny * this.processed.height)));
@@ -1131,23 +1142,94 @@ export class PaintStrokeStudioEngine {
         return;
       }
 
-      if (this.activeViewTab === 'original' || this.activeViewTab === 'preview') {
+      if (this.activeViewTab === 'original') {
+        renderOriginalOrPreviewFrame({
+          targetCanvas: this.displayCanvas,
+          processed: this.processed,
+          mode: 'original',
+          compareSplit: false,
+          config: this.config,
+          resolvedTheme: this.resolvedTheme,
+        });
+        return;
+      }
+
+      if (this.activeViewTab === 'preview') {
         const previewKey = this.getPreviewPaintKey();
         const cachedCanvas =
-          this.activeViewTab === 'preview' && this.previewPaintCache?.key === previewKey
-            ? this.previewPaintCache.canvas
-            : null;
-        if (this.activeViewTab === 'preview' && !cachedCanvas && this.previewPaintTimer === null) {
+          this.previewPaintCache?.key === previewKey ? this.previewPaintCache.canvas : null;
+        if (!cachedCanvas && this.previewPaintTimer === null) {
           this.schedulePreviewPaint(true);
+        }
+        if (this.scene3d && !this.scene3d.isContextLost()) {
+          const texCanvas = cachedCanvas || this.processed.preparedCanvas;
+          this.scene3d.setRevealPhotoSource(this.processed.preparedCanvas, this.config.paintStyle);
+          this.scene3d.renderFrame({
+            config: this.config,
+            paintCanvas: texCanvas,
+            canvasWorldW: this.processed.canvasWorldW,
+            canvasWorldH: this.processed.canvasWorldH,
+            revealProgress: 1,
+            phase: 'reveal',
+            brushPose: { visible: false, touchingCanvas: false, x: 0, y: 0, z: 2, tiltX: 0, tiltZ: 0, spinY: 0, bristleColor: [245, 240, 232] },
+            texRevision: this.processedVersion * 1000 + (cachedCanvas ? 1 : 0),
+          });
+          const webglCanvas = this.scene3d.getDomCanvas();
+          if (webglCanvas.width > 0 && webglCanvas.height > 0) {
+            const strokeCount = this.plan?.strokes.length || 0;
+            const stageTxt = cachedCanvas ? 'OBRA TERMINADA' : 'CALCULANDO PINCELADAS…';
+            const previewConfig =
+              strokeCount > 0 ? this.config : { ...this.config, showCounters: false };
+            if (this.compareOriginal) {
+              if (!this.previewFinalCanvas) this.previewFinalCanvas = document.createElement('canvas');
+              this.previewFinalCanvas.width = this.displayCanvas.width;
+              this.previewFinalCanvas.height = this.displayCanvas.height;
+              compositePaintSceneWithOverlay({
+                targetCanvas: this.previewFinalCanvas,
+                webglCanvas,
+                config: previewConfig,
+                currentStrokes: strokeCount,
+                stageName: stageTxt,
+                detailPct: 100,
+                phase: 'reveal',
+                revealProgress: 1,
+                milestonePop: 0,
+              });
+              renderOriginalOrPreviewFrame({
+                targetCanvas: this.displayCanvas,
+                processed: this.processed,
+                mode: 'preview',
+                compareSplit: true,
+                config: this.config,
+                finalPaintedCanvas: cachedCanvas,
+                final3dCanvas: this.previewFinalCanvas,
+                isUpdatingPreview: !cachedCanvas,
+                resolvedTheme: this.resolvedTheme,
+              });
+            } else {
+              compositePaintSceneWithOverlay({
+                targetCanvas: this.displayCanvas,
+                webglCanvas,
+                config: previewConfig,
+                currentStrokes: strokeCount,
+                stageName: stageTxt,
+                detailPct: 100,
+                phase: 'reveal',
+                revealProgress: 1,
+                milestonePop: 0,
+              });
+            }
+            return;
+          }
         }
         renderOriginalOrPreviewFrame({
           targetCanvas: this.displayCanvas,
           processed: this.processed,
-          mode: this.activeViewTab,
-          compareSplit: this.activeViewTab === 'preview' && this.compareOriginal,
+          mode: 'preview',
+          compareSplit: this.compareOriginal,
           config: this.config,
           finalPaintedCanvas: cachedCanvas,
-          isUpdatingPreview: this.activeViewTab === 'preview' && !cachedCanvas,
+          isUpdatingPreview: !cachedCanvas,
           resolvedTheme: this.resolvedTheme,
         });
         return;

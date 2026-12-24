@@ -14,9 +14,13 @@ function easeOutQuart(t: number): number {
   return 1 - Math.pow(1 - x, 4);
 }
 
+/**
+ * Cinematic ~22–25s default pacing at 1.0x (more than double the old ~10.8s timeline)
+ * so viewers can soak in the oblique hillside houses, paint sweep wave, and full reveal.
+ */
 export function buildMuralTimeline(config: StudioConfig, houseCount: number): MuralTimelinePlan {
   const speed = Math.max(0.4, Math.min(2.5, config.animSpeed || 1.0));
-  const holdSec = Math.max(1.2, Math.min(7.5, config.revealHoldSec || 4.0));
+  const holdSec = Math.max(1.5, Math.min(10.0, config.revealHoldSec || 5.5));
 
   let orbitStartSec = 0;
   let orbitEndSec = 0;
@@ -25,20 +29,20 @@ export function buildMuralTimeline(config: StudioConfig, houseCount: number): Mu
 
   if (config.muralMode === 'orbit') {
     orbitStartSec = 0;
-    orbitEndSec = 6.2 / speed;
+    orbitEndSec = 16.5 / speed;
     paintStartSec = 0;
     paintEndSec = 0;
   } else if (config.muralMode === 'paint') {
     paintStartSec = 0;
-    paintEndSec = 6.8 / speed;
+    paintEndSec = 18.5 / speed;
     orbitStartSec = 0;
-    orbitEndSec = 6.8 / speed;
+    orbitEndSec = 18.5 / speed;
   } else {
-    // 'combo' — start oblique unpainted, paint sweeps across hillside as camera aligns
-    paintStartSec = 0.25 / speed;
-    paintEndSec = 6.6 / speed;
+    // 'combo' — slow establishing oblique sweep while houses paint wave-by-wave across the barrio
+    paintStartSec = 0.8 / speed;
+    paintEndSec = 18.2 / speed;
     orbitStartSec = 0;
-    orbitEndSec = 7.2 / speed;
+    orbitEndSec = 19.5 / speed;
   }
 
   const holdStartSec = Math.max(orbitEndSec, paintEndSec);
@@ -46,15 +50,15 @@ export function buildMuralTimeline(config: StudioConfig, houseCount: number): Mu
 
   const paintPulseTimes: number[] = [];
   if (config.muralMode !== 'orbit') {
-    const pulses = Math.min(48, Math.max(18, Math.round((paintEndSec - paintStartSec) * 6.5)));
+    const pulses = Math.min(72, Math.max(24, Math.round((paintEndSec - paintStartSec) * 3.8)));
     for (let i = 0; i < pulses; i++) {
       const f = i / Math.max(1, pulses - 1);
       paintPulseTimes.push(paintStartSec + f * (paintEndSec - paintStartSec));
     }
   } else {
-    // Subtle whoosh pulses during orbit approach
-    for (let i = 0; i < 6; i++) {
-      const f = (i + 0.5) / 6;
+    // Gentle atmospheric drone pulses spaced across orbit arc
+    for (let i = 0; i < 12; i++) {
+      const f = (i + 0.5) / 12;
       paintPulseTimes.push(orbitStartSec + f * orbitEndSec);
     }
   }
@@ -90,10 +94,10 @@ export function evaluateMuralTimelineAt(
     const raw = plan.orbitEndSec > 0 ? t / plan.orbitEndSec : 1;
     alignProgress = easeInOutCubic(raw);
     paintProgress = 1.0;
-    // Start far oblique (~38 deg side angle, lower street elevation, slightly closer) -> exact sweet spot
-    yawOffsetRad = sign * (1 - alignProgress) * 0.66;
+    // Start far oblique (~42 deg neighborhood view, lower street angle) -> exact sweet spot
+    yawOffsetRad = sign * (1 - alignProgress) * 0.72;
     pitchOffsetRad = -(1 - alignProgress) * 0.14;
-    distScale = 1 + (1 - alignProgress) * 0.18;
+    distScale = 1 + (1 - alignProgress) * 0.22;
   } else if (plan.mode === 'paint') {
     const rawPaint =
       plan.paintEndSec > plan.paintStartSec
@@ -101,10 +105,10 @@ export function evaluateMuralTimelineAt(
         : 1;
     paintProgress = easeInOutCubic(rawPaint);
     alignProgress = paintProgress;
-    // Gentle forward establishing glide while hillside gets painted
-    yawOffsetRad = sign * (1 - easeOutQuart(rawPaint)) * 0.16;
+    // Smooth establishing drone push while the entire hillside gets painted
+    yawOffsetRad = sign * (1 - easeOutQuart(rawPaint)) * 0.22;
     pitchOffsetRad = (1 - easeOutQuart(rawPaint)) * 0.04;
-    distScale = 1.0 + (1 - easeOutQuart(rawPaint)) * 0.22;
+    distScale = 1.0 + (1 - easeOutQuart(rawPaint)) * 0.26;
   } else {
     // 'combo'
     const rawPaint =
@@ -117,26 +121,25 @@ export function evaluateMuralTimelineAt(
         : 1;
     paintProgress = easeInOutCubic(rawPaint);
     alignProgress = easeInOutCubic(rawOrbit);
-    yawOffsetRad = sign * (1 - alignProgress) * 0.56;
-    pitchOffsetRad = -(1 - alignProgress) * 0.11;
-    distScale = 1.0 + (1 - alignProgress) * 0.22;
+    yawOffsetRad = sign * (1 - alignProgress) * 0.62;
+    pitchOffsetRad = -(1 - alignProgress) * 0.12;
+    distScale = 1.0 + (1 - alignProgress) * 0.24;
   }
 
   const holdDur = Math.max(0.01, plan.totalDurationSec - plan.holdStartSec);
   const inReveal = t >= plan.holdStartSec - 0.02;
   const holdDrift = inReveal ? clamp01((t - plan.holdStartSec) / holdDur) : 0;
 
-  // Tiny subtle settle zoom during reveal hold so final shot feels alive like a drone shot
+  // Gentle cinematic drone push during reveal hold so final shot breathes naturally
   if (inReveal) {
-    distScale *= 1.0 - easeInOutCubic(holdDrift) * 0.055;
+    distScale *= 1.0 - easeInOutCubic(holdDrift) * 0.048;
   }
 
-  // Celebratory counter pop right as lock-in happens
   let milestonePop = 0;
   if (inReveal) {
     const dt = t - plan.holdStartSec;
-    if (dt >= 0 && dt < 0.7) {
-      milestonePop = Math.sin((dt / 0.7) * Math.PI);
+    if (dt >= 0 && dt < 0.85) {
+      milestonePop = Math.sin((dt / 0.85) * Math.PI);
     }
   }
 
@@ -147,13 +150,18 @@ export function evaluateMuralTimelineAt(
       : 'orbit';
 
   const headlinePct = Math.round(
-    (plan.mode === 'orbit' ? alignProgress : plan.mode === 'paint' ? paintProgress : Math.min(alignProgress, paintProgress)) * 100,
+    (plan.mode === 'orbit'
+      ? alignProgress
+      : plan.mode === 'paint'
+        ? paintProgress
+        : Math.min(alignProgress, paintProgress)) * 100,
   );
 
   return {
     alignProgress,
     paintProgress,
     holdDrift,
+    timeSec: t,
     phase,
     headlinePct,
     milestonePop,
