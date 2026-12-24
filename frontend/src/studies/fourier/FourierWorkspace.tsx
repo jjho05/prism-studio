@@ -5,6 +5,7 @@ import { readClipboardImageOrUrl } from '../../shared/dropHelper';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
+import { usePlaybackSpaceShortcut } from '../../shared/usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
@@ -183,6 +184,16 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
   const toastMessage = dropError || (showEngineFeedback ? snapshot.urlFeedback : '');
   const toastIsError = Boolean(dropError) || (showEngineFeedback && snapshot.urlFeedbackError);
+
+  const isWaveView = snapshot.activeViewTab === 'waves';
+  const canTogglePlayback = isWaveView
+    ? !snapshot.isGenerating && !snapshot.isRecording
+    : snapshot.hasGenerated && !snapshot.isGenerating && !snapshot.isRecording;
+
+  usePlaybackSpaceShortcut({
+    enabled: canTogglePlayback && !pendingAction,
+    onTogglePlay: () => engine.togglePlayPause(),
+  });
 
   const dismissToast = useCallback(() => {
     clearDropError();

@@ -5,6 +5,7 @@ import { readClipboardImageOrUrl } from '../../shared/dropHelper';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
+import { usePlaybackSpaceShortcut } from '../../shared/usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
@@ -157,6 +158,11 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
   const toastMessage = dropError || (showEngineFeedback ? snapshot.urlFeedback : '');
   const toastIsError = Boolean(dropError) || (showEngineFeedback && snapshot.urlFeedbackError);
+
+  usePlaybackSpaceShortcut({
+    enabled: !snapshot.exporting && snapshot.hasGenerated && !pendingAction,
+    onTogglePlay: () => engine.togglePlay(),
+  });
 
   const dismissToast = useCallback(() => {
     clearDropError();

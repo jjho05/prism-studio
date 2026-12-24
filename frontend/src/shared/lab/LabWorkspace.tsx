@@ -25,6 +25,7 @@ import { StudioSourceSection } from '../StudioSourceSection';
 import type { ResolvedTheme } from '../theme';
 import { useGlobalImageDrop } from '../useGlobalImageDrop';
 import { useGuardedSourceAction } from '../useGuardedSourceAction';
+import { usePlaybackSpaceShortcut } from '../usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../useStageFullscreen';
 import { useStageViewportGestures } from '../useStageViewportGestures';
 import type { SharedCanvasAspect, SharedVideoFormat } from '../videoExportCore';
@@ -395,6 +396,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
   const isBusy = snapshot.exporting || snapshot.isPreparing;
   isBusyRef.current = isBusy;
+
+  usePlaybackSpaceShortcut({
+    enabled: !isBusy && snapshot.hasGenerated && !pendingAction,
+    onTogglePlay: () => engine.togglePlay(),
+  });
   const maxDur = Math.max(0.1, snapshot.duration);
   const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
   const hasChanges = snapshot.hasGenerated && snapshot.needsRegenerate;

@@ -3,6 +3,7 @@ import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
+import { usePlaybackSpaceShortcut } from '../../shared/usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
@@ -109,6 +110,14 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
       window.removeEventListener('drop', onDrop);
     };
   }, [engine, requestAction]);
+
+  usePlaybackSpaceShortcut({
+    enabled:
+      !(snapshot.exporting || snapshot.analyzing || snapshot.ytLoading) &&
+      snapshot.hasTrack &&
+      !pendingAction,
+    onTogglePlay: () => engine.togglePlay(),
+  });
 
   const dismissToast = useCallback(() => {
     engine.reportNotice('', false);
