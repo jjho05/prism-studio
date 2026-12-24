@@ -18,6 +18,21 @@ interface PrismWasmExports {
     outPairsPtr: number,
     outPairsCap: number,
   ) => number;
+  stringart_solve_rgb_greedy: (
+    targetRgbPtr: number,
+    targetRgbLen: number,
+    bgRgbPtr: number,
+    strideW: number,
+    nailsXyPtr: number,
+    nailsCount: number,
+    paletteRgbPtr: number,
+    paletteCount: number,
+    maxLines: number,
+    minDist: number,
+    alphaStep: number,
+    outTriplesPtr: number,
+    outTriplesCap: number,
+  ) => number;
   dither_quantize_rgb: (
     rgbPtr: number,
     width: number,
@@ -119,6 +134,7 @@ function isPrismWasmExports(obj: unknown): obj is PrismWasmExports {
     typeof rec.wasm_alloc === 'function' &&
     typeof rec.wasm_dealloc === 'function' &&
     typeof rec.stringart_solve_greedy === 'function' &&
+    typeof rec.stringart_solve_rgb_greedy === 'function' &&
     typeof rec.dither_quantize_rgb === 'function' &&
     typeof rec.dither_quantize_ramp === 'function' &&
     typeof rec.fft_radix2 === 'function' &&
@@ -274,6 +290,105 @@ export function wasmStringArtGreedy(opts: {
       pairs.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 2));
     }
     return pairs;
+  } catch (err) {
+    handleWasmError(err);
+    return null;
+  } finally {
+    freeAll(wasm, allocs);
+  }
+}
+
+export function wasmStringArtRgbGreedy(opts: {
+  targetRgb: Float32Array;
+  bgRgb: [number, number, number];
+  strideW: number;
+  nails: ReadonlyArray<{ x: number; y: number }>;
+  palette: ReadonlyArray<[number, number, number]>;
+  maxLines: number;
+  minDist: number;
+  alphaStep: number;
+}): Int32Array | null {
+  const wasm = cachedExports;
+  const k = opts.palette.length;
+  if (
+    !wasm ||
+    opts.nails.length < 3 ||
+    k === 0 ||
+    k > 12 ||
+    !isPosInt(opts.maxLines) ||
+    !isPosInt(opts.strideW)
+  ) {
+    return null;
+  }
+  const pixelCount = Math.floor(opts.targetRgb.length / 3);
+  const gridH = Math.floor(pixelCount / opts.strideW);
+  if (gridH <= 0 || gridH * opts.strideW !== pixelCount) return null;
+  for (let i = 0; i < opts.nails.length; i++) {
+    const nx = opts.nails[i].x | 0;
+    const ny = opts.nails[i].y | 0;
+    if (nx < 0 || ny < 0 || nx >= opts.strideW || ny >= gridH) return null;
+  }
+
+  const tgtBytes = pixelCount * 3 * 4;
+  const bgBytes = 3 * 4;
+  const nailsBytes = opts.nails.length * 2 * 4;
+  const palBytes = k * 3 * 4;
+  const outBytes = opts.maxLines * 3 * 4;
+  const allocs: Array<[number, number, number]> = [];
+  try {
+    const tgtPtr = wasm.wasm_alloc(tgtBytes, 4);
+    if (!tgtPtr) return null;
+    allocs.push([tgtPtr, tgtBytes, 4]);
+    const bgPtr = wasm.wasm_alloc(bgBytes, 4);
+    if (!bgPtr) return null;
+    allocs.push([bgPtr, bgBytes, 4]);
+    const nailsPtr = wasm.wasm_alloc(nailsBytes, 4);
+    if (!nailsPtr) return null;
+    allocs.push([nailsPtr, nailsBytes, 4]);
+    const palPtr = wasm.wasm_alloc(palBytes, 4);
+    if (!palPtr) return null;
+    allocs.push([palPtr, palBytes, 4]);
+    const outPtr = wasm.wasm_alloc(outBytes, 4);
+    if (!outPtr) return null;
+    allocs.push([outPtr, outBytes, 4]);
+
+    new Float32Array(wasm.memory.buffer, tgtPtr, pixelCount * 3).set(opts.targetRgb.subarray(0, pixelCount * 3));
+    const bgView = new Float32Array(wasm.memory.buffer, bgPtr, 3);
+    bgView[0] = opts.bgRgb[0];
+    bgView[1] = opts.bgRgb[1];
+    bgView[2] = opts.bgRgb[2];
+    const nailsView = new Int32Array(wasm.memory.buffer, nailsPtr, opts.nails.length * 2);
+    for (let i = 0; i < opts.nails.length; i++) {
+      nailsView[i * 2] = opts.nails[i].x | 0;
+      nailsView[i * 2 + 1] = opts.nails[i].y | 0;
+    }
+    const palView = new Float32Array(wasm.memory.buffer, palPtr, k * 3);
+    for (let i = 0; i < k; i++) {
+      palView[i * 3] = opts.palette[i][0];
+      palView[i * 3 + 1] = opts.palette[i][1];
+      palView[i * 3 + 2] = opts.palette[i][2];
+    }
+
+    const emitted = wasm.stringart_solve_rgb_greedy(
+      tgtPtr,
+      pixelCount * 3,
+      bgPtr,
+      opts.strideW,
+      nailsPtr,
+      opts.nails.length,
+      palPtr,
+      k,
+      opts.maxLines,
+      opts.minDist,
+      opts.alphaStep,
+      outPtr,
+      opts.maxLines,
+    );
+    const triples = new Int32Array(emitted * 3);
+    if (emitted > 0) {
+      triples.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 3));
+    }
+    return triples;
   } catch (err) {
     handleWasmError(err);
     return null;

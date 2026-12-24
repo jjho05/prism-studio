@@ -22,7 +22,7 @@ function createStringArtRenderer(): LabRendererHandle {
 
   const computeBoardMetrics = (w: number, h: number, curPlan: StringArtPlan) => {
     const maxW = w * 0.84;
-    const maxH = h * 0.56;
+    const maxH = h * 0.48;
     const planAspect = curPlan.gridW / Math.max(1, curPlan.gridH);
     let drawW = maxW;
     let drawH = drawW / planAspect;
@@ -33,7 +33,7 @@ function createStringArtRenderer(): LabRendererHandle {
     drawW = Math.round(drawW);
     drawH = Math.round(drawH);
     const ox = Math.round((w - drawW) * 0.5);
-    const oy = Math.round(h * 0.46 - drawH * 0.5);
+    const oy = Math.round(h * 0.45 - drawH * 0.5);
     return {
       ox,
       oy,
@@ -148,7 +148,7 @@ function createStringArtRenderer(): LabRendererHandle {
 
       if (targetCount > cachedCount) {
         cCtx.save();
-        cCtx.lineWidth = Math.max(0.62, minSide / 980);
+        cCtx.lineWidth = Math.max(0.72, minSide / 820);
         cCtx.lineCap = 'round';
         for (let i = cachedCount; i < targetCount; i++) {
           const ch = plan.chords[i];
@@ -275,10 +275,10 @@ export const STRING_ART_LAB: LabDefinition = {
     frame: 'rect_auto',
     mode: 'black_on_white',
     solverMode: 'avg',
-    nailCount: 220,
-    lineCount: 2600,
-    contrast: 1.28,
-    threadOpacity: 0.24,
+    nailCount: 280,
+    lineCount: 4800,
+    contrast: 1.25,
+    threadOpacity: 0.22,
   },
   controls: [
     {
@@ -315,7 +315,7 @@ export const STRING_ART_LAB: LabDefinition = {
       kind: 'slider',
       key: 'nailCount',
       label: 'Clavos',
-      min: 100,
+      min: 120,
       max: 280,
       step: 10,
     },
@@ -323,8 +323,8 @@ export const STRING_ART_LAB: LabDefinition = {
       kind: 'slider',
       key: 'lineCount',
       label: 'Cuerdas (hilos)',
-      min: 600,
-      max: 4200,
+      min: 800,
+      max: 6800,
       step: 100,
     },
     {
@@ -332,7 +332,7 @@ export const STRING_ART_LAB: LabDefinition = {
       key: 'contrast',
       label: 'Contraste facial',
       min: 0.8,
-      max: 1.8,
+      max: 1.9,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,
     },
@@ -340,8 +340,8 @@ export const STRING_ART_LAB: LabDefinition = {
       kind: 'slider',
       key: 'threadOpacity',
       label: 'Grosor / Opacidad',
-      min: 0.14,
-      max: 0.42,
+      min: 0.12,
+      max: 0.40,
       step: 0.02,
       format: (v) => `${Math.round(v * 100)}%`,
     },

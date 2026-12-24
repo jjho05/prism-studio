@@ -11,8 +11,8 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-11-f97316?style=flat-square" alt="11 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~804%20kB-06b6d4?style=flat-square" alt="Build ~804 kB gzip" />
-  <img src="https://img.shields.io/badge/Rust%20WASM-38.0%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 38.0 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~809%20kB-06b6d4?style=flat-square" alt="Build ~809 kB gzip" />
+  <img src="https://img.shields.io/badge/Rust%20WASM-39.7%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 39.7 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -58,12 +58,12 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.30 MB` sin comprimir / **`~804 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **11 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.31 MB` sin comprimir / **`~809 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~804 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~809 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
 | **Ecosistema** | 11 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
 | **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 10 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `PNG` | WebM sin sincronía o exportación de pago |
@@ -1015,7 +1015,7 @@ $$
 
 Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado a WebAssembly** ([`prism-core/`](./prism-core/)) sin `wasm-bindgen` ni `wasm-pack`: solo C-ABI `extern "C"` operando directo sobre memoria lineal de WASM (`wasm_alloc` / `wasm_dealloc`), `opt-level = 3`, `lto = true`, `panic = "abort"` y `strip = true`, con **fallback automático a TypeScript** si WebAssembly no está disponible.
 
-- **Tamaño del `.wasm`**: `94.0 kB` sin comprimir / **`38.0 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
+- **Tamaño del `.wasm`**: `97.9 kB` sin comprimir / **`39.7 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver mono y RGB conjunto en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
 - **Portabilidad intacta**: funciona igual en **GitHub Pages**, `localhost` y `file://`.
 - **Cero sobreingeniería**: React, Three.js, shaders GLSL, Web Audio y WebCodecs permanecen en JS/navegador donde ya rinden al máximo; Rust acelera únicamente los cuellos de botella de CPU pura.
 
@@ -1038,7 +1038,7 @@ Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic` y `StringArt` `5×5`
 **Compilar y probar `prism-core`** (requiere `rustup target add wasm32-unknown-unknown`):
 
 ```bash
-./prism-core/build.sh    # corre cargo test (11 tests), compila wasm32 release y regenera prismCoreBytes.ts
+./prism-core/build.sh    # corre cargo test (12 tests), compila wasm32 release y regenera prismCoreBytes.ts
 cd frontend && npm run build
 ```
 
@@ -1200,14 +1200,14 @@ flowchart TD
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
 ├── .github/workflows/ci.yml    # CI: cargo test, npm ci, npm run build, npm test
-├── index.html                  # Build portable único (~2.30 MB / ~804 kB gzip)
+├── index.html                  # Build portable único (~2.31 MB / ~809 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
 ├── Abrir_PrismStudio.command   # Acceso directo macOS a ./index.html
 ├── README.md
 ├── docs/screenshots/           # 15 capturas reales (dark/light hero, grid, móvil y los 11 estudios)
-├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (94.0 kB / 38.0 kB gzip)
+├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (97.9 kB / 39.7 kB gzip)
 │   ├── Cargo.toml
-│   ├── build.sh                # cargo test (11 tests) + wasm32 release + prismCoreBytes.ts
+│   ├── build.sh                # cargo test (12 tests) + wasm32 release + prismCoreBytes.ts
 │   └── src/                    # lib.rs, stringart.rs, paintstroke.rs, filters.rs, palette.rs, dither.rs, fft.rs, audio.rs
 └── frontend/
     ├── app.html                # HTML fuente, pre-paint de tema y favicon SVG

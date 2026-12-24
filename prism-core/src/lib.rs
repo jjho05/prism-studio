@@ -81,6 +81,62 @@ pub extern "C" fn stringart_solve_greedy(
 }
 
 #[no_mangle]
+pub extern "C" fn stringart_solve_rgb_greedy(
+    target_rgb_ptr: *const f32,
+    target_rgb_len: usize,
+    bg_rgb_ptr: *const f32,
+    stride_w: usize,
+    nails_xy_ptr: *const i32,
+    nails_count: usize,
+    palette_rgb_ptr: *const f32,
+    palette_count: usize,
+    max_lines: usize,
+    min_dist: i32,
+    alpha_step: f32,
+    out_triples_ptr: *mut i32,
+    out_triples_cap: usize,
+) -> usize {
+    if target_rgb_ptr.is_null()
+        || bg_rgb_ptr.is_null()
+        || nails_xy_ptr.is_null()
+        || palette_rgb_ptr.is_null()
+        || out_triples_ptr.is_null()
+    {
+        return 0;
+    }
+    let Some(nails_len) = nails_count.checked_mul(2) else {
+        return 0;
+    };
+    let Some(pal_len) = palette_count.checked_mul(3) else {
+        return 0;
+    };
+    let Some(out_len) = out_triples_cap.checked_mul(3) else {
+        return 0;
+    };
+    // SAFETY: JS loader allocates disjoint buffers in linear memory via wasm_alloc.
+    let (target_rgb, bg_rgb, nails_xy, palette_rgb, out_triples) = unsafe {
+        (
+            slice::from_raw_parts(target_rgb_ptr, target_rgb_len),
+            slice::from_raw_parts(bg_rgb_ptr, 3),
+            slice::from_raw_parts(nails_xy_ptr, nails_len),
+            slice::from_raw_parts(palette_rgb_ptr, pal_len),
+            slice::from_raw_parts_mut(out_triples_ptr, out_len),
+        )
+    };
+    stringart::solve_rgb_greedy_into(
+        target_rgb,
+        bg_rgb,
+        stride_w,
+        nails_xy,
+        palette_rgb,
+        max_lines,
+        min_dist,
+        alpha_step,
+        out_triples,
+    )
+}
+
+#[no_mangle]
 pub extern "C" fn dither_quantize_rgb(
     rgb_ptr: *const f32,
     width: usize,
