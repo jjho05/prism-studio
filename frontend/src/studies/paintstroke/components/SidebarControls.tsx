@@ -4,11 +4,11 @@ import {
   CrosshairIcon,
   rangeFillStyle,
   RestartIcon,
-  STUDY_ACCENT_GRADIENT,
-  StudyLogoIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
+import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type {
   BgMode,
@@ -38,6 +38,10 @@ interface SidebarControlsProps {
   onAutoPickBlockColor: () => void;
   onGenerateSimulation: () => void;
   onTestFinalSound: () => void;
+  videoFormat: SharedVideoFormat;
+  onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
+  onExportPng: () => void;
+  onExportVideo: () => void;
 }
 
 const BG_SWATCHES = ['#f5f2eb', '#1e293b', '#0f172a', '#e2e8f0', '#ffffff', '#065f46', '#7c2d12'];
@@ -63,7 +67,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onAutoPickBlockColor,
   onGenerateSimulation,
   onTestFinalSound,
+  videoFormat,
+  onChangeVideoFormat,
+  onExportPng,
+  onExportVideo,
 }) => {
+  const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openFramingAdv, setOpenFramingAdv] = useState(false);
   const [openSceneAdv, setOpenSceneAdv] = useState(false);
   const [openAudioAdv, setOpenAudioAdv] = useState(false);
@@ -77,23 +86,59 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     : 'Esperando imagen';
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label="Inspector de PaintStroke 3D">
-      <header className="macos-toolbar">
-        <div className="macos-brand-bar">
-          <div className="macos-title-group">
-            <span
-              className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT.paintstroke }}
-              aria-hidden="true"
-            >
-              <StudyLogoIcon id="paintstroke" size={19} />
-            </span>
-            <h1 className="macos-app-title">PaintStroke 3D</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="macos-inspector-scroll">
+    <StudioInspectorShell
+      studyId="paintstroke"
+      displayName="PaintStroke 3D"
+      badge="Óleo & Pincel 3D"
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      showSourceDot={!snapshot.hasImage}
+      isBusy={isBusy}
+      hasSource={snapshot.hasImage}
+      exporting={snapshot.exporting}
+      exportProgress={snapshot.exportProgress}
+      videoFormat={videoFormat}
+      onChangeVideoFormat={onChangeVideoFormat}
+      onExportPng={onExportPng}
+      onExportVideo={onExportVideo}
+      footerDot={
+        !snapshot.hasImage
+          ? 'idle'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'dirty'
+            : 'ready'
+      }
+      footerMeta={
+        !snapshot.hasImage
+          ? 'Sin imagen'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'Cambios pendientes'
+            : snapshot.hasGenerated
+              ? 'Pintura lista'
+              : 'Listo para pintar'
+      }
+      footerCta={
+        <button
+          type="button"
+          className={`macos-cta-btn macos-w-full ${
+            !snapshot.hasGenerated
+              ? 'is-primary'
+              : snapshot.needsRegenerate
+                ? 'is-dirty'
+                : 'is-synced'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerateSimulation}
+        >
+          {!snapshot.hasGenerated
+            ? 'Generar pintura 3D'
+            : snapshot.needsRegenerate
+              ? 'Actualizar pintura 3D'
+              : 'Pintura al día · Repintar'}
+        </button>
+      }
+    >
+      <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 1: IMAGEN, ENCUADRE Y LIENZO */}
         <StudioSourceSection
           hasImage={snapshot.hasImage}
@@ -391,7 +436,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </StudioSourceSection>
-
+      </div>
+      <div className={activeTab === 'scene' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 2: CABALLETE Y TEXTOS */}
         <section className="macos-section">
           <div className="macos-section-head">
@@ -564,7 +610,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
-
+      </div>
+      <div className={activeTab === 'motor' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 3: TÉCNICA DE PINTURA, RITMO Y AUDIO */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
@@ -747,49 +794,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
       </div>
-      <footer className="studio-sticky-footer">
-        <div className="studio-footer-meta">
-          <span className="studio-footer-status">
-            <span
-              className={`studio-footer-dot ${
-                !snapshot.hasImage
-                  ? ''
-                  : snapshot.hasGenerated && snapshot.needsRegenerate
-                    ? 'is-dirty'
-                    : 'is-ready'
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {!snapshot.hasImage
-                ? 'Sin imagen'
-                : snapshot.hasGenerated && snapshot.needsRegenerate
-                  ? 'Cambios pendientes'
-                  : snapshot.hasGenerated
-                    ? 'Pintura lista'
-                    : 'Listo para pintar'}
-            </span>
-          </span>
-        </div>
-        <button
-          type="button"
-          className={`macos-cta-btn ${
-            !snapshot.hasGenerated
-              ? 'is-primary'
-              : snapshot.needsRegenerate
-                ? 'is-dirty'
-                : 'is-synced'
-          }`}
-          disabled={!snapshot.hasImage || isBusy}
-          onClick={onGenerateSimulation}
-        >
-          {!snapshot.hasGenerated
-            ? 'Generar pintura 3D'
-            : snapshot.needsRegenerate
-              ? 'Actualizar pintura 3D'
-              : 'Pintura al día · Repintar'}
-        </button>
-      </footer>
-    </aside>
+    </StudioInspectorShell>
   );
 };

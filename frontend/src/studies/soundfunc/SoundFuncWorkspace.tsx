@@ -207,6 +207,10 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             })
           }
           onTestTimbre={() => engine.testTimbre()}
+          videoFormat={videoFormat}
+          onChangeVideoFormat={setVideoFormat}
+          onExportPng={() => void engine.exportPng()}
+          onExportVideo={() => void engine.exportVideo(videoFormat)}
         />
 
         <main

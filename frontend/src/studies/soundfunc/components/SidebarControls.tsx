@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   rangeFillStyle,
-  STUDY_ACCENT_GRADIENT,
-  StudyLogoIcon,
   TrashIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
+import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
 import type {
   AudioMixMode,
@@ -34,6 +34,10 @@ interface SidebarControlsProps {
   onReanalyze: () => void;
   onClearSource: () => void;
   onTestTimbre: () => void;
+  videoFormat: SharedVideoFormat;
+  onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
+  onExportPng: () => void;
+  onExportVideo: () => void;
 }
 
 const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
@@ -62,7 +66,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onReanalyze,
   onClearSource,
   onTestTimbre,
+  videoFormat,
+  onChangeVideoFormat,
+  onExportPng,
+  onExportVideo,
 }) => {
+  const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [inputMode, setInputMode] = useState<'audio' | 'formula'>('audio');
   const [showYtDrawer, setShowYtDrawer] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -144,23 +153,55 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         : 240;
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label="Inspector de SoundFunc">
-      <header className="macos-toolbar">
-        <div className="macos-brand-bar">
-          <div className="macos-title-group">
-            <span
-              className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT.soundfunc }}
-              aria-hidden="true"
-            >
-              <StudyLogoIcon id="soundfunc" size={19} />
-            </span>
-            <h1 className="macos-app-title">SoundFunc</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="macos-inspector-scroll">
+    <StudioInspectorShell
+      studyId="soundfunc"
+      displayName="SoundFunc"
+      badge="Audio & Fórmulas"
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      showSourceDot={!snapshot.hasTrack}
+      isBusy={isBusy}
+      hasSource={snapshot.hasTrack}
+      exporting={snapshot.exporting}
+      exportProgress={snapshot.exportProgress}
+      videoFormat={videoFormat}
+      onChangeVideoFormat={onChangeVideoFormat}
+      onExportPng={onExportPng}
+      onExportVideo={onExportVideo}
+      footerDot={
+        !snapshot.hasTrack
+          ? 'idle'
+          : snapshot.needsReanalyze
+            ? 'dirty'
+            : 'ready'
+      }
+      footerMeta={
+        !snapshot.hasTrack
+          ? 'Sin pista ni fórmula'
+          : snapshot.analyzing
+            ? 'Analizando ondas…'
+            : snapshot.needsReanalyze
+              ? 'Cambios pendientes'
+              : `${effBpmLabel} BPM`
+      }
+      footerCta={
+        snapshot.hasTrack && inputMode === 'audio' ? (
+          <button
+            type="button"
+            className={`macos-cta-btn macos-w-full ${snapshot.needsReanalyze ? 'is-dirty' : 'is-synced'}`}
+            disabled={isBusy}
+            onClick={onReanalyze}
+          >
+            {snapshot.analyzing
+              ? 'Analizando ondas…'
+              : snapshot.needsReanalyze
+                ? 'Recalcular ecuaciones'
+                : 'Reanalizar fragmento'}
+          </button>
+        ) : undefined
+      }
+    >
+      <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 1: AUDIO, YOUTUBE Y FÓRMULA (IDÉNTICA AL RESTO DE LABS) */}
         <section className="macos-section">
           <div className="macos-section-head">
@@ -597,7 +638,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </>
           )}
         </section>
-
+      </div>
+      <div className={activeTab === 'scene' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 2: TEXTO, TEMA Y CÁMARA */}
         <section className="macos-section">
           <div className="macos-section-head">
@@ -752,7 +794,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
-
+      </div>
+      <div className={activeTab === 'motor' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 3: SÍNTESIS SONORA, BATERÍA Y ANÁLISIS DSP */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
@@ -1121,6 +1164,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           )}
         </section>
       </div>
-    </aside>
+    </StudioInspectorShell>
   );
 };

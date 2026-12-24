@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { rangeFillStyle, STUDY_ACCENT_GRADIENT, StudyLogoIcon } from '../../../shared/brandIcons';
+import { rangeFillStyle } from '../../../shared/brandIcons';
+import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
+import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { isNoFillRenderMode } from '../engine/fourierMath';
 import { FOURIER_PRESETS } from '../engine/presets';
 import type {
@@ -27,6 +29,10 @@ interface SidebarControlsProps {
   onClearPickedBg: () => void;
   onGenerate: () => void;
   onTestSound: () => void;
+  videoFormat: SharedVideoFormat;
+  onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
+  onExportPng: () => void;
+  onExportVideo: () => void;
 }
 
 const RENDER_MODE_ITEMS: ReadonlyArray<{ id: RenderMode; label: string }> = [
@@ -140,8 +146,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onClearPickedBg,
   onGenerate,
   onTestSound,
+  videoFormat,
+  onChangeVideoFormat,
+  onExportPng,
+  onExportVideo,
 }) => {
-  const [isDragOver, setIsDragOver] = useState(false);
+  const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openBgAdv, setOpenBgAdv] = useState(false);
   const [openStyleAdv, setOpenStyleAdv] = useState(false);
   const [openFourierAdv, setOpenFourierAdv] = useState(false);
@@ -171,38 +181,64 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   ? config.strokeCustomHex
                   : config.strokeColorPref;
 
-  const handleSidebarDrop = () => {
-    setIsDragOver(false);
-  };
-
   return (
-    <aside
-      className="sidebar macos-sidebar"
-      aria-label="Inspector de Fourier Studio"
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDragOver(true);
-      }}
-      onDragLeave={() => setIsDragOver(false)}
-      onDrop={handleSidebarDrop}
+    <StudioInspectorShell
+      studyId="fourier"
+      displayName="Fourier Studio"
+      badge="FFT & Epiciclos"
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      showSourceDot={!snapshot.hasImage}
+      isBusy={isBusy}
+      hasSource={snapshot.hasImage}
+      exporting={snapshot.isRecording}
+      exportProgress={parseInt(snapshot.recordText.match(/\d+/)?.[0] || '0', 10)}
+      videoFormat={videoFormat}
+      onChangeVideoFormat={onChangeVideoFormat}
+      onExportPng={onExportPng}
+      onExportVideo={onExportVideo}
+      footerDot={
+        !snapshot.hasImage
+          ? 'idle'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'dirty'
+            : 'ready'
+      }
+      footerMeta={
+        !snapshot.hasImage
+          ? 'Sin imagen'
+          : snapshot.isGenerating
+            ? 'Calculando…'
+            : snapshot.hasGenerated && snapshot.needsRegenerate
+              ? 'Cambios pendientes'
+              : snapshot.hasGenerated
+                ? 'Simulación lista'
+                : 'Listo para generar'
+      }
+      footerCta={
+        <button
+          id="btnGenerate"
+          type="button"
+          className={`macos-cta-btn macos-w-full ${
+            snapshot.hasGenerated && snapshot.needsRegenerate
+              ? 'is-dirty'
+              : snapshot.hasGenerated
+                ? 'is-synced'
+                : 'is-primary'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerate}
+        >
+          {snapshot.isGenerating
+            ? 'Calculando epiciclos…'
+            : snapshot.hasGenerated && snapshot.needsRegenerate
+              ? 'Actualizar simulación'
+              : snapshot.hasGenerated
+                ? 'Simulación al día · Recalcular'
+                : 'Generar simulación'}
+        </button>
+      }
     >
-      {/* Sub-header del inspector Fourier */}
-      <header className="macos-toolbar">
-        <div className="macos-brand-bar">
-          <div className="macos-title-group">
-            <span
-              className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT.fourier }}
-              aria-hidden="true"
-            >
-              <StudyLogoIcon id="fourier" size={19} />
-            </span>
-            <h1 className="macos-app-title">Fourier Studio</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="macos-inspector-scroll">
         {snapshot.activeViewTab === 'waves' ? (
           <>
             {/* =======================================================
@@ -382,6 +418,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* =======================================================
             SECCIÓN 1: IMAGEN DE ORIGEN Y MÁSCARA
            ======================================================= */}
+        <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
         <StudioSourceSection
           hasImage={snapshot.hasImage}
           imageName={snapshot.imageName}
@@ -389,7 +426,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           summaryMeta={snapshot.previewSummaryMeta}
           thumbUrl={snapshot.sourceThumbUrl}
           isBusy={isBusy}
-          isDragOver={isDragOver || isDragOverGlobal}
+          isDragOver={isDragOverGlobal}
           fileInputId="imageUpload"
           urlInputId="txtImageUrl"
           urlFeedback={snapshot.urlFeedback}
@@ -469,10 +506,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </StudioSourceSection>
+        </div>
 
         {/* =======================================================
             SECCIÓN 2: ESTILO Y TRAZO
            ======================================================= */}
+        <div className={activeTab === 'scene' ? undefined : 'studio-tab-hidden'}>
         <section className="macos-section">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Estilo y trazo</h2>
@@ -713,10 +752,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
+        </div>
 
         {/* =======================================================
             SECCIÓN 3: SERIES DE FOURIER
            ======================================================= */}
+        <div className={activeTab === 'motor' ? undefined : 'studio-tab-hidden'}>
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
             <h2 className="macos-section-title">Series de Fourier</h2>
@@ -968,57 +1009,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
+        </div>
           </>
         )}
-      </div>
-      <footer className="studio-sticky-footer">
-        <div className="studio-footer-meta">
-          <span className="studio-footer-status">
-            <span
-              className={`studio-footer-dot ${
-                !snapshot.hasImage
-                  ? ''
-                  : snapshot.hasGenerated && snapshot.needsRegenerate
-                    ? 'is-dirty'
-                    : 'is-ready'
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {!snapshot.hasImage
-                ? 'Sin imagen'
-                : snapshot.isGenerating
-                  ? 'Calculando…'
-                  : snapshot.hasGenerated && snapshot.needsRegenerate
-                    ? 'Cambios pendientes'
-                    : snapshot.hasGenerated
-                      ? 'Simulación lista'
-                      : 'Listo para generar'}
-            </span>
-          </span>
-        </div>
-        <button
-          id="btnGenerate"
-          type="button"
-          className={`macos-cta-btn ${
-            snapshot.hasGenerated && snapshot.needsRegenerate
-              ? 'is-dirty'
-              : snapshot.hasGenerated
-                ? 'is-synced'
-                : 'is-primary'
-          }`}
-          disabled={!snapshot.hasImage || isBusy}
-          onClick={onGenerate}
-        >
-          {snapshot.isGenerating
-            ? 'Calculando epiciclos…'
-            : snapshot.hasGenerated && snapshot.needsRegenerate
-              ? 'Actualizar simulación'
-              : snapshot.hasGenerated
-                ? 'Simulación al día · Recalcular'
-                : 'Generar simulación'}
-        </button>
-      </footer>
-    </aside>
+    </StudioInspectorShell>
   );
 };

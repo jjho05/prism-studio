@@ -267,6 +267,10 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
           onClearPickedBg={() => engine.clearAllBgSeeds()}
           onGenerate={() => void engine.generateSimulation(true)}
           onTestSound={() => engine.testSoundPreset()}
+          videoFormat={videoFormat}
+          onChangeVideoFormat={setVideoFormat}
+          onExportPng={() => void engine.exportPng()}
+          onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
         />
 
         <main ref={stageColumnRef} className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>

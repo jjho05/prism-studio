@@ -238,6 +238,10 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
           onAutoPickBlockColor={() => engine.autoPickBlockColor()}
           onGenerateSimulation={() => engine.generateSimulation()}
           onTestRevealSound={() => engine.testRevealSound()}
+          videoFormat={videoFormat}
+          onChangeVideoFormat={setVideoFormat}
+          onExportPng={() => void engine.exportPng()}
+          onExportVideo={() => void engine.exportVideo(videoFormat)}
         />
 
         <main ref={stageColumnRef} className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>

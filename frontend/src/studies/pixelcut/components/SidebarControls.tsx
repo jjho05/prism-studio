@@ -4,11 +4,11 @@ import {
   CrosshairIcon,
   rangeFillStyle,
   RestartIcon,
-  STUDY_ACCENT_GRADIENT,
-  StudyLogoIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
+import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type {
   BgMode,
@@ -36,6 +36,10 @@ interface SidebarControlsProps {
   onAutoPickBlockColor: () => void;
   onGenerateSimulation: () => void;
   onTestRevealSound: () => void;
+  videoFormat: SharedVideoFormat;
+  onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
+  onExportPng: () => void;
+  onExportVideo: () => void;
 }
 
 const BG_SWATCHES = ['#1e293b', '#0f172a', '#8fa1b3', '#e2e8f0', '#ffffff', '#065f46', '#7c2d12'];
@@ -62,7 +66,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onAutoPickBlockColor,
   onGenerateSimulation,
   onTestRevealSound,
+  videoFormat,
+  onChangeVideoFormat,
+  onExportPng,
+  onExportVideo,
 }) => {
+  const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openFramingAdv, setOpenFramingAdv] = useState(false);
   const [openSceneAdv, setOpenSceneAdv] = useState(false);
   const [openAudioAdv, setOpenAudioAdv] = useState(false);
@@ -76,23 +85,59 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     : 'Esperando imagen';
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label="Inspector de PixelCut 3D">
-      <header className="macos-toolbar">
-        <div className="macos-brand-bar">
-          <div className="macos-title-group">
-            <span
-              className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT.pixelcut }}
-              aria-hidden="true"
-            >
-              <StudyLogoIcon id="pixelcut" size={19} />
-            </span>
-            <h1 className="macos-app-title">PixelCut 3D</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="macos-inspector-scroll">
+    <StudioInspectorShell
+      studyId="pixelcut"
+      displayName="PixelCut 3D"
+      badge="2ⁿ Cortes ASMR"
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      showSourceDot={!snapshot.hasImage}
+      isBusy={isBusy}
+      hasSource={snapshot.hasImage}
+      exporting={snapshot.exporting}
+      exportProgress={snapshot.exportProgress}
+      videoFormat={videoFormat}
+      onChangeVideoFormat={onChangeVideoFormat}
+      onExportPng={onExportPng}
+      onExportVideo={onExportVideo}
+      footerDot={
+        !snapshot.hasImage
+          ? 'idle'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'dirty'
+            : 'ready'
+      }
+      footerMeta={
+        !snapshot.hasImage
+          ? 'Sin imagen'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'Cambios pendientes'
+            : snapshot.hasGenerated
+              ? 'Simulación lista'
+              : 'Listo para generar'
+      }
+      footerCta={
+        <button
+          type="button"
+          className={`macos-cta-btn macos-w-full ${
+            !snapshot.hasGenerated
+              ? 'is-primary'
+              : snapshot.needsRegenerate
+                ? 'is-dirty'
+                : 'is-synced'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerateSimulation}
+        >
+          {!snapshot.hasGenerated
+            ? 'Generar simulación 3D'
+            : snapshot.needsRegenerate
+              ? 'Actualizar simulación 3D'
+              : 'Simulación al día · Recalcular'}
+        </button>
+      }
+    >
+      <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 1: IMAGEN, ENCUADRE Y FONDO */}
         <StudioSourceSection
           hasImage={snapshot.hasImage}
@@ -390,7 +435,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </StudioSourceSection>
-
+      </div>
+      <div className={activeTab === 'scene' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 2: ESCENA 3D, MATERIALES Y TEXTOS */}
         <section className="macos-section">
           <div className="macos-section-head">
@@ -600,7 +646,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
-
+      </div>
+      <div className={activeTab === 'motor' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 3: CORTES EXPONENCIALES 2^n Y AUDIO ASMR */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
@@ -746,49 +793,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
       </div>
-      <footer className="studio-sticky-footer">
-        <div className="studio-footer-meta">
-          <span className="studio-footer-status">
-            <span
-              className={`studio-footer-dot ${
-                !snapshot.hasImage
-                  ? ''
-                  : snapshot.hasGenerated && snapshot.needsRegenerate
-                    ? 'is-dirty'
-                    : 'is-ready'
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {!snapshot.hasImage
-                ? 'Sin imagen'
-                : snapshot.hasGenerated && snapshot.needsRegenerate
-                  ? 'Cambios pendientes'
-                  : snapshot.hasGenerated
-                    ? 'Simulación lista'
-                    : 'Listo para generar'}
-            </span>
-          </span>
-        </div>
-        <button
-          type="button"
-          className={`macos-cta-btn ${
-            !snapshot.hasGenerated
-              ? 'is-primary'
-              : snapshot.needsRegenerate
-                ? 'is-dirty'
-                : 'is-synced'
-          }`}
-          disabled={!snapshot.hasImage || isBusy}
-          onClick={onGenerateSimulation}
-        >
-          {!snapshot.hasGenerated
-            ? 'Generar simulación 3D'
-            : snapshot.needsRegenerate
-              ? 'Actualizar simulación 3D'
-              : 'Simulación al día · Recalcular'}
-        </button>
-      </footer>
-    </aside>
+    </StudioInspectorShell>
   );
 };

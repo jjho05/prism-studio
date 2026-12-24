@@ -238,6 +238,10 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
           onAutoPickBlockColor={() => engine.autoPickBlockColor()}
           onGenerateSimulation={() => engine.generateSimulation()}
           onTestFinalSound={() => engine.testFinalSound()}
+          videoFormat={videoFormat}
+          onChangeVideoFormat={setVideoFormat}
+          onExportPng={() => void engine.exportPng()}
+          onExportVideo={() => void engine.exportVideo(videoFormat)}
         />
 
         <main ref={stageColumnRef} className={`stage-column ${isFullscreen ? 'is-stage-fullscreen' : ''}`}>

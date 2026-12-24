@@ -4,11 +4,11 @@ import {
   CrosshairIcon,
   rangeFillStyle,
   RestartIcon,
-  STUDY_ACCENT_GRADIENT,
-  StudyLogoIcon,
 } from '../../../shared/brandIcons';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
+import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
+import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type {
   BgMode,
@@ -37,6 +37,10 @@ interface SidebarControlsProps {
   onAutoPickHaloColor: () => void;
   onGenerateSimulation: () => void;
   onTestFinalSound: () => void;
+  videoFormat: SharedVideoFormat;
+  onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
+  onExportPng: () => void;
+  onExportVideo: () => void;
 }
 
 const HALO_SWATCHES = ['#2596e8', '#0ea5e9', '#10b981', '#f97316', '#e11d48', '#8b5cf6', '#f8fafc'];
@@ -62,7 +66,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onAutoPickHaloColor,
   onGenerateSimulation,
   onTestFinalSound,
+  videoFormat,
+  onChangeVideoFormat,
+  onExportPng,
+  onExportVideo,
 }) => {
+  const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openFramingAdv, setOpenFramingAdv] = useState(false);
   const [openHaloAdv, setOpenHaloAdv] = useState(false);
   const [openAudioAdv, setOpenAudioAdv] = useState(false);
@@ -76,23 +85,59 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     : 'Esperando imagen';
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label="Inspector de MacroMural 3D">
-      <header className="macos-toolbar">
-        <div className="macos-brand-bar">
-          <div className="macos-title-group">
-            <span
-              className="macos-app-badge"
-              style={{ background: STUDY_ACCENT_GRADIENT.mural }}
-              aria-hidden="true"
-            >
-              <StudyLogoIcon id="mural" size={19} />
-            </span>
-            <h1 className="macos-app-title">MacroMural 3D</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="macos-inspector-scroll">
+    <StudioInspectorShell
+      studyId="mural"
+      displayName="MacroMural 3D"
+      badge="Mural Anamórfico"
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      showSourceDot={!snapshot.hasImage}
+      isBusy={isBusy}
+      hasSource={snapshot.hasImage}
+      exporting={snapshot.exporting}
+      exportProgress={snapshot.exportProgress}
+      videoFormat={videoFormat}
+      onChangeVideoFormat={onChangeVideoFormat}
+      onExportPng={onExportPng}
+      onExportVideo={onExportVideo}
+      footerDot={
+        !snapshot.hasImage
+          ? 'idle'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'dirty'
+            : 'ready'
+      }
+      footerMeta={
+        !snapshot.hasImage
+          ? 'Sin imagen'
+          : snapshot.hasGenerated && snapshot.needsRegenerate
+            ? 'Cambios pendientes'
+            : snapshot.hasGenerated
+              ? 'Mural listo'
+              : 'Listo para generar'
+      }
+      footerCta={
+        <button
+          type="button"
+          className={`macos-cta-btn macos-w-full ${
+            !snapshot.hasGenerated
+              ? 'is-primary'
+              : snapshot.needsRegenerate
+                ? 'is-dirty'
+                : 'is-synced'
+          }`}
+          disabled={!snapshot.hasImage || isBusy}
+          onClick={onGenerateSimulation}
+        >
+          {!snapshot.hasGenerated
+            ? 'Generar MacroMural'
+            : snapshot.needsRegenerate
+              ? 'Actualizar MacroMural'
+              : 'Al día · Repetir animación'}
+        </button>
+      }
+    >
+      <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 1: IMAGEN, ENCUADRE Y RECORTE */}
         <StudioSourceSection
           hasImage={snapshot.hasImage}
@@ -304,7 +349,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </StudioSourceSection>
-
+      </div>
+      <div className={activeTab === 'scene' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 2: CERRO, HALO Y TEXTOS */}
         <section className="macos-section">
           <div className="macos-section-head">
@@ -471,7 +517,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             )}
           </div>
         </section>
-
+      </div>
+      <div className={activeTab === 'motor' ? undefined : 'studio-tab-hidden'}>
         {/* SECCIÓN 3: MURAL ANAMÓRFICO Y AUDIO */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
@@ -713,49 +760,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
         </section>
       </div>
-      <footer className="studio-sticky-footer">
-        <div className="studio-footer-meta">
-          <span className="studio-footer-status">
-            <span
-              className={`studio-footer-dot ${
-                !snapshot.hasImage
-                  ? ''
-                  : snapshot.hasGenerated && snapshot.needsRegenerate
-                    ? 'is-dirty'
-                    : 'is-ready'
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {!snapshot.hasImage
-                ? 'Sin imagen'
-                : snapshot.hasGenerated && snapshot.needsRegenerate
-                  ? 'Cambios pendientes'
-                  : snapshot.hasGenerated
-                    ? 'Mural listo'
-                    : 'Listo para generar'}
-            </span>
-          </span>
-        </div>
-        <button
-          type="button"
-          className={`macos-cta-btn ${
-            !snapshot.hasGenerated
-              ? 'is-primary'
-              : snapshot.needsRegenerate
-                ? 'is-dirty'
-                : 'is-synced'
-          }`}
-          disabled={!snapshot.hasImage || isBusy}
-          onClick={onGenerateSimulation}
-        >
-          {!snapshot.hasGenerated
-            ? 'Generar MacroMural'
-            : snapshot.needsRegenerate
-              ? 'Actualizar MacroMural'
-              : 'Al día · Repetir animación'}
-        </button>
-      </footer>
-    </aside>
+    </StudioInspectorShell>
   );
 };
