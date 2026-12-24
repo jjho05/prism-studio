@@ -596,7 +596,11 @@ export const App: React.FC = () => {
           )}
 
           {route !== 'hub' && EXTRA_LAB_DEFS[route] && getOrCreateExtra(route) && (
-            <LabWorkspace engine={getOrCreateExtra(route)!} resolvedTheme={resolvedTheme} />
+            <LabWorkspace
+              key={route}
+              engine={getOrCreateExtra(route)!}
+              resolvedTheme={resolvedTheme}
+            />
           )}
         </div>
       </main>
@@ -627,6 +631,10 @@ export const App: React.FC = () => {
         onSavePngAndContinue={async () => {
           if (!pendingHandoff || handoffBusy) return;
           const cur = pendingHandoff;
+          if (activeBusyRef.current && route !== cur.targetStudy) {
+            setSuiteNotice('Espera a que termine la operación actual antes de exportar y cambiar de laboratorio.');
+            return;
+          }
           setHandoffBusy(true);
           try {
             if (route !== cur.targetStudy) {
@@ -635,10 +643,13 @@ export const App: React.FC = () => {
             }
             const ok = await exportTargetPng(cur.targetStudy);
             if (!ok) {
+              setSuiteNotice('No se pudo exportar la imagen PNG antes de continuar. Intenta de nuevo.');
               return;
             }
             setPendingHandoff(null);
             executeStudyOpenWithImage(cur.targetStudy, cur.payload);
+          } catch (err) {
+            setSuiteNotice(err instanceof Error ? err.message : 'Error guardando PNG antes de cambiar.');
           } finally {
             setHandoffBusy(false);
           }
@@ -646,6 +657,10 @@ export const App: React.FC = () => {
         onExportVideoInstead={() => {
           if (!pendingHandoff || handoffBusy) return;
           const cur = pendingHandoff;
+          if (activeBusyRef.current && route !== cur.targetStudy) {
+            setSuiteNotice('Espera a que termine la operación actual antes de cambiar de laboratorio.');
+            return;
+          }
           setPendingHandoff(null);
           setRoute(cur.targetStudy);
           requestAnimationFrame(() => requestAnimationFrame(() => {

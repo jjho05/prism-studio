@@ -1,30 +1,52 @@
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i;
 
+const SAFE_IMAGE_URL_RE = /^(https?:\/\/|data:image\/)/i;
+const MAX_SOURCE_DIM = 4096;
+
+function sanitizeCandidateUrl(candidate: string): string | null {
+  const clean = candidate.trim();
+  if (!clean) return null;
+  return SAFE_IMAGE_URL_RE.test(clean) ? clean : null;
+}
+
 export function unwrapClientImageUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return trimmed;
+  if (!trimmed) return '';
+  if (/^data:image\//i.test(trimmed)) return trimmed;
   try {
     const parsed = new URL(trimmed);
+    const scheme = parsed.protocol.toLowerCase();
+    if (scheme !== 'http:' && scheme !== 'https:') return '';
     const host = parsed.hostname.toLowerCase();
-    if (host.includes('google.') && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
+    const isGoogle = host === 'google.com' || host.endsWith('.google.com') || /^([a-z0-9-]+\.)*google\.[a-z.]{2,6}$/.test(host);
+    if (isGoogle && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
       const candidate =
         parsed.searchParams.get('imgurl') ||
         parsed.searchParams.get('url') ||
         parsed.searchParams.get('q');
-      if (candidate) return candidate;
+      if (candidate) {
+        const safe = sanitizeCandidateUrl(candidate);
+        if (safe) return safe;
+      }
     }
-    if (host.includes('bing.com') && parsed.pathname.includes('/images/')) {
+    if ((host === 'bing.com' || host.endsWith('.bing.com')) && parsed.pathname.includes('/images/')) {
       const mediaUrl = parsed.searchParams.get('mediaurl');
-      if (mediaUrl) return mediaUrl;
+      if (mediaUrl) {
+        const safe = sanitizeCandidateUrl(mediaUrl);
+        if (safe) return safe;
+      }
     }
-    if (host.includes('duckduckgo.com') && parsed.searchParams.has('uddg')) {
+    if ((host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) && parsed.searchParams.has('uddg')) {
       const target = parsed.searchParams.get('uddg');
-      if (target) return target;
+      if (target) {
+        const safe = sanitizeCandidateUrl(target);
+        if (safe) return safe;
+      }
     }
+    return trimmed;
   } catch {
-    // Return malformed/data URL as-is
+    return '';
   }
-  return trimmed;
 }
 
 export function isSupportedImageFile(file: File | null | undefined): file is File {
@@ -80,13 +102,15 @@ export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url
 }
 
 export function cloneSourceToCanvas(source: HTMLCanvasElement | HTMLImageElement): HTMLCanvasElement {
-  const w =
+  const rawW =
     source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
-  const h =
+  const rawH =
     source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  const maxDim = Math.max(1, rawW, rawH);
+  const scale = maxDim > MAX_SOURCE_DIM ? MAX_SOURCE_DIM / maxDim : 1;
   const c = document.createElement('canvas');
-  c.width = Math.max(1, w);
-  c.height = Math.max(1, h);
+  c.width = Math.max(1, Math.round(rawW * scale));
+  c.height = Math.max(1, Math.round(rawH * scale));
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.drawImage(source, 0, 0, c.width, c.height);

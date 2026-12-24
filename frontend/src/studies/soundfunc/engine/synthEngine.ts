@@ -356,7 +356,8 @@ function sampleWaveByTimbre(phaseRad: number, timbre: SynthTimbre): number {
     return 0.72 * Math.sin(phaseRad) + 0.22 * Math.sin(phaseRad * 2) + 0.08 * Math.sin(phaseRad * 4);
   }
   // 'dreamy' warm blend
-  return 0.65 * Math.sin(phaseRad) + 0.28 * Math.sin(phaseRad * 2) * 0.45 + 0.25 * (1 - 4 * Math.abs(Math.round(((phaseRad / (Math.PI * 2)) % 1) - 0.25) - (((phaseRad / (Math.PI * 2)) % 1))));
+  const p = ((phaseRad / (Math.PI * 2)) % 1 + 1) % 1;
+  return 0.65 * Math.sin(phaseRad) + 0.28 * Math.sin(phaseRad * 2) * 0.45 + 0.25 * (1 - 4 * Math.abs(Math.round(p - 0.25) - (p - 0.25)));
 }
 
 /**

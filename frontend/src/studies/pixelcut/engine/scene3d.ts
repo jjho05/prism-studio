@@ -523,7 +523,13 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     );
   }
 
+  private lastSourceCanvasRef: HTMLCanvasElement | null = null;
+
   public setSourceTexture(sourceCanvas: HTMLCanvasElement): void {
+    if (this.lastSourceCanvasRef === sourceCanvas && this.revealMat.map) {
+      return;
+    }
+    this.lastSourceCanvasRef = sourceCanvas;
     if (this.revealMat.map) {
       this.revealMat.map.dispose();
     }
@@ -536,6 +542,7 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
   }
 
   public clearSourceTexture(): void {
+    this.lastSourceCanvasRef = null;
     if (this.revealMat.map) {
       this.revealMat.map.dispose();
       this.revealMat.map = null;

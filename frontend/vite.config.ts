@@ -63,8 +63,11 @@ function validateYoutubeUrl(rawUrl: string): string {
     throw new Error('URL vacía o demasiado larga.');
   }
   const parsed = new URL(trimmed);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('El enlace debe comenzar con http:// o https://.');
+  if (parsed.protocol !== 'https:') {
+    throw new Error('El enlace debe comenzar con https://.');
+  }
+  if (parsed.username || parsed.password || parsed.port) {
+    throw new Error('No se permiten credenciales ni puertos personalizados en la URL.');
   }
   let host = parsed.hostname.toLowerCase();
   if (host.startsWith('www.')) host = host.slice(4);
@@ -72,7 +75,46 @@ function validateYoutubeUrl(rawUrl: string): string {
   if (!ALLOWED_YT_HOSTS.has(host)) {
     throw new Error('Solo se permiten enlaces válidos de YouTube o youtu.be.');
   }
+  if (parsed.pathname.toLowerCase().startsWith('/redirect')) {
+    throw new Error('No se permiten enlaces de redirección de YouTube.');
+  }
   return trimmed;
+}
+
+function validateLocalApiRequest(req: IncomingMessage, res: ServerResponse, requireJson: boolean): boolean {
+  const hostHdr = String(req.headers.host || '').trim().toLowerCase();
+  const hostOnly = hostHdr.split(':')[0];
+  if (hostOnly !== '127.0.0.1' && hostOnly !== 'localhost') {
+    sendJson(res, 403, { ok: false, error: 'Host no permitido.' });
+    return false;
+  }
+  const sfs = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') {
+    sendJson(res, 403, { ok: false, error: 'Origen no permitido.' });
+    return false;
+  }
+  const origin = String(req.headers.origin || '').trim().toLowerCase();
+  if (origin) {
+    try {
+      const po = new URL(origin);
+      const oh = po.hostname.toLowerCase();
+      if ((oh !== '127.0.0.1' && oh !== 'localhost') || po.host.toLowerCase() !== hostHdr) {
+        sendJson(res, 403, { ok: false, error: 'Origen cruzado bloqueado.' });
+        return false;
+      }
+    } catch {
+      sendJson(res, 403, { ok: false, error: 'Origen inválido.' });
+      return false;
+    }
+  }
+  if (requireJson) {
+    const ctype = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (ctype !== 'application/json') {
+      sendJson(res, 415, { ok: false, error: 'Se requiere Content-Type: application/json.' });
+      return false;
+    }
+  }
+  return true;
 }
 
 function formatSectionTs(seconds: number): string {
@@ -121,6 +163,7 @@ function rootToAppHtmlPlugin(): Plugin {
         const reqPath = (req.url || '').split('?')[0];
 
         if (reqPath === '/api/yt-status' && req.method === 'GET') {
+          if (!validateLocalApiRequest(req, res, false)) return;
           const ytDlp = findBinary('yt-dlp');
           const ffmpeg = findBinary('ffmpeg');
           sendJson(res, 200, {
@@ -132,6 +175,7 @@ function rootToAppHtmlPlugin(): Plugin {
         }
 
         if (reqPath === '/api/yt-info' && req.method === 'POST') {
+          if (!validateLocalApiRequest(req, res, true)) return;
           const ytDlp = findBinary('yt-dlp');
           if (!ytDlp) {
             sendJson(res, 503, { ok: false, error: 'No se encontró yt-dlp en este equipo.' });
@@ -146,7 +190,19 @@ function rootToAppHtmlPlugin(): Plugin {
             const url = validateYoutubeUrl(String(body.url || ''));
             const { stdout } = await execFileAsync(
               ytDlp,
-              ['--dump-single-json', '--no-playlist', '--no-warnings', '--', url],
+              [
+                '--ignore-config',
+                '--no-exec',
+                '--allowed-extractors',
+                'youtube',
+                '--socket-timeout',
+                '15',
+                '--dump-single-json',
+                '--no-playlist',
+                '--no-warnings',
+                '--',
+                url,
+              ],
               { timeout: 30000, maxBuffer: 8 * 1024 * 1024, signal: reqAbort.signal },
             );
             const info = JSON.parse(stdout) as Record<string, unknown>;
@@ -170,6 +226,7 @@ function rootToAppHtmlPlugin(): Plugin {
         }
 
         if (reqPath === '/api/yt-audio' && req.method === 'POST') {
+          if (!validateLocalApiRequest(req, res, true)) return;
           const ytDlp = findBinary('yt-dlp');
           const ffmpeg = findBinary('ffmpeg');
           if (!ytDlp || !ffmpeg) {
@@ -197,6 +254,14 @@ function rootToAppHtmlPlugin(): Plugin {
             await execFileAsync(
               ytDlp,
               [
+                '--ignore-config',
+                '--no-exec',
+                '--allowed-extractors',
+                'youtube',
+                '--max-filesize',
+                '60M',
+                '--socket-timeout',
+                '15',
                 '--no-playlist',
                 '--no-warnings',
                 '--force-keyframes-at-cuts',

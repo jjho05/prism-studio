@@ -91,6 +91,8 @@ export class SoundFuncStudioEngine {
   private analyzing = false;
   private ytVideoTitle = '';
   private ytVideoDurationSec = 0;
+  private ytLastInfoUrl = '';
+  private loadSeq = 0;
   private analyzedClipStartSec = 0;
 
   private isTabCapturing = false;
@@ -368,6 +370,8 @@ export class SoundFuncStudioEngine {
   }
 
   loadPreset(id: string): void {
+    if (this.exporting) return;
+    this.loadSeq++;
     const meta = SOUNDFUNC_PRESETS.find((p) => p.id === id) || SOUNDFUNC_PRESETS[0];
     this.rawAudioBuffer = null;
     this.rawMidiBuffer = null;
@@ -376,6 +380,7 @@ export class SoundFuncStudioEngine {
     this.audioDurationTotalSec = 0;
     this.ytVideoTitle = '';
     this.ytVideoDurationSec = 0;
+    this.ytLastInfoUrl = '';
     this.config = {
       ...this.config,
       bpmOverride: 0,
@@ -648,12 +653,15 @@ export class SoundFuncStudioEngine {
   }
 
   async fetchYoutubeInfo(url: string): Promise<void> {
+    if (this.exporting) return;
     const trimmed = url.trim();
     if (!trimmed) {
       this.reportNotice('Pega un enlace válido de YouTube.', true);
       return;
     }
+    const seq = ++this.loadSeq;
     await this.checkYoutubeApi(true);
+    if (seq !== this.loadSeq || this.exporting) return;
     if (!this.ytInfoAvailable) {
       this.reportNotice(
         'Para consultar links de YouTube directo abre Prism Studio en local con python3 iniciar.py. En navegador puro usa "Capturar pestaña" o arrastra MP3/MP4.',
@@ -673,6 +681,7 @@ export class SoundFuncStudioEngine {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed }),
       });
+      if (seq !== this.loadSeq) return;
       const data = (await resp.json()) as {
         ok?: boolean;
         title?: string;
@@ -682,28 +691,36 @@ export class SoundFuncStudioEngine {
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'No se pudo consultar el video.');
       }
+      if (seq !== this.loadSeq) return;
       this.ytVideoTitle = data.title || 'YouTube Audio';
       this.ytVideoDurationSec = Number(data.duration || 0);
+      this.ytLastInfoUrl = trimmed;
       this.config = { ...this.config, ytUrl: trimmed };
       this.feedback = `Listo: "${this.ytVideoTitle}" (${Math.round(this.ytVideoDurationSec)}s). Ajusta inicio/duración y extrae.`;
       this.feedbackError = false;
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.feedback = err instanceof Error ? err.message : 'Error consultando YouTube.';
       this.feedbackError = true;
     } finally {
-      this.ytLoading = false;
-      this.emit();
+      if (seq === this.loadSeq) {
+        this.ytLoading = false;
+        this.emit();
+      }
     }
   }
 
   async loadYoutubeAudio(url: string): Promise<void> {
+    if (this.exporting) return;
     const trimmed = url.trim();
     if (!trimmed) {
       this.reportNotice('Pega un enlace de YouTube antes de extraer.', true);
       return;
     }
+    const seq = ++this.loadSeq;
     unlockSoundFuncLiveAudio();
     await this.checkYoutubeApi(true);
+    if (seq !== this.loadSeq || this.exporting) return;
     if (!this.youtubeApiAvailable) {
       this.reportNotice(
         'Extractor YouTube no disponible en este servidor estático. Ábrelo localmente con iniciar.py o usa Capturar pestaña.',
@@ -712,9 +729,10 @@ export class SoundFuncStudioEngine {
       return;
     }
 
-    if (trimmed !== this.config.ytUrl) {
+    if (trimmed !== this.ytLastInfoUrl) {
       this.ytVideoTitle = '';
       this.ytVideoDurationSec = 0;
+      this.ytLastInfoUrl = '';
     }
     this.ytLoading = true;
     this.analyzing = true;
@@ -733,6 +751,7 @@ export class SoundFuncStudioEngine {
           durationSec: this.config.clipDurationSec,
         }),
       });
+      if (seq !== this.loadSeq) return;
       if (!resp.ok) {
         let errMsg = 'Error descargando audio de YouTube.';
         try {
@@ -746,10 +765,12 @@ export class SoundFuncStudioEngine {
 
       const wavBuf = await resp.arrayBuffer();
       const audioBuf = await this.decodeArrayBuffer(wavBuf);
+      if (seq !== this.loadSeq || this.exporting) return;
       const label = this.ytVideoTitle || 'Clip de YouTube';
       this.ytLoading = false;
       this.ingestDecodedAudioBuffer(audioBuf, 'youtube', label, true);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.ytLoading = false;
       this.analyzing = false;
       this.feedback = err instanceof Error ? err.message : 'Error extrayendo audio de YouTube.';
@@ -759,6 +780,7 @@ export class SoundFuncStudioEngine {
   }
 
   async startTabCapture(): Promise<void> {
+    if (this.exporting || this.ytLoading) return;
     if (this.isTabCapturing) {
       this.stopTabCapture();
       return;

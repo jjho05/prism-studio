@@ -1035,7 +1035,9 @@ function createFluidRenderer(): LabRendererHandle {
       sunMat?.dispose();
       dispMat?.dispose();
       quadMesh?.geometry.dispose();
+      renderer?.renderLists?.dispose();
       renderer?.dispose();
+      renderer?.forceContextLoss();
       renderer = null;
       quadScene = null;
       quadCam = null;

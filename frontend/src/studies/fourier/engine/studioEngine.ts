@@ -280,7 +280,15 @@ export class FourierStudioEngine {
           // ignore
         }
       }
+      try {
+        rec.stream?.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      this.recordedChunks = [];
     }
+    this.abortExportRequested = true;
+    this.isRecording = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;

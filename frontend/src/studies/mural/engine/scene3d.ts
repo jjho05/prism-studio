@@ -562,6 +562,9 @@ export class MuralScene3D {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
     this.renderer.setSize(width, height, false);
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;

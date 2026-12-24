@@ -577,8 +577,9 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
     trace?: EvalTraceContext,
     stmtIndexOffset = 0,
     recDepth = 0,
+    budget: { steps: number } = { steps: 0 },
   ): number => {
-    if (recDepth > 28) return NaN;
+    if (recDepth > 28 || ++budget.steps > 8000) return NaN;
     switch (node.kind) {
       case 'num':
         return node.value;
@@ -589,14 +590,14 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
         return NaN;
       }
       case 'unary': {
-        const v = evalNode(node.arg, env, trace, stmtIndexOffset, recDepth + 1);
+        const v = evalNode(node.arg, env, trace, stmtIndexOffset, recDepth + 1, budget);
         if (node.op === '-') return -v;
         if (node.op === '!') return Number.isFinite(v) && v !== 0 ? 0 : 1;
         return v;
       }
       case 'bin': {
-        const l = evalNode(node.left, env, trace, stmtIndexOffset, recDepth + 1);
-        const r = evalNode(node.right, env, trace, stmtIndexOffset, recDepth + 1);
+        const l = evalNode(node.left, env, trace, stmtIndexOffset, recDepth + 1, budget);
+        const r = evalNode(node.right, env, trace, stmtIndexOffset, recDepth + 1, budget);
         if (node.op === '+') return l + r;
         if (node.op === '-') return l - r;
         if (node.op === '*') return l * r;
@@ -608,10 +609,10 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
         return l !== r ? 1 : 0;
       }
       case 'cmpChain': {
-        let prev = evalNode(node.terms[0], env, trace, stmtIndexOffset, recDepth + 1);
+        let prev = evalNode(node.terms[0], env, trace, stmtIndexOffset, recDepth + 1, budget);
         if (!Number.isFinite(prev)) return 0;
         for (let i = 0; i < node.ops.length; i++) {
-          const next = evalNode(node.terms[i + 1], env, trace, stmtIndexOffset, recDepth + 1);
+          const next = evalNode(node.terms[i + 1], env, trace, stmtIndexOffset, recDepth + 1, budget);
           if (!Number.isFinite(next)) return 0;
           const op = node.ops[i];
           const ok =
@@ -631,7 +632,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
         if (userFn && userFn.paramName) {
           const argVal =
             node.args.length > 0
-              ? evalNode(node.args[0], env, trace, stmtIndexOffset, recDepth + 1)
+              ? evalNode(node.args[0], env, trace, stmtIndexOffset, recDepth + 1, budget)
               : NaN;
           if (!Number.isFinite(argVal)) return NaN;
           const subEnv = { ...env, [userFn.paramName]: argVal };
@@ -641,18 +642,19 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
             trace,
             statements.indexOf(userFn) * 1000,
             recDepth + 1,
+            budget,
           );
         }
-        const evalArgs = node.args.map((a) => evalNode(a, env, trace, stmtIndexOffset, recDepth + 1));
+        const evalArgs = node.args.map((a) => evalNode(a, env, trace, stmtIndexOffset, recDepth + 1, budget));
         return evalBuiltin(node.name, evalArgs);
       }
       case 'piecewise': {
         for (const pair of node.pairs) {
           if (pair.cond === null) {
             trace?.activeSpans.add(stmtIndexOffset + pair.spanId);
-            return evalNode(pair.expr, env, trace, stmtIndexOffset, recDepth + 1);
+            return evalNode(pair.expr, env, trace, stmtIndexOffset, recDepth + 1, budget);
           }
-          const cVal = evalNode(pair.cond, env, trace, stmtIndexOffset, recDepth + 1);
+          const cVal = evalNode(pair.cond, env, trace, stmtIndexOffset, recDepth + 1, budget);
           if (Number.isFinite(cVal) && cVal !== 0) {
             trace?.activeSpans.add(stmtIndexOffset + pair.spanId);
             return evalNode(pair.expr, env, trace, stmtIndexOffset, recDepth + 1);

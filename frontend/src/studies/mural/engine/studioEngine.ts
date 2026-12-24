@@ -212,6 +212,8 @@ export class MuralStudioEngine {
   }
 
   public suspend(): void {
+    this.abortExportRequested = true;
+    this.loadSeq++;
     this.stopLoop();
     this.playing = false;
     silenceLiveAudio();
@@ -220,6 +222,7 @@ export class MuralStudioEngine {
       this.scene3d = null;
     }
     closeLiveAudio();
+    this.emit();
   }
 
   public resizeDisplayCanvas(w: number, h: number): void {
@@ -350,22 +353,13 @@ export class MuralStudioEngine {
 
     try {
       const isData = /^data:image\//i.test(clean);
-      let img: HTMLImageElement;
-      try {
-        img = await tryLoad(clean, !isData);
-      } catch {
-        if (!isData && /^https?:\/\//i.test(clean)) {
-          img = await tryLoad(`https://wsrv.nl/?url=${encodeURIComponent(clean)}`, true);
-        } else {
-          throw new Error('No se pudo cargar la imagen (CORS o enlace inválido).');
-        }
-      }
+      const img = await tryLoad(clean, !isData);
       if (seq !== this.loadSeq) return;
       const label = isData ? 'imagen_portapapeles.png' : clean.split('/').pop()?.split('?')[0] || 'imagen_url.png';
       this.applyNewSource(img, label, null);
-    } catch (err) {
+    } catch {
       if (seq !== this.loadSeq) return;
-      this.reportNotice((err as Error).message || 'Error al cargar URL.', true);
+      this.reportNotice('URL bloqueada por CORS o inválida; descarga la foto o pégala con Cmd/Ctrl+V.', true);
     }
   }
 

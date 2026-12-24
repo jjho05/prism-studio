@@ -1170,8 +1170,15 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
               const dist = Math.hypot((u - 0.5) * 1.15, (v - 0.48) * 1.05);
               const tIdx = spinT > 0.5 ? Math.min(5, Math.max(0, Math.round((1 - dist) * 5.6))) : ((r * 13 + c * 7 + sr * 5 + sc * 3) % 6);
               ctx.fillStyle = pal[tIdx];
+              const rx = -cw * 0.5 + sc * st + 1.5;
+              const ry = -cw * 0.5 + sr * st + 1.5;
+              const rw = st - 3;
               ctx.beginPath();
-              ctx.roundRect(-cw * 0.5 + sc * st + 1.5, -cw * 0.5 + sr * st + 1.5, st - 3, st - 3, 2);
+              if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(rx, ry, rw, rw, 2);
+              } else {
+                ctx.rect(rx, ry, rw, rw);
+              }
               ctx.fill();
             }
           }

@@ -47,14 +47,19 @@ def find_binary(name: str) -> str | None:
     return None
 
 
+YT_CONCURRENCY_SEM = threading.Semaphore(2)
+
+
 def validate_youtube_url(raw_url: str) -> str:
-    """Ensure URL uses http/https and points strictly to a known YouTube hostname."""
+    """Ensure URL uses https://, has no userinfo or custom port, and points strictly to YouTube."""
     trimmed = raw_url.strip()
     if not trimmed or len(trimmed) > 512:
         raise ValueError("URL vacía o demasiado larga.")
     parsed = urllib.parse.urlparse(trimmed)
-    if parsed.scheme not in ("http", "https"):
-        raise ValueError("El enlace debe comenzar con http:// o https://.")
+    if parsed.scheme != "https":
+        raise ValueError("El enlace debe comenzar con https://.")
+    if parsed.username or parsed.password or parsed.port is not None:
+        raise ValueError("No se permiten credenciales ni puertos personalizados en la URL.")
     host = (parsed.hostname or "").lower()
     if host.startswith("www."):
         host = host[4:]
@@ -62,6 +67,8 @@ def validate_youtube_url(raw_url: str) -> str:
         host = host[2:]
     if host not in ALLOWED_YT_HOSTS:
         raise ValueError("Solo se permiten enlaces válidos de YouTube o youtu.be.")
+    if parsed.path.lower().startswith("/redirect"):
+        raise ValueError("No se permiten enlaces de redirección de YouTube.")
     return trimmed
 
 
@@ -85,11 +92,42 @@ def find_free_port(preferred: int = 4198) -> int:
                 return s.getsockname()[1]
             except OSError:
                 continue
-    return 4198
+    raise RuntimeError("No se encontró un puerto local disponible.")
 
 
 class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
-    """Static handler for Prism Studio plus local YouTube audio extraction API."""
+    """Hardened static handler serving only index.html plus same-origin local YouTube API."""
+
+    timeout = 120
+
+    def _add_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def _validate_local_request(self, require_json: bool = False) -> bool:
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        host_only = host_hdr.split(":", 1)[0]
+        if host_only not in ("127.0.0.1", "localhost"):
+            self._send_json(403, {"ok": False, "error": "Host no permitido."})
+            return False
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            self._send_json(403, {"ok": False, "error": "Origen no permitido."})
+            return False
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin:
+            parsed_o = urllib.parse.urlparse(origin)
+            o_host = (parsed_o.hostname or "").lower()
+            if o_host not in ("127.0.0.1", "localhost") or (parsed_o.netloc.lower() != host_hdr):
+                self._send_json(403, {"ok": False, "error": "Origen cruzado bloqueado."})
+                return False
+        if require_json:
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                self._send_json(415, {"ok": False, "error": "Se requiere Content-Type: application/json."})
+                return False
+        return True
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -97,11 +135,16 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self._add_security_headers()
         self.end_headers()
         self.wfile.write(raw)
 
     def _read_json_body(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0") or 0)
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise ValueError("Content-Length inválido.") from exc
         if length <= 0 or length > 65536:
             raise ValueError("Cuerpo JSON inválido o demasiado grande.")
         data = self.rfile.read(length)
@@ -113,6 +156,8 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/yt-status":
+            if not self._validate_local_request(False):
+                return
             yt_dlp = find_binary("yt-dlp")
             ffmpeg = find_binary("ffmpeg")
             self._send_json(
@@ -124,9 +169,25 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 },
             )
             return
-        super().do_GET()
+        if path in ("/", "/index.html"):
+            index_file = ROOT_DIR / "index.html"
+            if not index_file.is_file():
+                self._send_json(404, {"ok": False, "error": "index.html no encontrado."})
+                return
+            body = index_file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self._add_security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self._send_json(404, {"ok": False, "error": "Recurso no encontrado."})
 
     def do_POST(self) -> None:
+        if not self._validate_local_request(require_json=True):
+            return
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/yt-info":
             self._handle_yt_info()
@@ -141,19 +202,34 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
         if not yt_dlp:
             self._send_json(503, {"ok": False, "error": "No se encontró yt-dlp en este equipo."})
             return
+        if not YT_CONCURRENCY_SEM.acquire(blocking=False):
+            self._send_json(429, {"ok": False, "error": "Hay otra consulta de YouTube en curso. Espera un momento."})
+            return
         try:
             body = self._read_json_body()
             url = validate_youtube_url(str(body.get("url", "")))
             proc = subprocess.run(
-                [yt_dlp, "--dump-single-json", "--no-playlist", "--no-warnings", "--", url],
+                [
+                    yt_dlp,
+                    "--ignore-config",
+                    "--no-exec",
+                    "--allowed-extractors",
+                    "youtube",
+                    "--socket-timeout",
+                    "15",
+                    "--dump-single-json",
+                    "--no-playlist",
+                    "--no-warnings",
+                    "--",
+                    url,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=30,
                 check=False,
             )
             if proc.returncode != 0 or not proc.stdout.strip():
-                err = (proc.stderr or "No se pudo consultar el video de YouTube.").strip().splitlines()
-                self._send_json(422, {"ok": False, "error": err[-1] if err else "Error en yt-dlp."})
+                self._send_json(422, {"ok": False, "error": "No se pudo consultar el video de YouTube."})
                 return
             info = json.loads(proc.stdout)
             self._send_json(
@@ -165,12 +241,16 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "uploader": str(info.get("uploader") or info.get("channel") or ""),
                 },
             )
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except subprocess.TimeoutExpired:
             self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado consultando YouTube."})
         except ValueError as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})
-        except Exception as exc:
-            self._send_json(500, {"ok": False, "error": f"Error interno: {exc}"})
+        except Exception:
+            self._send_json(500, {"ok": False, "error": "Error interno consultando YouTube."})
+        finally:
+            YT_CONCURRENCY_SEM.release()
 
     def _handle_yt_audio(self) -> None:
         yt_dlp = find_binary("yt-dlp")
@@ -181,11 +261,20 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 {"ok": False, "error": "Se requieren yt-dlp y ffmpeg instalados para extraer audio de YouTube."},
             )
             return
+        if not YT_CONCURRENCY_SEM.acquire(blocking=False):
+            self._send_json(429, {"ok": False, "error": "Hay otra extracción de YouTube en curso. Espera un momento."})
+            return
         try:
             body = self._read_json_body()
             url = validate_youtube_url(str(body.get("url", "")))
-            raw_start = float(body.get("startSec", 0) or 0)
-            raw_dur = float(body.get("durationSec", 16) or 16)
+            raw_start_obj = body.get("startSec", 0)
+            raw_dur_obj = body.get("durationSec", 16)
+            if isinstance(raw_start_obj, bool) or not isinstance(raw_start_obj, (int, float)):
+                raise ValueError("startSec inválido.")
+            if isinstance(raw_dur_obj, bool) or not isinstance(raw_dur_obj, (int, float)):
+                raise ValueError("durationSec inválido.")
+            raw_start = float(raw_start_obj)
+            raw_dur = float(raw_dur_obj)
             if not math.isfinite(raw_start):
                 raw_start = 0.0
             if not math.isfinite(raw_dur):
@@ -200,6 +289,14 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 out_tpl = str(tmp_path / "src.%(ext)s")
                 dl_cmd = [
                     yt_dlp,
+                    "--ignore-config",
+                    "--no-exec",
+                    "--allowed-extractors",
+                    "youtube",
+                    "--max-filesize",
+                    "60M",
+                    "--socket-timeout",
+                    "15",
                     "--no-playlist",
                     "--no-warnings",
                     "--force-keyframes-at-cuts",
@@ -225,9 +322,7 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                 )
 
                 if proc.returncode != 0 or not downloaded:
-                    err_lines = (proc.stderr or "").strip().splitlines()
-                    msg = err_lines[-1] if err_lines else "No se pudo descargar el fragmento de YouTube."
-                    self._send_json(422, {"ok": False, "error": msg})
+                    self._send_json(422, {"ok": False, "error": "No se pudo descargar el fragmento de YouTube."})
                     return
 
                 wav_path = tmp_path / "clip.wav"
@@ -254,21 +349,25 @@ class PrismRequestHandler(http.server.SimpleHTTPRequestHandler):
                     self._send_json(500, {"ok": False, "error": "ffmpeg no pudo convertir el audio a WAV."})
                     return
 
-                wav_bytes = wav_path.read_bytes()
+                wav_size = wav_path.stat().st_size
                 self.send_response(200)
                 self.send_header("Content-Type", "audio/wav")
-                self.send_header("Content-Length", str(len(wav_bytes)))
+                self.send_header("Content-Length", str(wav_size))
                 self.send_header("Cache-Control", "no-store")
+                self._add_security_headers()
                 self.end_headers()
-                self.wfile.write(wav_bytes)
+                with wav_path.open("rb") as wf:
+                    shutil.copyfileobj(wf, self.wfile, length=65536)
         except (BrokenPipeError, ConnectionResetError):
             return
         except subprocess.TimeoutExpired:
             self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado descargando el fragmento."})
         except ValueError as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})
-        except Exception as exc:
-            self._send_json(500, {"ok": False, "error": f"Error interno: {exc}"})
+        except Exception:
+            self._send_json(500, {"ok": False, "error": "Error interno extrayendo audio de YouTube."})
+        finally:
+            YT_CONCURRENCY_SEM.release()
 
     def log_message(self, format: str, *args: Any) -> None:
         # Suppress noisy static asset logs while keeping /api logs readable
