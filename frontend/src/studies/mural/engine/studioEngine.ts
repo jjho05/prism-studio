@@ -248,6 +248,7 @@ export class MuralStudioEngine {
   }
 
   public resizeDisplayCanvas(w: number, h: number): void {
+    if (this.exporting) return;
     if (this.displayCanvas) {
       this.displayCanvas.width = w;
       this.displayCanvas.height = h;

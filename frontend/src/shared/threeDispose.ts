@@ -66,6 +66,14 @@ export function disposeSceneAndRenderer(params: {
   const sharedSet = new Set(params.sharedTextures ?? []);
   try {
     disposeObject3DTree(params.scene, sharedSet);
+    if (params.scene.environment instanceof THREE.Texture && !sharedSet.has(params.scene.environment)) {
+      params.scene.environment.dispose();
+      params.scene.environment = null;
+    }
+    if (params.scene.background instanceof THREE.Texture && !sharedSet.has(params.scene.background)) {
+      params.scene.background.dispose();
+      params.scene.background = null;
+    }
     for (const tex of sharedSet) {
       tex.dispose();
     }

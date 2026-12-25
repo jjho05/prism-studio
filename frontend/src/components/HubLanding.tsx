@@ -279,11 +279,16 @@ export const HubLanding: React.FC<HubLandingProps> = ({
         </div>
       )}
       {dropError && (
-        <div className="drop-error-toast" role="alert" onClick={clearDropError}>
+        <div className="drop-error-toast" role="alert">
           <span>{dropError}</span>
-          <span className="drop-error-toast-close" aria-hidden="true">
+          <button
+            type="button"
+            className="drop-error-toast-close"
+            aria-label="Cerrar notificación"
+            onClick={clearDropError}
+          >
             <CloseIcon size={13} />
-          </span>
+          </button>
         </div>
       )}
 

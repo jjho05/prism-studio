@@ -306,7 +306,7 @@ export class PaintStrokeStudioEngine {
   }
 
   private getPreviewPaintKey(): string {
-    return `${this.processedVersion}|${this.config.paintStyle}|${this.config.detailLevel}`;
+    return `${this.processedVersion}|${this.config.paintStyle}|${this.config.detailLevel}|${this.config.paintOrder}`;
   }
 
   private schedulePreviewPaint(immediate = false): void {
@@ -895,18 +895,15 @@ export class PaintStrokeStudioEngine {
       return false;
     }
     this.renderCurrentFrame();
-    const url = this.displayCanvas.toDataURL('image/png');
+    const fname = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
+    this.displayCanvas.toBlob((blob) => {
+      if (blob) triggerBlobDownload(blob, fname);
+    }, 'image/png');
     if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentFrame();
     }
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
     this.hasExportedCurrent = true;
     this.urlFeedback = 'Imagen PNG guardada en Descargas.';
     this.urlFeedbackError = false;

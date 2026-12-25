@@ -508,7 +508,7 @@ export async function renderAudioTrackOffline(
 
   const profile = getSoundPresetProfile(preset);
   const sampleRate = 48000;
-  const totalSamples = Math.ceil(totalDurationSec * sampleRate);
+  const totalSamples = Math.max(sampleRate, Math.ceil(Math.max(0.5, totalDurationSec) * sampleRate));
   const offCtx = new OfflineCtor(2, totalSamples, sampleRate);
 
   const master = offCtx.createGain();

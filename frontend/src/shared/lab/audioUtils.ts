@@ -22,19 +22,29 @@ export function playSoftClick(opts: {
 }): void {
   const ctx = getLiveAudioContext();
   if (!ctx) return;
+  const freq = Number.isFinite(opts.freq) && opts.freq > 0 ? opts.freq : 440;
+  const decay = Math.max(0.015, opts.decaySec ?? 0.055);
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const env = ctx.createGain();
   osc.type = opts.type ?? 'triangle';
-  osc.frequency.setValueAtTime(opts.freq, now);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freq * 0.45), now + (opts.decaySec ?? 0.055));
+  osc.frequency.setValueAtTime(freq, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.45), now + decay);
   env.gain.setValueAtTime(0.0001, now);
-  env.gain.linearRampToValueAtTime(opts.gain ?? 0.08, now + 0.003);
-  env.gain.exponentialRampToValueAtTime(0.0001, now + (opts.decaySec ?? 0.055));
+  env.gain.linearRampToValueAtTime(Math.max(0.0002, opts.gain ?? 0.08), now + 0.003);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + decay);
   osc.connect(env);
   env.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      env.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   osc.start(now);
-  osc.stop(now + (opts.decaySec ?? 0.06) + 0.02);
+  osc.stop(now + decay + 0.02);
 }
 
 export function playPluckTone(opts: {

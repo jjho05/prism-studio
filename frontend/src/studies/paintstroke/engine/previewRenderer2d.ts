@@ -25,6 +25,19 @@ export function getPreviewBlockRect(
   return getPreviewRectInCanvas(canvasW, canvasH, blockW, blockH, 0.82, 0.72);
 }
 
+const achromaticCache = new WeakMap<HTMLCanvasElement, boolean>();
+
+function getIsAchromatic(canvas: HTMLCanvasElement): boolean {
+  const hit = achromaticCache.get(canvas);
+  if (hit !== undefined) return hit;
+  const pCtx = canvas.getContext('2d', { willReadFrequently: true });
+  const res = pCtx
+    ? analyzeRgbaChroma(pCtx.getImageData(0, 0, canvas.width, canvas.height).data, null, 1200).isAchromatic
+    : false;
+  achromaticCache.set(canvas, res);
+  return res;
+}
+
 export function renderOriginalOrPreviewFrame(params: {
   targetCanvas: HTMLCanvasElement;
   processed: ProcessedImageResult;
@@ -65,15 +78,7 @@ export function renderOriginalOrPreviewFrame(params: {
     charcoal_sketch: 'Carboncillo',
   };
   const ratioTxt = `${processed.canvasWorldW.toFixed(1)}×${processed.canvasWorldH.toFixed(1)}`;
-  const pCtx = processed.preparedCanvas.getContext('2d', { willReadFrequently: true });
-  const isAchromatic =
-    pCtx
-      ? analyzeRgbaChroma(
-          pCtx.getImageData(0, 0, processed.preparedCanvas.width, processed.preparedCanvas.height).data,
-          null,
-          1200,
-        ).isAchromatic
-      : false;
+  const isAchromatic = getIsAchromatic(processed.preparedCanvas);
   const paperBg = config.paintStyle === 'charcoal_sketch' ? '#f4efe4' : isAchromatic ? '#f6f6f7' : '#f5f2eb';
 
   if (mode === 'preview' && compareSplit) {

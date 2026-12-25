@@ -26,6 +26,7 @@ const ditherMod = await loadBundledTs('src/shared/lab/dither.ts');
 const mathMod = await loadBundledTs('src/studies/soundfunc/engine/mathParser.ts');
 const wasmMod = await loadBundledTs('src/shared/wasm/prismCore.ts');
 const gifMod = await loadBundledTs('src/shared/gifEncoder.ts');
+const asciiExportMod = await loadBundledTs('src/studies/ascii/asciiExport.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -48,7 +49,7 @@ test('unwrapClientImageUrl blocks unsafe schemes and redirect wrappers', () => {
   );
 });
 
-test('dither quantizeRgbPalette & quantizeScalarRamp return valid palette indices', () => {
+test('dither quantizeRgbPalette & all 11 quantizeScalarRamp methods return valid indices', () => {
   const rgb = new Float32Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]);
   const palette = [
     [255, 0, 0],
@@ -59,18 +60,27 @@ test('dither quantizeRgbPalette & quantizeScalarRamp return valid palette indice
   const out = ditherMod.quantizeRgbPalette({ rgb, width: 2, height: 2, palette, method: 'closest' });
   assert.deepEqual(Array.from(out), [0, 1, 2, 3]);
 
-  const ramp = ditherMod.quantizeScalarRamp({
-    values: new Float32Array([0.05, 0.35, 0.65, 0.95]),
-    width: 2,
-    height: 2,
-    levels: [0, 0.5, 1],
-    method: 'error_diffusion',
-  });
-  assert.equal(ramp.length, 4);
-  for (const idx of ramp) assert.ok(idx >= 0 && idx <= 2);
+  const vals = new Float32Array(64);
+  for (let i = 0; i < 64; i++) vals[i] = i / 63;
+  const levels = [0, 0.25, 0.5, 0.75, 1];
+  const methods = ditherMod.DITHER_METHOD_OPTIONS.map((o) => o.value);
+  assert.equal(methods.length, 11);
+
+  const outputs = {};
+  for (const method of methods) {
+    const ramp = ditherMod.quantizeScalarRamp({ values: vals, width: 8, height: 8, levels, method });
+    assert.equal(ramp.length, 64);
+    for (const idx of ramp) assert.ok(idx >= 0 && idx < levels.length);
+    outputs[method] = Array.from(ramp).join(',');
+  }
+  // Confirm previously missing methods no longer collapse identically to Floyd-Steinberg
+  assert.notEqual(outputs.bayer_2, outputs.error_diffusion);
+  assert.notEqual(outputs.bayer_8, outputs.error_diffusion);
+  assert.notEqual(outputs.white_noise, outputs.error_diffusion);
+  assert.notEqual(outputs.stucki, outputs.error_diffusion);
 });
 
-test('mathParser evaluates piecewise safely without eval and enforces step budget', () => {
+test('mathParser evaluates piecewise safely, keeps budget on recursion, and rejects unknown calls', () => {
   const ok = mathMod.compileMathFormulaProgram('y = piecewise(x < 0, -1, 1)');
   assert.equal(ok.error, null);
   assert.equal(ok.evalMain(-2), -1);
@@ -81,9 +91,25 @@ test('mathParser evaluates piecewise safely without eval and enforces step budge
     const val = deep.evalMain(0);
     assert.ok(val === null || Number.isNaN(val) || !Number.isFinite(val));
   }
+
+  // Regression: piecewise branch recursion must share the step budget (no tab freeze)
+  const pwRec = mathMod.compileMathFormulaProgram('f(n) = piecewise(n <= 0, 1, f(n - 1) + f(n - 1))\ny = f(25)');
+  if (!pwRec.error) {
+    const t0 = Date.now();
+    const val = pwRec.evalMain(0);
+    assert.ok(Date.now() - t0 < 500, 'piecewise recursion bypassed step budget');
+    assert.ok(val === null || Number.isNaN(val));
+  }
+
+  // Unknown identifiers/calls must fail safely without throwing or returning Infinity
+  const bad = mathMod.compileMathFormulaProgram('y = sine(x)');
+  assert.ok(Boolean(bad.error) || bad.evalMain(1) === null);
+  const sinOk = mathMod.compileMathFormulaProgram('y = sin(x)');
+  assert.equal(sinOk.error, null);
+  assert.ok(Math.abs(sinOk.evalMain(Math.PI / 2) - 1) < 1e-9);
 });
 
-test('prism-core WASM instantiates and matches JS math outputs', async () => {
+test('prism-core WASM instantiates, handles NaN/bounds guards, and matches JS math', async () => {
   const exportsObj = await wasmMod.initPrismCore();
   assert.ok(exportsObj !== null, 'prism-core WASM should instantiate');
 
@@ -100,7 +126,86 @@ test('prism-core WASM instantiates and matches JS math outputs', async () => {
   const blur = wasmMod.wasmBoxBlurSeparable(lum, 4, 4, 1);
   assert.ok(blur && blur.every((v) => Math.abs(v - 0.5) < 1e-5));
   assert.equal(wasmMod.wasmBoxBlurSeparable(lum, 4, 4, -1), null);
-  assert.equal(wasmMod.wasmQuantizeRgbPalette({ rgb: new Float32Array(3), width: 2, height: 2, palette: [[0, 0, 0]], methodCode: 0, grainStrength: 0.5 }), null);
+  assert.ok(wasmMod.wasmUnsharp3x3(lum, 4, 4, 0.3)?.every((v) => Math.abs(v - 0.5) < 1e-5));
+
+  // Regression: NaN smooth_strength must pass pixels through unchanged, not blacken mask
+  const rgba = new Uint8Array([120, 140, 160, 255, 80, 90, 100, 255, 200, 10, 20, 255, 30, 40, 50, 255]);
+  const mask = new Uint8Array([1, 1, 1, 1]);
+  const smoothNan = wasmMod.wasmBilateralSmooth(rgba, mask, 2, 2, Number.NaN);
+  assert.ok(smoothNan);
+  assert.deepEqual(Array.from(smoothNan.slice(0, 4)), [120, 140, 160, 255]);
+
+  // Regression: invalid StringArt WASM bounds must return null (never empty Int32Array)
+  assert.equal(
+    wasmMod.wasmStringArtGreedy({
+      residual: new Float32Array(16),
+      strideW: 4,
+      nails: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+      maxLines: 10,
+      minDist: 2,
+      subtractAmt: 10,
+      startIdx: 0,
+      isSumMode: true,
+    }),
+    null,
+  );
+  assert.equal(
+    wasmMod.wasmStringArtRgbGreedy({
+      targetRgb: new Float32Array(12),
+      bgRgb: [255, 255, 255],
+      strideW: 2,
+      nails: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+      palette: [[0, 0, 0]],
+      maxLines: 10,
+      minDist: 1,
+      alphaStep: 0.12,
+    }),
+    null,
+  );
+
+  // K-means sanity check: 4 pixels, k = 2 clusters
+  const sampleRgb = new Float32Array([255, 0, 0, 250, 5, 5, 0, 0, 255, 5, 5, 250]);
+  const km = wasmMod.wasmRubikKmeans(sampleRgb, 4, 2);
+  assert.ok(km && km.length === 2);
+
+  assert.equal(
+    wasmMod.wasmQuantizeRgbPalette({ rgb: new Float32Array(3), width: 2, height: 2, palette: [[0, 0, 0]], methodCode: 0, grainStrength: 0.5 }),
+    null,
+  );
+});
+
+test('asciiExport avoids double-inversion, handles surrogate pairs, and validates bgOverrideHex', () => {
+  const grid = {
+    cols: 2,
+    rows: 1,
+    cellLum: new Float32Array([0, 1]),
+    cellRgb: new Uint8Array([255, 0, 0, 0, 255, 0]),
+  };
+  const txt = asciiExportMod.buildAsciiPlainText(grid, {
+    effect: 'characters',
+    charSet: 'auto',
+    customChars: '🌑🌕',
+    invert: true, // cellLum is already post-tone, must NOT invert again
+  });
+  assert.equal(txt, '🌑🌕');
+
+  const html = asciiExportMod.buildAsciiHtmlDocument(grid, {
+    effect: 'characters',
+    charSet: 'auto',
+    customChars: ' .#',
+    colorMode: 'matrix_green',
+    bgOverrideHex: '#123456',
+  });
+  assert.ok(html.includes('background:#123456'));
+
+  const badBg = asciiExportMod.buildAsciiSvg(grid, {
+    effect: 'characters',
+    charSet: 'auto',
+    customChars: ' .#',
+    colorMode: 'matrix_green',
+    bgOverrideHex: 'red;background:url(x)',
+  });
+  assert.ok(!badBg.includes('url(x)'));
 });
 
 test('gifEncoder produces valid GIF89a with NETSCAPE2.0 loop and multi-frame LZW stream', () => {

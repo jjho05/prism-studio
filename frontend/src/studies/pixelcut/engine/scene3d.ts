@@ -717,7 +717,14 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
 
     const total = Math.min(MAX_INSTANCES, cols * rows);
     const maxDim = Math.max(cols, rows);
-    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${xEdges.join(',')}|${zEdges.join(',')}|${gridKey}`;
+    let edgeHash = 2166136261 >>> 0;
+    for (let i = 0; i < xEdges.length; i++) {
+      edgeHash = Math.imul(edgeHash ^ Math.round(xEdges[i] * 10000), 16777619) >>> 0;
+    }
+    for (let i = 0; i < zEdges.length; i++) {
+      edgeHash = Math.imul(edgeHash ^ Math.round(zEdges[i] * 10000), 16777619) >>> 0;
+    }
+    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${edgeHash.toString(16)}|${gridKey}`;
     const minCell = Math.min(slabWidth / cols, slabDepth / rows);
     const tUltraDense = Math.max(0, Math.min(1, (maxDim - 64) / 64));
     const gapRatio = 0.056 - 0.020 * tUltraDense;

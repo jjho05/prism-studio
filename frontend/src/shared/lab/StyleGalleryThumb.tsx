@@ -42,7 +42,7 @@ export const StyleGalleryThumb: React.FC<StyleGalleryThumbProps> = ({
       });
     };
 
-    if (typeof IntersectionObserver === 'undefined') {
+    if (visibleRef.current || typeof IntersectionObserver === 'undefined') {
       paint();
       return undefined;
     }
@@ -60,10 +60,6 @@ export const StyleGalleryThumb: React.FC<StyleGalleryThumbProps> = ({
       { rootMargin: '120px' },
     );
     obs.observe(el);
-
-    if (visibleRef.current) {
-      paint();
-    }
 
     return () => obs.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps

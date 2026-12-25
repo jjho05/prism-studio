@@ -85,9 +85,14 @@ export function useGlobalImageDrop(params: {
           const doc = new DOMParser().parseFromString(html, 'text/html');
           const imgSrc = doc.querySelector('img[src]')?.getAttribute('src')?.trim();
           if (imgSrc && /^(https?:\/\/|data:image\/)/i.test(imgSrc)) {
+            const clean = unwrapClientImageUrl(imgSrc);
+            if (!clean) {
+              setDropError('El enlace pegado no es válido o fue bloqueado por seguridad.');
+              return;
+            }
             e.preventDefault();
             setDropError(null);
-            Promise.resolve(onUrlRef.current(unwrapClientImageUrl(imgSrc))).catch(() => {
+            Promise.resolve(onUrlRef.current(clean)).catch(() => {
               setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
             });
             return;
@@ -96,9 +101,14 @@ export function useGlobalImageDrop(params: {
 
         const txt = dt.getData('text/plain')?.trim() || dt.getData('text')?.trim();
         if (txt && /^(https?:\/\/|data:image\/)/i.test(txt)) {
+          const clean = unwrapClientImageUrl(txt);
+          if (!clean) {
+            setDropError('El enlace pegado no es válido o fue bloqueado por seguridad.');
+            return;
+          }
           e.preventDefault();
           setDropError(null);
-          Promise.resolve(onUrlRef.current(unwrapClientImageUrl(txt))).catch(() => {
+          Promise.resolve(onUrlRef.current(clean)).catch(() => {
             setDropError('El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.');
           });
         }

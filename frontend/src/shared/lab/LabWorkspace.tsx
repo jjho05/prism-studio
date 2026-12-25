@@ -608,8 +608,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         {toastMessage && (
           <div
             className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
-            role="status"
-            aria-live="polite"
+            role={toastIsError ? 'alert' : 'status'}
+            aria-live={toastIsError ? 'assertive' : 'polite'}
             onClick={() => {
               clearDropError();
               if (showEngineFeedback) engine.reportNotice('', false);
@@ -1135,7 +1135,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
             <div
               ref={viewportRef}
-              data-aspect={config.aspect}
+              data-aspect={useNaturalFrame ? 'natural' : config.aspect}
               data-touch-pan={allowTouchPan ? 'true' : 'false'}
               style={workspaceStyle}
               className={`stage-viewport workspace-canvas-area ${isLightWs ? 'is-light-ws' : 'is-dark-ws'} ${
@@ -1158,6 +1158,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   <div className="macos-seg">
                     <button
                       type="button"
+                      disabled={snapshot.isPreparing}
                       aria-pressed={snapshot.previewTool === 'eyedropper'}
                       className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
                       onClick={() => engine.setPreviewTool('eyedropper')}
@@ -1167,6 +1168,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
+                      disabled={snapshot.isPreparing}
                       aria-pressed={snapshot.previewTool === 'move'}
                       className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
                       onClick={() => engine.setPreviewTool('move')}
@@ -1411,7 +1413,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               <button
                 type="button"
                 className="btn btn-tiktok"
-                disabled={!snapshot.hasImage}
+                disabled={!snapshot.hasImage || (snapshot.isPreparing && !snapshot.exporting)}
                 title={snapshot.exporting ? 'Clic para cancelar' : `Exportar ${videoFormat.toUpperCase()}`}
                 onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
               >

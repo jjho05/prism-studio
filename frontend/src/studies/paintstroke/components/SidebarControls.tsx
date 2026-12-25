@@ -573,7 +573,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         )}
                         <input
                           type="color"
-                          aria-label="Color personalizado del título"
+                          aria-label="Color personalizado del fondo 3D"
                           disabled={isBusy}
                           value={config.sceneBgColor === 'auto' ? '#464d4a' : config.sceneBgColor}
                           onChange={(e) => onUpdateConfig({ sceneBgColor: e.target.value })}
@@ -607,7 +607,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         )}
                         <input
                           type="color"
-                          aria-label="Color personalizado del contorno"
+                          aria-label="Color personalizado del caballete"
                           disabled={isBusy}
                           value={config.easelColor === 'auto' ? '#b98856' : config.easelColor}
                           onChange={(e) => onUpdateConfig({ easelColor: e.target.value })}

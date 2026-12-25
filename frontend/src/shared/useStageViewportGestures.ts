@@ -39,9 +39,13 @@ export function useStageViewportGestures(params: {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
 
-  // Refs avoid React StrictMode double-updater drift during wheel zoom
+  // Refs avoid React StrictMode double-updater drift and 60Hz listener churn on inline callbacks
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
+  const onCustomDragEndRef = useRef(onCustomDragEnd);
+  useEffect(() => {
+    onCustomDragEndRef.current = onCustomDragEnd;
+  }, [onCustomDragEnd]);
   const dragRef = useRef<{
     active: boolean;
     capturing: boolean;
@@ -149,7 +153,7 @@ export function useStageViewportGestures(params: {
         dragRef.current.capturing = false;
         dragRef.current.pointerId = -1;
         setIsPanning(false);
-        onCustomDragEnd?.();
+        onCustomDragEndRef.current?.();
       }
     };
 
@@ -159,7 +163,7 @@ export function useStageViewportGestures(params: {
       el.removeEventListener('wheel', handleWheel);
       el.removeEventListener('lostpointercapture', handleLostCapture);
     };
-  }, [hostRef, maxZoom, minZoom, onCustomDragEnd]);
+  }, [hostRef, maxZoom, minZoom]);
 
   const shouldIgnoreStageTarget = (target: HTMLElement): boolean =>
     Boolean(

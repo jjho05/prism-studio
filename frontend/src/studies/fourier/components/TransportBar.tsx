@@ -51,7 +51,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const disabledPlayback = isWaveView
     ? snapshot.isGenerating || snapshot.isRecording
     : !snapshot.hasGenerated || snapshot.isGenerating || snapshot.isRecording;
-  const disabledExportVideo = !snapshot.hasGenerated || snapshot.isGenerating;
+  const disabledExportVideo = isWaveView || !snapshot.hasGenerated || snapshot.isGenerating;
   const playingNow = isWaveView ? snapshot.isWavePlaying : snapshot.isPlaying;
 
   return (

@@ -970,11 +970,11 @@ function createFluidRenderer(): LabRendererHandle {
             stepFluid(simDt, aspect, curlVal, colorTheme, Math.max(0.25, en));
           }
         } else if (timeSec - lastRenderTime > 1e-4) {
-          // Forward playback or GIF export jump: deterministic sub-stepping (ZERO random re-seeding!)
+          // Forward playback or GIF export jump: deterministic CFL-safe sub-stepping (NEVER blow up velocity!)
           const delta = timeSec - lastRenderTime;
           const maxStep = 0.0334;
           const nSub = Math.min(24, Math.max(1, Math.ceil(delta / maxStep)));
-          const subDt = delta / nSub;
+          const subDt = Math.min(maxStep, delta / nSub);
           for (let i = 0; i < nSub; i++) {
             stepFluid(subDt, aspect, curlVal, colorTheme, energy);
           }

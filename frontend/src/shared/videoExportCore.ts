@@ -595,6 +595,7 @@ export async function exportEncodedVideoPipeline(params: {
                   while (aEnc.encodeQueueSize > 16 && !shouldAbort() && !aEncodeErr) {
                     await new Promise((r) => window.setTimeout(r, 4));
                   }
+                  if (shouldAbort() || aEncodeErr) break;
                   const count = Math.min(blockFrames, audioBuf.length - off);
                   const planar = new Float32Array(count * audioChannels);
                   planar.set(ch0.subarray(off, off + count), 0);
@@ -694,7 +695,10 @@ export async function exportEncodedVideoPipeline(params: {
   const labelFmt = ext.toUpperCase();
 
   // Prefer captureStream(0) + manual requestFrame() so slow renders stay frame-locked
-  const capFn = (canvas as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream;
+  const capFn = (canvas as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
+  if (typeof capFn !== 'function') {
+    throw new Error('Este navegador no soporta captureStream para exportar video.');
+  }
   const videoStream = capFn.call(canvas, 0);
   const videoTrack = videoStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
   const hasManualFrame = Boolean(videoTrack && typeof videoTrack.requestFrame === 'function');
@@ -776,6 +780,7 @@ export async function exportEncodedVideoPipeline(params: {
       actualFormat: ext,
     };
   } finally {
+    void donePromise.catch(() => null);
     try {
       if (recorder.state !== 'inactive') recorder.stop();
     } catch {

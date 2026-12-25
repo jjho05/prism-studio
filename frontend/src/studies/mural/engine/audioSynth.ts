@@ -249,7 +249,8 @@ export async function renderMuralAudioTrackOffline(
   preset: SoundPreset,
   volumePct: number,
   sampleRate = 48000,
-): Promise<AudioBuffer> {
+): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
   const totalSamples = Math.max(sampleRate, Math.ceil(plan.totalDurationSec * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
   const comp = offline.createDynamicsCompressor();

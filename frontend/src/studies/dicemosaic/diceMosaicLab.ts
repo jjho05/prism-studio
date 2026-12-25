@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { DITHER_METHOD_OPTIONS, quantizeScalarRamp, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
 import { wasmBoxBlurSeparable, wasmUnsharp3x3 } from '../../shared/wasm/prismCore';
 
+type DiceLayout = 'giant_cube' | 'mosaic_wall';
 type DiceTheme = 'dual_bw' | 'obsidian_white' | 'ivory_black' | 'casino_red' | 'brass_gold';
 type DicePattern = 'wave' | 'spiral' | 'rows';
 
@@ -19,79 +21,196 @@ interface DicePalette {
   dual: boolean;
   roughness: number;
   metalness: number;
+  clearcoat: number;
 }
 
 const DICE_PALETTES: Record<DiceTheme, DicePalette> = {
   dual_bw: {
-    bg: '#0c1214',
-    felt: '#152024',
-    darkBody: '#0c0e12',
-    darkPip: '#f7f5f0',
+    bg: '#0a0f14',
+    felt: '#141d24',
+    darkBody: '#101319',
+    darkPip: '#f8f6f1',
     lightBody: '#f5f1e8',
-    lightPip: '#08090c',
+    lightPip: '#0b0d12',
     dual: true,
-    roughness: 0.36,
-    metalness: 0.04,
+    roughness: 0.24,
+    metalness: 0.05,
+    clearcoat: 0.72,
   },
   obsidian_white: {
-    bg: '#0b0d12',
-    felt: '#1a1f29',
-    darkBody: '#0c0e13',
-    darkPip: '#f7f8fb',
-    lightBody: '#0c0e13',
-    lightPip: '#f7f8fb',
+    bg: '#090b10',
+    felt: '#161b25',
+    darkBody: '#0e1017',
+    darkPip: '#f7f8fc',
+    lightBody: '#0e1017',
+    lightPip: '#f7f8fc',
     dual: false,
-    roughness: 0.35,
-    metalness: 0.12,
+    roughness: 0.22,
+    metalness: 0.14,
+    clearcoat: 0.78,
   },
   ivory_black: {
-    bg: '#091b18',
-    felt: '#12362e',
-    darkBody: '#f5f0e6',
-    darkPip: '#060709',
-    lightBody: '#f5f0e6',
-    lightPip: '#060709',
+    bg: '#091916',
+    felt: '#12332c',
+    darkBody: '#f5f0e5',
+    darkPip: '#08090c',
+    lightBody: '#f5f0e5',
+    lightPip: '#08090c',
     dual: false,
-    roughness: 0.36,
+    roughness: 0.28,
     metalness: 0.04,
+    clearcoat: 0.62,
   },
   casino_red: {
-    bg: '#1c0c10',
-    felt: '#2d1219',
-    darkBody: '#8e1620',
+    bg: '#180a0e',
+    felt: '#2a1118',
+    darkBody: '#931622',
     darkPip: '#fff8e8',
-    lightBody: '#8e1620',
+    lightBody: '#931622',
     lightPip: '#fff8e8',
     dual: false,
-    roughness: 0.30,
+    roughness: 0.20,
     metalness: 0.08,
+    clearcoat: 0.82,
   },
   brass_gold: {
-    bg: '#14110b',
-    felt: '#262015',
-    darkBody: '#c9a34c',
-    darkPip: '#110e08',
-    lightBody: '#c9a34c',
-    lightPip: '#110e08',
+    bg: '#120f0a',
+    felt: '#231d13',
+    darkBody: '#caa34d',
+    darkPip: '#131009',
+    lightBody: '#caa34d',
+    lightPip: '#131009',
     dual: false,
-    roughness: 0.30,
-    metalness: 0.58,
+    roughness: 0.26,
+    metalness: 0.62,
+    clearcoat: 0.56,
   },
 };
 
-/**
- * Calibrated monotonic pip radii in [0..1] face UV coordinates.
- * Face 6 sits at dx=0.255, dy=0.318 so r=0.150 keeps a crisp inter-pip gap while
- * delivering ~42.4% real pip coverage (vs only ~2.3% on face 1).
- */
 const PIP_RADII = [0.086, 0.110, 0.120, 0.130, 0.140, 0.150] as const;
 
 interface DiceLevel {
-  pips: number; // 1..6
+  pips: number;
   isLightDie: boolean;
   linLum: number;
   srgbLum: number;
   pipArea: number;
+}
+
+interface DiceSlot {
+  tx: number;
+  ty: number;
+  tz: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  baseQ: THREE.Quaternion;
+  order: number;
+  seed: number;
+  pips: number;
+  polarity: number;
+  pipArea: number;
+}
+
+let cachedDiceNoise: AudioBuffer | null = null;
+let cachedDiceNoiseSr = 0;
+
+function getDiceNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  if (cachedDiceNoise && cachedDiceNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
+    return cachedDiceNoise;
+  }
+  const len = Math.floor(ctx.sampleRate * 0.2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  if (ctx instanceof AudioContext) {
+    cachedDiceNoise = buf;
+    cachedDiceNoiseSr = ctx.sampleRate;
+  }
+  return buf;
+}
+
+function scheduleDiceClick(
+  ctx: BaseAudioContext,
+  noiseBuf: AudioBuffer,
+  when: number,
+  gain: number,
+  pitchJitter: number,
+): void {
+  if (gain <= 0.0005) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1950 * pitchJitter, when);
+  bp.Q.setValueAtTime(3.2, when);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0001, when);
+  nEnv.gain.linearRampToValueAtTime(gain * 0.72, when + 0.0014);
+  nEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.015);
+  src.connect(bp);
+  bp.connect(nEnv);
+  nEnv.connect(ctx.destination);
+  const off = Math.abs(Math.sin(pitchJitter * 51.3)) * Math.max(0.02, noiseBuf.duration - 0.03);
+  src.start(when, off, 0.02);
+
+  const osc = ctx.createOscillator();
+  const oEnv = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(760 * pitchJitter, when);
+  osc.frequency.exponentialRampToValueAtTime(340 * pitchJitter, when + 0.022);
+  oEnv.gain.setValueAtTime(0.0001, when);
+  oEnv.gain.linearRampToValueAtTime(gain * 0.52, when + 0.0016);
+  oEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.026);
+  osc.connect(oEnv);
+  oEnv.connect(ctx.destination);
+  osc.start(when);
+  osc.stop(when + 0.03);
+}
+
+async function renderOfflineDiceAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const noiseBuf = getDiceNoiseBuffer(ctx);
+  const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+
+  let idx = 0;
+  for (let t = 0.03; t < activeDur - 0.05 && idx < 1100; ) {
+    const p = t / activeDur;
+    const rate = 12 + Math.sin(Math.min(1, p) * Math.PI) * 10;
+    const jit = 0.80 + (((idx * 43 + 7) % 23) / 23) * 0.44;
+    scheduleDiceClick(ctx, noiseBuf, t, vol * 0.075, jit);
+    t += (1 / rate) * (0.78 + (((idx * 19) % 9) / 9) * 0.44);
+    idx++;
+  }
+
+  const chordStart = Math.max(0.1, activeDur);
+  [329.63, 415.30, 493.88, 659.25].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.052, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.85));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.9));
+  });
+
+  return ctx.startRendering();
 }
 
 function linearToSrgb(c: number): number {
@@ -113,7 +232,6 @@ function buildDiceLevels(theme: DiceTheme): DiceLevel[] {
 
   const levels: DiceLevel[] = [];
   if (pal.dual) {
-    // 6 black dice (1..6 white pips) + 6 white dice (6..1 black pips) = 12 physical levels
     for (let p = 1; p <= 6; p++) {
       const r = PIP_RADII[p - 1];
       const area = Math.min(0.62, p * Math.PI * r * r);
@@ -134,12 +252,17 @@ function buildDiceLevels(theme: DiceTheme): DiceLevel[] {
       levels.push({ pips: p, isLightDie: false, linLum, srgbLum: linearToSrgb(linLum), pipArea: area });
     }
   }
-
   levels.sort((a, b) => a.srgbLum - b.srgbLum);
   return levels;
 }
 
-function sampleDiceGridLuminance(sourceCanvas: HTMLCanvasElement, cols: number, rows: number, bgHex: string): Float32Array {
+function sampleDiceGridLuminance(
+  sourceCanvas: HTMLCanvasElement,
+  cols: number,
+  rows: number,
+  bgHex: string,
+  centerSquare: boolean,
+): Float32Array {
   const N = cols * rows;
   const tmp = document.createElement('canvas');
   tmp.width = cols;
@@ -149,22 +272,24 @@ function sampleDiceGridLuminance(sourceCanvas: HTMLCanvasElement, cols: number, 
   tCtx.fillRect(0, 0, cols, rows);
   tCtx.imageSmoothingEnabled = true;
   tCtx.imageSmoothingQuality = 'high';
-  tCtx.drawImage(sourceCanvas, 0, 0, cols, rows);
+  if (centerSquare) {
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+    const side = Math.min(sw, sh);
+    tCtx.drawImage(sourceCanvas, (sw - side) * 0.5, (sh - side) * 0.5, side, side, 0, 0, cols, rows);
+  } else {
+    tCtx.drawImage(sourceCanvas, 0, 0, cols, rows);
+  }
   const d = tCtx.getImageData(0, 0, cols, rows).data;
-
   const srgb = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const o = i * 4;
-    const r = d[o] / 255;
-    const g = d[o + 1] / 255;
-    const b = d[o + 2] / 255;
-    srgb[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    srgb[i] = 0.2126 * (d[o] / 255) + 0.7152 * (d[o + 1] / 255) + 0.0722 * (d[o + 2] / 255);
   }
   return srgb;
 }
 
-/** Gentle 3x3 unsharp mask so eyes, eyebrows, hair, fur, and crisp text survive downsampling. */
-function applyUnsharpMask(lum: Float32Array, cols: number, rows: number, amount = 0.30): Float32Array {
+function applyUnsharpMask(lum: Float32Array, cols: number, rows: number, amount = 0.32): Float32Array {
   const wasmOut = wasmUnsharp3x3(lum, cols, rows, amount);
   if (wasmOut) return wasmOut;
   const out = new Float32Array(lum.length);
@@ -192,7 +317,6 @@ function applyUnsharpMask(lum: Float32Array, cols: number, rows: number, amount 
   return out;
 }
 
-/** Separable box blur helper for fast local contrast / backlit shadow recovery. */
 function boxBlur(src: Float32Array, cols: number, rows: number, radius: number): Float32Array {
   const wasmOut = wasmBoxBlurSeparable(src, cols, rows, radius);
   if (wasmOut) return wasmOut;
@@ -231,42 +355,26 @@ function boxBlur(src: Float32Array, cols: number, rows: number, radius: number):
   return out;
 }
 
-function quantizeToDice(opts: {
+function quantizeSurfaceToDice(opts: {
   sourceCanvas: HTMLCanvasElement;
   cols: number;
+  rows: number;
   ditherMethod: DitherMethod;
   contrast: number;
   theme: DiceTheme;
+  centerSquare: boolean;
 }): {
-  cols: number;
-  rows: number;
   pips: Uint8Array;
   polarity: Uint8Array;
   pipAreas: Float32Array;
-  order: Float32Array;
 } {
-  const aspect = opts.sourceCanvas.width / Math.max(1, opts.sourceCanvas.height);
-  const clampedAspect = Math.max(0.42, Math.min(2.4, aspect));
-  let cols = Math.max(20, Math.min(140, Math.round(opts.cols)));
-  let rows = Math.max(16, Math.round(cols / clampedAspect));
-
-  // Keep total dice <= 18,000 so WebGL stays smooth on laptops and mobile GPUs
-  const MAX_DICE = 18000;
-  if (cols * rows > MAX_DICE) {
-    const scale = Math.sqrt(MAX_DICE / (cols * rows));
-    cols = Math.max(20, Math.floor(cols * scale));
-    rows = Math.max(16, Math.floor(rows * scale));
-  }
-
+  const { cols, rows } = opts;
   const N = cols * rows;
   const pal = DICE_PALETTES[opts.theme];
   const levels = buildDiceLevels(opts.theme);
-  const rawSrgb = sampleDiceGridLuminance(opts.sourceCanvas, cols, rows, pal.bg);
+  const rawSrgb = sampleDiceGridLuminance(opts.sourceCanvas, cols, rows, pal.bg, opts.centerSquare);
   const sharpSrgb = applyUnsharpMask(rawSrgb, cols, rows, 0.34);
-
-  // Adaptive backlit / low-key recovery: large-radius local mean preserves facial features
-  // inside dark shadows (black pets, backlit portraits) and bright skies without halos.
-  const localRadius = Math.max(4, Math.round(Math.min(cols, rows) * 0.14));
+  const localRadius = Math.max(3, Math.round(Math.min(cols, rows) * 0.14));
   const localMean = boxBlur(sharpSrgb, cols, rows, localRadius);
 
   const sorted = Array.from(sharpSrgb).sort((a, b) => a - b);
@@ -275,14 +383,12 @@ function quantizeToDice(opts: {
   const pHi = sorted[Math.floor(N * 0.985)] ?? 1;
   const span = Math.max(0.24, pHi - pLo);
 
-  // Gentle auto-gamma: lifts underexposed images (e.g. black dog / night scene) and keeps
-  // balanced photos neutral. Never crushes dark fur/eyes like full sRGB^2.2 did.
-  const autoGamma = pMid < 0.38 ? Math.max(0.62, 0.62 + (pMid / 0.38) * 0.34)
-    : pMid > 0.68 ? Math.min(1.22, 1.0 + ((pMid - 0.68) / 0.32) * 0.22)
-    : 0.96;
+  const autoGamma = pMid < 0.38
+    ? Math.max(0.62, 0.62 + (pMid / 0.38) * 0.34)
+    : pMid > 0.68
+      ? Math.min(1.22, 1.0 + ((pMid - 0.68) / 0.32) * 0.22)
+      : 0.96;
 
-  // Quantize directly in PERCEPTUAL sRGB space against each die face's true perceived sRGB brightness.
-  // Eliminates both crushed dark faces AND excessive contrast banding.
   const minSrgb = levels[0].srgbLum;
   const maxSrgb = levels[levels.length - 1].srgbLum;
   const srgbSpan = Math.max(0.08, maxSrgb - minSrgb);
@@ -290,7 +396,12 @@ function quantizeToDice(opts: {
   const vals = new Float32Array(N);
   const stretchBlend = pal.dual ? 0.80 : 0.92;
   const localMix = pal.dual ? 0.30 : 0.36;
-  const effectiveContrast = pal.dual ? opts.contrast : opts.theme === 'ivory_black' ? Math.max(opts.contrast, 1.48) : Math.max(opts.contrast, 1.26);
+  const effectiveContrast = pal.dual
+    ? opts.contrast
+    : opts.theme === 'ivory_black'
+      ? Math.max(opts.contrast, 1.48)
+      : Math.max(opts.contrast, 1.26);
+
   for (let i = 0; i < N; i++) {
     const stretched = Math.max(0, Math.min(1, (sharpSrgb[i] - pLo) / span));
     const globalTone = sharpSrgb[i] * (1 - stretchBlend) + stretched * stretchBlend;
@@ -319,36 +430,216 @@ function quantizeToDice(opts: {
     polarity[i] = lv.isLightDie ? 1 : 0;
     pipAreas[i] = lv.pipArea;
   }
+  return { pips, polarity, pipAreas };
+}
 
-  return { cols, rows, pips, polarity, pipAreas, order: new Float32Array(N) };
+function buildGiantCubeSlots(opts: {
+  sourceCanvas: HTMLCanvasElement;
+  dim: number;
+  ditherMethod: DitherMethod;
+  contrast: number;
+  theme: DiceTheme;
+  pattern: DicePattern;
+}): { slots: DiceSlot[]; dim: number; dieSize: number; cubeSpan: number } {
+  const N = Math.max(16, Math.min(52, Math.round(opts.dim)));
+  const q = quantizeSurfaceToDice({
+    sourceCanvas: opts.sourceCanvas,
+    cols: N,
+    rows: N,
+    ditherMethod: opts.ditherMethod,
+    contrast: opts.contrast,
+    theme: opts.theme,
+    centerSquare: true,
+  });
+
+  const cubeSpan = 5.4;
+  const dieSize = cubeSpan / N;
+  const half = (N - 1) * 0.5;
+  const slots: DiceSlot[] = [];
+
+  // Orient local +Y (pip face) outward along each of the 6 cube face normals.
+  // Keep every portrait face upright when orbiting around the giant cube!
+  const qFront = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * 0.5, 0, 0, 'XYZ'));
+  const qBack = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI * 0.5, 0, Math.PI, 'XYZ'));
+  const qRight = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -Math.PI * 0.5, 'YXZ'));
+  const qLeft = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI * 0.5, 'YXZ'));
+  const qTop = new THREE.Quaternion();
+  const qBottom = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0, 'XYZ'));
+
+  const pushFace = (
+    faceIdx: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    baseQ: THREE.Quaternion,
+    toPos: (u: number, v: number) => [number, number, number],
+  ) => {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        // Avoid duplicating 3D edges/corners between adjacent faces by trimming only interior shell
+        // indices on side/top/bottom faces while keeping +Z front face 100% full N×N!
+        if (faceIdx === 1 && (c === 0 || c === N - 1 || r === 0 || r === N - 1)) continue;
+        if ((faceIdx === 2 || faceIdx === 3) && (r === 0 || r === N - 1 || c === 0 || c === N - 1)) continue;
+        if ((faceIdx === 4 || faceIdx === 5) && (r === 0 || r === N - 1)) continue;
+
+        const [tx, ty, tz] = toPos(c - half, half - r);
+        const u = c / Math.max(1, N - 1);
+        const v = r / Math.max(1, N - 1);
+        const jitter = ((r * 73 + c * 137 + faceIdx * 41) % 23) / 260;
+
+        let order = 0;
+        if (opts.pattern === 'spiral') {
+          order = Math.min(0.92, Math.hypot(u - 0.5, v - 0.5) * 1.15 + jitter * 0.45);
+        } else if (opts.pattern === 'rows') {
+          // Bottom-up mechanical stacking!
+          order = Math.min(0.92, (1 - (ty / cubeSpan + 0.5)) * 0.84 + jitter * 0.4);
+        } else {
+          // Dramatic helical wrap converging toward front face
+          const faceBias = faceIdx === 0 ? 0.14 : faceIdx * 0.025;
+          order = Math.min(0.92, u * 0.36 + v * 0.36 + faceBias + jitter * 0.45);
+        }
+
+        const idx = r * N + c;
+        const seed = (((r * 131 + c * 97 + faceIdx * 577) % 997) / 997);
+        slots.push({
+          tx,
+          ty,
+          tz,
+          nx,
+          ny,
+          nz,
+          baseQ,
+          order,
+          seed,
+          pips: q.pips[idx],
+          polarity: q.polarity[idx],
+          pipArea: q.pipAreas[idx],
+        });
+      }
+    }
+  };
+
+  // +Z Front (full N×N portrait!)
+  pushFace(0, 0, 0, 1, qFront, (cx, ry) => [cx * dieSize, ry * dieSize, half * dieSize]);
+  // -Z Back
+  pushFace(1, 0, 0, -1, qBack, (cx, ry) => [-cx * dieSize, ry * dieSize, -half * dieSize]);
+  // +X Right
+  pushFace(2, 1, 0, 0, qRight, (cx, ry) => [half * dieSize, ry * dieSize, -cx * dieSize]);
+  // -X Left
+  pushFace(3, -1, 0, 0, qLeft, (cx, ry) => [-half * dieSize, ry * dieSize, cx * dieSize]);
+  // +Y Top
+  pushFace(4, 0, 1, 0, qTop, (cx, ry) => [cx * dieSize, half * dieSize, -ry * dieSize]);
+  // -Y Bottom
+  pushFace(5, 0, -1, 0, qBottom, (cx, ry) => [cx * dieSize, -half * dieSize, ry * dieSize]);
+
+  return { slots, dim: N, dieSize, cubeSpan };
+}
+
+function buildMosaicWallSlots(opts: {
+  sourceCanvas: HTMLCanvasElement;
+  cols: number;
+  ditherMethod: DitherMethod;
+  contrast: number;
+  theme: DiceTheme;
+  pattern: DicePattern;
+}): { slots: DiceSlot[]; cols: number; rows: number; dieSize: number; worldW: number; worldH: number } {
+  const aspect = opts.sourceCanvas.width / Math.max(1, opts.sourceCanvas.height);
+  const clampedAspect = Math.max(0.42, Math.min(2.4, aspect));
+  let cols = Math.max(24, Math.min(140, Math.round(opts.cols)));
+  let rows = Math.max(16, Math.round(cols / clampedAspect));
+  const MAX_DICE = 18000;
+  if (cols * rows > MAX_DICE) {
+    const scale = Math.sqrt(MAX_DICE / (cols * rows));
+    cols = Math.max(20, Math.floor(cols * scale));
+    rows = Math.max(16, Math.floor(rows * scale));
+  }
+
+  const q = quantizeSurfaceToDice({
+    sourceCanvas: opts.sourceCanvas,
+    cols,
+    rows,
+    ditherMethod: opts.ditherMethod,
+    contrast: opts.contrast,
+    theme: opts.theme,
+    centerSquare: false,
+  });
+
+  const dieSize = 11.4 / Math.max(cols, rows);
+  const worldW = cols * dieSize;
+  const worldH = rows * dieSize;
+  const qFlat = new THREE.Quaternion();
+  const slots: DiceSlot[] = new Array(cols * rows);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      const u = c / Math.max(1, cols - 1);
+      const v = r / Math.max(1, rows - 1);
+      const jitter = ((r * 73 + c * 137) % 19) / 210;
+      let order = 0;
+      if (opts.pattern === 'spiral') {
+        order = Math.min(0.95, Math.hypot(u - 0.5, v - 0.5) * 1.18 + jitter * 0.55);
+      } else if (opts.pattern === 'rows') {
+        order = Math.min(0.95, v * 0.86 + u * 0.1 + jitter * 0.25);
+      } else {
+        order = Math.min(0.95, u * 0.48 + v * 0.42 + jitter);
+      }
+      slots[i] = {
+        tx: (c - (cols - 1) * 0.5) * dieSize,
+        ty: dieSize * 0.36,
+        tz: (r - (rows - 1) * 0.5) * dieSize,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        baseQ: qFlat,
+        order,
+        seed: ((r * 31 + c * 97) % 29) / 29,
+        pips: q.pips[i],
+        polarity: q.polarity[i],
+        pipArea: q.pipAreas[i],
+      };
+    }
+  }
+
+  return { slots, cols, rows, dieSize, worldW, worldH };
 }
 
 function createDiceMosaicRenderer(): LabRendererHandle {
   let renderer: THREE.WebGLRenderer | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envRT: THREE.WebGLRenderTarget | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let feltMesh: THREE.Mesh | null = null;
+  let coreCubeMesh: THREE.Mesh | null = null;
   let baseShadowMesh: THREE.Mesh | null = null;
   let dieMesh: THREE.InstancedMesh | null = null;
   let dieGeo: THREE.BoxGeometry | null = null;
-  let dieMat: THREE.MeshStandardMaterial | null = null;
-  let curTheme: DiceTheme | null = null;
+  let dieMat: THREE.MeshPhysicalMaterial | null = null;
 
+  let activeLayout: DiceLayout = 'giant_cube';
+  let activeTheme: DiceTheme = 'dual_bw';
+  let slots: DiceSlot[] = [];
   let gridCols = 0;
   let gridRows = 0;
-  let pipsData: Uint8Array = new Uint8Array(0);
-  let polarityData: Uint8Array = new Uint8Array(0);
-  let pipAreaData: Float32Array = new Float32Array(0);
-  let orderData: Float32Array = new Float32Array(0);
-  let diceOffsets: Float32Array = new Float32Array(0);
+  let cubeSpan = 5.4;
   let worldW = 10;
   let worldH = 10;
-  let dieSize = 0.25;
+  let dieSize = 0.14;
   let lastClickBucket = -1;
+  let lastRenderedPreview = false;
+  let lastRenderedSettled = false;
 
   const dummy = new THREE.Object3D();
+  const spinQ = new THREE.Quaternion();
+  const spinEuler = new THREE.Euler();
 
-  const ensureScene = (w: number, h: number, theme: DiceTheme) => {
+  const uDarkBody = { value: new THREE.Color('#101319') };
+  const uDarkPip = { value: new THREE.Color('#f8f6f1') };
+  const uLightBody = { value: new THREE.Color('#f5f1e8') };
+  const uLightPip = { value: new THREE.Color('#0b0d12') };
+
+  const ensureScene = (w: number, h: number, theme: DiceTheme, layout: DiceLayout) => {
     const pal = DICE_PALETTES[theme];
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({
@@ -360,56 +651,62 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.98;
+      renderer.toneMappingExposure = 1.02;
     }
-    renderer.setSize(w, h, false);
+    if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+      renderer.setSize(w, h, false);
+    }
     renderer.setPixelRatio(1);
 
     if (!scene) {
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(34, w / Math.max(1, h), 0.1, 180);
+      pmrem = new THREE.PMREMGenerator(renderer);
+      envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      camera = new THREE.PerspectiveCamera(34, w / Math.max(1, h), 0.1, 220);
 
-      // Balanced studio lighting — avoids clipping white dice or washing out black dice
-      const hemi = new THREE.HemisphereLight('#fffdf9', '#1e293b', 0.86);
+      const hemi = new THREE.HemisphereLight('#fffdf9', '#1c2432', 0.72);
+      hemi.name = 'diceHemi';
       scene.add(hemi);
 
-      const key = new THREE.DirectionalLight('#fffaf2', 1.38);
-      key.position.set(8, 22, 10);
+      const key = new THREE.DirectionalLight('#fffaf2', 1.25);
+      key.name = 'diceKey';
+      key.position.set(10, 18, 14);
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
-      key.shadow.camera.left = -10;
-      key.shadow.camera.right = 10;
-      key.shadow.camera.top = 10;
-      key.shadow.camera.bottom = -10;
+      key.shadow.camera.left = -11;
+      key.shadow.camera.right = 11;
+      key.shadow.camera.top = 11;
+      key.shadow.camera.bottom = -11;
       key.shadow.bias = -0.0005;
       scene.add(key);
 
-      const rim = new THREE.DirectionalLight('#dbeafe', 0.36);
-      rim.position.set(-10, 9, -9);
+      const rim = new THREE.DirectionalLight('#dbeafe', 0.35);
+      rim.position.set(-12, 8, -10);
       scene.add(rim);
 
-      const feltGeo = new THREE.PlaneGeometry(60, 60);
+      const feltGeo = new THREE.PlaneGeometry(72, 72);
       feltGeo.rotateX(-Math.PI / 2);
-      const feltMat = new THREE.MeshStandardMaterial({
-        color: pal.felt,
-        roughness: 0.96,
-        metalness: 0.0,
-      });
-      feltMesh = new THREE.Mesh(feltGeo, feltMat);
+      feltMesh = new THREE.Mesh(
+        feltGeo,
+        new THREE.MeshStandardMaterial({ color: pal.felt, roughness: 0.96, metalness: 0 }),
+      );
       feltMesh.receiveShadow = true;
       scene.add(feltMesh);
 
       const shadowGeo = new THREE.PlaneGeometry(1, 1);
       shadowGeo.rotateX(-Math.PI / 2);
-      const shadowMat = new THREE.MeshBasicMaterial({
-        color: 0x000000,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      });
-      baseShadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-      baseShadowMesh.position.y = 0.002;
+      baseShadowMesh = new THREE.Mesh(
+        shadowGeo,
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.36, depthWrite: false }),
+      );
       scene.add(baseShadowMesh);
+
+      coreCubeMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: '#090b10', roughness: 0.65, metalness: 0.18 }),
+      );
+      scene.add(coreCubeMesh);
     }
 
     if (camera) {
@@ -418,16 +715,35 @@ function createDiceMosaicRenderer(): LabRendererHandle {
     }
 
     scene.background = new THREE.Color(pal.bg);
+    // Avoid overhead PMREM whiteout glare on flat tabletop mosaic_wall while keeping cube glossy!
+    scene.environmentIntensity = activeLayout === 'mosaic_wall' ? 0.18 : 0.68;
+    const hL = scene.getObjectByName('diceHemi') as THREE.HemisphereLight | undefined;
+    const kL = scene.getObjectByName('diceKey') as THREE.DirectionalLight | undefined;
+    if (hL) hL.intensity = activeLayout === 'mosaic_wall' ? 0.62 : 0.78;
+    if (kL) kL.intensity = activeLayout === 'mosaic_wall' ? 1.05 : 1.32;
+    if (renderer) renderer.toneMappingExposure = activeLayout === 'mosaic_wall' ? 0.90 : 0.98;
     if (feltMesh) {
+      feltMesh.visible = layout === 'mosaic_wall';
       (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
     }
-    if (baseShadowMesh) {
-      baseShadowMesh.scale.set(worldW + dieSize * 1.1, 1, worldH + dieSize * 1.1);
+    if (coreCubeMesh) {
+      coreCubeMesh.visible = layout === 'giant_cube';
+      const coreSize = Math.max(0.1, cubeSpan - dieSize * 1.15);
+      coreCubeMesh.scale.set(coreSize, coreSize, coreSize);
+      (coreCubeMesh.material as THREE.MeshStandardMaterial).color.set(pal.dual ? '#090b10' : pal.darkBody);
     }
-    curTheme = theme;
+    if (baseShadowMesh) {
+      if (layout === 'giant_cube') {
+        baseShadowMesh.position.y = -cubeSpan * 0.68;
+        baseShadowMesh.scale.set(cubeSpan * 1.18, 1, cubeSpan * 1.18);
+      } else {
+        baseShadowMesh.position.y = 0.002;
+        baseShadowMesh.scale.set(worldW + dieSize * 1.1, 1, worldH + dieSize * 1.1);
+      }
+    }
   };
 
-  const rebuildDiceMesh = (theme: DiceTheme) => {
+  const rebuildDiceMesh = (theme: DiceTheme, layout: DiceLayout) => {
     if (!scene) return;
     if (dieMesh) {
       scene.remove(dieMesh);
@@ -437,44 +753,42 @@ function createDiceMosaicRenderer(): LabRendererHandle {
     dieGeo?.dispose();
     dieMat?.dispose();
 
-    const pal = DICE_PALETTES[theme];
-    const total = gridCols * gridRows;
+    const total = slots.length;
     if (total === 0) return;
 
-    dieGeo = new THREE.BoxGeometry(1, 0.72, 1);
+    const pal = DICE_PALETTES[theme];
+    uDarkBody.value.set(pal.darkBody);
+    uDarkPip.value.set(pal.darkPip);
+    uLightBody.value.set(pal.lightBody);
+    uLightPip.value.set(pal.lightPip);
+
+    dieGeo = new THREE.BoxGeometry(1, layout === 'giant_cube' ? 0.96 : 0.72, 1);
     const pipArr = new Float32Array(total);
     const polArr = new Float32Array(total);
     const areaArr = new Float32Array(total);
     for (let i = 0; i < total; i++) {
-      pipArr[i] = pipsData[i];
-      polArr[i] = polarityData[i];
-      areaArr[i] = pipAreaData[i];
+      pipArr[i] = slots[i].pips;
+      polArr[i] = slots[i].polarity;
+      areaArr[i] = slots[i].pipArea;
     }
     dieGeo.setAttribute('aPip', new THREE.InstancedBufferAttribute(pipArr, 1));
     dieGeo.setAttribute('aPol', new THREE.InstancedBufferAttribute(polArr, 1));
     dieGeo.setAttribute('aArea', new THREE.InstancedBufferAttribute(areaArr, 1));
 
-    const darkBodyLin = new THREE.Color(pal.darkBody);
-    const darkPipLin = new THREE.Color(pal.darkPip);
-    const lightBodyLin = new THREE.Color(pal.lightBody);
-    const lightPipLin = new THREE.Color(pal.lightPip);
-
-    dieMat = new THREE.MeshStandardMaterial({
+    dieMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: pal.roughness,
+      roughness: layout === 'mosaic_wall' ? Math.max(0.36, pal.roughness) : pal.roughness,
       metalness: pal.metalness,
+      clearcoat: layout === 'mosaic_wall' ? 0.18 : pal.clearcoat * 0.85,
+      clearcoatRoughness: layout === 'mosaic_wall' ? 0.35 : 0.18,
     });
-
-    // Pure analytical SDF dice shader:
-    // - Zero mipmap bleed across adjacent dice faces
-    // - Crisp recessed rounded dimples up close
-    // - Automatic analytical area-average anti-aliasing at wide zoom (zero moiré / shimmer)
-    dieMat.customProgramCacheKey = () => `dice-sdf-v2-${theme}`;
+    // Single shared shader cache key across all themes (colors driven via uniforms!)
+    dieMat.customProgramCacheKey = () => 'dice-sdf-v3';
     dieMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uDarkBody = { value: darkBodyLin };
-      shader.uniforms.uDarkPip = { value: darkPipLin };
-      shader.uniforms.uLightBody = { value: lightBodyLin };
-      shader.uniforms.uLightPip = { value: lightPipLin };
+      shader.uniforms.uDarkBody = uDarkBody;
+      shader.uniforms.uDarkPip = uDarkPip;
+      shader.uniforms.uLightBody = uLightBody;
+      shader.uniforms.uLightPip = uLightPip;
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -546,8 +860,7 @@ function createDiceMosaicRenderer(): LabRendererHandle {
             float px = max(fwidth(p.x), fwidth(p.y));
             float aa = max(px * 0.95, 0.005);
             float sharp = 1.0 - smoothstep(-aa, aa, d);
-            // Blend early toward exact analytical pip coverage so dense grids never moiré or stripe
-            float subFade = smoothstep(0.065, 0.16, px);
+            float subFade = smoothstep(0.05, 0.115, px);
             dimpleShade = clamp(0.92 + (d / max(r, 0.01)) * 0.08, 0.88, 1.0);
             return mix(sharp, vArea, subFade);
           }`,
@@ -561,87 +874,97 @@ function createDiceMosaicRenderer(): LabRendererHandle {
           float dimple = 1.0;
           float pMask = topMask > 0.5 ? dicePipMask(vDieUv, vPip, dimple) : 0.0;
 
-          // Subtle molded chamfer bevel around edges (faded early to avoid grid moiré at wide zoom)
           vec2 edgeDist = min(vDieUv, 1.0 - vDieUv);
-          float bevel = smoothstep(0.0, 0.055, min(edgeDist.x, edgeDist.y));
+          float bevel = smoothstep(0.0, 0.06, min(edgeDist.x, edgeDist.y));
           float pxEdge = max(fwidth(vDieUv.x), fwidth(vDieUv.y));
-          float bevelFade = 1.0 - smoothstep(0.055, 0.125, pxEdge);
-          float edgeMul = mix(1.0, 0.91 + 0.09 * bevel, bevelFade);
+          float bevelFade = 1.0 - smoothstep(0.06, 0.135, pxEdge);
+          float edgeMul = mix(1.0, 0.88 + 0.12 * bevel, bevelFade);
 
           vec3 topCol = mix(bodyCol * edgeMul, pipCol * dimple, pMask);
-          vec3 sideCol = bodyCol * (0.76 + 0.14 * clamp(vDieUv.y, 0.0, 1.0));
+          vec3 sideCol = bodyCol * (0.74 + 0.16 * clamp(vDieUv.y, 0.0, 1.0));
           diffuseColor.rgb = mix(sideCol, topCol, topMask);`,
         );
     };
 
     dieMesh = new THREE.InstancedMesh(dieGeo, dieMat, total);
-    dieMesh.castShadow = total <= 3200;
+    dieMesh.castShadow = layout === 'giant_cube' ? total <= 6500 : total <= 4800;
     dieMesh.receiveShadow = true;
     scene.add(dieMesh);
+    lastRenderedPreview = false;
+    lastRenderedSettled = false;
   };
 
   return {
-    // Double speed: active drop cut in half from 13.5s to 6.75s
-    getBaseDurationSec: (_params, holdSec) => 6.75 + holdSec,
-    getSummaryMeta: () =>
-      gridCols > 0 ? `${gridCols}×${gridRows} (${(gridCols * gridRows).toLocaleString('en-US')} dados)` : 'Listo',
+    getBaseDurationSec: (params, holdSec) => Math.max(10, Math.min(90, Number(params.activeDuration ?? 24))) + holdSec,
+    getSummaryMeta: () => {
+      if (slots.length === 0) return 'Listo';
+      return activeLayout === 'giant_cube'
+        ? `Cubo ${gridCols}³ (${slots.length.toLocaleString('en-US')} dados)`
+        : `${gridCols}×${gridRows} (${slots.length.toLocaleString('en-US')} dados)`;
+    },
     getPhaseLabel: (prog, isReveal) =>
       isReveal
-        ? `${(gridCols * gridRows).toLocaleString('en-US')} dados · 100%`
-        : `Alineando dados ${Math.round(prog * 100)}%`,
+        ? activeLayout === 'giant_cube'
+          ? `Cubo completo · ${slots.length.toLocaleString('en-US')} dados`
+          : `${slots.length.toLocaleString('en-US')} dados · 100%`
+        : activeLayout === 'giant_cube'
+          ? `Armando cubo ${Math.round(prog * 100)}%`
+          : `Alineando dados ${Math.round(prog * 100)}%`,
     prepare: (ctx, params) => {
+      const layout = (params.layout as DiceLayout) || 'giant_cube';
       const theme = (params.theme as DiceTheme) || 'dual_bw';
-      const q = quantizeToDice({
-        sourceCanvas: ctx.processed.preparedCanvas,
-        cols: Number(params.cols ?? 96),
-        ditherMethod: (params.ditherMethod as DitherMethod) || 'error_diffusion',
-        contrast: Number(params.contrast ?? 1.15),
-        theme,
-      });
-      gridCols = q.cols;
-      gridRows = q.rows;
-      pipsData = q.pips;
-      polarityData = q.polarity;
-      pipAreaData = q.pipAreas;
       const pattern = (params.pattern as DicePattern) || 'wave';
-      const total = gridCols * gridRows;
-      orderData = new Float32Array(total);
-      diceOffsets = new Float32Array(total);
-      for (let r = 0; r < gridRows; r++) {
-        for (let c = 0; c < gridCols; c++) {
-          const i = r * gridCols + c;
-          const u = c / Math.max(1, gridCols - 1);
-          const v = r / Math.max(1, gridRows - 1);
-          const jitter = ((r * 73 + c * 137) % 19) / 210;
-          if (pattern === 'spiral') {
-            orderData[i] = Math.min(0.95, Math.hypot(u - 0.5, v - 0.5) * 1.18 + jitter * 0.55);
-          } else if (pattern === 'rows') {
-            orderData[i] = Math.min(0.95, v * 0.86 + u * 0.1 + jitter * 0.25);
-          } else {
-            orderData[i] = Math.min(0.95, u * 0.48 + v * 0.42 + jitter);
-          }
-          diceOffsets[i] = ((r * 31 + c * 97) % 29) / 29;
-        }
+      const ditherMethod = (params.ditherMethod as DitherMethod) || 'error_diffusion';
+      const contrast = Number(params.contrast ?? 1.15);
+      activeLayout = layout;
+      activeTheme = theme;
+
+      if (layout === 'giant_cube') {
+        const res = buildGiantCubeSlots({
+          sourceCanvas: ctx.processed.preparedCanvas,
+          dim: Number(params.cubeDim ?? 42),
+          ditherMethod,
+          contrast,
+          theme,
+          pattern,
+        });
+        slots = res.slots;
+        gridCols = res.dim;
+        gridRows = res.dim;
+        dieSize = res.dieSize;
+        cubeSpan = res.cubeSpan;
+      } else {
+        const res = buildMosaicWallSlots({
+          sourceCanvas: ctx.processed.preparedCanvas,
+          cols: Number(params.cols ?? 96),
+          ditherMethod,
+          contrast,
+          theme,
+          pattern,
+        });
+        slots = res.slots;
+        gridCols = res.cols;
+        gridRows = res.rows;
+        dieSize = res.dieSize;
+        worldW = res.worldW;
+        worldH = res.worldH;
       }
-      dieSize = 11.4 / Math.max(gridCols, gridRows);
-      worldW = gridCols * dieSize;
-      worldH = gridRows * dieSize;
-      ensureScene(ctx.width, ctx.height, theme);
-      rebuildDiceMesh(theme);
+
+      ensureScene(ctx.width, ctx.height, theme, layout);
+      rebuildDiceMesh(theme, layout);
       lastClickBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      const theme = (params.theme as DiceTheme) || 'dual_bw';
-      if (!ctx || gridCols === 0) {
+      if (!ctx || slots.length === 0) {
         return { eyebrowText: 'DICEMOSAIC 3D', headlineText: 'LISTO' };
       }
 
-      if (!renderer || !scene || !camera || curTheme !== theme) {
-        ensureScene(w, h, theme);
-        rebuildDiceMesh(theme);
+      if (!renderer || !scene || !camera) {
+        ensureScene(w, h, activeTheme, activeLayout);
+        rebuildDiceMesh(activeTheme, activeLayout);
       } else {
         if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
           renderer.setSize(w, h, false);
@@ -654,7 +977,7 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       }
 
       if (scene) {
-        const pal = DICE_PALETTES[theme];
+        const pal = DICE_PALETTES[activeTheme];
         const hasCustomBg = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
         if (hasCustomBg) {
           scene.background = new THREE.Color(config.sceneBgColor);
@@ -666,151 +989,222 @@ function createDiceMosaicRenderer(): LabRendererHandle {
           }
         } else {
           scene.background = new THREE.Color(pal.bg);
-          if (feltMesh) {
-            (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
-          }
+    // Avoid overhead PMREM whiteout glare on flat tabletop mosaic_wall while keeping cube glossy!
+    scene.environmentIntensity = activeLayout === 'mosaic_wall' ? 0.18 : 0.68;
+    const hL = scene.getObjectByName('diceHemi') as THREE.HemisphereLight | undefined;
+    const kL = scene.getObjectByName('diceKey') as THREE.DirectionalLight | undefined;
+    if (hL) hL.intensity = activeLayout === 'mosaic_wall' ? 0.62 : 0.78;
+    if (kL) kL.intensity = activeLayout === 'mosaic_wall' ? 1.05 : 1.32;
+    if (renderer) renderer.toneMappingExposure = activeLayout === 'mosaic_wall' ? 0.90 : 0.98;
+          if (feltMesh) (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
         }
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const total = gridCols * gridRows;
-      let settledCount = 0;
+      const total = slots.length;
+      const allSettledNow = isPreview || rawP >= 0.995;
+      let settledCount = allSettledNow ? total : 0;
 
-      if (dieMesh) {
-        // Real dice mosaics pack tightly flush edge-to-edge; prevents subpixel felt gaps from creating plaid moiré lines
-        const gapScale = 0.996;
+      // Skip redundant CPU matrix uploads when preview or already 100% assembled!
+      if (dieMesh && !((isPreview && lastRenderedPreview) || (allSettledNow && lastRenderedSettled))) {
+        const gapScale = activeLayout === 'giant_cube' ? 0.992 : 0.996;
         const s = dieSize * gapScale;
-        for (let r = 0; r < gridRows; r++) {
-          for (let c = 0; c < gridCols; c++) {
-            const i = r * gridCols + c;
-            const localT = isPreview ? 1 : Math.max(0, Math.min(1, (rawP * 1.32 - orderData[i]) / 0.34));
-            if (localT >= 0.99) settledCount++;
-            const easeOut = 1 - Math.pow(1 - localT, 3);
-            const dropY = (1 - easeOut) * (2.6 + diceOffsets[i] * 2.4);
-            const spin = (1 - easeOut) * Math.PI * 2 * (1 + Math.floor(diceOffsets[i] * 2));
-            const wx = (c - (gridCols - 1) * 0.5) * dieSize;
-            const wz = (r - (gridRows - 1) * 0.5) * dieSize;
+        settledCount = 0;
 
-            dummy.position.set(wx, s * 0.36 + dropY, wz);
-            dummy.rotation.set(spin * 0.5, (1 - easeOut) * (diceOffsets[i] - 0.5) * 1.4, spin);
+        for (let i = 0; i < total; i++) {
+          const sl = slots[i];
+          const localT = allSettledNow ? 1 : Math.max(0, Math.min(1, (rawP * 1.32 - sl.order) / 0.34));
+          if (localT >= 0.99) settledCount++;
+          const easeOut = 1 - Math.pow(1 - localT, 3);
+
+          if (activeLayout === 'giant_cube') {
+            const inv = 1 - easeOut;
+            const travel = inv * (2.0 + sl.seed * 2.8);
+            const swirl = inv * 1.65 * (sl.seed > 0.5 ? 1 : -1);
+            const cosS = Math.cos(swirl);
+            const sinS = Math.sin(swirl);
+            const px = sl.tx + sl.nx * travel;
+            const py = sl.ty + sl.ny * travel + inv * (sl.seed - 0.5) * 2.2;
+            const pz = sl.tz + sl.nz * travel;
+            dummy.position.set(px * cosS - pz * sinS, py, px * sinS + pz * cosS);
+
+            spinEuler.set(
+              inv * Math.PI * 2 * (0.8 + sl.seed),
+              inv * Math.PI * 2 * (sl.seed - 0.5),
+              inv * Math.PI * 1.5,
+            );
+            spinQ.setFromEuler(spinEuler);
+            dummy.quaternion.copy(sl.baseQ).multiply(spinQ);
+            const pop = localT > 0.01 ? Math.min(1, easeOut * 1.04) : 0.001;
+            dummy.scale.set(s * pop, s * pop, s * pop);
+          } else {
+            const inv = 1 - easeOut;
+            const dropY = inv * (2.6 + sl.seed * 2.4);
+            const spin = inv * Math.PI * 2 * (1 + Math.floor(sl.seed * 2));
+            dummy.position.set(sl.tx, s * 0.36 + dropY, sl.tz);
+            dummy.rotation.set(spin * 0.5, inv * (sl.seed - 0.5) * 1.4, spin);
             const pop = localT > 0.01 ? Math.min(1, easeOut * 1.06) : 0.001;
             dummy.scale.set(s * pop, s * pop, s * pop);
-            dummy.updateMatrix();
-            dieMesh.setMatrixAt(i, dummy.matrix);
           }
+          dummy.updateMatrix();
+          dieMesh.setMatrixAt(i, dummy.matrix);
         }
         dieMesh.instanceMatrix.needsUpdate = true;
+        lastRenderedPreview = isPreview;
+        lastRenderedSettled = allSettledNow;
       }
 
-      // Fade floor contact shadow with settled dice ratio so 0% table stays clean
+      if (coreCubeMesh && activeLayout === 'giant_cube') {
+        const coreScale = isPreview ? 1 : Math.min(1, Math.pow(rawP / 0.72, 0.85));
+        coreCubeMesh.visible = coreScale > 0.08;
+        const baseCore = Math.max(0.1, cubeSpan - dieSize * 1.15);
+        coreCubeMesh.scale.setScalar(baseCore * (0.55 + 0.45 * coreScale));
+      }
+
       if (baseShadowMesh) {
         const settledFrac = total > 0 ? settledCount / total : 0;
         const shMat = baseShadowMesh.material as THREE.MeshBasicMaterial;
-        shMat.opacity = Math.pow(settledFrac, 2.0) * 0.36;
+        shMat.opacity = activeLayout === 'giant_cube' ? 0.14 + settledFrac * 0.24 : Math.pow(settledFrac, 2) * 0.36;
         baseShadowMesh.visible = shMat.opacity > 0.01;
       }
 
-      // Exact perspective camera fit keeping full dice mosaic clear of top question and bottom counter
       const camZoom = Number(params.camZoom ?? 1.0);
       const isPortrait = h > w * 1.1;
       const aspect = w / Math.max(1, h);
       const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(34 * 0.5));
-      const safeW = isPortrait ? 0.88 : 0.84;
-      const safeH = isPortrait ? 0.47 : 0.54;
-      const dW = (worldW * 0.5) / (tanHalfFov * aspect * safeW);
-      const dH = (worldH * 0.5) / (tanHalfFov * safeH);
-      const baseDist = Math.max(dW, dH);
 
-      const orbitP = isPreview ? 1 : Math.min(1, rawP / 0.92);
-      const easedCam = orbitP < 0.5 ? 2 * orbitP * orbitP : 1 - Math.pow(-2 * orbitP + 2, 2) / 2;
-      const dist = (baseDist * (1.0 + (1 - easedCam) * 0.08)) / Math.max(0.75, Math.min(1.5, camZoom));
-      const yaw = (1 - easedCam) * 0.46;
-      const pitch = 0.72 + easedCam * 0.78;
-      const lookZ = isPortrait ? worldH * 0.08 : 0.0;
+      if (activeLayout === 'giant_cube') {
+        const diagRadius = cubeSpan * 0.5 * 1.732;
+        const safeW = isPortrait ? 0.78 : 0.70;
+        const safeH = isPortrait ? 0.50 : 0.60;
+        const dW = diagRadius / (tanHalfFov * aspect * safeW);
+        const dH = diagRadius / (tanHalfFov * safeH);
+        const baseDist = Math.max(dW, dH) / Math.max(0.75, Math.min(1.4, camZoom));
 
-      camera!.position.set(
-        Math.sin(yaw) * Math.cos(pitch) * dist,
-        Math.sin(pitch) * dist,
-        Math.cos(yaw) * Math.cos(pitch) * dist + lookZ,
-      );
-      camera!.lookAt(0, 0.0, lookZ);
+        let yaw = 0;
+        let elev = 0;
+        let dist = baseDist * 0.88;
+        if (isPreview) {
+          yaw = 0.42;
+          elev = 0.28;
+          dist = baseDist * 1.04;
+        } else if (rawP < 0.86) {
+          const u = rawP / 0.86;
+          yaw = Math.sin(u * Math.PI * 1.65 + 0.52) * 0.82;
+          elev = 0.34 + Math.cos(u * Math.PI * 1.2) * 0.16;
+          dist = baseDist * (1.28 - u * 0.26);
+        } else {
+          const u = (rawP - 0.86) / 0.14;
+          const e = 1 - Math.pow(1 - u, 3);
+          const startYaw = Math.sin(1.65 * Math.PI + 0.52) * 0.82;
+          const startElev = 0.34 + Math.cos(1.2 * Math.PI) * 0.16;
+          yaw = THREE.MathUtils.lerp(startYaw, 0.0, e);
+          elev = THREE.MathUtils.lerp(startElev, 0.0, e);
+          dist = THREE.MathUtils.lerp(baseDist * 1.02, baseDist * 0.88, e);
+        }
+
+        camera!.position.set(
+          Math.sin(yaw) * Math.cos(elev) * dist,
+          Math.sin(elev) * dist,
+          Math.cos(yaw) * Math.cos(elev) * dist,
+        );
+        camera!.lookAt(0, 0, 0);
+      } else {
+        const safeW = isPortrait ? 0.88 : 0.84;
+        const safeH = isPortrait ? 0.47 : 0.54;
+        const dW = (worldW * 0.5) / (tanHalfFov * aspect * safeW);
+        const dH = (worldH * 0.5) / (tanHalfFov * safeH);
+        const baseDist = Math.max(dW, dH);
+
+        const orbitP = isPreview ? 1 : Math.min(1, rawP / 0.92);
+        const easedCam = orbitP < 0.5 ? 2 * orbitP * orbitP : 1 - Math.pow(-2 * orbitP + 2, 2) / 2;
+        const dist = (baseDist * (1.0 + (1 - easedCam) * 0.08)) / Math.max(0.75, Math.min(1.5, camZoom));
+        const yaw = (1 - easedCam) * 0.46;
+        const pitch = 0.72 + easedCam * 0.78;
+        const lookZ = isPortrait ? worldH * 0.08 : 0.0;
+
+        camera!.position.set(
+          Math.sin(yaw) * Math.cos(pitch) * dist,
+          Math.sin(pitch) * dist,
+          Math.cos(yaw) * Math.cos(pitch) * dist + lookZ,
+        );
+        camera!.lookAt(0, 0, lookZ);
+      }
+
       renderer!.render(scene!, camera!);
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
       const isReveal = rawP >= 0.999;
       return {
         eyebrowText: `${settledCount.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} DADOS`,
-        headlineText: isReveal ? 'MOSAICO COMPLETADO' : `${Math.round(rawP * 100)}% COMPLETADO`,
+        headlineText: isReveal
+          ? activeLayout === 'giant_cube'
+            ? 'CUBO DE DADOS LISTO'
+            : 'MOSAICO COMPLETADO'
+          : `${Math.round(rawP * 100)}% ARMADO`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
     onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
-      if (soundVol <= 1 || gridCols === 0) return;
+      if (soundVol <= 1 || slots.length === 0) return;
       if (curTime >= durationSec - holdSec) return;
-      const bucket = Math.floor(curTime * 18);
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      const bucket = Math.floor(curTime * 16);
       if (bucket !== lastClickBucket) {
         lastClickBucket = bucket;
-        playSoftClick({
-          freq: 760 + ((bucket * 173) % 480),
-          decaySec: 0.032,
-          gain: (soundVol / 100) * 0.036,
-          type: 'square',
-        });
+        const noiseBuf = getDiceNoiseBuffer(ctx);
+        const jit = 0.80 + (((bucket * 43 + 7) % 23) / 23) * 0.44;
+        scheduleDiceClick(ctx, noiseBuf, ctx.currentTime, (soundVol / 100) * 0.075, jit);
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 329.63),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
-        durationSec,
-        holdSec,
-        soundVol,
-        baseHz: 780,
-        eventDensityPerSec: 18,
-        wave: 'square',
-        chordBaseHz: 329.63,
-      }),
+      renderOfflineDiceAudio({ durationSec, holdSec, soundVol }),
     dispose: () => {
       if (scene && renderer) {
-        disposeSceneAndRenderer({
-          scene,
-          renderer,
-        });
+        disposeSceneAndRenderer({ scene, renderer });
       }
+      envRT?.dispose();
+      pmrem?.dispose();
       renderer = null;
+      pmrem = null;
+      envRT = null;
       scene = null;
       camera = null;
       feltMesh = null;
+      coreCubeMesh = null;
       baseShadowMesh = null;
       dieMesh = null;
       dieGeo = null;
       dieMat = null;
+      slots = [];
+      lastRenderedPreview = false;
+      lastRenderedSettled = false;
     },
   };
 }
-
-// Keep helper exported in case a future diagnostic compares perceived tone curve
-export { linearToSrgb };
 
 export const DICE_MOSAIC_LAB: LabDefinition = {
   id: 'dicemosaic',
   studyId: 'dicemosaic',
   displayName: 'DiceMosaic 3D',
   shortName: 'DiceMosaic',
-  badge: 'Dados 1–6 ASMR',
+  badge: 'Cubo de Dados 3D',
   accent: '#14b8a6',
   emptyTitle: 'Espacio de trabajo DiceMosaic 3D',
   emptyDescription:
-    'Convierte cualquier fotografía en hasta 18,000 dados 3D (bicolor blanco/negro de 12 tonos o clásico 1–6) con difusión calibrada y caída ASMR. Arrastra una foto, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
-  generateLabel: 'Generar dados 3D',
-  compareRightTitle: 'MOSAICO DE DADOS',
+    'Un solo cubo gigante ensamblado con miles de dados reales 1–6 (o modo mosaico plano en mesa) usando 11 algoritmos de tramado, shader SDF sin sangrado y audio acrílico realista.',
+  generateLabel: 'Armar dados 3D',
+  compareRightTitle: 'CUBO DE DADOS',
   exportPrefix: 'dicemosaic',
-  subjectNoun: 'mosaico de dados',
+  subjectNoun: 'cubo de dados 3D',
   defaultTopText: '¿ADIVINAS\nLA IMAGEN?',
   defaultWatermark: '@dicemosaic.studio',
   defaultBgMode: 'keep',
-  defaultBgFillColor: '#0c1214',
+  defaultBgFillColor: '#0a0f14',
   defaultFitMode: 'cover',
   defaultAspect: '9:16',
   defaultSlabAspect: 'auto',
@@ -818,16 +1212,28 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 72,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 720,
-  rebuildKeys: ['cols', 'theme', 'ditherMethod', 'contrast', 'pattern'],
+  rebuildKeys: ['layout', 'theme', 'cubeDim', 'cols', 'ditherMethod', 'contrast', 'pattern'],
   defaultParams: {
+    layout: 'giant_cube',
     theme: 'dual_bw',
+    cubeDim: 42,
     cols: 96,
     pattern: 'wave',
     ditherMethod: 'error_diffusion',
     contrast: 1.15,
+    activeDuration: 24,
     camZoom: 1.0,
   },
   controls: [
+    {
+      kind: 'select',
+      key: 'layout',
+      label: 'Estructura 3D',
+      options: [
+        { value: 'giant_cube', label: 'Cubo gigante de dados 3D' },
+        { value: 'mosaic_wall', label: 'Mosaico plano en mesa' },
+      ],
+    },
     {
       kind: 'select',
       key: 'theme',
@@ -843,8 +1249,17 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
     {
       kind: 'select',
       key: 'ditherMethod',
-      label: 'Algoritmo Dither',
+      label: 'Algoritmo Dither (11 métodos)',
       options: DITHER_METHOD_OPTIONS,
+    },
+    {
+      kind: 'slider',
+      key: 'cubeDim',
+      label: 'Dados por arista (cubo N³)',
+      min: 18,
+      max: 52,
+      step: 2,
+      visibleWhen: (p) => String(p.layout ?? 'giant_cube') === 'giant_cube',
     },
     {
       kind: 'slider',
@@ -853,16 +1268,26 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
       min: 24,
       max: 140,
       step: 2,
+      visibleWhen: (p) => String(p.layout ?? 'giant_cube') === 'mosaic_wall',
     },
     {
       kind: 'select',
       key: 'pattern',
-      label: 'Patrón de caída',
+      label: 'Patrón de armado',
       options: [
-        { value: 'wave', label: 'Ola diagonal' },
+        { value: 'wave', label: 'Envolvente helicoidal' },
         { value: 'spiral', label: 'Espiral central' },
-        { value: 'rows', label: 'Fila por fila' },
+        { value: 'rows', label: 'Capa por capa (base → cima)' },
       ],
+    },
+    {
+      kind: 'slider',
+      key: 'activeDuration',
+      label: 'Duración animación',
+      min: 10,
+      max: 90,
+      step: 1,
+      unit: 's',
     },
     {
       kind: 'slider',
@@ -878,7 +1303,7 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
       key: 'camZoom',
       label: 'Zoom de cámara',
       min: 0.8,
-      max: 1.5,
+      max: 1.4,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,
     },
