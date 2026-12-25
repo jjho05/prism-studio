@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import { disposeSceneAndRenderer } from '../../shared/threeDispose';
@@ -161,6 +161,151 @@ interface DominoInstance {
   kind: 'starter' | 'splitter' | 'field';
 }
 
+let cachedDominoNoise: AudioBuffer | null = null;
+let cachedDominoNoiseSr = 0;
+
+function getDominoNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  if (cachedDominoNoise && cachedDominoNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
+    return cachedDominoNoise;
+  }
+  const len = Math.floor(ctx.sampleRate * 0.25);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    ch[i] = Math.random() * 2 - 1;
+  }
+  if (ctx instanceof AudioContext) {
+    cachedDominoNoise = buf;
+    cachedDominoNoiseSr = ctx.sampleRate;
+  }
+  return buf;
+}
+
+/**
+ * Physically modeled ABS-domino-on-maple clack:
+ * 1) sharp bandpass plastic-on-plastic transient (~2.4-3.9 kHz),
+ * 2) short hollow body resonance pitch-drop (~1.5 kHz -> 760 Hz),
+ * 3) subtle wooden gym-floor knock (~280 Hz -> 115 Hz).
+ */
+function scheduleDominoClack(
+  ctx: BaseAudioContext,
+  noiseBuf: AudioBuffer,
+  when: number,
+  gain: number,
+  pitchJitter: number,
+  woodWeight: number,
+): void {
+  if (gain <= 0.0005) return;
+
+  // 1) Crisp plastic impact tick
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2800 * pitchJitter, when);
+  bp.Q.setValueAtTime(2.6, when);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0001, when);
+  nEnv.gain.linearRampToValueAtTime(gain * 0.95, when + 0.0012);
+  nEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.011);
+  src.connect(bp);
+  bp.connect(nEnv);
+  nEnv.connect(ctx.destination);
+  const off = Math.abs(Math.sin(pitchJitter * 91.7)) * Math.max(0.02, noiseBuf.duration - 0.03);
+  src.start(when, off, 0.016);
+
+  // 2) Hollow ABS body pop
+  const bodyOsc = ctx.createOscillator();
+  const bodyEnv = ctx.createGain();
+  bodyOsc.type = 'triangle';
+  bodyOsc.frequency.setValueAtTime(1420 * pitchJitter, when);
+  bodyOsc.frequency.exponentialRampToValueAtTime(720 * pitchJitter, when + 0.022);
+  bodyEnv.gain.setValueAtTime(0.0001, when);
+  bodyEnv.gain.linearRampToValueAtTime(gain * 0.62, when + 0.0015);
+  bodyEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.025);
+  bodyOsc.connect(bodyEnv);
+  bodyEnv.connect(ctx.destination);
+  bodyOsc.start(when);
+  bodyOsc.stop(when + 0.03);
+
+  // 3) Subtle maple floor knock
+  if (woodWeight > 0.05) {
+    const wOsc = ctx.createOscillator();
+    const wEnv = ctx.createGain();
+    wOsc.type = 'sine';
+    wOsc.frequency.setValueAtTime(285 * pitchJitter, when);
+    wOsc.frequency.exponentialRampToValueAtTime(118 * pitchJitter, when + 0.022);
+    wEnv.gain.setValueAtTime(0.0001, when);
+    wEnv.gain.linearRampToValueAtTime(gain * 0.42 * woodWeight, when + 0.002);
+    wEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.026);
+    wOsc.connect(wEnv);
+    wEnv.connect(ctx.destination);
+    wOsc.start(when);
+    wOsc.stop(when + 0.03);
+  }
+}
+
+async function renderOfflineDominoAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+  starterTimes: number[];
+  isFan: boolean;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const noiseBuf = getDominoNoiseBuffer(ctx);
+  const activeDur = Math.max(0.5, total - Math.max(0.4, opts.holdSec));
+
+  // Synchronized starter hits (one-by-one realistic clacks!)
+  const maxStarterT = opts.isFan ? 0.168 : 0.178;
+  opts.starterTimes.forEach((normT, idx) => {
+    const when = normT * activeDur;
+    if (when >= 0.01 && when < activeDur - 0.05) {
+      const jit = 0.88 + (((idx * 37) % 19) / 19) * 0.28;
+      scheduleDominoClack(ctx, noiseBuf, when, vol * 0.145, jit, 1.0);
+    }
+  });
+
+  // Accelerating splitter + roaring full-field cascade
+  let idx = 0;
+  for (let t = maxStarterT * activeDur; t < activeDur - 0.06; ) {
+    const p = t / activeDur;
+    const isSplit = opts.isFan && p < 0.268;
+    const rate = isSplit ? 16 + ((p - 0.168) / 0.10) * 14 : 26 + Math.sin(Math.min(1, (p - 0.26) / 0.68) * Math.PI) * 18;
+    const jit = 0.82 + (((idx * 53 + 11) % 29) / 29) * 0.42;
+    const amp = vol * (isSplit ? 0.095 : 0.072);
+    scheduleDominoClack(ctx, noiseBuf, t, amp, jit, isSplit ? 0.55 : 0.28);
+    t += (1 / rate) * (0.72 + (((idx * 17) % 11) / 11) * 0.56);
+    idx++;
+  }
+
+  // Final resolve chord
+  const chordStart = Math.max(0.1, activeDur);
+  [392.0, 493.88, 587.33, 783.99].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.055, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.9));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.95));
+  });
+
+  return ctx.startRendering();
+}
+
 function createDominoMosaicRenderer(): LabRendererHandle {
   let renderer: THREE.WebGLRenderer | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
@@ -179,6 +324,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
   let instances: DominoInstance[] = [];
   let starterPath: Array<{ x: number; z: number; t: number }> = [];
+  let starterChains: Array<{ indices: number[]; dists: number[]; h: number; t: number }> = [];
+  let tiltScratch: Float32Array = new Float32Array(0);
   let activeWave: DominoWave = 'fan_cascade';
   let cols = 0;
   let rows = 0;
@@ -187,6 +334,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let apexZ = -7.0;
   let curFloor: DominoFloor | null = null;
   let lastClackBucket = -1;
+  let lastStarterIdx = -1;
 
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';
@@ -551,14 +699,16 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   };
 
   return {
-    getBaseDurationSec: (params, holdSec) => Math.max(14, Math.min(55, Number(params.activeDuration ?? 34))) + holdSec,
+    getBaseDurationSec: (params, holdSec) => Math.max(14, Math.min(90, Number(params.activeDuration ?? 45))) + holdSec,
     getSummaryMeta: () =>
       instances.length > 0 ? `${cols}×${rows} (${instances.length.toLocaleString('en-US')} fichas reales)` : 'Listo',
     getPhaseLabel: (prog, isReveal, params) => {
       if (isReveal) return `${instances.length.toLocaleString('en-US')} fichas caídas · 100%`;
       const wMode = (params.wave as DominoWave) || 'fan_cascade';
-      if (prog < 0.17) return wMode === 'double_split' ? 'Doble cadena inicial' : 'Cadena inicial · 1 → 32';
-      if (prog < 0.27 && wMode === 'fan_cascade') return 'División piramidal';
+      const a1End = wMode === 'fan_cascade' ? 0.168 : 0.175;
+      const a2End = wMode === 'fan_cascade' ? 0.268 : 0.270;
+      if (prog < a1End) return wMode === 'double_split' ? 'Doble cadena inicial' : 'Cadena inicial · 1 → 32';
+      if (prog < a2End && wMode === 'fan_cascade') return 'División piramidal';
       return `Cascada ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
@@ -598,15 +748,26 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       instances = [];
       starterPath = [];
+      starterChains = [];
 
       const backZ = -worldD * 0.5;
+      const sTileW = Math.max(0.135, tileW * 1.85);
+      const sTileH = sTileW * 1.92;
+      const sTileT = sTileH * 0.125;
+      const sStep = sTileH * 0.50; // Exact pro domino ratio (~0.50H -> 22° contact angle!)
+
       const addStarterChain = (
         pts: Array<{ x: number; z: number }>,
         recordCameraPath: boolean,
-        tStart = 0.015,
+        tStart = 0.012,
         tEnd = 0.175,
         accentEvery = 4,
       ) => {
+        const dt = pts.length > 1 ? (tEnd - tStart) / (pts.length - 1) : 0.005;
+        // Tile k hits tile k+1 at local = 0.50 (~22.5° impact -> exact rigid-body contact clamp follows!)
+        const starterFallDur = Math.max(0.009, dt * 2.0);
+        const chainIndices: number[] = [];
+        const chainDists: number[] = [];
         for (let k = 0; k < pts.length; k++) {
           const cur = pts[k];
           const next = pts[Math.min(pts.length - 1, k + 1)];
@@ -617,45 +778,53 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           if (recordCameraPath) {
             starterPath.push({ x: cur.x, z: cur.z, t: trigger });
           }
-          const accW = Math.max(0.135, tileW * 2.1);
-          const accH = accW * 1.92;
-          const accT = accH * 0.16;
+          if (k < pts.length - 1) {
+            chainDists.push(Math.max(sTileT * 1.2, Math.hypot(next.x - cur.x, next.z - cur.z)));
+          }
+          chainIndices.push(instances.length);
           const col = k % accentEvery === 0 ? starterAccentRgb : starterRgb;
           instances.push({
             x: cur.x,
             z: cur.z,
             yaw,
             trigger,
-            fallDur: 0.042,
-            restTilt: 1.32,
-            scaleW: accW,
-            scaleH: accH,
-            scaleT: accT,
+            fallDur: starterFallDur,
+            restTilt: 1.29,
+            scaleW: sTileW,
+            scaleH: sTileH,
+            scaleT: sTileT,
             sideR: col[0], sideG: col[1], sideB: col[2],
             revealR: col[0], revealG: col[1], revealB: col[2],
             kind: 'starter',
+          });
+        }
+        if (chainIndices.length > 1) {
+          starterChains.push({
+            indices: chainIndices,
+            dists: chainDists,
+            h: sTileH,
+            t: sTileT,
           });
         }
       };
 
       // ─── Act 1 & 2: Physically matched starter chains per fall pattern ───
       if (wave === 'fan_cascade') {
-        const splitterEntryZ = backZ - 2.15;
+        const splitterEntryZ = backZ - 2.25;
         apexZ = splitterEntryZ;
-        const starterLen = 32;
-        const sSpacing = Math.max(0.135, tileH * 0.56);
+        const starterLen = 30;
         const pts: Array<{ x: number; z: number }> = [];
         for (let k = 0; k < starterLen; k++) {
           const u = k / (starterLen - 1);
-          const z = splitterEntryZ - (1 - u) * (starterLen * sSpacing * 0.9);
-          const x = Math.sin(u * Math.PI * 1.2) * 1.1 * (1 - u * 0.9);
+          const z = splitterEntryZ - (1 - u) * ((starterLen - 1) * sStep);
+          const x = Math.sin(u * Math.PI * 1.2) * 0.92 * (1 - u * 0.9);
           pts.push({ x, z });
         }
         addStarterChain(pts, true, 0.012, 0.168);
 
         // Tightly set 12-tier fan splitter bridging seamlessly into the full width of the field
         const tiers = 12;
-        const splitStartZ = splitterEntryZ + 0.12;
+        const splitStartZ = splitterEntryZ + sStep * 0.95;
         const splitEndZ = backZ - Math.max(0.16, stepZ * 0.9);
         for (let tr = 0; tr < tiers; tr++) {
           const f = tr / (tiers - 1);
@@ -669,7 +838,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             const dx = x - s * prevHalf;
             const dz = Math.max(0.09, (splitEndZ - splitStartZ) / tiers);
             const yaw = Math.atan2(dx * 0.68, dz);
-            const trig = 0.168 + f * 0.094 + Math.abs(s) * 0.014;
+            const trig = 0.168 + f * 0.094 + Math.abs(s) * 0.012;
             const col = tr % 2 === 0 ? splitterRgb : starterRgb;
             const pW = Math.max(0.105, tileW * 1.52);
             const pH = pW * 1.85;
@@ -678,11 +847,11 @@ function createDominoMosaicRenderer(): LabRendererHandle {
               z,
               yaw,
               trigger: trig,
-              fallDur: 0.044,
-              restTilt: 1.32,
+              fallDur: 0.017,
+              restTilt: 1.30,
               scaleW: pW,
               scaleH: pH,
-              scaleT: pH * 0.16,
+              scaleT: pH * 0.15,
               sideR: col[0], sideG: col[1], sideB: col[2],
               revealR: col[0], revealG: col[1], revealB: col[2],
               kind: 'splitter',
@@ -694,39 +863,42 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         const leftPts: Array<{ x: number; z: number }> = [];
         const rightPts: Array<{ x: number; z: number }> = [];
         const nPts = 24;
+        const runLen = (nPts - 1) * sStep;
         for (let k = 0; k < nPts; k++) {
           const u = k / (nPts - 1);
-          const lx = -worldW * 0.5 - 2.6 + u * 2.55;
-          const lz = Math.sin(u * Math.PI * 1.25) * 0.85 * (1 - u * 0.85);
+          const lx = -worldW * 0.5 - runLen + u * (runLen - sStep * 0.6);
+          const lz = Math.sin(u * Math.PI * 1.25) * 0.72 * (1 - u * 0.85);
           leftPts.push({ x: lx, z: lz });
           rightPts.push({ x: -lx, z: -lz });
         }
-        addStarterChain(leftPts, true, 0.012, 0.18);
-        addStarterChain(rightPts, false, 0.012, 0.18);
+        addStarterChain(leftPts, true, 0.012, 0.175);
+        addStarterChain(rightPts, false, 0.012, 0.175);
       } else if (wave === 'spiral_in' || wave === 's_snake' || wave === 'diagonal') {
         const entryX = -worldW * 0.5 + stepX * 1.5;
         const entryZ = backZ - 0.18;
         apexZ = entryZ;
         const pts: Array<{ x: number; z: number }> = [];
-        const nPts = 26;
+        const nPts = 24;
+        const runLen = (nPts - 1) * sStep;
         for (let k = 0; k < nPts; k++) {
           const u = k / (nPts - 1);
-          const x = entryX - (1 - u) * 2.3 + Math.sin(u * Math.PI) * 0.35;
-          const z = entryZ - (1 - u) * 2.85;
+          const x = entryX - (1 - u) * (runLen * 0.62) + Math.sin(u * Math.PI) * 0.28;
+          const z = entryZ - (1 - u) * (runLen * 0.78);
           pts.push({ x, z });
         }
-        addStarterChain(pts, true, 0.012, 0.18);
+        addStarterChain(pts, true, 0.012, 0.175);
       } else {
         apexZ = 0;
         const pts: Array<{ x: number; z: number }> = [];
         const nPts = 24;
+        const runLen = (nPts - 1) * sStep;
         for (let k = 0; k < nPts; k++) {
           const u = k / (nPts - 1);
-          const z = backZ - 2.4 + u * 2.4;
-          const x = Math.sin(u * Math.PI * 1.2) * 0.45 * (1 - u);
+          const z = backZ - runLen + u * runLen;
+          const x = Math.sin(u * Math.PI * 1.2) * 0.42 * (1 - u);
           pts.push({ x, z });
         }
-        addStarterChain(pts, true, 0.012, 0.18);
+        addStarterChain(pts, true, 0.012, 0.175);
       }
 
       // ─── Act 3: Dense full-resolution portrait domino field with real wave yaw! ───
@@ -755,9 +927,9 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           const jitter = ((rz * 37 + cx * 71) % 13) / 1400;
           let fieldT = v;
           let yaw = 0;
-          let startT = 0.255;
-          let spanT = 0.65;
-          let tileFallDur = 0.052;
+          let startT = 0.258;
+          let spanT = 0.67;
+          let tileFallDur = 0.018;
 
           if (wave === 's_snake') {
             // Genuine crisp single serpentine ribbon (~10–12 non-overlapping horizontal lanes)
@@ -773,9 +945,9 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             fieldT = (bandIdx + bandPhase) / numBands;
             const straightYaw = evenBand ? Math.PI * 0.5 : -Math.PI * 0.5;
             yaw = THREE.MathUtils.lerp(straightYaw, 0, turnZone * 0.82);
-            startT = 0.185;
+            startT = 0.180;
             spanT = 0.75;
-            tileFallDur = 0.017;
+            tileFallDur = 0.015;
           } else if (wave === 'spiral_in') {
             const ring = Math.min(cx, rz, cols - 1 - cx, rows - 1 - rz);
             const maxRing = Math.max(1, Math.floor(Math.min(cols, rows) * 0.5));
@@ -859,6 +1031,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       }
       rebuildMesh(floorId);
       lastClackBucket = -1;
+      lastStarterIdx = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
@@ -912,22 +1085,56 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       let fallenCount = 0;
 
       if (dominoMesh) {
+        if (tiltScratch.length !== instances.length) {
+          tiltScratch = new Float32Array(instances.length);
+        }
         for (let i = 0; i < instances.length; i++) {
           const it = instances[i];
           const local = isPreview ? 1 : Math.max(0, Math.min(1, (rawP - it.trigger) / it.fallDur));
-          if (local >= 0.85) fallenCount++;
 
-          // Authentic gravity-accelerated tipping pendulum + tiny inelastic clack rebound!
+          // Authentic gravity-accelerated tipping curve:
+          // starter hits neighbor at local = 0.50 (~22.5°), then exact rigid-body contact clamp prevents clipping!
           let tilt = 0;
           if (local > 0 && local < 1) {
-            // Accelerating fall curve mimicking alpha ~ sin(theta)
-            const accel = Math.pow(local, 1.85);
-            tilt = accel * it.restTilt;
+            const curve =
+              it.kind === 'starter'
+                ? 0.22 * local + 0.78 * local * local
+                : 0.38 * local + 0.62 * local * local;
+            tilt = curve * it.restTilt;
           } else if (local >= 1) {
-            const since = isPreview ? 9 : (rawP - it.trigger - it.fallDur);
-            const bounce = Math.exp(-since * 52) * Math.sin(since * 115) * 0.045;
-            tilt = it.restTilt + bounce;
+            if (it.kind === 'starter') {
+              tilt = it.restTilt;
+            } else {
+              const since = isPreview ? 9 : rawP - it.trigger - it.fallDur;
+              const bounce = Math.exp(-since * 110) * Math.sin(since * 260) * 0.028;
+              tilt = it.restTilt + bounce;
+            }
           }
+          tiltScratch[i] = tilt;
+        }
+
+        // Exact back-to-front rigid-body contact constraint on starter chains:
+        // H * sin(theta - phi) + T = d * cos(phi) -> zero interpenetration, textbook shingled cascade!
+        if (!isPreview) {
+          for (let c = 0; c < starterChains.length; c++) {
+            const ch = starterChains[c];
+            for (let k = ch.indices.length - 2; k >= 0; k--) {
+              const curIdx = ch.indices[k];
+              const nextIdx = ch.indices[k + 1];
+              const phi = tiltScratch[nextIdx];
+              const ratio = Math.max(0, Math.min(1, (ch.dists[k] * Math.cos(phi) - ch.t) / ch.h));
+              const maxTilt = phi + Math.asin(ratio);
+              if (tiltScratch[curIdx] > maxTilt) {
+                tiltScratch[curIdx] = maxTilt;
+              }
+            }
+          }
+        }
+
+        for (let i = 0; i < instances.length; i++) {
+          const it = instances[i];
+          const tilt = tiltScratch[i];
+          if (tilt >= it.restTilt * 0.78) fallenCount++;
 
           dummy.position.set(it.x, 0, it.z);
           dummy.rotation.set(tilt, it.yaw, 0);
@@ -952,84 +1159,69 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       updateCameraAndFogBounds(finalDist);
 
       const smooth = (t: number) => t * t * (3 - 2 * t);
-      const backZ = -worldD * 0.5;
-      const sampleStarter = (uRaw: number) => {
+      // Sample the starter tip EXACTLY by simulation time rawP (never eased ahead/behind!)
+      // so the actively falling dominoes stay dead-center in frame throughout Act 1!
+      const sampleStarterByTime = (tRaw: number) => {
         const len = starterPath.length;
         if (len === 0) return { x: 0, z: apexZ };
-        const idxF = Math.max(0, Math.min(1, uRaw)) * (len - 1);
-        const i0 = Math.floor(idxF);
-        const i1 = Math.min(len - 1, i0 + 1);
-        const f = idxF - i0;
-        return {
-          x: THREE.MathUtils.lerp(starterPath[i0].x, starterPath[i1].x, f),
-          z: THREE.MathUtils.lerp(starterPath[i0].z, starterPath[i1].z, f),
-        };
+        if (tRaw <= starterPath[0].t) return { x: starterPath[0].x, z: starterPath[0].z };
+        if (tRaw >= starterPath[len - 1].t) return { x: starterPath[len - 1].x, z: starterPath[len - 1].z };
+        for (let i = 0; i < len - 1; i++) {
+          const a = starterPath[i];
+          const b = starterPath[i + 1];
+          if (tRaw >= a.t && tRaw <= b.t) {
+            const f = (tRaw - a.t) / Math.max(1e-5, b.t - a.t);
+            return {
+              x: THREE.MathUtils.lerp(a.x, b.x, f),
+              z: THREE.MathUtils.lerp(a.z, b.z, f),
+            };
+          }
+        }
+        return { x: starterPath[len - 1].x, z: starterPath[len - 1].z };
       };
 
-      const evalAct1 = (u: number) => {
-        const p = sampleStarter(u);
+      const act1End = activeWave === 'fan_cascade' ? 0.168 : 0.175;
+      const act2End = activeWave === 'fan_cascade' ? 0.268 : 0.270;
+
+      const evalAct1 = (tProg: number) => {
+        const tip = sampleStarterByTime(tProg);
+        const u = Math.max(0, Math.min(1, tProg / act1End));
+        if (activeWave === 'fan_cascade') {
+          // Macro close-up locked right onto the falling domino tip -> gently widens into the pyramid!
+          return {
+            pos: new THREE.Vector3(
+              tip.x + THREE.MathUtils.lerp(1.25, 2.2, u * u),
+              THREE.MathUtils.lerp(1.38, 2.35, u * u),
+              tip.z + THREE.MathUtils.lerp(1.55, 1.95, u * u),
+            ),
+            look: new THREE.Vector3(
+              tip.x,
+              0.20,
+              tip.z - THREE.MathUtils.lerp(0.10, -0.15, u),
+            ),
+          };
+        }
         if (activeWave === 'double_split') {
           return {
             pos: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x + 1.4, 0.0, u),
-              THREE.MathUtils.lerp(2.2, 10.6, u),
-              THREE.MathUtils.lerp(p.z + 2.4, Math.max(6.2, worldD * 0.45), u),
+              tip.x + THREE.MathUtils.lerp(1.35, 1.85, u),
+              THREE.MathUtils.lerp(1.55, 2.95, u * u),
+              tip.z + THREE.MathUtils.lerp(1.95, 2.45, u),
             ),
-            look: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x, 0, u),
-              0.18,
-              THREE.MathUtils.lerp(p.z, 0, u),
-            ),
+            look: new THREE.Vector3(tip.x, 0.20, tip.z),
           };
         }
-        if (activeWave === 'radial') {
-          return {
-            pos: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x + 1.55, 3.4, u),
-              THREE.MathUtils.lerp(1.55, 5.2, u),
-              THREE.MathUtils.lerp(p.z + 1.9, backZ + 0.6, u),
-            ),
-            look: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x, 0, u),
-              0.18,
-              THREE.MathUtils.lerp(p.z - 0.3, backZ - 0.5, u),
-            ),
-          };
-        }
-        if (activeWave === 'spiral_in' || activeWave === 's_snake' || activeWave === 'diagonal') {
-          return {
-            pos: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x + 1.45, -worldW * 0.25, u),
-              THREE.MathUtils.lerp(1.65, 5.6, u),
-              THREE.MathUtils.lerp(p.z + 1.95, backZ + 1.2, u),
-            ),
-            look: new THREE.Vector3(
-              THREE.MathUtils.lerp(p.x, -worldW * 0.12, u),
-              0.2,
-              THREE.MathUtils.lerp(p.z - 0.25, backZ + 0.6, u),
-            ),
-          };
-        }
-        // fan_cascade: Low macro side-front angle along the image-colored starter dominoes looking
-        // diagonally back across the 12-tier pyramid splitter — ZERO spoiler of the mural ahead!
+        // s_snake, spiral_in, diagonal, radial: locked tightly onto the active corner starter tip
         return {
           pos: new THREE.Vector3(
-            THREE.MathUtils.lerp(p.x + 1.65, 4.2, u),
-            THREE.MathUtils.lerp(1.48, 4.8, u),
-            THREE.MathUtils.lerp(p.z + 1.85, apexZ + 0.9, u),
+            tip.x + THREE.MathUtils.lerp(1.25, 1.75, u),
+            THREE.MathUtils.lerp(1.42, 2.45, u * u),
+            tip.z + THREE.MathUtils.lerp(1.60, 1.95, u),
           ),
-          look: new THREE.Vector3(
-            THREE.MathUtils.lerp(p.x * 0.4, 0, u),
-            0.22,
-            THREE.MathUtils.lerp(p.z - 0.4, backZ - 0.4, u),
-          ),
+          look: new THREE.Vector3(tip.x, 0.20, tip.z - 0.12),
         };
       };
 
-      // Act 1 finishes right as the starter chain arrives; Act 2 settles fast so the ENTIRE
-      // portrait mosaic is squarely framed at ~2–8% fallen instead of 40%!
-      const act1End = activeWave === 'fan_cascade' ? 0.17 : 0.15;
-      const act2End = activeWave === 'fan_cascade' ? 0.27 : 0.25;
       const act2Y =
         activeWave === 's_snake'
           ? Math.max(finalDist * 0.86, dW * 0.96)
@@ -1052,11 +1244,11 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         camPos = new THREE.Vector3(0, finalDist, 0.01);
         lookAt = new THREE.Vector3(0, 0.02, 0);
       } else if (rawP < act1End) {
-        const a1 = evalAct1(smooth(Math.max(0, Math.min(1, rawP / act1End))));
+        const a1 = evalAct1(rawP);
         camPos = a1.pos;
         lookAt = a1.look;
       } else if (rawP < act2End) {
-        const a1End = evalAct1(1);
+        const a1End = evalAct1(act1End);
         const e = smooth((rawP - act1End) / (act2End - act1End));
         camPos = a1End.pos.clone().lerp(act2EndPos, e);
         lookAt = a1End.look.clone().lerp(act2EndLook, e);
@@ -1089,45 +1281,75 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${instances.length.toLocaleString('en-US')} FICHAS`,
         headlineText: isReveal
           ? 'CADENA COMPLETADA'
-          : rawP < 0.17
+          : rawP < act1End
             ? activeWave === 'double_split'
               ? 'DOBLE INICIO'
               : 'FICHA 1 INICIADA'
-            : rawP < 0.27
+            : rawP < act2End
               ? midLabel
               : `${Math.round(rawP * 100)}% DERRIBADO`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
       if (soundVol <= 1 || instances.length === 0) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
       if (curTime >= activeDur) return;
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      const noiseBuf = getDominoNoiseBuffer(ctx);
       const prog = curTime / activeDur;
-      // Realistic accelerating clack rate: slow crisp single knocks -> roaring cascade!
-      const density = prog < 0.17 ? 7 : prog < 0.27 ? 18 : 34;
+      const prevProg = prevTime / activeDur;
+      const vol = soundVol / 100;
+
+      // Reset indices on loop/rewind
+      if (curTime < prevTime) {
+        lastStarterIdx = -1;
+        lastClackBucket = -1;
+      }
+
+      const maxStarterT = activeWave === 'fan_cascade' ? 0.168 : 0.175;
+      if (prog <= maxStarterT + 0.01 && starterPath.length > 0) {
+        // EXACT 1-to-1 synchronized domino hit clack for every falling starter tile!
+        for (let k = Math.max(0, lastStarterIdx + 1); k < starterPath.length; k++) {
+          const hitT = starterPath[k].t;
+          if (hitT <= prog && hitT >= prevProg - 0.025) {
+            const jit = 0.88 + (((k * 37) % 19) / 19) * 0.28;
+            scheduleDominoClack(ctx, noiseBuf, ctx.currentTime, vol * 0.145, jit, 1.0);
+            lastStarterIdx = k;
+          } else if (hitT > prog) {
+            break;
+          }
+        }
+        return;
+      }
+
+      // Accelerating splitter & full-field rolling cascade clatter
+      const isSplit = activeWave === 'fan_cascade' && prog < 0.268;
+      const density = isSplit ? 20 : 36;
       const bucket = Math.floor(curTime * density);
       if (bucket !== lastClackBucket) {
         lastClackBucket = bucket;
-        playSoftClick({
-          freq: (prog < 0.17 ? 780 : 1040) + ((bucket * 167) % 480),
-          decaySec: prog < 0.17 ? 0.042 : 0.022,
-          gain: (soundVol / 100) * (prog < 0.17 ? 0.055 : 0.032),
-          type: 'triangle',
-        });
+        const jit = 0.82 + (((bucket * 53 + 11) % 29) / 29) * 0.42;
+        scheduleDominoClack(
+          ctx,
+          noiseBuf,
+          ctx.currentTime,
+          vol * (isSplit ? 0.095 : 0.072),
+          jit,
+          isSplit ? 0.55 : 0.28,
+        );
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 392.0),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
+      renderOfflineDominoAudio({
         durationSec,
         holdSec,
         soundVol,
-        baseHz: 980,
-        eventDensityPerSec: 28,
-        wave: 'triangle',
-        chordBaseHz: 392.0,
+        starterTimes: starterPath.map((s) => s.t),
+        isFan: activeWave === 'fan_cascade',
       }),
     dispose: () => {
       if (scene && renderer) {
@@ -1185,7 +1407,7 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
     colorMode: 'full_color',
     floor: 'wood_gym',
     wave: 'fan_cascade',
-    activeDuration: 34,
+    activeDuration: 45,
     camZoom: 1.0,
   },
   controls: [
@@ -1235,7 +1457,7 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración animación',
       min: 14,
-      max: 55,
+      max: 90,
       step: 1,
       unit: 's',
     },
