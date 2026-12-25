@@ -154,18 +154,23 @@ function generateBigCubeScramble(dim: number, moveCount: number): SliceMove[] {
     if (axis === prevAxis) {
       axis = ((axis + 1 + Math.floor(rng() * 2)) % 3) as 0 | 1 | 2;
     }
-    prevAxis = axis;
     const dir: 1 | -1 = rng() < 0.5 ? 1 : -1;
     // Mix wide dramatic slabs + fine single/thin slices across the whole N×N×N depth
-    const fromLow = rng() < 0.5;
+    let fromLow = rng() < 0.5;
     const isWide = rng() < 0.62;
     const maxSlab = Math.max(2, Math.floor(dim * 0.42));
     const thickness = isWide ? 2 + Math.floor(rng() * (maxSlab - 1)) : Math.max(1, Math.floor(dim > 96 ? 1 + rng() * 3 : 1));
     const offset = rng() < 0.72 ? 0 : Math.floor(rng() * Math.max(1, Math.floor(dim * 0.30)));
+    // Keep the portrait upright during the final climax (last 12 solve moves = first 12 scramble moves)
+    // so the whole +Z front face never sits rotated 90° sideways until the very last frame!
+    if (i < 12 && axis === 2 && !fromLow && offset === 0) {
+      fromLow = true;
+    }
     const layerStart = fromLow
       ? Math.min(dim - thickness, offset)
       : Math.max(0, dim - thickness - offset);
     const layerEnd = Math.min(dim - 1, layerStart + thickness - 1);
+    prevAxis = axis;
     moves.push({ axis, layerStart, layerEnd, dir });
   }
   return moves;
