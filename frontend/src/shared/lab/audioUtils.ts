@@ -73,6 +73,15 @@ export function playPluckTone(opts: {
   osc.connect(filt);
   filt.connect(env);
   env.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      filt.disconnect();
+      env.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   osc.start(now);
   osc.stop(now + dur + 0.03);
 }
@@ -95,6 +104,14 @@ export function playRevealChord(volPct: number, baseHz = 261.63): void {
     env.gain.exponentialRampToValueAtTime(0.0001, start + 0.85);
     osc.connect(env);
     env.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        env.disconnect();
+      } catch {
+        // ignore
+      }
+    };
     osc.start(start);
     osc.stop(start + 0.92);
   });

@@ -153,6 +153,7 @@ export function quantizeRgbPalette(opts: {
   }
 
   if (method === 'gradient') {
+    if (N === 0 || palette.length === 0) return out;
     // Sort palette indices darker-to-brighter and map grayscale tone directly across equal/balanced bands
     const sortedIndices = palette
       .map((c, idx) => ({ idx, lum: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] }))
@@ -190,7 +191,7 @@ export function quantizeRgbPalette(opts: {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         const o = i * 3;
-        const bias = (BAYER_4X4[x & 3][y & 3] - 8.5) * ratio;
+        const bias = (BAYER_4X4[y & 3][x & 3] - 8.5) * ratio;
         out[i] = pickClosestRgbIndex(
           Math.max(0, Math.min(255, rgb[o] + bias)),
           Math.max(0, Math.min(255, rgb[o + 1] + bias)),
@@ -312,6 +313,7 @@ export function quantizeScalarRamp(opts: {
   };
 
   if (method === 'gradient') {
+    if (N === 0) return out;
     const sample = Array.from(opts.values).sort((a, b) => a - b);
     const pLo = sample[Math.floor(N * 0.03)] ?? levels[0];
     const pHi = sample[Math.floor(N * 0.97)] ?? levels[k - 1];
@@ -340,9 +342,9 @@ export function quantizeScalarRamp(opts: {
         const i = y * width + x;
         const thresh =
           method === 'bayer_2'
-            ? BAYER_2X2[x & 1][y & 1] / 5
+            ? (BAYER_2X2[y & 1][x & 1] + 0.5) / 4
             : method === 'bayer_8'
-              ? BAYER_8X8[x & 7][y & 7] / 65
+              ? (BAYER_8X8[y & 7][x & 7] + 0.5) / 64
               : BAYER_4X4[x & 3][y & 3] / 17;
         out[i] = pickNearest(opts.values[i] + (thresh - 0.5) * spreadAmp);
       }

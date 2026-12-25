@@ -144,9 +144,11 @@ export class PixelCutStudioEngine {
   }
 
   public suspend(): void {
+    this.clearNoticeTimer();
     this.abortExportRequested = true;
     this.loadSeq++;
     silenceLiveAudio();
+    this.previewSampledCache = null;
     this.previewFinalCanvas = null;
     this.detachDisplayCanvas();
     closeLiveAudio();
@@ -172,11 +174,15 @@ export class PixelCutStudioEngine {
 
   private noticeTimerId: number | null = null;
 
-  public reportNotice(msg: string, isError = false): void {
+  private clearNoticeTimer(): void {
     if (this.noticeTimerId !== null) {
       window.clearTimeout(this.noticeTimerId);
       this.noticeTimerId = null;
     }
+  }
+
+  public reportNotice(msg: string, isError = false): void {
+    this.clearNoticeTimer();
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
     if (msg && !isError && !msg.startsWith('Cargando')) {
@@ -193,12 +199,15 @@ export class PixelCutStudioEngine {
 
   public clearSource(): void {
     if (this.exporting) return;
+    this.clearNoticeTimer();
     this.loadSeq++;
     this.sourceSeq++;
     this.rawSource = null;
     this.activePresetId = null;
     this.processed = null;
     this.sampledImage = null;
+    this.previewSampledCache = null;
+    this.previewFinalCanvas = null;
     this.customBgSeeds = [];
     this.imageName = '';
     this.hasGenerated = false;
@@ -783,16 +792,19 @@ export class PixelCutStudioEngine {
     this.renderCurrentFrame();
     const fname = `pixelcut_${this.config.aspect.replace(':', 'x')}.png`;
     this.displayCanvas.toBlob((blob) => {
-      if (blob) triggerBlobDownload(blob, fname);
+      if (!blob) {
+        this.reportNotice('No se pudo generar la imagen PNG.', true);
+        return;
+      }
+      triggerBlobDownload(blob, fname);
+      this.hasExportedCurrent = true;
+      this.reportNotice('Imagen PNG guardada en Descargas.', false);
     }, 'image/png');
     if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentFrame();
     }
-    this.hasExportedCurrent = true;
-    this.urlFeedback = 'Imagen PNG guardada en Descargas.';
-    this.urlFeedbackError = false;
     this.emit();
     return true;
   }
@@ -836,6 +848,11 @@ export class PixelCutStudioEngine {
       this.renderCurrentFrame();
     }
 
+    if (!this.scene3d || this.scene3d.isContextLost()) {
+      this.reportNotice('No se pudo exportar GIF porque el visor 3D perdió el contexto gráfico.', true);
+      return;
+    }
+
     const wasPlaying = this.playing;
     const prevTab = this.activeViewTab;
     const prevTime = this.currentTime;
@@ -864,6 +881,9 @@ export class PixelCutStudioEngine {
         durationSec: gifDurationSec,
         canvas: off,
         renderFrame: (idx) => {
+          if (!this.scene3d || this.scene3d.isContextLost()) {
+            throw new Error('El visor 3D perdió el contexto gráfico durante la exportación GIF.');
+          }
           const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
           this.renderSimulationFrameTo(off, p * dur);
         },
@@ -1201,7 +1221,9 @@ export class PixelCutStudioEngine {
   }
 
   private renderSimulationFrameTo(targetCanvas: HTMLCanvasElement, timeSec: number): void {
-    if (!this.scene3d || this.scene3d.isContextLost() || !this.sampledImage) return;
+    if (!this.scene3d || this.scene3d.isContextLost() || !this.sampledImage) {
+      throw new Error('El visor 3D perdió el contexto gráfico.');
+    }
     this.scene3d.setSourceTexture(this.sampledImage.sourceCanvas);
     const ev = evaluateTimelineAt(this.plan, timeSec, this.activeSlabWidth, this.activeSlabDepth);
     this.scene3d.renderFrame({

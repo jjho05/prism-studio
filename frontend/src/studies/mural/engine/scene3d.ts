@@ -551,6 +551,28 @@ export class MuralScene3D {
   private currentAspect: CanvasAspect = '9:16';
   private currentHouseCount = 0;
   private disposed = false;
+  private contextLost = false;
+  private onRestoreRenderCallback: (() => void) | null = null;
+  private onContextLostBound = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+  };
+  private onContextRestoredBound = () => {
+    this.contextLost = false;
+    if (this.disposed) return;
+    Object.values(this.terrainTexMap).forEach((t) => {
+      if (t) t.needsUpdate = true;
+    });
+    Object.values(this.envTexMap).forEach((t) => {
+      if (t) t.needsUpdate = true;
+    });
+    if (this.domeTex) this.domeTex.needsUpdate = true;
+    if (this.muralTex) this.muralTex.needsUpdate = true;
+    this.houseUniforms.uMuralTex.value = this.muralTex;
+    this.applyEnvironmentPalette(this.currentEnv);
+    this.rebuildNeighborhood(this.currentDensity, this.currentEnv);
+    this.onRestoreRenderCallback?.();
+  };
 
   constructor(width: number, height: number, initialEnv: MuralEnvironment = 'cdmx_hill') {
     const palette = ENV_PALETTES[initialEnv];
@@ -562,9 +584,8 @@ export class MuralScene3D {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-    });
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLostBound, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestoredBound, false);
     this.renderer.setSize(width, height, false);
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;
@@ -888,7 +909,7 @@ export class MuralScene3D {
               glassMask = winRect;
               float floorShade = 0.86 + 0.14 * smoothstep(1.15, 0.0, depthFromRoof);
               // Darken lower wall corners subtly for grounded crevice AO
-              float cornerAo = 1.0 - smoothstep(0.36, 0.5, abs(vLocalNorm.x > 0.5 ? vLocalPos.z : vLocalPos.x)) * 0.10;
+              float cornerAo = 1.0 - smoothstep(0.36, 0.5, abs(abs(vLocalNorm.x) > 0.5 ? vLocalPos.z : vLocalPos.x)) * 0.10;
               detailMod *= floorShade * slabLine * cornerAo;
               if (uNightGlow > 0.01 && winRect > 0.5) {
                 nightLit = step(0.56, muralHash(vec2(cellId * 3.7, vHouseSeed * 97.0))) * uNightGlow;
@@ -1046,7 +1067,12 @@ export class MuralScene3D {
     return this.renderer.domElement;
   }
 
+  public setOnContextRestored(cb: (() => void) | null): void {
+    this.onRestoreRenderCallback = cb;
+  }
+
   public isContextLost(): boolean {
+    if (this.contextLost) return true;
     try {
       return this.renderer.getContext().isContextLost();
     } catch {
@@ -1073,6 +1099,13 @@ export class MuralScene3D {
     tex.needsUpdate = true;
     this.muralTex = tex;
     this.houseUniforms.uMuralTex.value = tex;
+  }
+
+  public clearMuralSource(): void {
+    if (this.disposed) return;
+    if (this.muralTex) this.muralTex.dispose();
+    this.muralTex = createPlaceholderTexture();
+    this.houseUniforms.uMuralTex.value = this.muralTex;
   }
 
   private applyEnvironmentPalette(env: MuralEnvironment): void {
@@ -1533,6 +1566,9 @@ export class MuralScene3D {
 
   public dispose(): void {
     this.disposed = true;
+    this.onRestoreRenderCallback = null;
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound, false);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestoredBound, false);
     Object.values(this.terrainTexMap).forEach((t) => t?.dispose());
     this.terrainTexMap = {};
     Object.values(this.envTexMap).forEach((t) => t?.dispose());

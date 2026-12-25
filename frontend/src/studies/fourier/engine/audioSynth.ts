@@ -285,6 +285,7 @@ export class LiveFourierAudioController {
   private lastStageIdx = -1;
   private completionChimeDone = false;
   private previewActiveUntilMs = 0;
+  private suspendTimerId: number | null = null;
 
   resetTrack(hasStages: boolean): void {
     this.lastSlot = -1;
@@ -299,6 +300,10 @@ export class LiveFourierAudioController {
   }
 
   ensureReady(): AudioContext | null {
+    if (this.suspendTimerId !== null) {
+      window.clearTimeout(this.suspendTimerId);
+      this.suspendTimerId = null;
+    }
     const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
     const AudioCtor = w.AudioContext || w.webkitAudioContext;
     if (!AudioCtor) return null;
@@ -355,20 +360,34 @@ export class LiveFourierAudioController {
   }
 
   silence(): void {
+    if (this.suspendTimerId !== null) {
+      window.clearTimeout(this.suspendTimerId);
+      this.suspendTimerId = null;
+    }
     if (!this.ctx || !this.droneNodes) return;
-    const now = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
     this.droneNodes.droneGain.gain.cancelScheduledValues(now);
     this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.025);
     if (performance.now() >= this.previewActiveUntilMs) {
       this.droneNodes.master.gain.cancelScheduledValues(now);
       this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
-      if (this.ctx.state === 'running') {
-        this.ctx.suspend().catch(() => {});
+      if (ctx.state === 'running') {
+        this.suspendTimerId = window.setTimeout(() => {
+          this.suspendTimerId = null;
+          if (this.ctx === ctx && ctx.state === 'running' && performance.now() >= this.previewActiveUntilMs) {
+            ctx.suspend().catch(() => {});
+          }
+        }, 120);
       }
     }
   }
 
   dispose(): void {
+    if (this.suspendTimerId !== null) {
+      window.clearTimeout(this.suspendTimerId);
+      this.suspendTimerId = null;
+    }
     const nodes = this.droneNodes;
     const ctx = this.ctx;
     this.droneNodes = null;
@@ -528,7 +547,7 @@ export async function renderAudioTrackOffline(
 
   const profile = getSoundPresetProfile(preset);
   const sampleRate = 48000;
-  const totalSamples = Math.max(sampleRate, Math.ceil(Math.max(0.5, totalDurationSec) * sampleRate));
+  const totalSamples = Math.max(1, Math.ceil(Math.max(0.05, totalDurationSec) * sampleRate));
   const offCtx = new OfflineCtor(2, totalSamples, sampleRate);
 
   const master = offCtx.createGain();

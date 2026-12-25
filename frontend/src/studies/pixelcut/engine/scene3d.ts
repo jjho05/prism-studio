@@ -655,6 +655,10 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     phase: TimelinePhase;
     knifePose: KnifePose;
   }): void {
+    if (this.contextLost) return;
+    const dom = this.renderer.domElement;
+    if (dom.width <= 0 || dom.height <= 0) return;
+
     const {
       config,
       sampledImage,
@@ -825,9 +829,6 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     this.knife.position.set(knifePose.x, knifePose.y, knifePose.z);
     this.knife.rotation.set(0, knifePose.rotY, knifePose.rotZ);
 
-    if (this.contextLost) return;
-    const dom = this.renderer.domElement;
-    if (dom.width <= 0 || dom.height <= 0) return;
     this.renderer.render(this.scene, this.camera);
   }
 

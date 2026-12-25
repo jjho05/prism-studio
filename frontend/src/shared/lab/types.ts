@@ -145,6 +145,7 @@ export interface LabRendererHandle {
   exportExtra?: (
     id: string,
     params: Record<string, unknown>,
+    sceneBgColor?: string,
   ) => { filename: string; content: string; mime: string } | null;
   /** Dispose WebGL / GPU resources on suspend or unmount */
   dispose: () => void;

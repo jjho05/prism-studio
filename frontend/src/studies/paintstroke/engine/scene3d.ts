@@ -154,6 +154,8 @@ export class PaintStrokeScene3D {
   private lastCameraZoom = 1.0;
   private lastEndGlide = 0;
   private lastTexRevision = -1;
+  private lastRevealSourceCanvas: HTMLCanvasElement | null = null;
+  private lastRevealStyle: PaintStyle | undefined = undefined;
   private contextLost = false;
   private onRestoreRenderCallback?: () => void;
   private onContextLostBound = (e: Event) => {
@@ -166,6 +168,8 @@ export class PaintStrokeScene3D {
     this.wallTex.needsUpdate = true;
     if (this.revealMat.map) this.revealMat.map.needsUpdate = true;
     if (this.canvasTex) this.canvasTex.needsUpdate = true;
+    this.lastRevealSourceCanvas = null;
+    this.lastRevealStyle = undefined;
     this.lastTexRevision = -1;
     this.currentEnvKey = '';
     this.onRestoreRenderCallback?.();
@@ -404,6 +408,13 @@ export class PaintStrokeScene3D {
   }
 
   public setRevealPhotoSource(sourceCanvas: HTMLCanvasElement, paintStyle?: PaintStyle): void {
+    if (
+      this.revealMat.map &&
+      this.lastRevealSourceCanvas === sourceCanvas &&
+      this.lastRevealStyle === paintStyle
+    ) {
+      return;
+    }
     if (this.revealMat.map) this.revealMat.map.dispose();
 
     let texSource = sourceCanvas;
@@ -431,9 +442,13 @@ export class PaintStrokeScene3D {
     tex.colorSpace = THREE.SRGBColorSpace;
     this.revealMat.map = tex;
     this.revealMat.needsUpdate = true;
+    this.lastRevealSourceCanvas = sourceCanvas;
+    this.lastRevealStyle = paintStyle;
   }
 
   public clearSourceTextures(): void {
+    this.lastRevealSourceCanvas = null;
+    this.lastRevealStyle = undefined;
     if (this.revealMat.map) {
       this.revealMat.map.dispose();
       this.revealMat.map = null;
@@ -603,6 +618,8 @@ export class PaintStrokeScene3D {
       this.canvasTex = null;
       this.canvasTexW = 0;
       this.canvasTexH = 0;
+      this.lastRevealSourceCanvas = null;
+      this.lastRevealStyle = undefined;
       disposeSceneAndRenderer({
         scene: this.scene,
         renderer: this.renderer,
@@ -653,6 +670,12 @@ export function compositePaintSceneWithOverlay(params: {
     'Detalles Finos': 'FINE DETAILS',
     'Acabado Fiel': 'FINAL POLISH',
     'OBRA TERMINADA': 'ARTWORK COMPLETE',
+    'Obra terminada': 'ARTWORK COMPLETE',
+    'Lienzo en blanco': 'BLANK CANVAS',
+    'Obra progresiva': 'PROGRESSIVE PAINTING',
+    'Desde el centro': 'FROM CENTER',
+    'Barrido gradual': 'GRADUAL SWEEP',
+    'Por tonos': 'BY TONES',
     'CALCULANDO PINCELADAS…': 'COMPUTING STROKES…',
   };
   const canvasStageLabel = (CANVAS_STAGE_EN[stageName] ?? stageName).toUpperCase();

@@ -204,13 +204,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       onReset={onReset}
       isBusy={isBusy}
       hasSource={snapshot.hasImage || snapshot.activeViewTab === 'waves'}
-      canExportVideo={snapshot.hasGenerated}
+      canExportVideo={snapshot.hasGenerated && snapshot.activeViewTab !== 'waves'}
       exporting={snapshot.isRecording}
       exportProgress={parseInt(snapshot.recordText.match(/(\d+)\s*%/)?.[1] || '0', 10)}
       videoFormat={videoFormat}
       onChangeVideoFormat={onChangeVideoFormat}
       onExportPng={onExportPng}
-      onExportGif={onExportGif}
+      onExportGif={snapshot.activeViewTab === 'waves' ? undefined : onExportGif}
       onExportVideo={onExportVideo}
       footerDot={
         !snapshot.hasImage

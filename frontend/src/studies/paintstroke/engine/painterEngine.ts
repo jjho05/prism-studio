@@ -804,8 +804,17 @@ export function buildPainterlyTimeline(params: {
   detailLevel: DetailLevel;
   paintSpeed: number;
   stagePauseSec: number;
+  revealHoldSec?: number;
 }): PaintTimelinePlan {
-  const { sourceCanvas, paintStyle, paintOrder = 'layers', detailLevel, paintSpeed, stagePauseSec } = params;
+  const {
+    sourceCanvas,
+    paintStyle,
+    paintOrder = 'layers',
+    detailLevel,
+    paintSpeed,
+    stagePauseSec,
+    revealHoldSec,
+  } = params;
   const field = computeGradientField(sourceCanvas, paintStyle);
   const { w, h, sourceData, targetData } = field;
   const minDim = Math.min(w, h);
@@ -815,7 +824,10 @@ export function buildPainterlyTimeline(params: {
   const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
   const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
-  const finalHoldSec = 3.4;
+  const finalHoldSec =
+    typeof revealHoldSec === 'number'
+      ? Math.max(1.0, Math.min(10.0, revealHoldSec))
+      : 3.4;
 
   const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.medium;
 

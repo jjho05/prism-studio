@@ -50,7 +50,7 @@ const KNOWN_CONSTANTS: Record<string, number> = {
 
 const BUILTIN_FUNCTIONS = new Set([
   'sin', 'cos', 'tan', 'sec', 'csc', 'cot',
-  'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+  'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh',
   'exp', 'log', 'ln', 'log2', 'log10',
   'sqrt', 'cbrt', 'abs', 'sign', 'floor', 'ceil', 'round',
   'mod', 'min', 'max', 'piecewise',
@@ -434,6 +434,7 @@ function evalBuiltin(name: string, args: number[]): number {
     case 'asin': return Math.asin(a);
     case 'acos': return Math.acos(a);
     case 'atan': return args.length >= 2 ? Math.atan2(a, args[1]) : Math.atan(a);
+    case 'atan2': return Math.atan2(a, args[1]);
     case 'sinh': return Math.sinh(a);
     case 'cosh': return Math.cosh(a);
     case 'tanh': return Math.tanh(a);
@@ -478,6 +479,10 @@ function assertKnownCalls(node: AstNode, userFuncs: Set<string>): void {
   }
   if (node.kind === 'unary') {
     assertKnownCalls(node.arg, userFuncs);
+    return;
+  }
+  if (node.kind === 'cmpChain') {
+    node.terms.forEach((t) => assertKnownCalls(t, userFuncs));
     return;
   }
   if (node.kind === 'piecewise') {

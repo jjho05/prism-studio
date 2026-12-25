@@ -486,6 +486,7 @@ export class LiveScoreAudioController {
   private lastTriggeredBassIdx = -1;
   private streamSrcNode: AudioBufferSourceNode | null = null;
   private streamGainNode: GainNode | null = null;
+  private streamToken = 0;
 
   stopAll(): void {
     this.stopBufferStream();
@@ -500,6 +501,7 @@ export class LiveScoreAudioController {
   }
 
   private stopBufferStream(): void {
+    this.streamToken++;
     const oldSrc = this.streamSrcNode;
     const oldGain = this.streamGainNode;
     this.streamSrcNode = null;
@@ -541,23 +543,35 @@ export class LiveScoreAudioController {
     if (!buffer || gainNorm <= 0.001) return;
 
     const audio = ensureLiveCtx();
-    if (!audio || audio.ctx.state !== 'running') return;
+    if (!audio) return;
     if (offsetSec >= buffer.duration - 0.02) return;
 
-    const src = audio.ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(3.0, playbackRate)), audio.ctx.currentTime);
+    const token = this.streamToken;
+    const startNode = () => {
+      if (token !== this.streamToken || audio.ctx.state !== 'running') return;
+      if (offsetSec >= buffer.duration - 0.02) return;
+      const src = audio.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.setValueAtTime(Math.max(0.25, Math.min(3.0, playbackRate)), audio.ctx.currentTime);
 
-    const g = audio.ctx.createGain();
-    const now = audio.ctx.currentTime;
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(gainNorm, now + 0.012);
-    src.connect(g);
-    g.connect(audio.dest);
-    src.start(now, Math.max(0, offsetSec));
+      const g = audio.ctx.createGain();
+      const now = audio.ctx.currentTime;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(gainNorm, now + 0.012);
+      src.connect(g);
+      g.connect(audio.dest);
+      src.start(now, Math.max(0, offsetSec));
 
-    this.streamSrcNode = src;
-    this.streamGainNode = g;
+      this.streamSrcNode = src;
+      this.streamGainNode = g;
+    };
+
+    if (audio.ctx.state === 'suspended') {
+      audio.ctx.resume().then(startNode).catch(() => {});
+      return;
+    }
+    if (audio.ctx.state !== 'running') return;
+    startNode();
   }
 
   updateStreamGain(gainNorm: number): void {
@@ -716,21 +730,25 @@ export async function renderSoundFuncAudioOffline(params: {
   comp.ratio.setValueAtTime(4, 0);
   comp.connect(offline.destination);
 
-  if (originalBuffer && (mixMode === 'original' || mixMode === 'blend')) {
-    const origSrc = offline.createBufferSource();
-    origSrc.buffer = originalBuffer;
+  if (originalBuffer && (mixMode === 'original' || mixMode === 'blend') && clipStartSec < originalBuffer.duration) {
     const rate = Math.max(0.25, Math.min(3.0, playbackSpeed));
-    origSrc.playbackRate.setValueAtTime(rate, 0);
-    const g = offline.createGain();
-    const baseVol = Math.max(0, Math.min(1, originalVol / 100));
-    const gainTarget = baseVol * (mixMode === 'blend' ? 0.52 : 0.94);
-    g.gain.setValueAtTime(gainTarget, 0);
-    const fadeStart = Math.max(0, durationSec - 0.02);
-    g.gain.setValueAtTime(gainTarget, fadeStart);
-    g.gain.linearRampToValueAtTime(0, durationSec);
-    origSrc.connect(g);
-    g.connect(comp);
-    origSrc.start(0, Math.max(0, clipStartSec), durationSec * rate);
+    const safeOffset = Math.max(0, clipStartSec);
+    const playDur = Math.min(durationSec * rate, Math.max(0, originalBuffer.duration - safeOffset));
+    if (playDur > 0.001) {
+      const origSrc = offline.createBufferSource();
+      origSrc.buffer = originalBuffer;
+      origSrc.playbackRate.setValueAtTime(rate, 0);
+      const g = offline.createGain();
+      const baseVol = Math.max(0, Math.min(1, originalVol / 100));
+      const gainTarget = baseVol * (mixMode === 'blend' ? 0.52 : 0.94);
+      g.gain.setValueAtTime(gainTarget, 0);
+      const fadeStart = Math.max(0, durationSec - 0.02);
+      g.gain.setValueAtTime(gainTarget, fadeStart);
+      g.gain.linearRampToValueAtTime(0, durationSec);
+      origSrc.connect(g);
+      g.connect(comp);
+      origSrc.start(0, safeOffset, playDur);
+    }
   }
 
   if (mixMode !== 'original' && soundVol > 0) {

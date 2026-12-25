@@ -464,8 +464,9 @@ export function compileFreeFormulaModel(params: {
   title: string;
   durationSec: number;
   subtitle?: string;
+  scoreId?: string;
 }): { model: CompiledFormulaModel | null; error: string | null } {
-  const { code, title, durationSec, subtitle = 'Fórmula Libre' } = params;
+  const { code, title, durationSec, subtitle = 'Fórmula Libre', scoreId } = params;
   const program = compileMathFormulaProgram(code);
   if (program.error) {
     return { model: null, error: program.error };
@@ -590,7 +591,7 @@ export function compileFreeFormulaModel(params: {
   };
 
   const syntheticScore: SoundScore = {
-    id: `formula_${Date.now()}`,
+    id: scoreId || `formula_${Date.now()}`,
     title,
     subtitle,
     sourceKind: 'formula',

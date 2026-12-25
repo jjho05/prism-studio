@@ -244,6 +244,7 @@ const DISPLAY_FRAG = `
   uniform float uPhotoAspect;
   uniform float uCanvasAspect;
   uniform vec3 uBgColor;
+  uniform float uHasCustomBg;
 
   vec2 mirrorUv(vec2 uv) {
     vec2 m = mod(uv, 2.0);
@@ -399,6 +400,11 @@ const DISPLAY_FRAG = `
       // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
       float ribbonFade = smoothstep(0.0, 0.30, chaos);
       outCol = photoFluid + (pavelDye * 0.52 + vec3(spec * 0.55)) * ribbonFade;
+      if (uHasCustomBg > 0.5) {
+        vec2 vcBg = vUv - 0.5;
+        float bgBlend = clamp(dot(vcBg, vcBg) * (0.95 * chaos + 0.16), 0.0, 0.45);
+        outCol = mix(outCol, uBgColor, bgBlend);
+      }
     }
 
     // Gentle vignette only during active chaos to frame top/bottom titles naturally (zero hard box!)
@@ -516,6 +522,31 @@ function createFluidRenderer(): LabRendererHandle {
   let strokeSeed = 1;
   let hasFloatFbo = true;
   let strokes: StrokeState[] = [];
+  const bgColorScratch = new THREE.Color(0.008, 0.01, 0.018);
+
+  const parseBgHexSrgb = (hex: string | undefined, out: THREE.Color): boolean => {
+    if (!hex || hex === 'auto') return false;
+    const h = hex.trim();
+    if (/^#[0-9a-f]{6}$/i.test(h)) {
+      const s = h.slice(1);
+      out.setRGB(
+        parseInt(s.slice(0, 2), 16) / 255,
+        parseInt(s.slice(2, 4), 16) / 255,
+        parseInt(s.slice(4, 6), 16) / 255,
+      );
+      return true;
+    }
+    if (/^#[0-9a-f]{3}$/i.test(h)) {
+      const s = h.slice(1);
+      out.setRGB(
+        parseInt(s[0] + s[0], 16) / 255,
+        parseInt(s[1] + s[1], 16) / 255,
+        parseInt(s[2] + s[2], 16) / 255,
+      );
+      return true;
+    }
+    return false;
+  };
 
   const samplePhotoColorAt = (u: number, v: number): [number, number, number] => {
     if (!photoSampleData) return [0.1, 0.85, 0.98];
@@ -685,7 +716,8 @@ function createFluidRenderer(): LabRendererHandle {
         uSunraysEnabled: { value: 1 },
         uPhotoAspect: { value: 1 },
         uCanvasAspect: { value: 1 },
-        uBgColor: { value: new THREE.Color(0.008, 0.01, 0.018) },
+        uBgColor: { value: bgColorScratch },
+        uHasCustomBg: { value: 0 },
       });
 
       const geo = new THREE.PlaneGeometry(2, 2);
@@ -899,14 +931,15 @@ function createFluidRenderer(): LabRendererHandle {
       isReveal ? 'Condensado · 100%' : prog < 0.60 ? `Turbulencia ${Math.round(prog * 100)}%` : `Revelando ${Math.round(prog * 100)}%`,
     prepare: (ctx, params) => {
       ensureGl(ctx.width, ctx.height);
-      photoTex?.dispose();
       const src = ctx.processed.preparedCanvas;
+      const nextPhotoTex = new THREE.CanvasTexture(src);
+      nextPhotoTex.colorSpace = THREE.NoColorSpace;
+      nextPhotoTex.minFilter = THREE.LinearFilter;
+      nextPhotoTex.magFilter = THREE.LinearFilter;
+      nextPhotoTex.needsUpdate = true;
+      photoTex?.dispose();
+      photoTex = nextPhotoTex;
       photoAspect = src.width / Math.max(1, src.height);
-      photoTex = new THREE.CanvasTexture(src);
-      photoTex.colorSpace = THREE.NoColorSpace;
-      photoTex.minFilter = THREE.LinearFilter;
-      photoTex.magFilter = THREE.LinearFilter;
-      photoTex.needsUpdate = true;
 
       const sc = document.createElement('canvas');
       sc.width = photoSampleW;
@@ -916,6 +949,8 @@ function createFluidRenderer(): LabRendererHandle {
         sCtx.drawImage(src, 0, 0, photoSampleW, photoSampleH);
         photoSampleData = sCtx.getImageData(0, 0, photoSampleW, photoSampleH).data;
       }
+      sc.width = 0;
+      sc.height = 0;
 
       clearFbos();
       resetStrokes(3.14);
@@ -950,33 +985,37 @@ function createFluidRenderer(): LabRendererHandle {
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1.0 : Math.max(0, Math.min(1, timeSec / activeDur));
       // Keep Navier-Stokes jets roaring actively through ~70% before settling cleanly
-      const eT = Math.max(0, Math.min(1, (rawP - 0.58) / 0.40));
-      const energy = isPreview ? 0.0 : 1.0 - eT * eT * (3 - 2 * eT) * 0.90;
 
       if (!isPreview && hasFloatFbo) {
-        if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01) {
-          // Rewind or fresh start: rebuild deterministically to target timeSec (capped sub-steps)
+        const delta = timeSec - lastRenderTime;
+        if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01 || delta > 2.0) {
+          // Rewind, fresh start, or large forward seek: rebuild deterministically across full 0..timeSec
           clearFbos();
           resetStrokes(3.14);
           multipleSplats(10, aspect, colorTheme, 1.7);
           const warmupSteps = 20;
           for (let i = 0; i < warmupSteps; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
-          const simDt = 1 / 30;
-          const nSteps = Math.min(48, Math.floor(timeSec / simDt));
+          const nSteps = timeSec <= 0 ? 0 : Math.min(120, Math.max(1, Math.ceil(timeSec / (1 / 30))));
+          const simDt = nSteps > 0 ? Math.min(0.04, Math.max(1 / 60, timeSec / nSteps)) : 0;
           for (let i = 0; i < nSteps; i++) {
-            const pStep = Math.min(1, (i * simDt) / activeDur);
+            const tStep = ((i + 1) / nSteps) * timeSec;
+            const pStep = Math.min(1, tStep / activeDur);
             const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
             const en = 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
-            stepFluid(simDt, aspect, curlVal, colorTheme, Math.max(0.25, en));
+            stepFluid(simDt, aspect, curlVal, colorTheme, en);
           }
-        } else if (timeSec - lastRenderTime > 1e-4) {
-          // Forward playback or GIF export jump: deterministic CFL-safe sub-stepping (NEVER blow up velocity!)
-          const delta = timeSec - lastRenderTime;
+          simClock = Math.max(simClock, timeSec);
+        } else if (delta > 1e-4) {
+          // Forward playback or GIF export jump: deterministic CFL-safe sub-stepping with interpolated energy
           const maxStep = 0.0334;
-          const nSub = Math.min(24, Math.max(1, Math.ceil(delta / maxStep)));
+          const nSub = Math.min(60, Math.max(1, Math.ceil(delta / maxStep)));
           const subDt = Math.min(maxStep, delta / nSub);
           for (let i = 0; i < nSub; i++) {
-            stepFluid(subDt, aspect, curlVal, colorTheme, energy);
+            const tStep = lastRenderTime + ((i + 1) / nSub) * delta;
+            const pStep = Math.min(1, tStep / activeDur);
+            const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
+            const en = 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
+            stepFluid(subDt, aspect, curlVal, colorTheme, en);
           }
         }
         lastRenderTime = timeSec;
@@ -999,16 +1038,12 @@ function createFluidRenderer(): LabRendererHandle {
         dispMat.uniforms.uSunraysEnabled.value = hasFloatFbo && sunrays ? 1 : 0;
         dispMat.uniforms.uPhotoAspect.value = photoAspect;
         dispMat.uniforms.uCanvasAspect.value = aspect;
-        if (config.sceneBgColor && /^#[0-9a-f]{6}$/i.test(config.sceneBgColor)) {
-          // Pass raw sRGB values directly (DISPLAY_FRAG writes directly to sRGB canvas without linear->gamma)
-          const hStr = config.sceneBgColor.slice(1);
-          const sr = parseInt(hStr.slice(0, 2), 16) / 255;
-          const sg = parseInt(hStr.slice(2, 4), 16) / 255;
-          const sb = parseInt(hStr.slice(4, 6), 16) / 255;
-          (dispMat.uniforms.uBgColor.value as THREE.Color).setRGB(sr, sg, sb);
-        } else {
-          (dispMat.uniforms.uBgColor.value as THREE.Color).setRGB(0.008, 0.01, 0.018);
+        // Pass raw sRGB values directly (DISPLAY_FRAG writes directly to sRGB canvas without linear->gamma)
+        const hasCustomBg = parseBgHexSrgb(config.sceneBgColor, bgColorScratch);
+        if (!hasCustomBg) {
+          bgColorScratch.setRGB(0.008, 0.01, 0.018);
         }
+        dispMat.uniforms.uHasCustomBg.value = hasCustomBg ? 1 : 0;
         blit(dispMat, null);
       }
 
@@ -1087,6 +1122,11 @@ function createFluidRenderer(): LabRendererHandle {
       sunFbo = null;
       photoTex = null;
       photoSampleData = null;
+      simClock = 0;
+      lastRenderTime = -1;
+      lastSwooshBucket = -1;
+      strokeSeed = 1;
+      strokes = [];
     },
   };
 }

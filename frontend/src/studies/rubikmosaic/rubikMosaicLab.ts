@@ -193,6 +193,8 @@ function sampleFrontFaceColors(opts: {
   const tCtx = tmp.getContext('2d', { willReadFrequently: true })!;
   tCtx.drawImage(opts.sourceCanvas, 0, 0, N, N);
   const img = tCtx.getImageData(0, 0, N, N).data;
+  tmp.width = 0;
+  tmp.height = 0;
 
   const sat = Math.max(0.6, Math.min(1.8, opts.saturation));
   const rgb = new Float32Array(total * 3);
@@ -493,6 +495,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
   const cubeSize = cubeHalfSpan * 2;
   const uDim = { value: 64 };
   const sliceQuat = new THREE.Quaternion();
+  const bgScratch = new THREE.Color('#0c0e14');
 
   const makeFaceTexture = (data: Uint8Array, n: number): THREE.DataTexture => {
     const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -808,7 +811,12 @@ function createRubikCubeRenderer(): LabRendererHandle {
           config.sceneBgColor && config.sceneBgColor !== 'auto'
             ? config.sceneBgColor
             : '#0c0e14';
-        scene.background = new THREE.Color(bgHex);
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set(bgHex);
+        } else {
+          bgScratch.set(bgHex);
+          scene.background = bgScratch;
+        }
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
@@ -913,7 +921,11 @@ function createRubikCubeRenderer(): LabRendererHandle {
       if (soundVol <= 1 || solveMoves.length === 0) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
       if (curTime >= activeDur) return;
-      const moveIdx = Math.floor((curTime / activeDur) * solveMoves.length);
+      const rawRate = solveMoves.length / activeDur;
+      const moveIdx =
+        rawRate > 18
+          ? Math.floor(curTime * 18)
+          : Math.floor((curTime / activeDur) * solveMoves.length);
       if (moveIdx !== lastClickMove) {
         lastClickMove = moveIdx;
         playSoftClick({
@@ -933,7 +945,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
         holdSec,
         soundVol,
         baseHz: 460,
-        eventDensityPerSec: Math.min(8, Math.max(1, moves / activeDur)),
+        eventDensityPerSec: Math.min(18, Math.max(1, moves / activeDur)),
         wave: 'triangle',
         chordBaseHz: 349.23,
       });
@@ -951,6 +963,11 @@ function createRubikCubeRenderer(): LabRendererHandle {
       envRT = null;
       scene = null;
       camera = null;
+      dim = 0;
+      scrambleMoves = [];
+      solveMoves = [];
+      cachedSolveStep = -1;
+      lastClickMove = -1;
     },
   };
 }

@@ -151,6 +151,15 @@ function scheduleDiceClick(
   src.connect(bp);
   bp.connect(nEnv);
   nEnv.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      bp.disconnect();
+      nEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   const off = Math.abs(Math.sin(pitchJitter * 51.3)) * Math.max(0.02, noiseBuf.duration - 0.03);
   src.start(when, off, 0.02);
 
@@ -164,6 +173,14 @@ function scheduleDiceClick(
   oEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.026);
   osc.connect(oEnv);
   oEnv.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      oEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   osc.start(when);
   osc.stop(when + 0.03);
 }
@@ -281,6 +298,8 @@ function sampleDiceGridLuminance(
     tCtx.drawImage(sourceCanvas, 0, 0, cols, rows);
   }
   const d = tCtx.getImageData(0, 0, cols, rows).data;
+  tmp.width = 0;
+  tmp.height = 0;
   const srgb = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const o = i * 4;
@@ -476,9 +495,11 @@ function buildGiantCubeSlots(opts: {
   ) => {
     for (let r = 0; r < N; r++) {
       for (let c = 0; c < N; c++) {
-        // Avoid duplicating 3D edges/corners between adjacent faces by trimming only interior shell
-        // indices on side/top/bottom faces while keeping +Z front face 100% full N×N!
-        if (faceIdx === 1 && (c === 0 || c === N - 1 || r === 0 || r === N - 1)) continue;
+        // Avoid duplicating 3D edges/corners between adjacent faces:
+        // f0 (+Z) and f1 (-Z) each own a full N×N face including all 4 of their edges & corners;
+        // f4 (+Y) and f5 (-Y) own z in [1..N-2] across all x in [0..N-1];
+        // f2 (+X) and f3 (-X) own interior y in [1..N-2], z in [1..N-2].
+        // Exact hollow shell total = 6N² - 12N + 8 with zero missing edges and zero overlap.
         if ((faceIdx === 2 || faceIdx === 3) && (r === 0 || r === N - 1 || c === 0 || c === N - 1)) continue;
         if ((faceIdx === 4 || faceIdx === 5) && (r === 0 || r === N - 1)) continue;
 
@@ -633,6 +654,10 @@ function createDiceMosaicRenderer(): LabRendererHandle {
   const dummy = new THREE.Object3D();
   const spinQ = new THREE.Quaternion();
   const spinEuler = new THREE.Euler();
+  const bgScratch = new THREE.Color();
+  const feltScratch = new THREE.Color();
+  const lerpDark = new THREE.Color('#000000');
+  const lerpLight = new THREE.Color('#ffffff');
 
   const uDarkBody = { value: new THREE.Color('#101319') };
   const uDarkPip = { value: new THREE.Color('#f8f6f1') };
@@ -979,24 +1004,29 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       if (scene) {
         const pal = DICE_PALETTES[activeTheme];
         const hasCustomBg = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
-        if (hasCustomBg) {
-          scene.background = new THREE.Color(config.sceneBgColor);
-          if (feltMesh) {
-            const c = new THREE.Color(config.sceneBgColor);
-            const lum = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
-            c.lerp(new THREE.Color(lum > 0.5 ? '#000000' : '#ffffff'), 0.1);
-            (feltMesh.material as THREE.MeshStandardMaterial).color.copy(c);
-          }
+        const bgTarget = hasCustomBg ? config.sceneBgColor : pal.bg;
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set(bgTarget);
         } else {
-          scene.background = new THREE.Color(pal.bg);
-    // Avoid overhead PMREM whiteout glare on flat tabletop mosaic_wall while keeping cube glossy!
-    scene.environmentIntensity = activeLayout === 'mosaic_wall' ? 0.18 : 0.68;
-    const hL = scene.getObjectByName('diceHemi') as THREE.HemisphereLight | undefined;
-    const kL = scene.getObjectByName('diceKey') as THREE.DirectionalLight | undefined;
-    if (hL) hL.intensity = activeLayout === 'mosaic_wall' ? 0.62 : 0.78;
-    if (kL) kL.intensity = activeLayout === 'mosaic_wall' ? 1.05 : 1.32;
-    if (renderer) renderer.toneMappingExposure = activeLayout === 'mosaic_wall' ? 0.90 : 0.98;
-          if (feltMesh) (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
+          bgScratch.set(bgTarget);
+          scene.background = bgScratch;
+        }
+        // Always sync lighting/exposure/envIntensity regardless of custom vs auto scene background
+        scene.environmentIntensity = activeLayout === 'mosaic_wall' ? 0.18 : 0.68;
+        const hL = scene.getObjectByName('diceHemi') as THREE.HemisphereLight | undefined;
+        const kL = scene.getObjectByName('diceKey') as THREE.DirectionalLight | undefined;
+        if (hL) hL.intensity = activeLayout === 'mosaic_wall' ? 0.62 : 0.78;
+        if (kL) kL.intensity = activeLayout === 'mosaic_wall' ? 1.05 : 1.32;
+        if (renderer) renderer.toneMappingExposure = activeLayout === 'mosaic_wall' ? 0.90 : 0.98;
+        if (feltMesh) {
+          if (hasCustomBg) {
+            feltScratch.set(config.sceneBgColor);
+            const lum = feltScratch.r * 0.299 + feltScratch.g * 0.587 + feltScratch.b * 0.114;
+            feltScratch.lerp(lum > 0.5 ? lerpDark : lerpLight, 0.1);
+            (feltMesh.material as THREE.MeshStandardMaterial).color.copy(feltScratch);
+          } else {
+            (feltMesh.material as THREE.MeshStandardMaterial).color.set(pal.felt);
+          }
         }
       }
 
@@ -1180,7 +1210,16 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       dieMesh = null;
       dieGeo = null;
       dieMat = null;
+      activeLayout = 'giant_cube';
+      activeTheme = 'dual_bw';
       slots = [];
+      gridCols = 0;
+      gridRows = 0;
+      cubeSpan = 5.4;
+      worldW = 10;
+      worldH = 10;
+      dieSize = 0.14;
+      lastClickBucket = -1;
       lastRenderedPreview = false;
       lastRenderedSettled = false;
     },

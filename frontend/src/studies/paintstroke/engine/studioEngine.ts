@@ -174,10 +174,12 @@ export class PaintStrokeStudioEngine {
   }
 
   public suspend(): void {
+    this.clearNoticeTimer();
     this.abortExportRequested = true;
     this.loadSeq++;
     silenceLiveAudio();
     this.previewPaintCache = null;
+    this.previewFinalCanvas = null;
     this.paintRenderer?.clearSnapshots();
     this.detachDisplayCanvas();
     closeLiveAudio();
@@ -210,11 +212,15 @@ export class PaintStrokeStudioEngine {
 
   private noticeTimerId: number | null = null;
 
-  public reportNotice(msg: string, isError = false): void {
+  private clearNoticeTimer(): void {
     if (this.noticeTimerId !== null) {
       window.clearTimeout(this.noticeTimerId);
       this.noticeTimerId = null;
     }
+  }
+
+  public reportNotice(msg: string, isError = false): void {
+    this.clearNoticeTimer();
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
     if (msg && !isError && !msg.startsWith('Cargando')) {
@@ -231,6 +237,7 @@ export class PaintStrokeStudioEngine {
 
   public clearSource(): void {
     if (this.exporting) return;
+    this.clearNoticeTimer();
     this.clearPreviewTimer();
     this.loadSeq++;
     this.sourceSeq++;
@@ -241,6 +248,7 @@ export class PaintStrokeStudioEngine {
     this.plan = null;
     this.paintRenderer = null;
     this.previewPaintCache = null;
+    this.previewFinalCanvas = null;
     this.customBgSeeds = [];
     this.imageName = '';
     this.hasGenerated = false;
@@ -361,6 +369,7 @@ export class PaintStrokeStudioEngine {
       copy.height = rendered.height;
       const copyCtx = copy.getContext('2d');
       if (copyCtx) copyCtx.drawImage(rendered, 0, 0);
+      r.clearSnapshots();
       this.previewPaintCache = { key: liveKey, canvas: copy };
       this.renderCurrentFrame();
     }, immediate ? 8 : 85);
@@ -781,6 +790,7 @@ export class PaintStrokeStudioEngine {
       detailLevel: this.config.detailLevel,
       paintSpeed: this.config.paintSpeed,
       stagePauseSec: this.config.stagePauseSec,
+      revealHoldSec: this.config.revealHoldSec,
     });
     if (!this.paintRenderer) {
       this.paintRenderer = new IncrementalPaintRenderer(
@@ -915,16 +925,19 @@ export class PaintStrokeStudioEngine {
     this.renderCurrentFrame();
     const fname = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
     this.displayCanvas.toBlob((blob) => {
-      if (blob) triggerBlobDownload(blob, fname);
+      if (!blob) {
+        this.reportNotice('No se pudo generar la imagen PNG.', true);
+        return;
+      }
+      triggerBlobDownload(blob, fname);
+      this.hasExportedCurrent = true;
+      this.reportNotice('Imagen PNG guardada en Descargas.', false);
     }, 'image/png');
     if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentFrame();
     }
-    this.hasExportedCurrent = true;
-    this.urlFeedback = 'Imagen PNG guardada en Descargas.';
-    this.urlFeedbackError = false;
     this.emit();
     return true;
   }
@@ -974,6 +987,7 @@ export class PaintStrokeStudioEngine {
         detailLevel: this.config.detailLevel,
         paintSpeed: this.config.paintSpeed,
         stagePauseSec: this.config.stagePauseSec,
+        revealHoldSec: this.config.revealHoldSec,
       });
       if (!this.paintRenderer) {
         this.paintRenderer = new IncrementalPaintRenderer(
@@ -997,6 +1011,10 @@ export class PaintStrokeStudioEngine {
       this.renderCurrentFrame();
     }
     if (!this.plan) return;
+    if (!this.scene3d || this.scene3d.isContextLost()) {
+      this.reportNotice('No se pudo exportar GIF porque el visor 3D perdió el contexto gráfico.', true);
+      return;
+    }
 
     const wasPlaying = this.playing;
     const prevTab = this.activeViewTab;
@@ -1026,6 +1044,9 @@ export class PaintStrokeStudioEngine {
         durationSec: gifDurationSec,
         canvas: off,
         renderFrame: (idx) => {
+          if (!this.scene3d || this.scene3d.isContextLost()) {
+            throw new Error('El visor 3D perdió el contexto gráfico durante la exportación GIF.');
+          }
           const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
           this.renderSimulationFrameTo(off, p * dur);
         },
@@ -1070,6 +1091,7 @@ export class PaintStrokeStudioEngine {
         detailLevel: this.config.detailLevel,
         paintSpeed: this.config.paintSpeed,
         stagePauseSec: this.config.stagePauseSec,
+        revealHoldSec: this.config.revealHoldSec,
       });
       if (!this.paintRenderer) {
         this.paintRenderer = new IncrementalPaintRenderer(
@@ -1404,7 +1426,9 @@ export class PaintStrokeStudioEngine {
   }
 
   private renderSimulationFrameTo(targetCanvas: HTMLCanvasElement, timeSec: number): void {
-    if (!this.scene3d || this.scene3d.isContextLost() || !this.plan || !this.paintRenderer) return;
+    if (!this.scene3d || this.scene3d.isContextLost() || !this.plan || !this.paintRenderer) {
+      throw new Error('El visor 3D perdió el contexto gráfico.');
+    }
     const ev = evaluatePaintTimelineAt(
       this.plan,
       timeSec,

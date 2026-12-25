@@ -261,6 +261,7 @@ export class FourierStudioEngine {
 
   /** Pauses RAF/audio/active exports and detaches canvas cleanly when switching away without losing loaded session. */
   suspend(): void {
+    this.clearNoticeTimer();
     if (this.previewStageTimer !== null) {
       window.clearTimeout(this.previewStageTimer);
       this.previewStageTimer = null;
@@ -328,6 +329,9 @@ export class FourierStudioEngine {
   }
 
   unmount(): void {
+    this.clearNoticeTimer();
+    window.removeEventListener('pagehide', this.onPageHideBound);
+    window.removeEventListener('beforeunload', this.onPageHideBound);
     if (this.previewStageTimer !== null) {
       window.clearTimeout(this.previewStageTimer);
       this.previewStageTimer = null;
@@ -350,7 +354,7 @@ export class FourierStudioEngine {
         }
       }
       try {
-        rec.stream.getTracks().forEach((t) => t.stop());
+        rec.stream?.getTracks().forEach((t) => t.stop());
       } catch {
         // ignore
       }
@@ -1043,7 +1047,11 @@ export class FourierStudioEngine {
     this.emitSnapshot();
     if (this.hasGenerated && this.source && this.activeViewTab !== 'waves') {
       const keepTab = this.activeViewTab;
-      void this.generateSimulation(false).then(() => {
+      const mySrc = this.sourceSeq;
+      const genPromise = this.generateSimulation(false);
+      const myGen = this.generateSeq;
+      void genPromise.then(() => {
+        if (myGen !== this.generateSeq || mySrc !== this.sourceSeq) return;
         if (keepTab !== 'simulation') {
           this.setViewTab(keepTab);
         }
@@ -1101,11 +1109,15 @@ export class FourierStudioEngine {
 
   private noticeTimerId: number | null = null;
 
-  reportNotice(msg: string, isError = false): void {
+  private clearNoticeTimer(): void {
     if (this.noticeTimerId !== null) {
       window.clearTimeout(this.noticeTimerId);
       this.noticeTimerId = null;
     }
+  }
+
+  reportNotice(msg: string, isError = false): void {
+    this.clearNoticeTimer();
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
     if (msg && !isError && !msg.startsWith('Cargando')) {
@@ -1348,7 +1360,14 @@ export class FourierStudioEngine {
   }
 
   handleCanvasClick(clientX: number, clientY: number): void {
-    if (!this.source || this.activeViewTab !== 'mask' || !this.lastMaskViewLayout || this.isRecording || !this.liveCanvas) {
+    if (
+      !this.source ||
+      this.activeViewTab !== 'mask' ||
+      !this.lastMaskViewLayout ||
+      this.isRecording ||
+      this.isGenerating ||
+      !this.liveCanvas
+    ) {
       return;
     }
     const rect = this.liveCanvas.getBoundingClientRect();
@@ -1388,7 +1407,7 @@ export class FourierStudioEngine {
   }
 
   undoLastBgSeed(): void {
-    if (this.customBgSeeds.length === 0) return;
+    if (this.isGenerating || this.isRecording || this.customBgSeeds.length === 0) return;
     this.customBgSeeds.pop();
     this.lastImgSignature = '';
     if (this.hasGenerated) {
@@ -1400,7 +1419,7 @@ export class FourierStudioEngine {
   }
 
   clearAllBgSeeds(): void {
-    if (this.customBgSeeds.length === 0) return;
+    if (this.isGenerating || this.isRecording || this.customBgSeeds.length === 0) return;
     this.customBgSeeds = [];
     this.lastImgSignature = '';
     if (this.hasGenerated) {
@@ -1433,6 +1452,7 @@ export class FourierStudioEngine {
 
     try {
       await new Promise((r) => window.setTimeout(r, 12));
+      if (myGen !== this.generateSeq) return;
       const ext = await this.ensureExtractionAndMaskPreview(forceExtract);
       if (!ext || myGen !== this.generateSeq) return;
 
@@ -1763,6 +1783,37 @@ export class FourierStudioEngine {
           fallbackArms: this.finalArms,
           energyPct: this.parsevalEnergyPct,
         });
+        target = off;
+      }
+    }
+
+    if (!target && (this.activeViewTab === 'mask' || this.activeViewTab === 'original') && this.source) {
+      const off = document.createElement('canvas');
+      off.width = exportW;
+      off.height = exportH;
+      const offCtx = off.getContext('2d');
+      if (offCtx) {
+        renderSourcePreviewTab(
+          offCtx,
+          exportW,
+          exportH,
+          exportW,
+          exportH,
+          1,
+          this.activeViewTab,
+          this.compareOriginal,
+          this.source.canvas,
+          this.cachedExtraction,
+          this.config.canvasBg,
+          this.config.revealMode,
+          this.config.showFormula,
+          this.config.renderMode,
+          this.getActiveStrokeColorPref(),
+          this.config.fillAlpha / 100,
+          this.config.strokeWidth / 10,
+          this.previewStage,
+          this.config.bridgeStyle,
+        );
         target = off;
       }
     }

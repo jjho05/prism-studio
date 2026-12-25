@@ -223,6 +223,15 @@ function scheduleDominoClack(
   src.connect(bp);
   bp.connect(nEnv);
   nEnv.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      bp.disconnect();
+      nEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   const off = Math.abs(Math.sin(pitchJitter * 91.7)) * Math.max(0.02, noiseBuf.duration - 0.03);
   src.start(when, off, 0.016);
 
@@ -237,6 +246,14 @@ function scheduleDominoClack(
   bodyEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.025);
   bodyOsc.connect(bodyEnv);
   bodyEnv.connect(ctx.destination);
+  bodyOsc.onended = () => {
+    try {
+      bodyOsc.disconnect();
+      bodyEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   bodyOsc.start(when);
   bodyOsc.stop(when + 0.03);
 
@@ -252,6 +269,14 @@ function scheduleDominoClack(
     wEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.026);
     wOsc.connect(wEnv);
     wEnv.connect(ctx.destination);
+    wOsc.onended = () => {
+      try {
+        wOsc.disconnect();
+        wEnv.disconnect();
+      } catch {
+        // ignore
+      }
+    };
     wOsc.start(when);
     wOsc.stop(when + 0.03);
   }
@@ -284,10 +309,9 @@ async function renderOfflineDominoAudio(opts: {
     }
   });
 
-  // Accelerating splitter + roaring full-field cascade (cap total nodes cleanly for long 90s exports!)
+  // Accelerating splitter + roaring full-field cascade through the entire active duration (incl. 90s exports)
   let idx = 0;
-  const maxWaveNodes = 1600;
-  for (let t = maxStarterT * activeDur; t < activeDur - 0.06 && idx < maxWaveNodes; ) {
+  for (let t = maxStarterT * activeDur; t < activeDur - 0.06; ) {
     const p = t / activeDur;
     const isSplit = opts.isFan && p < 0.268;
     const fieldU = Math.max(0, Math.min(1, (p - (opts.isFan ? 0.26 : 0.175)) / 0.72));
@@ -297,7 +321,7 @@ async function renderOfflineDominoAudio(opts: {
     const jit = 0.82 + (((idx * 53 + 11) % 29) / 29) * 0.42;
     const amp = vol * (isSplit ? 0.095 : 0.072);
     scheduleDominoClack(ctx, noiseBuf, t, amp, jit, isSplit ? 0.55 : 0.28);
-    t += (1 / rate) * (0.72 + (((idx * 17) % 11) / 11) * 0.56);
+    t += Math.max(0.025, (1 / rate) * (0.72 + (((idx * 17) % 11) / 11) * 0.56));
     idx++;
   }
 
@@ -352,10 +376,21 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let lastClackBucket = -1;
   let lastStarterIdx = -1;
   let lastObservedAudioTime = -1;
+  let lastRenderedPreview = false;
+  let lastRenderedSettled = false;
 
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';
   const colorTmp = new THREE.Color();
+  const bgScratch = new THREE.Color();
+  const act2EndPosScratch = new THREE.Vector3();
+  const act2EndLookScratch = new THREE.Vector3();
+  const a1PosScratch = new THREE.Vector3();
+  const a1LookScratch = new THREE.Vector3();
+  const finalPosScratch = new THREE.Vector3();
+  const finalLookScratch = new THREE.Vector3();
+  const camPosScratch = new THREE.Vector3();
+  const lookAtScratch = new THREE.Vector3();
 
   const updateCameraAndFogBounds = (finalDist: number) => {
     if (camera) {
@@ -704,6 +739,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
     dominoMesh.castShadow = total <= 20500;
     dominoMesh.receiveShadow = true;
     scene.add(dominoMesh);
+    lastRenderedPreview = false;
+    lastRenderedSettled = false;
   };
 
   const hexToRgb01 = (hex: string): [number, number, number] => {
@@ -756,6 +793,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const tCtx = tmp.getContext('2d', { willReadFrequently: true })!;
       tCtx.drawImage(ctx.processed.preparedCanvas, 0, 0, cols, rows);
       const data = tCtx.getImageData(0, 0, cols, rows).data;
+      tmp.width = 0;
+      tmp.height = 0;
 
       const colorMode = (params.colorMode as DominoColorMode) || 'full_color';
       const wave = (params.wave as DominoWave) || 'fan_cascade';
@@ -1095,7 +1134,12 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         const hasCustomBg = Boolean(config.sceneBgColor && config.sceneBgColor !== 'auto');
         const bgHex = hasCustomBg ? config.sceneBgColor : spec.bg;
         const fogHex = hasCustomBg ? config.sceneBgColor : spec.fog;
-        scene.background = new THREE.Color(bgHex);
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set(bgHex);
+        } else {
+          bgScratch.set(bgHex);
+          scene.background = bgScratch;
+        }
         if (scene.fog instanceof THREE.Fog) {
           scene.fog.color.set(fogHex);
         }
@@ -1116,16 +1160,23 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      uActiveProg.value = isPreview ? 10.0 : rawP;
-      let fallenCount = 0;
+      const allSettledNow = isPreview || rawP >= 0.995;
+      uActiveProg.value = allSettledNow ? 10.0 : rawP;
+      let fallenCount = allSettledNow ? instances.length : 0;
 
-      if (dominoMesh) {
+      // Skip redundant CPU matrix uploads when static preview or final hold is already rendered
+      if (dominoMesh && !((isPreview && lastRenderedPreview) || (allSettledNow && lastRenderedSettled))) {
         if (tiltScratch.length !== instances.length) {
           tiltScratch = new Float32Array(instances.length);
         }
+        fallenCount = 0;
         for (let i = 0; i < instances.length; i++) {
           const it = instances[i];
-          const local = isPreview ? 1 : Math.max(0, Math.min(1, (rawP - it.trigger) / it.fallDur));
+          if (allSettledNow) {
+            tiltScratch[i] = it.restTilt;
+            continue;
+          }
+          const local = Math.max(0, Math.min(1, (rawP - it.trigger) / it.fallDur));
 
           // Authentic gravity-accelerated tipping curve:
           // starter hits neighbor at local = 0.50 (~22.5°), then exact rigid-body contact clamp prevents clipping!
@@ -1140,7 +1191,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             if (it.kind === 'starter') {
               tilt = it.restTilt;
             } else {
-              const since = isPreview ? 9 : rawP - it.trigger - it.fallDur;
+              const since = rawP - it.trigger - it.fallDur;
               const bounce = Math.exp(-since * 110) * Math.sin(since * 260) * 0.028;
               tilt = it.restTilt + bounce;
             }
@@ -1150,7 +1201,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
         // Exact back-to-front rigid-body contact constraint on starter chains:
         // H * sin(theta - phi) + T = d * cos(phi) -> zero interpenetration, textbook shingled cascade!
-        if (!isPreview) {
+        if (!allSettledNow) {
           for (let c = 0; c < starterChains.length; c++) {
             const ch = starterChains[c];
             for (let k = ch.indices.length - 2; k >= 0; k--) {
@@ -1180,6 +1231,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           dominoMesh.setMatrixAt(i, dummy.matrix);
         }
         dominoMesh.instanceMatrix.needsUpdate = true;
+        lastRenderedPreview = isPreview;
+        lastRenderedSettled = allSettledNow;
       }
 
       // ─── C¹-Continuous 3-Act Drone Choreography (ZERO jumps between acts!) ───
@@ -1220,43 +1273,39 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const act1End = activeWave === 'fan_cascade' ? 0.168 : 0.175;
       const act2End = activeWave === 'fan_cascade' ? 0.268 : 0.270;
 
-      const evalAct1 = (tProg: number) => {
+      const evalAct1 = (tProg: number, outPos: THREE.Vector3, outLook: THREE.Vector3) => {
         const tip = sampleStarterByTime(tProg);
         const u = Math.max(0, Math.min(1, tProg / act1End));
         if (activeWave === 'fan_cascade') {
           // Macro close-up locked right onto the falling domino tip -> gently widens into the pyramid!
-          return {
-            pos: new THREE.Vector3(
-              tip.x + THREE.MathUtils.lerp(1.25, 2.2, u * u),
-              THREE.MathUtils.lerp(1.38, 2.35, u * u),
-              tip.z + THREE.MathUtils.lerp(1.55, 1.95, u * u),
-            ),
-            look: new THREE.Vector3(
-              tip.x,
-              0.20,
-              tip.z - THREE.MathUtils.lerp(0.10, -0.15, u),
-            ),
-          };
+          outPos.set(
+            tip.x + THREE.MathUtils.lerp(1.25, 2.2, u * u),
+            THREE.MathUtils.lerp(1.38, 2.35, u * u),
+            tip.z + THREE.MathUtils.lerp(1.55, 1.95, u * u),
+          );
+          outLook.set(
+            tip.x,
+            0.20,
+            tip.z - THREE.MathUtils.lerp(0.10, -0.15, u),
+          );
+          return;
         }
         if (activeWave === 'double_split') {
-          return {
-            pos: new THREE.Vector3(
-              tip.x + THREE.MathUtils.lerp(1.35, 1.85, u),
-              THREE.MathUtils.lerp(1.55, 2.95, u * u),
-              tip.z + THREE.MathUtils.lerp(1.95, 2.45, u),
-            ),
-            look: new THREE.Vector3(tip.x, 0.20, tip.z),
-          };
+          outPos.set(
+            tip.x + THREE.MathUtils.lerp(1.35, 1.85, u),
+            THREE.MathUtils.lerp(1.55, 2.95, u * u),
+            tip.z + THREE.MathUtils.lerp(1.95, 2.45, u),
+          );
+          outLook.set(tip.x, 0.20, tip.z);
+          return;
         }
         // s_snake, spiral_in, diagonal, radial: locked tightly onto the active corner starter tip
-        return {
-          pos: new THREE.Vector3(
-            tip.x + THREE.MathUtils.lerp(1.25, 1.75, u),
-            THREE.MathUtils.lerp(1.42, 2.45, u * u),
-            tip.z + THREE.MathUtils.lerp(1.60, 1.95, u),
-          ),
-          look: new THREE.Vector3(tip.x, 0.20, tip.z - 0.12),
-        };
+        outPos.set(
+          tip.x + THREE.MathUtils.lerp(1.25, 1.75, u),
+          THREE.MathUtils.lerp(1.42, 2.45, u * u),
+          tip.z + THREE.MathUtils.lerp(1.60, 1.95, u),
+        );
+        outLook.set(tip.x, 0.20, tip.z - 0.12);
       };
 
       const act2Y =
@@ -1267,37 +1316,34 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         activeWave === 's_snake'
           ? Math.max(4.5, worldD * 0.36)
           : Math.max(5.5, worldD * 0.44);
-      const act2EndPos = new THREE.Vector3(
+      act2EndPosScratch.set(
         activeWave === 'double_split' || activeWave === 's_snake' ? 0 : activeWave === 'spiral_in' ? 2.4 : 2.8,
         act2Y,
         act2Z,
       );
-      const act2EndLook = new THREE.Vector3(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.06 : 0);
-
-      let camPos: THREE.Vector3;
-      let lookAt: THREE.Vector3;
+      act2EndLookScratch.set(0, 0.05, activeWave === 'fan_cascade' ? -worldD * 0.06 : 0);
 
       if (isPreview) {
-        camPos = new THREE.Vector3(0, finalDist, 0.01);
-        lookAt = new THREE.Vector3(0, 0.02, 0);
+        camPosScratch.set(0, finalDist, 0.01);
+        lookAtScratch.set(0, 0.02, 0);
       } else if (rawP < act1End) {
-        const a1 = evalAct1(rawP);
-        camPos = a1.pos;
-        lookAt = a1.look;
+        evalAct1(rawP, camPosScratch, lookAtScratch);
       } else if (rawP < act2End) {
-        const a1End = evalAct1(act1End);
+        evalAct1(act1End, a1PosScratch, a1LookScratch);
         const e = smooth((rawP - act1End) / (act2End - act1End));
-        camPos = a1End.pos.clone().lerp(act2EndPos, e);
-        lookAt = a1End.look.clone().lerp(act2EndLook, e);
+        camPosScratch.copy(a1PosScratch).lerp(act2EndPosScratch, e);
+        lookAtScratch.copy(a1LookScratch).lerp(act2EndLookScratch, e);
       } else {
         const span = Math.max(0.1, 0.95 - act2End);
         const e = 1 - Math.pow(1 - Math.min(1, (rawP - act2End) / span), 2.15);
-        camPos = act2EndPos.clone().lerp(new THREE.Vector3(0, finalDist * 0.99, 0.08), e);
-        lookAt = act2EndLook.clone().lerp(new THREE.Vector3(0, 0.0, 0.0), e);
+        finalPosScratch.set(0, finalDist * 0.99, 0.08);
+        finalLookScratch.set(0, 0.0, 0.0);
+        camPosScratch.copy(act2EndPosScratch).lerp(finalPosScratch, e);
+        lookAtScratch.copy(act2EndLookScratch).lerp(finalLookScratch, e);
       }
 
-      camera!.position.copy(camPos);
-      camera!.lookAt(lookAt);
+      camera!.position.copy(camPosScratch);
+      camera!.lookAt(lookAtScratch);
       renderer!.render(scene!, camera!);
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
@@ -1417,7 +1463,11 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       starterChains = [];
       tiltScratch = new Float32Array(0);
       curFloor = null;
+      lastClackBucket = -1;
+      lastStarterIdx = -1;
       lastObservedAudioTime = -1;
+      lastRenderedPreview = false;
+      lastRenderedSettled = false;
     },
   };
 }

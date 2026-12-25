@@ -16,6 +16,30 @@ let thumbProc: AsciiEffectProcessor | null = null;
 let thumbSourceRef: HTMLCanvasElement | null = null;
 let thumbSourceKey = '';
 let fallbackSampleCanvas: HTMLCanvasElement | null = null;
+let activeRendererCount = 0;
+
+function disposeAsciiThumbResources(): void {
+  if (thumbProc) {
+    thumbProc.dispose();
+    thumbProc = null;
+  }
+  thumbSourceRef = null;
+  thumbSourceKey = '';
+  if (fallbackSampleCanvas) {
+    fallbackSampleCanvas.width = 0;
+    fallbackSampleCanvas.height = 0;
+    fallbackSampleCanvas = null;
+  }
+}
+
+function finiteOr(val: unknown, fallback: number, min: number, max: number): number {
+  if (val === null || val === undefined || (typeof val === 'string' && val.trim() === '')) {
+    return fallback;
+  }
+  const n = Number(val);
+  const safe = Number.isFinite(n) ? n : fallback;
+  return safe < min ? min : safe > max ? max : safe;
+}
 
 function getFallbackThumbSource(): HTMLCanvasElement {
   if (fallbackSampleCanvas) return fallbackSampleCanvas;
@@ -97,19 +121,19 @@ function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
     effect: String(raw.effect || 'characters'),
     colorMode: (raw.colorMode as AsciiColorMode) || 'matrix_green',
     revealMode: (raw.revealMode as AsciiRevealMode) || 'rain_lock',
-    cols: Number(raw.cols ?? 84),
-    strength: Number(raw.strength ?? 1.0),
-    contrast: Number(raw.contrast ?? 1.24),
-    saturation: Number(raw.saturation ?? 1.15),
-    brightness: Number(raw.brightness ?? 0.0),
+    cols: finiteOr(raw.cols, 84, 28, 132),
+    strength: finiteOr(raw.strength, 1.0, 0.2, 1.6),
+    contrast: finiteOr(raw.contrast, 1.24, 0.6, 2.0),
+    saturation: finiteOr(raw.saturation, 1.15, 0.0, 2.0),
+    brightness: finiteOr(raw.brightness, 0.0, -0.35, 0.35),
     invert: Boolean(raw.invert ?? false),
     ditherMethod: (raw.ditherMethod as DitherMethod) || 'error_diffusion',
-    fxScanlines: Number(raw.fxScanlines ?? 0.0),
-    fxRgbSplit: Number(raw.fxRgbSplit ?? 0),
-    fxBloom: Number(raw.fxBloom ?? 0.14),
-    fxGrain: Number(raw.fxGrain ?? 0),
-    fxGlitch: Number(raw.fxGlitch ?? 0),
-    fxVignette: Number(raw.fxVignette ?? 0.32),
+    fxScanlines: finiteOr(raw.fxScanlines, 0.0, 0, 1),
+    fxRgbSplit: finiteOr(raw.fxRgbSplit, 0, 0, 18),
+    fxBloom: finiteOr(raw.fxBloom, 0.14, 0, 1),
+    fxGrain: finiteOr(raw.fxGrain, 0, 0, 1),
+    fxGlitch: finiteOr(raw.fxGlitch, 0, 0, 1),
+    fxVignette: finiteOr(raw.fxVignette, 0.32, 0, 1),
     fxCurvature: Boolean(raw.fxCurvature ?? false),
     directFrame: String(raw.canvasMode || 'direct') !== 'reel',
     charSet: String(raw.charSet || 'auto'),
@@ -122,6 +146,7 @@ function createAsciiRenderer(): LabRendererHandle {
   const processor = new AsciiEffectProcessor();
   let hasSource = false;
   let lastTickBucket = -1;
+  activeRendererCount++;
 
   return {
     getBaseDurationSec: (params, holdSec) => Math.max(8, Math.min(60, Number(params.activeDuration ?? 18))) + holdSec,
@@ -187,9 +212,12 @@ function createAsciiRenderer(): LabRendererHandle {
     shouldSuppressOverlay: (params) => String(params.canvasMode || 'direct') !== 'reel',
     getDirectAspect: (params) =>
       hasSource && String(params.canvasMode || 'direct') !== 'reel' ? processor.getSourceAspect() : null,
-    exportExtra: (id, params) => {
+    exportExtra: (id, params, sceneBgColor) => {
       if (!hasSource) return null;
       const rp = readRenderParams(params);
+      if (sceneBgColor && sceneBgColor !== 'auto') {
+        rp.bgOverrideHex = sceneBgColor;
+      }
       const grid = processor.ensureExportGrid(rp);
       const base = {
         effect: rp.effect,
@@ -224,6 +252,10 @@ function createAsciiRenderer(): LabRendererHandle {
     dispose: () => {
       hasSource = false;
       processor.dispose();
+      activeRendererCount = Math.max(0, activeRendererCount - 1);
+      if (activeRendererCount === 0) {
+        disposeAsciiThumbResources();
+      }
     },
   };
 }

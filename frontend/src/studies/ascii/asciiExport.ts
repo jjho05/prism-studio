@@ -70,6 +70,7 @@ export function buildAsciiHtmlDocument(
     colorMode: AsciiColorMode;
     bgOverrideHex?: string;
     title?: string;
+    lang?: 'es' | 'en';
   },
 ): string {
   const pal = ASCII_PALETTES[opts.colorMode] || ASCII_PALETTES.matrix_green;
@@ -97,8 +98,9 @@ export function buildAsciiHtmlDocument(
 
   const fg = opts.colorMode === 'true_color' ? '#fff' : pal.glow;
   const title = escapeHtml(opts.title || 'Prism Studio · MatrixASCII');
+  const docLang = opts.lang === 'es' ? 'es' : 'en';
   return `<!doctype html>
-<html lang="es">
+<html lang="${docLang}">
 <head>
 <meta charset="utf-8" />
 <title>${title}</title>

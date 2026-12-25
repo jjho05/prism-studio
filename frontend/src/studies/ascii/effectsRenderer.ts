@@ -201,8 +201,10 @@ export class AsciiEffectProcessor {
   private fxCtx: CanvasRenderingContext2D;
   private rgbCanvas: HTMLCanvasElement | null = null;
   private rgbCtx: CanvasRenderingContext2D | null = null;
+  private rgbDstImg: ImageData | null = null;
   private bakedEffectCanvas: HTMLCanvasElement;
   private bakedKey = '';
+  private gridKey = '';
 
   private srcW = 320;
   private srcH = 320;
@@ -223,7 +225,7 @@ export class AsciiEffectProcessor {
     this.bloomCanvas = document.createElement('canvas');
     this.bloomCtx = this.bloomCanvas.getContext('2d')!;
     this.fxCanvas = document.createElement('canvas');
-    this.fxCtx = this.fxCanvas.getContext('2d')!;
+    this.fxCtx = this.fxCanvas.getContext('2d', { willReadFrequently: true })!;
     this.bakedEffectCanvas = document.createElement('canvas');
   }
 
@@ -244,9 +246,46 @@ export class AsciiEffectProcessor {
     };
   }
 
+  private getGridToneKey(p: AsciiRenderParams): string {
+    return `${p.contrast.toFixed(2)}|${p.brightness.toFixed(2)}|${p.saturation.toFixed(2)}|${p.invert ? 1 : 0}|${p.colorMode}|${p.cols}|${p.effect}|${p.retroPalette || 'auto'}|${p.ditherMethod}|${this.cols}x${this.rows}|${this.srcW}x${this.srcH}`;
+  }
+
+  private computeTonedSource(p: AsciiRenderParams): { tonedPixels: Uint8ClampedArray; tonedLum: Float32Array } {
+    const tonedPixels = new Uint8ClampedArray(this.srcPixels.length);
+    const tonedLum = new Float32Array(this.srcW * this.srcH);
+    for (let i = 0; i < this.srcW * this.srcH; i++) {
+      const o = i * 4;
+      const [r, g, b] = applyTone(this.srcPixels[o], this.srcPixels[o + 1], this.srcPixels[o + 2], p);
+      tonedPixels[o] = r;
+      tonedPixels[o + 1] = g;
+      tonedPixels[o + 2] = b;
+      tonedPixels[o + 3] = 255;
+      tonedLum[i] = luma(r, g, b) / 255;
+    }
+
+    // Update quick cell lookup for reveal animations & text/HTML/SVG exports
+    const gN = this.cols * this.rows;
+    this.cellLum = new Float32Array(gN);
+    this.bakedRgb = new Uint8Array(gN * 3);
+    for (let r = 0; r < this.rows; r++) {
+      const sy = Math.min(this.srcH - 1, Math.floor((r + 0.5) * this.srcH / this.rows));
+      for (let c = 0; c < this.cols; c++) {
+        const sx = Math.min(this.srcW - 1, Math.floor((c + 0.5) * this.srcW / this.cols));
+        const si = (sy * this.srcW + sx) * 4;
+        const ci = r * this.cols + c;
+        this.bakedRgb[ci * 3] = tonedPixels[si];
+        this.bakedRgb[ci * 3 + 1] = tonedPixels[si + 1];
+        this.bakedRgb[ci * 3 + 2] = tonedPixels[si + 2];
+        this.cellLum[ci] = tonedLum[sy * this.srcW + sx];
+      }
+    }
+    this.gridKey = this.getGridToneKey(p);
+    return { tonedPixels, tonedLum };
+  }
+
   public ensureExportGrid(p: AsciiRenderParams): { cols: number; rows: number; cellLum: Float32Array; cellRgb: Uint8Array } {
-    if (this.cellLum.length === 0 || !this.bakedKey) {
-      this.ensureBaked(p, Math.max(320, this.srcW), Math.max(320, this.srcH));
+    if (this.srcPixels.length > 0 && (this.cellLum.length === 0 || this.gridKey !== this.getGridToneKey(p))) {
+      this.computeTonedSource(p);
     }
     return this.getTextGrid();
   }
@@ -294,6 +333,7 @@ export class AsciiEffectProcessor {
       this.colDelay[c] = (x / 4294967296) * 0.28;
     }
     this.bakedKey = '';
+    this.gridKey = '';
   }
 
   private getParamKey(p: AsciiRenderParams): string {
@@ -303,7 +343,6 @@ export class AsciiEffectProcessor {
   private ensureBaked(p: AsciiRenderParams, targetW: number, targetH: number): void {
     const key = `${this.getParamKey(p)}|${targetW}x${targetH}`;
     if (this.bakedKey === key) return;
-    this.bakedKey = key;
 
     this.bakedEffectCanvas.width = targetW;
     this.bakedEffectCanvas.height = targetH;
@@ -316,35 +355,8 @@ export class AsciiEffectProcessor {
     const eff = p.effect;
     const strength = Math.max(0.2, Math.min(1.6, p.strength));
 
-    // Pre-build tone-adjusted source copy at srcW x srcH
-    const tonedPixels = new Uint8ClampedArray(this.srcPixels.length);
-    const tonedLum = new Float32Array(this.srcW * this.srcH);
-    for (let i = 0; i < this.srcW * this.srcH; i++) {
-      const o = i * 4;
-      const [r, g, b] = applyTone(this.srcPixels[o], this.srcPixels[o + 1], this.srcPixels[o + 2], p);
-      tonedPixels[o] = r;
-      tonedPixels[o + 1] = g;
-      tonedPixels[o + 2] = b;
-      tonedPixels[o + 3] = 255;
-      tonedLum[i] = luma(r, g, b) / 255;
-    }
-
-    // Update quick cell lookup for reveal animations
-    const gN = this.cols * this.rows;
-    this.cellLum = new Float32Array(gN);
-    this.bakedRgb = new Uint8Array(gN * 3);
-    for (let r = 0; r < this.rows; r++) {
-      const sy = Math.min(this.srcH - 1, Math.floor((r + 0.5) * this.srcH / this.rows));
-      for (let c = 0; c < this.cols; c++) {
-        const sx = Math.min(this.srcW - 1, Math.floor((c + 0.5) * this.srcW / this.cols));
-        const si = (sy * this.srcW + sx) * 4;
-        const ci = r * this.cols + c;
-        this.bakedRgb[ci * 3] = tonedPixels[si];
-        this.bakedRgb[ci * 3 + 1] = tonedPixels[si + 1];
-        this.bakedRgb[ci * 3 + 2] = tonedPixels[si + 2];
-        this.cellLum[ci] = tonedLum[sy * this.srcW + sx];
-      }
-    }
+    // Pre-build tone-adjusted source copy at srcW x srcH & refresh export grid
+    const { tonedPixels, tonedLum } = this.computeTonedSource(p);
 
     // Group 1: Vector / Glyph effects drawn razor-sharp at full targetW x targetH
     if (
@@ -360,26 +372,23 @@ export class AsciiEffectProcessor {
       eff === 'lattice' || eff === 'schematic' || eff === 'disco' || eff === 'topography'
     ) {
       this.renderVectorStyle(ctx, targetW, targetH, eff, p, tonedPixels, tonedLum, strength);
-      return;
-    }
-
-    // Group 2: Multi-panel / composite effects (Warhol, Droste, Kaleidoscope, Blueprint, Neon Grid, Beacon)
-    if (
+    } else if (
+      // Group 2: Multi-panel / composite effects (Warhol, Droste, Kaleidoscope, Blueprint, Neon Grid, Beacon)
       eff === 'warhol' || eff === 'droste' || eff === 'blueprint' ||
       eff === 'neon_grid' || eff === 'beacon' || eff === 'dreamdust' || eff === 'light_wind'
     ) {
       this.renderCompositeStyle(ctx, targetW, targetH, eff, p, tonedPixels, tonedLum, strength);
-      return;
+    } else {
+      // Group 3: Per-pixel image processing effects (Distort, Blur, Glitch, Print, Glass, Material, Color)
+      this.workCanvas.width = this.srcW;
+      this.workCanvas.height = this.srcH;
+      const outImg = this.workCtx.createImageData(this.srcW, this.srcH);
+      this.renderPixelStyle(outImg.data, this.srcW, this.srcH, eff, p, tonedPixels, tonedLum, strength);
+      this.workCtx.putImageData(outImg, 0, 0);
+      ctx.imageSmoothingEnabled = eff !== 'digital_distortion' && eff !== 'glass_pixel';
+      ctx.drawImage(this.workCanvas, 0, 0, targetW, targetH);
     }
-
-    // Group 3: Per-pixel image processing effects (Distort, Blur, Glitch, Print, Glass, Material, Color)
-    this.workCanvas.width = this.srcW;
-    this.workCanvas.height = this.srcH;
-    const outImg = this.workCtx.createImageData(this.srcW, this.srcH);
-    this.renderPixelStyle(outImg.data, this.srcW, this.srcH, eff, p, tonedPixels, tonedLum, strength);
-    this.workCtx.putImageData(outImg, 0, 0);
-    ctx.imageSmoothingEnabled = eff !== 'digital_distortion' && eff !== 'glass_pixel';
-    ctx.drawImage(this.workCanvas, 0, 0, targetW, targetH);
+    this.bakedKey = key;
   }
 
   private renderVectorStyle(
@@ -1135,8 +1144,6 @@ export class AsciiEffectProcessor {
       for (let k = 0; k < 5; k++) {
         const rw = w * scale;
         const rh = h * scale;
-        const ox = (w - rw) * 0.5;
-        const oy = (h - rh) * 0.5;
         ctx.save();
         ctx.translate(w * 0.5, h * 0.5);
         ctx.rotate((k + 1) * 0.055 * strength);
@@ -1146,7 +1153,6 @@ export class AsciiEffectProcessor {
         ctx.strokeRect(-rw * 0.5, -rh * 0.5, rw, rh);
         ctx.restore();
         scale *= 0.68;
-        void ox; void oy;
       }
       return;
     }
@@ -1248,33 +1254,32 @@ export class AsciiEffectProcessor {
         p.retroPalette && p.retroPalette !== 'auto'
           ? ASCII_RETRO_PALETTES.find((rp) => rp.id === p.retroPalette)?.colors
           : null;
+      const bgRgb: [number, number, number] | null =
+        p.bgOverrideHex && /^#[0-9a-f]{6}$/i.test(p.bgOverrideHex.trim())
+          ? [
+              parseInt(p.bgOverrideHex.trim().slice(1, 3), 16),
+              parseInt(p.bgOverrideHex.trim().slice(3, 5), 16),
+              parseInt(p.bgOverrideHex.trim().slice(5, 7), 16),
+            ]
+          : null;
       const pal: Array<[number, number, number]> =
         retro && retro.length >= 2
           ? retro.map((c) => [c[0], c[1], c[2]])
-          : p.bgOverrideHex && /^#[0-9a-f]{6}$/i.test(p.bgOverrideHex)
+          : p.colorMode === 'true_color'
             ? [
-                [
-                  parseInt(p.bgOverrideHex.slice(1, 3), 16),
-                  parseInt(p.bgOverrideHex.slice(3, 5), 16),
-                  parseInt(p.bgOverrideHex.slice(5, 7), 16),
-                ],
+                bgRgb ?? [14, 18, 28],
                 [236, 240, 246],
+                [225, 29, 72],
+                [245, 158, 11],
+                [16, 185, 129],
+                [37, 99, 235],
               ]
-            : p.colorMode === 'true_color'
-        ? [
-            [14, 18, 28],
-            [236, 240, 246],
-            [225, 29, 72],
-            [245, 158, 11],
-            [16, 185, 129],
-            [37, 99, 235],
-          ]
-        : [
-            [6, 8, 12],
-            ASCII_PALETTES[p.colorMode].secondary,
-            ASCII_PALETTES[p.colorMode].base,
-            [248, 250, 252],
-          ];
+            : [
+                bgRgb ?? [6, 8, 12],
+                ASCII_PALETTES[p.colorMode].secondary,
+                ASCII_PALETTES[p.colorMode].base,
+                [248, 250, 252],
+              ];
       const q = quantizeRgbPalette({
         rgb,
         width: w,
@@ -1327,8 +1332,8 @@ export class AsciiEffectProcessor {
       const cells = eff === 'crystallize' ? Math.max(150, Math.min(340, Math.round(p.cols * 3.1))) : 68;
       const seeds: Array<[number, number, number, number, number]> = [];
       for (let i = 0; i < cells; i++) {
-        const sx = Math.floor(hash2(i * 3.1, 7.7) * w);
-        const sy = Math.floor(hash2(i * 5.7, 2.3) * h);
+        const sx = Math.max(0, Math.min(w - 1, Math.floor(hash2(i * 3.1, 7.7) * w)));
+        const sy = Math.max(0, Math.min(h - 1, Math.floor(hash2(i * 5.7, 2.3) * h)));
         const o = (sy * w + sx) * 4;
         seeds.push([sx, sy, tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]]);
       }
@@ -1488,9 +1493,9 @@ export class AsciiEffectProcessor {
             }
           } else if (eff === 'tilt_shift') {
             const band = Math.abs(y / h - 0.5);
-            const br = band < 0.14 ? 0 : Math.min(rMax, Math.round((band - 0.14) * 14 * strength));
-            for (let ky = -br; ky <= br; ky += Math.max(1, br || 1)) {
-              for (let kx = -br; kx <= br; kx += Math.max(1, br || 1)) {
+            const br = band < 0.14 ? 0 : Math.min(Math.min(rMax, 4), Math.round((band - 0.14) * 14 * strength));
+            for (let ky = -br; ky <= br; ky++) {
+              for (let kx = -br; kx <= br; kx++) {
                 const [pr, pg, pb] = sampleClamped(tonedPixels, w, h, x + kx, y + ky);
                 sr += pr; sg += pg; sb += pb; cnt++;
               }
@@ -2059,7 +2064,10 @@ export class AsciiEffectProcessor {
       const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
       const srcImg = this.rgbCtx.getImageData(0, 0, iw, ih);
       const sData = srcImg.data;
-      const dstImg = this.rgbCtx.createImageData(iw, ih);
+      if (!this.rgbDstImg || this.rgbDstImg.width !== iw || this.rgbDstImg.height !== ih) {
+        this.rgbDstImg = this.rgbCtx.createImageData(iw, ih);
+      }
+      const dstImg = this.rgbDstImg;
       const dData = dstImg.data;
       for (let y = 0; y < ih; y++) {
         const rowBase = y * iw;
@@ -2101,7 +2109,10 @@ export class AsciiEffectProcessor {
       const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
       const srcImg = fCtx.getImageData(0, 0, iw, ih);
       const sData = srcImg.data;
-      const dstImg = this.rgbCtx.createImageData(iw, ih);
+      if (!this.rgbDstImg || this.rgbDstImg.width !== iw || this.rgbDstImg.height !== ih) {
+        this.rgbDstImg = this.rgbCtx.createImageData(iw, ih);
+      }
+      const dstImg = this.rgbDstImg;
       const dData = dstImg.data;
       for (let y = 0; y < ih; y++) {
         const rowBase = y * iw;
@@ -2205,8 +2216,10 @@ export class AsciiEffectProcessor {
       this.rgbCanvas = null;
       this.rgbCtx = null;
     }
+    this.rgbDstImg = null;
     this.cellLum = new Float32Array(0);
     this.bakedRgb = new Uint8Array(0);
     this.bakedKey = '';
+    this.gridKey = '';
   }
 }

@@ -383,6 +383,9 @@ export function encodeGifKernel(opts: {
   for (let f = 0; f < frames.length; f++) {
     const rgba = frames[f];
     if (!rgba) continue;
+    if (rgba.length < pxCount * 4) {
+      throw new Error('Dimensiones de frame RGBA inválidas para GIF.');
+    }
     for (let i = 0; i < pxCount; i++) {
       const o = i * 4;
       indices[i] = mapPixel(rgba[o], rgba[o + 1], rgba[o + 2]);
@@ -460,7 +463,8 @@ self.onmessage = function (ev) {
   } catch (err) {
     self.postMessage({ type: 'error', message: err && err.message ? err.message : 'Error codificando GIF.' });
   }
-};`;
+};
+self.postMessage({ type: 'ready' });`;
 
   let workerUrl = '';
   let worker: Worker | null = null;
@@ -474,8 +478,12 @@ self.onmessage = function (ev) {
   }
 
   return new Promise<Uint8Array>((resolve, reject) => {
+    let transferred = false;
     const cleanup = () => {
-      if (abortPoll !== null) window.clearInterval(abortPoll);
+      if (abortPoll !== null) {
+        window.clearInterval(abortPoll);
+        abortPoll = null;
+      }
       if (worker) {
         worker.onmessage = null;
         worker.onerror = null;
@@ -485,6 +493,38 @@ self.onmessage = function (ev) {
       if (workerUrl) {
         URL.revokeObjectURL(workerUrl);
         workerUrl = '';
+      }
+    };
+
+    const sendFrames = () => {
+      if (!worker || transferred) return;
+      transferred = true;
+      // Zero-copy transfer of frame RGBA buffers to worker, releasing main-thread references immediately
+      const buffers: ArrayBuffer[] = [];
+      try {
+        for (let i = 0; i < opts.frames.length; i++) {
+          const view = opts.frames[i];
+          const copyable =
+            view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
+              ? (view.buffer as ArrayBuffer)
+              : view.slice().buffer;
+          buffers.push(copyable);
+        }
+        worker.postMessage(
+          {
+            width: opts.width,
+            height: opts.height,
+            buffers,
+            delayCs: opts.delayCs,
+            loopCount: opts.loopCount,
+            maxColors: opts.maxColors,
+          },
+          buffers,
+        );
+        opts.frames.length = 0;
+      } catch (err) {
+        cleanup();
+        reject(err instanceof Error ? err : new Error('Error enviando cuadros al Worker GIF.'));
       }
     };
 
@@ -499,6 +539,10 @@ self.onmessage = function (ev) {
 
     worker!.onmessage = (ev: MessageEvent) => {
       const data = ev.data as { type: string; pct?: number; bytes?: ArrayBuffer; message?: string };
+      if (data.type === 'ready') {
+        sendFrames();
+        return;
+      }
       if (data.type === 'progress') {
         opts.onProgress?.(data.pct ?? 0);
         return;
@@ -514,32 +558,22 @@ self.onmessage = function (ev) {
       }
     };
     worker!.onerror = () => {
+      const aborted = Boolean(opts.shouldAbort?.());
       cleanup();
+      if (aborted) {
+        reject(new Error('Exportación cancelada.'));
+        return;
+      }
+      if (!transferred) {
+        try {
+          resolve(encodeGifKernel(opts));
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Error codificando GIF.'));
+        }
+        return;
+      }
       reject(new Error('Error en el Worker de codificación GIF.'));
     };
-
-    // Zero-copy transfer of frame RGBA buffers to worker, releasing main-thread references immediately
-    const buffers: ArrayBuffer[] = [];
-    for (let i = 0; i < opts.frames.length; i++) {
-      const view = opts.frames[i];
-      const copyable =
-        view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
-          ? (view.buffer as ArrayBuffer)
-          : view.slice().buffer;
-      buffers.push(copyable);
-    }
-    opts.frames.length = 0;
-    worker!.postMessage(
-      {
-        width: opts.width,
-        height: opts.height,
-        buffers,
-        delayCs: opts.delayCs,
-        loopCount: opts.loopCount,
-        maxColors: opts.maxColors,
-      },
-      buffers,
-    );
   });
 }
 
@@ -576,7 +610,7 @@ export async function exportAnimatedGifPipeline(opts: {
     const t = totalFrames <= 1 ? durationSec : (i / (totalFrames - 1)) * durationSec;
     renderFrame(i, t);
     const img = ctx.getImageData(0, 0, width, height);
-    frames.push(new Uint8ClampedArray(img.data));
+    frames.push(img.data);
     const pct = Math.round(((i + 1) / totalFrames) * 60);
     onProgress?.(pct, `Capturando cuadro ${i + 1}/${totalFrames}…`);
     if (i % 2 === 1) {

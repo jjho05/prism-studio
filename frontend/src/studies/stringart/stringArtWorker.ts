@@ -22,6 +22,11 @@ export interface WorkerRgbGreedyRequest {
   alphaStep: number;
 }
 
+export interface WorkerSolveResult {
+  pairs: Int32Array | null;
+  cancelled: boolean;
+}
+
 const WORKER_SCRIPT = `
 let wasmExports = null;
 let initPromise = null;
@@ -66,11 +71,11 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'solve') {
     const { id, residual, strideW, nailsXY, nailsCount, maxLines, minDist, subtractAmt, startNail, isSumMode } = msg;
+    const w = wasmExports;
     const allocs = [];
     try {
-      const w = wasmExports;
       if (!w) {
-        self.postMessage({ id, ok: false });
+        self.postMessage({ id, ok: false, fatal: true });
         return;
       }
       const resBytes = residual.byteLength;
@@ -91,15 +96,18 @@ self.onmessage = async (ev) => {
       const emitted = w.stringart_solve_greedy(
         rPtr, residual.length, strideW, nPtr, nailsCount, maxLines, minDist, subtractAmt, startNail, isSumMode ? 1 : 0, oPtr, maxLines
       );
+      if (emitted <= 0) {
+        self.postMessage({ id, ok: false });
+        return;
+      }
       const pairs = new Int32Array(emitted * 2);
-      if (emitted > 0) pairs.set(new Int32Array(w.memory.buffer, oPtr, emitted * 2));
+      pairs.set(new Int32Array(w.memory.buffer, oPtr, emitted * 2));
       self.postMessage({ id, ok: true, pairs }, [pairs.buffer]);
     } catch {
       wasmExports = null;
       initPromise = null;
-      self.postMessage({ id, ok: false });
+      self.postMessage({ id, ok: false, fatal: true });
     } finally {
-      const w = wasmExports;
       if (w) {
         for (let i = allocs.length - 1; i >= 0; i--) {
           try {
@@ -114,11 +122,11 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'solve-rgb') {
     const { id, targetRgb, bgRgb, strideW, nailsXY, nailsCount, paletteRgb, paletteCount, maxLines, minDist, alphaStep } = msg;
+    const w = wasmExports;
     const allocs = [];
     try {
-      const w = wasmExports;
       if (!w) {
-        self.postMessage({ id, ok: false });
+        self.postMessage({ id, ok: false, fatal: true });
         return;
       }
       const tBytes = targetRgb.byteLength;
@@ -139,15 +147,18 @@ self.onmessage = async (ev) => {
       const emitted = w.stringart_solve_rgb_greedy(
         tPtr, targetRgb.length, bPtr, strideW, nPtr, nailsCount, pPtr, paletteCount, maxLines, minDist, alphaStep, oPtr, maxLines
       );
+      if (emitted <= 0) {
+        self.postMessage({ id, ok: false });
+        return;
+      }
       const pairs = new Int32Array(emitted * 3);
-      if (emitted > 0) pairs.set(new Int32Array(w.memory.buffer, oPtr, emitted * 3));
+      pairs.set(new Int32Array(w.memory.buffer, oPtr, emitted * 3));
       self.postMessage({ id, ok: true, pairs }, [pairs.buffer]);
     } catch {
       wasmExports = null;
       initPromise = null;
-      self.postMessage({ id, ok: false });
+      self.postMessage({ id, ok: false, fatal: true });
     } finally {
-      const w = wasmExports;
       if (w) {
         for (let i = allocs.length - 1; i >= 0; i--) {
           try {
@@ -163,7 +174,11 @@ self.onmessage = async (ev) => {
 `;
 
 interface PendingCall {
-  resolve: (pairs: Int32Array | null) => void;
+  resolve: (res: WorkerSolveResult) => void;
+}
+
+function isPosInt(v: number): boolean {
+  return Number.isInteger(v) && v > 0;
 }
 
 class StringArtWorkerClient {
@@ -172,7 +187,16 @@ class StringArtWorkerClient {
   private readyPromise: Promise<boolean> | null = null;
   private disabled = false;
   private nextId = 1;
+  private runToken = 0;
   private pending = new Map<number, PendingCall>();
+
+  getRunToken(): number {
+    return this.runToken;
+  }
+
+  isRunCancelled(token: number): boolean {
+    return token !== this.runToken;
+  }
 
   private ensureWorker(): Promise<boolean> {
     if (this.disabled || typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
@@ -195,7 +219,10 @@ class StringArtWorkerClient {
           resolve(ok);
         };
 
-        worker.onmessage = (ev: MessageEvent<{ type?: string; id?: number; ok?: boolean; pairs?: Int32Array }>) => {
+        worker.onmessage = (
+          ev: MessageEvent<{ type?: string; id?: number; ok?: boolean; fatal?: boolean; pairs?: Int32Array }>,
+        ) => {
+          if (this.worker !== worker) return;
           const data = ev.data;
           if (data.type === 'ready') {
             finish(true);
@@ -209,12 +236,21 @@ class StringArtWorkerClient {
             const p = this.pending.get(data.id);
             if (p) {
               this.pending.delete(data.id);
-              p.resolve(data.ok && data.pairs ? data.pairs : null);
+              if (!data.ok && data.fatal) {
+                this.disableAndClear();
+                p.resolve({ pairs: null, cancelled: false });
+                return;
+              }
+              p.resolve({
+                pairs: data.ok && data.pairs && data.pairs.length > 0 ? data.pairs : null,
+                cancelled: false,
+              });
             }
           }
         };
 
         worker.onerror = () => {
+          if (this.worker !== worker) return;
           finish(false);
           // Also tear down after post-init runtime errors so we fall back cleanly instead of caching a broken worker.
           this.disableAndClear();
@@ -229,22 +265,58 @@ class StringArtWorkerClient {
     return this.readyPromise;
   }
 
-  private failAllPending(): void {
+  private failAllPending(cancelled: boolean): void {
     for (const p of this.pending.values()) {
-      p.resolve(null);
+      p.resolve({ pairs: null, cancelled });
     }
     this.pending.clear();
   }
 
-  private disableAndClear(): void {
-    this.disabled = true;
-    this.dispose();
+  private teardown(cancelled: boolean): void {
+    this.failAllPending(cancelled);
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    if (this.workerUrl) {
+      URL.revokeObjectURL(this.workerUrl);
+      this.workerUrl = null;
+    }
+    this.readyPromise = null;
   }
 
-  async solveGreedy(req: WorkerGreedyRequest): Promise<Int32Array | null> {
-    if (req.nails.length < 3 || req.maxLines <= 0) return null;
+  private disableAndClear(): void {
+    this.disabled = true;
+    this.teardown(false);
+  }
+
+  async solveGreedy(req: WorkerGreedyRequest, expectedToken?: number): Promise<WorkerSolveResult> {
+    const callToken = expectedToken ?? this.runToken;
+    if (this.isRunCancelled(callToken)) return { pairs: null, cancelled: true };
+
+    if (
+      req.nails.length < 3 ||
+      !isPosInt(req.maxLines) ||
+      !isPosInt(req.strideW) ||
+      req.residual.length < req.strideW
+    ) {
+      return { pairs: null, cancelled: false };
+    }
+    const gridH = Math.floor(req.residual.length / req.strideW);
+    if (gridH <= 0) return { pairs: null, cancelled: false };
+    for (let i = 0; i < req.nails.length; i++) {
+      const nx = req.nails[i].x | 0;
+      const ny = req.nails[i].y | 0;
+      if (nx < 0 || ny < 0 || nx >= req.strideW || ny >= gridH) {
+        return { pairs: null, cancelled: false };
+      }
+    }
+    const safeStart =
+      ((Math.trunc(req.startNail) % req.nails.length) + req.nails.length) % req.nails.length;
+
     const ready = await this.ensureWorker();
-    if (!ready || !this.worker) return null;
+    if (this.isRunCancelled(callToken)) return { pairs: null, cancelled: true };
+    if (!ready || !this.worker) return { pairs: null, cancelled: false };
 
     const nailsXY = new Int32Array(req.nails.length * 2);
     for (let i = 0; i < req.nails.length; i++) {
@@ -256,7 +328,7 @@ class StringArtWorkerClient {
     const residualCopy = new Float32Array(req.residual);
     const id = this.nextId++;
 
-    return new Promise<Int32Array | null>((resolve) => {
+    return new Promise<WorkerSolveResult>((resolve) => {
       this.pending.set(id, { resolve });
       try {
         this.worker!.postMessage(
@@ -270,39 +342,65 @@ class StringArtWorkerClient {
             maxLines: req.maxLines,
             minDist: req.minDist,
             subtractAmt: req.subtractAmt,
-            startNail: req.startNail,
+            startNail: safeStart,
             isSumMode: req.isSumMode,
           },
           [residualCopy.buffer, nailsXY.buffer],
         );
       } catch {
         this.pending.delete(id);
-        resolve(null);
+        resolve({ pairs: null, cancelled: this.isRunCancelled(callToken) });
       }
     });
   }
 
-  async solveRgbGreedy(req: WorkerRgbGreedyRequest): Promise<Int32Array | null> {
-    if (req.nails.length < 3 || req.palette.length === 0 || req.maxLines <= 0) return null;
+  async solveRgbGreedy(req: WorkerRgbGreedyRequest, expectedToken?: number): Promise<WorkerSolveResult> {
+    const callToken = expectedToken ?? this.runToken;
+    if (this.isRunCancelled(callToken)) return { pairs: null, cancelled: true };
+
+    const k = req.palette.length;
+    if (
+      req.nails.length < 3 ||
+      k === 0 ||
+      k > 12 ||
+      !isPosInt(req.maxLines) ||
+      !isPosInt(req.strideW)
+    ) {
+      return { pairs: null, cancelled: false };
+    }
+    const pixelCount = Math.floor(req.targetRgb.length / 3);
+    const gridH = Math.floor(pixelCount / req.strideW);
+    if (gridH <= 0 || gridH * req.strideW !== pixelCount) {
+      return { pairs: null, cancelled: false };
+    }
+    for (let i = 0; i < req.nails.length; i++) {
+      const nx = req.nails[i].x | 0;
+      const ny = req.nails[i].y | 0;
+      if (nx < 0 || ny < 0 || nx >= req.strideW || ny >= gridH) {
+        return { pairs: null, cancelled: false };
+      }
+    }
+
     const ready = await this.ensureWorker();
-    if (!ready || !this.worker) return null;
+    if (this.isRunCancelled(callToken)) return { pairs: null, cancelled: true };
+    if (!ready || !this.worker) return { pairs: null, cancelled: false };
 
     const nailsXY = new Int32Array(req.nails.length * 2);
     for (let i = 0; i < req.nails.length; i++) {
       nailsXY[i * 2] = req.nails[i].x | 0;
       nailsXY[i * 2 + 1] = req.nails[i].y | 0;
     }
-    const paletteRgb = new Float32Array(req.palette.length * 3);
-    for (let i = 0; i < req.palette.length; i++) {
+    const paletteRgb = new Float32Array(k * 3);
+    for (let i = 0; i < k; i++) {
       paletteRgb[i * 3] = req.palette[i][0];
       paletteRgb[i * 3 + 1] = req.palette[i][1];
       paletteRgb[i * 3 + 2] = req.palette[i][2];
     }
     const bgRgb = new Float32Array([req.bgRgb[0], req.bgRgb[1], req.bgRgb[2]]);
-    const targetCopy = new Float32Array(req.targetRgb);
+    const targetCopy = new Float32Array(req.targetRgb.subarray(0, pixelCount * 3));
     const id = this.nextId++;
 
-    return new Promise<Int32Array | null>((resolve) => {
+    return new Promise<WorkerSolveResult>((resolve) => {
       this.pending.set(id, { resolve });
       try {
         this.worker!.postMessage(
@@ -315,7 +413,7 @@ class StringArtWorkerClient {
             nailsXY,
             nailsCount: req.nails.length,
             paletteRgb,
-            paletteCount: req.palette.length,
+            paletteCount: k,
             maxLines: req.maxLines,
             minDist: req.minDist,
             alphaStep: req.alphaStep,
@@ -324,22 +422,14 @@ class StringArtWorkerClient {
         );
       } catch {
         this.pending.delete(id);
-        resolve(null);
+        resolve({ pairs: null, cancelled: this.isRunCancelled(callToken) });
       }
     });
   }
 
   dispose(): void {
-    this.failAllPending();
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
-    if (this.workerUrl) {
-      URL.revokeObjectURL(this.workerUrl);
-      this.workerUrl = null;
-    }
-    this.readyPromise = null;
+    this.runToken++;
+    this.teardown(true);
   }
 }
 

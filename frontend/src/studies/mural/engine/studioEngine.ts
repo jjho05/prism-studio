@@ -114,6 +114,10 @@ export class MuralStudioEngine {
         this.reportNotice(`No se pudo iniciar WebGL: ${(err as Error).message}`, true);
         return null;
       }
+      this.scene3d.setOnContextRestored(() => {
+        this.renderCurrentDisplay();
+        this.emit();
+      });
       this.scene3d.setSize(w, h, this.config.aspect);
       if (this.processed) {
         this.scene3d.setMuralSource(
@@ -234,6 +238,7 @@ export class MuralStudioEngine {
 
   public suspend(): void {
     this.clearNoticeTimer();
+    this.previewFinalCanvas = null;
     this.abortExportRequested = true;
     this.loadSeq++;
     this.stopLoop();
@@ -275,6 +280,7 @@ export class MuralStudioEngine {
   }
 
   public toggleCompareOriginal(): void {
+    if (this.exporting) return;
     this.compareOriginal = !this.compareOriginal;
     this.renderCurrentDisplay();
     this.emit();
@@ -388,6 +394,8 @@ export class MuralStudioEngine {
 
   public clearSource(): void {
     if (this.exporting) return;
+    this.clearNoticeTimer();
+    this.previewFinalCanvas = null;
     this.loadSeq++;
     this.sourceSeq++;
     this.rawSource = null;
@@ -405,6 +413,7 @@ export class MuralStudioEngine {
     this.compareOriginal = false;
     this.urlFeedback = '';
     this.urlFeedbackError = false;
+    this.scene3d?.clearMuralSource();
     silenceLiveAudio();
     this.renderCurrentDisplay();
     this.emit();
@@ -507,7 +516,7 @@ export class MuralStudioEngine {
   }
 
   public handlePreviewCanvasClick(clientX: number, clientY: number): void {
-    if (!this.displayCanvas || !this.processed || this.activeViewTab !== 'preview') return;
+    if (this.exporting || !this.displayCanvas || !this.processed || this.activeViewTab !== 'preview') return;
     if (this.previewTool !== 'eyedropper' || this.compareOriginal) return;
 
     const rect = this.displayCanvas.getBoundingClientRect();
@@ -540,7 +549,7 @@ export class MuralStudioEngine {
   }
 
   public undoBgSeed(): void {
-    if (this.customBgSeeds.length === 0 || !this.rawSource) return;
+    if (this.exporting || this.customBgSeeds.length === 0 || !this.rawSource) return;
     this.customBgSeeds.pop();
     this.processed = this.computeProcessed();
     this.scene3d?.setMuralSource(
@@ -554,7 +563,7 @@ export class MuralStudioEngine {
   }
 
   public clearBgSeeds(): void {
-    if (this.customBgSeeds.length === 0 || !this.rawSource) return;
+    if (this.exporting || this.customBgSeeds.length === 0 || !this.rawSource) return;
     this.customBgSeeds = [];
     this.processed = this.computeProcessed();
     this.scene3d?.setMuralSource(
@@ -568,7 +577,7 @@ export class MuralStudioEngine {
   }
 
   public nudgeImageOffsetFromDrag(dx: number, dy: number, rectW: number, rectH: number): void {
-    if (!this.processed || !this.displayCanvas) return;
+    if (this.exporting || !this.processed || !this.displayCanvas) return;
     const pr = getPreviewBlockRect(
       this.displayCanvas.width,
       this.displayCanvas.height,
@@ -681,18 +690,55 @@ export class MuralStudioEngine {
   }
 
   public exportPng(): boolean {
-    if (!this.displayCanvas || !this.processed || this.exporting) return false;
-    if (this.scene3d?.isContextLost?.()) return false;
+    if (this.exporting || !this.displayCanvas || !this.processed) {
+      if (!this.processed) {
+        this.reportNotice('Carga una imagen antes de exportar PNG.', true);
+      }
+      return false;
+    }
+    const prevTab = this.activeViewTab;
+    const prevCompare = this.compareOriginal;
+    if (this.hasGenerated && (prevTab !== 'simulation' || prevCompare)) {
+      this.activeViewTab = 'simulation';
+      this.compareOriginal = false;
+    } else if (prevTab === 'original' || prevCompare) {
+      this.activeViewTab = 'preview';
+      this.compareOriginal = false;
+    }
+    if (this.scene3d?.isContextLost?.()) {
+      this.activeViewTab = prevTab;
+      this.compareOriginal = prevCompare;
+      this.reportNotice('No se pudo exportar PNG porque el visor 3D perdió el contexto gráfico.', true);
+      return false;
+    }
     this.renderCurrentDisplay();
-    const url = this.displayCanvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `macromural_${this.config.aspect.replace(':', 'x')}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    this.hasExportedCurrent = true;
-    this.emit();
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = this.displayCanvas.width;
+    snapCanvas.height = this.displayCanvas.height;
+    const snapCtx = snapCanvas.getContext('2d');
+    if (!snapCtx) {
+      this.activeViewTab = prevTab;
+      this.compareOriginal = prevCompare;
+      this.renderCurrentDisplay();
+      this.reportNotice('No se pudo generar la imagen PNG.', true);
+      return false;
+    }
+    snapCtx.drawImage(this.displayCanvas, 0, 0);
+    if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
+      this.activeViewTab = prevTab;
+      this.compareOriginal = prevCompare;
+      this.renderCurrentDisplay();
+    }
+    const fname = `macromural_${this.config.aspect.replace(':', 'x')}.png`;
+    snapCanvas.toBlob((blob) => {
+      if (!blob) {
+        this.reportNotice('No se pudo generar la imagen PNG.', true);
+        return;
+      }
+      triggerBlobDownload(blob, fname);
+      this.hasExportedCurrent = true;
+      this.reportNotice('Imagen PNG guardada en Descargas.', false);
+    }, 'image/png');
     return true;
   }
 
@@ -703,6 +749,7 @@ export class MuralStudioEngine {
     }
     if (!this.plan || !this.processed) return;
 
+    const wasPlaying = this.playing;
     this.playing = false;
     silenceLiveAudio();
     this.exporting = true;
@@ -740,6 +787,8 @@ export class MuralStudioEngine {
       this.abortExportRequested = false;
       this.exportProgress = 0;
       this.exportMessage = '';
+      if (!this.disposed) this.playing = wasPlaying;
+      this.lastRafMs = performance.now();
       this.renderCurrentDisplay();
       this.emit();
     }
@@ -780,16 +829,19 @@ export class MuralStudioEngine {
       this.needsRegenerate = false;
     }
 
+    const sc = this.ensureScene3d();
+    if (!sc || sc.isContextLost()) {
+      this.reportNotice('No se pudo exportar GIF porque el visor 3D perdió el contexto gráfico.', true);
+      return;
+    }
+
     const wasPlaying = this.playing;
-    const prevTab = this.activeViewTab;
-    const prevTime = this.currentTime;
     this.playing = false;
     silenceLiveAudio();
     this.exporting = true;
     this.abortExportRequested = false;
     this.exportProgress = 2;
     this.exportMessage = 'Preparando GIF…';
-    this.activeViewTab = 'simulation';
     this.emit();
 
     try {
@@ -809,13 +861,11 @@ export class MuralStudioEngine {
         durationSec: gifDurationSec,
         canvas: off,
         renderFrame: (idx) => {
-          const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
-          this.currentTime = p * dur;
-          this.renderCurrentDisplay();
-          if (this.displayCanvas) {
-            offCtx.clearRect(0, 0, box.width, box.height);
-            offCtx.drawImage(this.displayCanvas, 0, 0, box.width, box.height);
+          if (!this.scene3d || this.scene3d.isContextLost()) {
+            throw new Error('El visor 3D perdió el contexto gráfico durante la exportación GIF.');
           }
+          const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
+          this.renderSimulationFrameTo(off, p * dur);
         },
         shouldAbort: () => this.abortExportRequested,
         onProgress: (pct, msg) => {
@@ -835,12 +885,31 @@ export class MuralStudioEngine {
       this.abortExportRequested = false;
       this.exportProgress = 0;
       this.exportMessage = '';
-      this.activeViewTab = prevTab;
-      this.currentTime = prevTime;
-      this.playing = wasPlaying;
+      if (!this.disposed) this.playing = wasPlaying;
+      this.lastRafMs = performance.now();
       this.renderCurrentDisplay();
       this.emit();
     }
+  }
+
+  private renderSimulationFrameTo(targetCanvas: HTMLCanvasElement, timeSec: number): void {
+    if (!this.scene3d || this.scene3d.isContextLost() || !this.plan || !this.processed) {
+      throw new Error('El visor 3D perdió el contexto gráfico.');
+    }
+    const pose = evaluateMuralTimelineAt(this.plan, timeSec);
+    this.scene3d.renderFrame({
+      config: this.config,
+      pose,
+      muralWorldW: this.processed.muralWorldW,
+      muralWorldH: this.processed.muralWorldH,
+    });
+    compositeMuralSceneWithOverlay({
+      targetCanvas,
+      webglCanvas: this.scene3d.getDomCanvas(),
+      config: this.config,
+      pose,
+      houseCount: this.scene3d.getHouseCount(),
+    });
   }
 
   private renderCurrentDisplay(): void {

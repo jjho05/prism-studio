@@ -101,7 +101,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
       requestAction({
         kind: 'replace',
         label: file.name || 'la nueva pista',
-        execute: () => void engine.loadFile(file),
+        execute: () => engine.loadFile(file),
       });
     };
     window.addEventListener('dragenter', onDragEnter);
@@ -190,7 +190,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             requestAction({
               kind: 'replace',
               label: file.name || 'la nueva pista',
-              execute: () => void engine.loadFile(file),
+              execute: () => engine.loadFile(file),
             })
           }
           onFetchYoutubeInfo={(url) => void engine.fetchYoutubeInfo(url)}
@@ -198,7 +198,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             requestAction({
               kind: 'replace',
               label: 'el audio de YouTube',
-              execute: () => void engine.loadYoutubeAudio(url),
+              execute: () => engine.loadYoutubeAudio(url),
             })
           }
           onToggleTabCapture={() => {

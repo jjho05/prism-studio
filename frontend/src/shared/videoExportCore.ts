@@ -475,8 +475,11 @@ export async function exportEncodedVideoPipeline(params: {
     bitrate = Math.round(Math.max(8_500_000, width * height * 5.2)),
   } = params;
 
-  let fps = params.fps ?? 30;
-  let totalFrames = Math.max(1, baseTotalFrames);
+  const fps = params.fps ?? 30;
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error('FPS inválido para exportar video.');
+  }
+  const totalFrames = Math.max(1, baseTotalFrames);
 
   const canTryWebCodecs =
     (format === 'mp4' || format === 'mov') &&
@@ -704,60 +707,72 @@ export async function exportEncodedVideoPipeline(params: {
   const combinedStream = new MediaStream(videoStream.getVideoTracks());
   let liveAudioCtx: AudioContext | null = null;
   let audioSrc: AudioBufferSourceNode | null = null;
-
-  if (audioBuf && typeof AudioContext !== 'undefined') {
-    try {
-      liveAudioCtx = new AudioContext({ sampleRate: audioBuf.sampleRate });
-      if (liveAudioCtx.state === 'suspended') {
-        await Promise.race([
-          liveAudioCtx.resume(),
-          new Promise<void>((r) => window.setTimeout(r, 1500)),
-        ]);
-      }
-      if (liveAudioCtx.state === 'running') {
-        const dest = liveAudioCtx.createMediaStreamDestination();
-        audioSrc = liveAudioCtx.createBufferSource();
-        audioSrc.buffer = audioBuf;
-        audioSrc.connect(dest);
-        for (const track of dest.stream.getAudioTracks()) {
-          combinedStream.addTrack(track);
-        }
-      } else {
-        await liveAudioCtx.close().catch(() => undefined);
-        liveAudioCtx = null;
-      }
-    } catch {
-      liveAudioCtx = null;
-      audioSrc = null;
-    }
-  }
-
-  const recorder = new MediaRecorder(combinedStream, {
-    mimeType: mime,
-    videoBitsPerSecond: Math.min(8_000_000, bitrate),
-  });
-  const chunks: BlobPart[] = [];
-  recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
-
-  const donePromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
-    recorder.onerror = () => reject(new Error(`Error grabando el stream ${labelFmt}.`));
-  });
+  let recorder: MediaRecorder | null = null;
+  let donePromise: Promise<Blob> | null = null;
 
   try {
+    if (audioBuf && typeof AudioContext !== 'undefined') {
+      let destStream: MediaStream | null = null;
+      try {
+        liveAudioCtx = new AudioContext({ sampleRate: audioBuf.sampleRate });
+        if (liveAudioCtx.state === 'suspended') {
+          await Promise.race([
+            liveAudioCtx.resume(),
+            new Promise<void>((r) => window.setTimeout(r, 1500)),
+          ]);
+        }
+        if (liveAudioCtx.state === 'running') {
+          const dest = liveAudioCtx.createMediaStreamDestination();
+          destStream = dest.stream;
+          audioSrc = liveAudioCtx.createBufferSource();
+          audioSrc.buffer = audioBuf;
+          audioSrc.connect(dest);
+          for (const track of dest.stream.getAudioTracks()) {
+            combinedStream.addTrack(track);
+          }
+        } else {
+          await liveAudioCtx.close().catch(() => undefined);
+          liveAudioCtx = null;
+        }
+      } catch {
+        if (destStream) {
+          for (const track of destStream.getTracks()) track.stop();
+        }
+        if (liveAudioCtx) {
+          await liveAudioCtx.close().catch(() => undefined);
+          liveAudioCtx = null;
+        }
+        audioSrc = null;
+      }
+    }
+
+    const activeRecorder = new MediaRecorder(combinedStream, {
+      mimeType: mime,
+      videoBitsPerSecond: Math.min(8_000_000, bitrate),
+    });
+    recorder = activeRecorder;
+    const chunks: BlobPart[] = [];
+    activeRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    const recDone = new Promise<Blob>((resolve, reject) => {
+      activeRecorder.onstop = () => resolve(new Blob(chunks, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
+      activeRecorder.onerror = () => reject(new Error(`Error grabando el stream ${labelFmt}.`));
+    });
+    donePromise = recDone;
+
     // Draw frame 0 BEFORE starting recorder/audio so A/V start cleanly aligned
     renderFrame(0, 0);
-    recorder.start();
+    activeRecorder.start();
     if (hasManualFrame) videoTrack!.requestFrame!();
     if (audioSrc) audioSrc.start();
     const startMs = performance.now();
 
     for (let f = 1; f < totalFrames; f++) {
       if (shouldAbort()) {
-        if (recorder.state !== 'inactive') recorder.stop();
-        await donePromise.catch(() => null);
+        if (activeRecorder.state !== 'inactive') activeRecorder.stop();
+        await recDone.catch(() => null);
         throw new Error('Exportación cancelada.');
       }
       const t = f / fps;
@@ -770,8 +785,8 @@ export async function exportEncodedVideoPipeline(params: {
       await new Promise((r) => window.setTimeout(r, waitMs));
     }
 
-    if (recorder.state !== 'inactive') recorder.stop();
-    const blob = await donePromise;
+    if (activeRecorder.state !== 'inactive') activeRecorder.stop();
+    const blob = await recDone;
     onProgress(100, `¡Video ${labelFmt} listo!`);
     return {
       blob,
@@ -779,9 +794,9 @@ export async function exportEncodedVideoPipeline(params: {
       actualFormat: ext,
     };
   } finally {
-    void donePromise.catch(() => null);
+    if (donePromise) void donePromise.catch(() => null);
     try {
-      if (recorder.state !== 'inactive') recorder.stop();
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
     } catch {
       // ignore
     }

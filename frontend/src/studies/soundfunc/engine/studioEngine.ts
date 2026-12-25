@@ -110,6 +110,8 @@ export class SoundFuncStudioEngine {
   private feedbackError = false;
   private feedbackTimerId: number | null = null;
   private formulaRebuildTimerId: number | null = null;
+  private reanalyzeTimerId: number | null = null;
+  private disposed = false;
 
   private displayCanvas: HTMLCanvasElement | null = null;
   private displayW = 1080;
@@ -214,6 +216,7 @@ export class SoundFuncStudioEngine {
   }
 
   attachDisplayCanvas(canvas: HTMLCanvasElement): void {
+    this.disposed = false;
     this.displayCanvas = canvas;
     this.displayCanvas.width = this.displayW;
     this.displayCanvas.height = this.displayH;
@@ -306,6 +309,7 @@ export class SoundFuncStudioEngine {
         title: this.config.topTitle || 'math functions you can hear',
         durationSec: this.config.freeFormulaDurationSec,
         subtitle: this.trackName || 'Fórmula Libre',
+        scoreId: this.score?.id,
       });
       if (compiled.model) {
         this.model = compiled.model;
@@ -518,6 +522,7 @@ export class SoundFuncStudioEngine {
   }
 
   private async loadMidiFile(file: File): Promise<void> {
+    const seq = ++this.loadSeq;
     this.analyzing = true;
     this.feedback = 'Procesando archivo MIDI...';
     this.feedbackError = false;
@@ -525,6 +530,7 @@ export class SoundFuncStudioEngine {
 
     try {
       const buf = await file.arrayBuffer();
+      if (seq !== this.loadSeq || this.exporting) return;
       const { score, totalAudioSec } = parseMidiBufferToScore({
         buffer: buf,
         fileName: file.name,
@@ -543,11 +549,14 @@ export class SoundFuncStudioEngine {
       this.feedbackError = false;
       this.applyCompiledScore(score, true);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.feedback = err instanceof Error ? err.message : 'No se pudo leer el archivo MIDI.';
       this.feedbackError = true;
     } finally {
-      this.analyzing = false;
-      this.emit();
+      if (seq === this.loadSeq) {
+        this.analyzing = false;
+        this.emit();
+      }
     }
   }
 
@@ -565,6 +574,7 @@ export class SoundFuncStudioEngine {
   }
 
   private async loadAudioOrVideoFile(file: File): Promise<void> {
+    const seq = ++this.loadSeq;
     this.analyzing = true;
     this.feedback = `Decodificando y analizando "${file.name}"...`;
     this.feedbackError = false;
@@ -572,9 +582,12 @@ export class SoundFuncStudioEngine {
 
     try {
       const arrBuf = await file.arrayBuffer();
+      if (seq !== this.loadSeq || this.exporting) return;
       const audioBuf = await this.decodeArrayBuffer(arrBuf);
+      if (seq !== this.loadSeq || this.exporting) return;
       this.ingestDecodedAudioBuffer(audioBuf, 'audio', file.name);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.feedback =
         err instanceof Error
           ? `No se pudo decodificar el audio (${err.message}). Usa MP3, WAV, M4A, MP4 o MIDI.`
@@ -651,9 +664,17 @@ export class SoundFuncStudioEngine {
     }
     if (!this.rawAudioBuffer) return;
 
+    const seq = ++this.loadSeq;
+    const bufRef = this.rawAudioBuffer;
+    if (this.reanalyzeTimerId !== null) {
+      window.clearTimeout(this.reanalyzeTimerId);
+      this.reanalyzeTimerId = null;
+    }
     this.analyzing = true;
     this.emit();
-    window.setTimeout(() => {
+    this.reanalyzeTimerId = window.setTimeout(() => {
+      this.reanalyzeTimerId = null;
+      if (seq !== this.loadSeq || this.rawAudioBuffer !== bufRef || this.exporting) return;
       try {
         if (!this.rawAudioBuffer) return;
         const start =
@@ -677,11 +698,14 @@ export class SoundFuncStudioEngine {
         this.feedbackError = false;
         this.applyCompiledScore(score, true);
       } catch (err) {
+        if (seq !== this.loadSeq) return;
         this.feedback = err instanceof Error ? err.message : 'Error reanalizando audio.';
         this.feedbackError = true;
       } finally {
-        this.analyzing = false;
-        this.emit();
+        if (seq === this.loadSeq) {
+          this.analyzing = false;
+          this.emit();
+        }
       }
     }, 16);
   }
@@ -825,6 +849,7 @@ export class SoundFuncStudioEngine {
     }
     unlockSoundFuncLiveAudio();
 
+    const startSeq = ++this.tabCaptureSeq;
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { width: 160, height: 90, frameRate: 5 },
@@ -834,6 +859,16 @@ export class SoundFuncStudioEngine {
           autoGainControl: false,
         },
       });
+      if (startSeq !== this.tabCaptureSeq || this.disposed) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+        return;
+      }
       this.tabStream = stream;
 
       const audioTracks = stream.getAudioTracks();
@@ -846,7 +881,7 @@ export class SoundFuncStudioEngine {
         return;
       }
 
-      const captureToken = ++this.tabCaptureSeq;
+      const captureToken = startSeq;
       const audioOnlyStream = new MediaStream(audioTracks);
       const recorder = new MediaRecorder(audioOnlyStream);
       const chunks: BlobPart[] = [];
@@ -951,9 +986,25 @@ export class SoundFuncStudioEngine {
     this.emit();
   }
 
+  private clearTimers(): void {
+    if (this.feedbackTimerId !== null) {
+      window.clearTimeout(this.feedbackTimerId);
+      this.feedbackTimerId = null;
+    }
+    if (this.formulaRebuildTimerId !== null) {
+      window.clearTimeout(this.formulaRebuildTimerId);
+      this.formulaRebuildTimerId = null;
+    }
+    if (this.reanalyzeTimerId !== null) {
+      window.clearTimeout(this.reanalyzeTimerId);
+      this.reanalyzeTimerId = null;
+    }
+  }
+
   clearSource(): void {
     this.loadSeq++;
     this.tabCaptureSeq++;
+    this.clearTimers();
     this.stopPlaybackLoop();
     this.stopTabCapture();
     this.audioCtrl.stopAll();
@@ -1246,9 +1297,11 @@ export class SoundFuncStudioEngine {
 
   async exportWav(): Promise<void> {
     if (!this.model || this.exporting || this.analyzing) return;
+    const wasPlaying = this.playing;
     this.stopPlaybackLoop();
     this.audioCtrl.stopAll();
     this.exporting = true;
+    this.exportAborted = false;
     this.exportProgress = 45;
     this.exportMessage = 'Renderizando loop de audio WAV (48 kHz)...';
     this.feedback = '';
@@ -1288,9 +1341,14 @@ export class SoundFuncStudioEngine {
       this.feedbackError = true;
     } finally {
       this.exporting = false;
+      this.exportAborted = false;
       this.exportProgress = 0;
       this.exportMessage = '';
-      this.emit();
+      if (wasPlaying && !this.disposed && this.model) {
+        this.startPlayback();
+      } else {
+        this.emit();
+      }
     }
   }
 
@@ -1435,10 +1493,14 @@ export class SoundFuncStudioEngine {
   }
 
   suspend(): void {
+    this.disposed = true;
     this.exportAborted = true;
+    this.loadSeq++;
     this.tabCaptureSeq++;
+    this.clearTimers();
     this.stopPlaybackLoop();
     this.cleanupTabStream();
+    this.displayCanvas = null;
     this.audioCtrl.stopAll();
     closeSoundFuncLiveAudio();
     this.emit();

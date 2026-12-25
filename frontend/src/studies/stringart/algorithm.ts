@@ -451,8 +451,9 @@ async function solveChannelPassAsyncFallback(opts: {
   startNail: number;
   lineBuf: Int32Array;
   solverMode: StringArtSolverMode;
+  isCancelled?: () => boolean;
 }): Promise<StringArtChord[]> {
-  const { residual, nails, strideW, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode } = opts;
+  const { residual, nails, strideW, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode, isCancelled } = opts;
   const nCount = nails.length;
   const chords: StringArtChord[] = [];
   const usedPairs = new Set<number>();
@@ -462,7 +463,10 @@ async function solveChannelPassAsyncFallback(opts: {
   const minClamp = solverMode === 'sum' ? 0 : -255;
 
   for (let step = 0; step < maxLines; step++) {
-    if (step > 0 && step % 120 === 0) await yieldFrame();
+    if (step > 0 && step % 120 === 0) {
+      await yieldFrame();
+      if (isCancelled?.()) return [];
+    }
     let bestNail = -1;
     let bestScore = -1e9;
     const n0 = nails[cur];
@@ -597,8 +601,9 @@ async function solveRgbGreedyFallbackAsync(opts: {
   maxLines: number;
   minDist: number;
   alphaStep: number;
+  isCancelled?: () => boolean;
 }): Promise<Int32Array> {
-  const { targetRgb, bgRgb, strideW, nails, palette, maxLines, minDist, alphaStep } = opts;
+  const { targetRgb, bgRgb, strideW, nails, palette, maxLines, minDist, alphaStep, isCancelled } = opts;
   const nCount = nails.length;
   const k = palette.length;
   const pixelCount = targetRgb.length / 3;
@@ -615,7 +620,10 @@ async function solveRgbGreedyFallbackAsync(opts: {
   const out: number[] = [];
 
   for (let step = 0; step < maxLines; step++) {
-    if (step > 0 && step % 80 === 0) await yieldFrame();
+    if (step > 0 && step % 80 === 0) {
+      await yieldFrame();
+      if (isCancelled?.()) return new Int32Array(0);
+    }
     let picked = false;
     for (let offTi = 0; offTi < k; offTi++) {
       const ti = (step + offTi) % k;
@@ -819,6 +827,8 @@ function prepareStringArtPasses(opts: {
     );
   }
   const img = sCtx.getImageData(0, 0, gridW, gridH).data;
+  sample.width = 0;
+  sample.height = 0;
   const inside = new Uint8Array(N);
   for (let y = 0; y < gridH; y++) {
     for (let x = 0; x < gridW; x++) {
@@ -1206,12 +1216,14 @@ export async function solveStringArtAsync(opts: {
   threadOpacity: number;
 }): Promise<StringArtPlan> {
   const solverMode: StringArtSolverMode = opts.solverMode || 'avg';
+  const runToken = stringArtWorkerClient.getRunToken();
+  const isCancelled = () => stringArtWorkerClient.isRunCancelled(runToken);
   const prep = prepareStringArtPasses({ ...opts, solverMode });
 
   if (prep.rgbSpec) {
     const spec = prep.rgbSpec;
-    const triples =
-      (await stringArtWorkerClient.solveRgbGreedy({
+    const workerRes = await stringArtWorkerClient.solveRgbGreedy(
+      {
         targetRgb: spec.targetRgb,
         bgRgb: spec.bgRgb,
         strideW: prep.gridW,
@@ -1220,7 +1232,23 @@ export async function solveStringArtAsync(opts: {
         maxLines: spec.maxLines,
         minDist: prep.minDist,
         alphaStep: spec.alphaStep,
-      })) ??
+      },
+      runToken,
+    );
+    if (workerRes.cancelled || isCancelled()) {
+      return {
+        gridW: prep.gridW,
+        gridH: prep.gridH,
+        nails: prep.nails,
+        chords: [],
+        frame: opts.frame,
+        mode: opts.mode,
+        bgHex: prep.bgHex,
+        paletteHexes: prep.paletteHexes,
+      };
+    }
+    const triples =
+      workerRes.pairs ??
       (await solveRgbGreedyFallbackAsync({
         targetRgb: spec.targetRgb,
         bgRgb: spec.bgRgb,
@@ -1230,12 +1258,13 @@ export async function solveStringArtAsync(opts: {
         maxLines: spec.maxLines,
         minDist: prep.minDist,
         alphaStep: spec.alphaStep,
+        isCancelled,
       }));
     return {
       gridW: prep.gridW,
       gridH: prep.gridH,
       nails: prep.nails,
-      chords: triplesToChords(triples, spec.palette, spec.renderAlpha),
+      chords: isCancelled() ? [] : triplesToChords(triples, spec.palette, spec.renderAlpha),
       frame: opts.frame,
       mode: opts.mode,
       bgHex: prep.bgHex,
@@ -1246,17 +1275,24 @@ export async function solveStringArtAsync(opts: {
   const lineBuf = new Int32Array((prep.gridW + prep.gridH) * 2);
   const pools = await Promise.all(
     prep.passes.map(async (p) => {
-      const pairs = await stringArtWorkerClient.solveGreedy({
-        residual: p.residual,
-        strideW: prep.gridW,
-        nails: prep.nails,
-        maxLines: p.maxLines,
-        minDist: prep.minDist,
-        subtractAmt: p.subtractAmt,
-        startNail: p.startNail,
-        isSumMode: solverMode === 'sum',
-      });
-      if (pairs) {
+      const workerRes = await stringArtWorkerClient.solveGreedy(
+        {
+          residual: p.residual,
+          strideW: prep.gridW,
+          nails: prep.nails,
+          maxLines: p.maxLines,
+          minDist: prep.minDist,
+          subtractAmt: p.subtractAmt,
+          startNail: p.startNail,
+          isSumMode: solverMode === 'sum',
+        },
+        runToken,
+      );
+      if (workerRes.cancelled || isCancelled()) {
+        return null;
+      }
+      if (workerRes.pairs) {
+        const pairs = workerRes.pairs;
         const chords: StringArtChord[] = new Array(pairs.length / 2);
         for (let i = 0; i < chords.length; i++) {
           chords[i] = { from: pairs[i * 2], to: pairs[i * 2 + 1], color: p.color, alpha: p.alpha };
@@ -1275,15 +1311,17 @@ export async function solveStringArtAsync(opts: {
         startNail: p.startNail,
         lineBuf,
         solverMode,
+        isCancelled,
       });
     }),
   );
 
+  const validPools = isCancelled() || pools.some((p) => p === null) ? [] : (pools as StringArtChord[][]);
   return {
     gridW: prep.gridW,
     gridH: prep.gridH,
     nails: prep.nails,
-    chords: interleavePools(pools),
+    chords: interleavePools(validPools),
     frame: opts.frame,
     mode: opts.mode,
     bgHex: prep.bgHex,

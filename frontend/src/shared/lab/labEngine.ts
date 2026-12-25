@@ -417,7 +417,10 @@ export class GenerativeLabEngine {
   public async loadImageUrl(raw: string): Promise<void> {
     if (this.exporting) return;
     const clean = unwrapClientImageUrl(raw.trim());
-    if (!clean) return;
+    if (!clean) {
+      this.reportNotice('Ingresa una URL de imagen válida.', true);
+      return;
+    }
     const seq = ++this.loadSeq;
     const isData = /^data:image\//i.test(clean);
     const label = isData
@@ -450,6 +453,7 @@ export class GenerativeLabEngine {
   }
 
   public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
+    if (this.exporting) return;
     this.applyNewSourceCanvas(cloneSourceToCanvas(canvas), name, '');
   }
 
@@ -719,6 +723,9 @@ export class GenerativeLabEngine {
   public seek(t: number): void {
     if (!this.hasGenerated || this.exporting) return;
     this.currentTime = Math.max(0, Math.min(this.duration, t));
+    const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
+    const revealStart = Math.max(0.01, this.duration - holdScaled);
+    this.revealChimePlayed = this.currentTime >= revealStart;
     this.renderCurrentDisplay();
     this.emit();
   }
@@ -923,33 +930,50 @@ export class GenerativeLabEngine {
 
   public async exportPng(): Promise<boolean> {
     if (!this.processed || this.exporting || this.isPreparing) return false;
-    if (this.needsRegenerate) {
-      await this.prepareRendererForCurrentState(false);
+    this.exporting = true;
+    this.abortExport = false;
+    this.emit();
+    try {
+      if (this.needsRegenerate) {
+        const ok = await this.prepareRendererForCurrentState(false);
+        if (!ok || !this.processed) {
+          this.reportNotice('No se pudo preparar la imagen para exportar.', true);
+          return false;
+        }
+      }
+      const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+      const res = directAspect && directAspect > 0
+        ? this.computeScaledBox(directAspect, 1280)
+        : getExportResolution(this.config.aspect);
+      this.offscreenRender.width = res.width;
+      this.offscreenRender.height = res.height;
+      const t =
+        this.activeViewTab === 'simulation' && this.hasGenerated
+          ? this.currentTime
+          : Math.max(0.2, this.duration || this.computeScaledDuration());
+      this.drawSceneWithOverlay(this.offscreenRender, t, false, Boolean(directAspect));
+      const seqAtStart = this.sourceSeq;
+      return await new Promise<boolean>((resolve) => {
+        this.offscreenRender.toBlob((blob) => {
+          if (!blob) {
+            this.reportNotice('No se pudo generar la imagen PNG.', true);
+            resolve(false);
+            return;
+          }
+          const suffix = directAspect ? 'direct' : this.config.aspect.replace(':', 'x');
+          triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.png`);
+          if (seqAtStart === this.sourceSeq) {
+            this.hasExportedCurrent = true;
+            this.reportNotice('Imagen PNG exportada.', false);
+          }
+          resolve(true);
+        }, 'image/png');
+      });
+    } finally {
+      this.exporting = false;
+      this.abortExport = false;
+      this.emit();
     }
-    const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
-    const res = directAspect && directAspect > 0
-      ? this.computeScaledBox(directAspect, 1280)
-      : getExportResolution(this.config.aspect);
-    this.offscreenRender.width = res.width;
-    this.offscreenRender.height = res.height;
-    const t = this.activeViewTab === 'simulation' && this.hasGenerated ? this.currentTime : Math.max(0.2, this.duration || this.computeScaledDuration());
-    this.drawSceneWithOverlay(this.offscreenRender, t, false, Boolean(directAspect));
-    const seqAtStart = this.sourceSeq;
-    return new Promise<boolean>((resolve) => {
-      this.offscreenRender.toBlob((blob) => {
-        if (!blob) {
-          resolve(false);
-          return;
-        }
-        const suffix = directAspect ? 'direct' : this.config.aspect.replace(':', 'x');
-        triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.png`);
-        if (seqAtStart === this.sourceSeq) {
-          this.hasExportedCurrent = true;
-          this.reportNotice('Imagen PNG exportada.', false);
-        }
-        resolve(true);
-      }, 'image/png');
-    });
   }
 
   public async exportGif(): Promise<void> {
@@ -1022,7 +1046,7 @@ export class GenerativeLabEngine {
 
   public exportExtra(id: string): boolean {
     if (!this.processed || this.exporting || this.isPreparing || !this.renderer.exportExtra) return false;
-    const result = this.renderer.exportExtra(id, this.params);
+    const result = this.renderer.exportExtra(id, this.params, this.config.sceneBgColor);
     if (!result) {
       this.reportNotice('No se pudo exportar este formato.', true);
       return false;
@@ -1132,16 +1156,25 @@ export class GenerativeLabEngine {
     if (this.prepareTimer || this.pendingRebuildProcessed) {
       this.needsRegenerate = true;
     }
+    this.abortExport = true;
+    this.loadSeq++;
+    this.prepareSeq++;
+    this.isPreparing = false;
     this.clearNoticeTimer();
     this.clearPendingPrepare();
     this.stopLoop();
   }
 
   public dispose(): void {
+    this.abortExport = true;
+    this.loadSeq++;
+    this.prepareSeq++;
+    this.isPreparing = false;
     this.clearNoticeTimer();
     this.clearPendingPrepare();
     this.pendingRebuildProcessed = false;
     this.stopLoop();
+    this.listeners.clear();
     this.sourceCanvas = null;
     this.processed = null;
     this.compareSourcePreview = null;

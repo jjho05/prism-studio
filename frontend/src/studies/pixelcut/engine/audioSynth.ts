@@ -279,8 +279,11 @@ export async function renderAsmrAudioTrackOffline(
   const vol = Math.min(1, Math.max(0, volumePct / 100));
 
   if (vol > 0) {
+    let lastSoundTime = -1;
     for (const cut of plan.cuts) {
       const hitTime = cut.startTime + (cut.endTime - cut.startTime) * 0.34;
+      if (hitTime - lastSoundTime < 0.048) continue;
+      lastSoundTime = hitTime;
       const jitter = 0.92 + ((cut.cutNumber * 17) % 16) * 0.01;
       scheduleCutAt(offline, comp, hitTime, preset, vol, jitter);
     }

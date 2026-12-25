@@ -176,7 +176,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             className="btn btn-export-primary"
-            disabled={noTrack}
+            disabled={isBusy || noTrack}
             title={
               snapshot.exporting
                 ? tx('Clic para cancelar la exportación')

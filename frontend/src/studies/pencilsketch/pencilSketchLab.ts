@@ -76,6 +76,15 @@ function playGraphiteScratch(opts: {
   src.connect(filter);
   filter.connect(env);
   env.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      filter.disconnect();
+      env.disconnect();
+    } catch {
+      // ignore
+    }
+  };
   src.start(now, offset, opts.durSec + 0.01);
 }
 
@@ -470,6 +479,10 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
       let drawingDirty = false;
       if (rebuildAll || targetCount < cachedCount || cachedCount < 0) {
+        if (paperAssets?.canvas) {
+          paperAssets.canvas.width = 0;
+          paperAssets.canvas.height = 0;
+        }
         paperAssets = buildPaperAssets(texW, texH, paperHex, grainPct);
         paperCanvas.width = texW;
         paperCanvas.height = texH;
@@ -490,6 +503,10 @@ function createPencilSketchRenderer(): LabRendererHandle {
         pCtx.fillStyle = sv;
         pCtx.fillRect(0, 0, texW, texH);
 
+        if (toneCanvas) {
+          toneCanvas.width = 0;
+          toneCanvas.height = 0;
+        }
         toneCanvas = buildToothToneCanvas(plan, effectivePal, paperAssets, grainPct, leadOverride);
 
         strokeCanvas.width = texW;
@@ -687,7 +704,15 @@ function createPencilSketchRenderer(): LabRendererHandle {
       scene3d = null;
       plan = null;
       cachedPlanRef = null;
+      if (paperAssets?.canvas) {
+        paperAssets.canvas.width = 0;
+        paperAssets.canvas.height = 0;
+      }
       paperAssets = null;
+      if (toneCanvas) {
+        toneCanvas.width = 0;
+        toneCanvas.height = 0;
+      }
       toneCanvas = null;
       paperCanvas.width = 0;
       paperCanvas.height = 0;

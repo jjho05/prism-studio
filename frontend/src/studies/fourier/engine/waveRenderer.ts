@@ -566,11 +566,11 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
   if (layoutMode === 'grid_iterations') {
     // Cuadrícula 2×2 estilo referencia clásica mostrando 4 etapas progresivas de iteración
     const counts =
-      totalAvailable <= 4
+      totalAvailable <= 6
         ? [
             1,
-            Math.min(2, totalAvailable),
-            Math.min(3, totalAvailable),
+            Math.min(totalAvailable, Math.max(1, Math.ceil(totalAvailable * 0.35))),
+            Math.min(totalAvailable, Math.max(2, Math.ceil(totalAvailable * 0.67))),
             activeIterCount,
           ]
         : [
