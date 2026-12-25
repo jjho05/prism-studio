@@ -190,12 +190,13 @@ function createAsciiRenderer(): LabRendererHandle {
     exportExtra: (id, params) => {
       if (!hasSource) return null;
       const rp = readRenderParams(params);
-      const grid = processor.getTextGrid();
+      const grid = processor.ensureExportGrid(rp);
       const base = {
         effect: rp.effect,
         charSet: rp.charSet || 'auto',
         customChars: rp.customChars || '',
         invert: rp.invert,
+        bgOverrideHex: rp.bgOverrideHex,
       };
       if (id === 'txt') {
         return {
@@ -222,6 +223,7 @@ function createAsciiRenderer(): LabRendererHandle {
     },
     dispose: () => {
       hasSource = false;
+      processor.dispose();
     },
   };
 }
@@ -301,7 +303,7 @@ export const ASCII_LAB: LabDefinition = {
     {
       kind: 'select',
       key: 'retroPalette',
-      label: 'Paleta retro (16)',
+      label: 'Paleta retro (15)',
       options: ASCII_RETRO_PALETTES.map((rp) => ({ value: rp.id, label: rp.label })),
       visibleWhen: (p) =>
         p.effect === 'dither' || p.effect === 'pixel_art' || p.effect === 'mosaic' || p.effect === 'led_matrix' || p.effect === 'hex_mosaic',

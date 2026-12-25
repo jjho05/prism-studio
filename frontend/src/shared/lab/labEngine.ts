@@ -159,9 +159,10 @@ export class GenerativeLabEngine {
   public getSnapshot(): LabSnapshot {
     const hasImage = Boolean(this.processed);
     const total = this.duration;
-    const prog = total > 0 ? Math.max(0, Math.min(1, this.currentTime / total)) : 0;
     const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
-    const isReveal = total > 0 && this.currentTime >= Math.max(0.01, total - holdScaled);
+    const activeTotal = Math.max(0.01, total - holdScaled);
+    const prog = total > 0 ? Math.max(0, Math.min(1, this.currentTime / activeTotal)) : 0;
+    const isReveal = total > 0 && this.currentTime >= activeTotal;
     return {
       hasImage,
       hasGenerated: this.hasGenerated,
@@ -322,13 +323,13 @@ export class GenerativeLabEngine {
     this.compareSourcePreview = this.processed.originalCanvas;
   }
 
-  private async prepareRendererForCurrentState(autoPlayAfter = false): Promise<void> {
+  private async prepareRendererForCurrentState(autoPlayAfter = false): Promise<boolean> {
     this.clearPendingPrepare();
     if (this.pendingRebuildProcessed && this.sourceCanvas) {
       this.pendingRebuildProcessed = false;
       this.rebuildProcessedImage();
     }
-    if (!this.processed) return;
+    if (!this.processed) return false;
     const seq = ++this.prepareSeq;
     this.isPreparing = true;
     this.emit();
@@ -344,7 +345,7 @@ export class GenerativeLabEngine {
         },
         this.params,
       );
-      if (seq !== this.prepareSeq) return;
+      if (seq !== this.prepareSeq) return false;
       this.duration = this.computeScaledDuration();
       this.needsRegenerate = false;
       this.isPreparing = false;
@@ -360,16 +361,19 @@ export class GenerativeLabEngine {
         this.renderCurrentDisplay();
       }
       this.emit();
+      return true;
     } catch (err) {
-      if (seq !== this.prepareSeq) return;
+      if (seq !== this.prepareSeq) return false;
       this.isPreparing = false;
       this.reportNotice(err instanceof Error ? err.message : 'Error procesando la imagen.', true);
+      return false;
     }
   }
 
   private applyNewSourceCanvas(canvas: HTMLCanvasElement, name: string, presetId: string): void {
     this.clearPendingPrepare();
     this.pendingRebuildProcessed = false;
+    this.loadSeq++;
     this.stopLoop();
     const trimmed = trimTransparentOuterPadding(canvas);
     this.sourceCanvas = trimmed instanceof HTMLCanvasElement ? trimmed : cloneSourceToCanvas(trimmed);
@@ -466,6 +470,9 @@ export class GenerativeLabEngine {
 
   public clearSource(): void {
     if (this.exporting) return;
+    this.clearPendingPrepare();
+    this.pendingRebuildProcessed = false;
+    this.loadSeq++;
     this.stopLoop();
     this.prepareSeq++;
     this.sourceCanvas = null;
@@ -930,6 +937,7 @@ export class GenerativeLabEngine {
     this.offscreenRender.height = res.height;
     const t = this.activeViewTab === 'simulation' && this.hasGenerated ? this.currentTime : Math.max(0.2, this.duration || this.computeScaledDuration());
     this.drawSceneWithOverlay(this.offscreenRender, t, false, Boolean(directAspect));
+    const seqAtStart = this.sourceSeq;
     return new Promise<boolean>((resolve) => {
       this.offscreenRender.toBlob((blob) => {
         if (!blob) {
@@ -938,8 +946,10 @@ export class GenerativeLabEngine {
         }
         const suffix = directAspect ? 'direct' : this.config.aspect.replace(':', 'x');
         triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.png`);
-        this.hasExportedCurrent = true;
-        this.reportNotice('Imagen PNG exportada.', false);
+        if (seqAtStart === this.sourceSeq) {
+          this.hasExportedCurrent = true;
+          this.reportNotice('Imagen PNG exportada.', false);
+        }
         resolve(true);
       }, 'image/png');
     });
@@ -956,7 +966,8 @@ export class GenerativeLabEngine {
 
     try {
       if (!this.hasGenerated || this.needsRegenerate) {
-        await this.prepareRendererForCurrentState(false);
+        const ok = await this.prepareRendererForCurrentState(false);
+        if (!ok) throw new Error('No se pudo preparar la simulación.');
         this.hasGenerated = true;
       }
       if (this.abortExport) throw new Error('Exportación cancelada.');
@@ -1046,14 +1057,18 @@ export class GenerativeLabEngine {
 
     try {
       if (!this.hasGenerated || this.needsRegenerate) {
-        await this.prepareRendererForCurrentState(false);
+        const ok = await this.prepareRendererForCurrentState(false);
+        if (!ok) throw new Error('No se pudo preparar la simulación.');
         this.hasGenerated = true;
       }
       if (this.abortExport) {
         throw new Error('Exportación cancelada.');
       }
 
-      const res = getExportResolution(this.config.aspect);
+      const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
+      const res = directAspect && directAspect > 0
+        ? this.computeScaledBox(directAspect, 1280)
+        : getExportResolution(this.config.aspect);
       this.offscreenRender.width = res.width;
       this.offscreenRender.height = res.height;
       const fps = 30;
@@ -1069,9 +1084,9 @@ export class GenerativeLabEngine {
         totalFrames,
         format,
         canvas: this.offscreenRender,
-        filenamePrefix: `${this.def.exportPrefix}_${res.width}x${res.height}`,
+        filenamePrefix: `${this.def.exportPrefix}_${directAspect ? 'direct' : `${res.width}x${res.height}`}`,
         renderFrame: (_idx, tSec) => {
-          this.drawSceneWithOverlay(this.offscreenRender, tSec, false);
+          this.drawSceneWithOverlay(this.offscreenRender, tSec, false, Boolean(directAspect));
         },
         audioEnabled: this.config.soundEnabled && Boolean(this.renderer.renderOfflineAudio),
         renderAudioBuffer: this.renderer.renderOfflineAudio
@@ -1117,6 +1132,9 @@ export class GenerativeLabEngine {
   }
 
   public suspend(): void {
+    if (this.prepareTimer || this.pendingRebuildProcessed) {
+      this.needsRegenerate = true;
+    }
     this.clearNoticeTimer();
     this.clearPendingPrepare();
     this.stopLoop();

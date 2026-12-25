@@ -256,15 +256,17 @@ export const App: React.FC = () => {
     syncBrowserBrandForRoute(route);
   }, [route]);
 
-  // Cleanup all instantiated engines on app unmount
+  // Cleanup all instantiated engines on app unmount (clear refs so StrictMode remount starts fresh)
   useEffect(() => {
     return () => {
       fourierRef.current?.unmount();
+      fourierRef.current = null;
       pixelcutRef.current?.suspend();
       paintRef.current?.suspend();
       soundfuncRef.current?.suspend();
       muralRef.current?.suspend();
       Object.values(extraRefs.current).forEach((eng) => eng?.dispose());
+      extraRefs.current = {};
     };
   }, []);
 
@@ -558,11 +560,16 @@ export const App: React.FC = () => {
       />
 
       {suiteNotice && (
-        <div className="drop-error-toast" role="alert" onClick={() => setSuiteNotice(null)}>
+        <div className="drop-error-toast" role="alert">
           <span>{suiteNotice}</span>
-          <span className="drop-error-toast-close" aria-hidden="true">
+          <button
+            type="button"
+            className="drop-error-toast-close"
+            aria-label="Cerrar notificación"
+            onClick={() => setSuiteNotice(null)}
+          >
             <CloseIcon size={13} />
-          </span>
+          </button>
         </div>
       )}
 
@@ -672,7 +679,9 @@ export const App: React.FC = () => {
           setPendingHandoff(null);
           setRoute(cur.targetStudy);
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            void exportTargetVideo(cur.targetStudy);
+            void exportTargetVideo(cur.targetStudy).catch((err) => {
+              setSuiteNotice(err instanceof Error ? err.message : 'Error exportando video.');
+            });
           }));
         }}
       />

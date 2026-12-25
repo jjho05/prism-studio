@@ -284,11 +284,10 @@ export function wasmStringArtGreedy(opts: {
     );
 
     // Re-create views AFTER call in case Rust Vec growth resized WASM memory.
+    if (emitted <= 0) return null;
     opts.residual.set(new Float32Array(wasm.memory.buffer, resPtr, opts.residual.length));
     const pairs = new Int32Array(emitted * 2);
-    if (emitted > 0) {
-      pairs.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 2));
-    }
+    pairs.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 2));
     return pairs;
   } catch (err) {
     handleWasmError(err);
@@ -384,10 +383,9 @@ export function wasmStringArtRgbGreedy(opts: {
       outPtr,
       opts.maxLines,
     );
+    if (emitted <= 0) return null;
     const triples = new Int32Array(emitted * 3);
-    if (emitted > 0) {
-      triples.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 3));
-    }
+    triples.set(new Int32Array(wasm.memory.buffer, outPtr, emitted * 3));
     return triples;
   } catch (err) {
     handleWasmError(err);

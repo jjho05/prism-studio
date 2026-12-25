@@ -394,7 +394,7 @@ export function quantizeScalarRamp(opts: {
     return out;
   }
 
-  if (method === 'ordered') {
+  if (method === 'ordered' || method === 'bayer_2' || method === 'bayer_8') {
     let avgGap = 0;
     for (let j = 1; j < k; j++) avgGap += Math.abs(levels[j] - levels[j - 1]);
     avgGap = k > 1 ? avgGap / (k - 1) : 0.1;
@@ -402,8 +402,29 @@ export function quantizeScalarRamp(opts: {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
-        const bayer = (BAYER_4X4[x & 3][y & 3] / 17 - 0.5) * spreadAmp;
-        out[i] = pickNearest(opts.values[i] + bayer);
+        const thresh =
+          method === 'bayer_2'
+            ? BAYER_2X2[x & 1][y & 1] / 5
+            : method === 'bayer_8'
+              ? BAYER_8X8[x & 7][y & 7] / 65
+              : BAYER_4X4[x & 3][y & 3] / 17;
+        out[i] = pickNearest(opts.values[i] + (thresh - 0.5) * spreadAmp);
+      }
+    }
+    return out;
+  }
+
+  if (method === 'white_noise') {
+    let avgGap = 0;
+    for (let j = 1; j < k; j++) avgGap += Math.abs(levels[j] - levels[j - 1]);
+    avgGap = k > 1 ? avgGap / (k - 1) : 0.1;
+    const spreadAmp = avgGap * 1.15;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        const rand = n - Math.floor(n);
+        out[i] = pickNearest(opts.values[i] + (rand - 0.5) * spreadAmp);
       }
     }
     return out;
@@ -440,6 +461,31 @@ export function quantizeScalarRamp(opts: {
         spread(x, y + 1, 1 / 8, err);
         spread(x + dir, y + 1, 1 / 8, err);
         spread(x, y + 2, 1 / 8, err);
+      } else if (method === 'stucki') {
+        spread(x + dir, y, 8 / 42, err);
+        spread(x + dir * 2, y, 4 / 42, err);
+        spread(x - dir * 2, y + 1, 2 / 42, err);
+        spread(x - dir, y + 1, 4 / 42, err);
+        spread(x, y + 1, 8 / 42, err);
+        spread(x + dir, y + 1, 4 / 42, err);
+        spread(x + dir * 2, y + 1, 2 / 42, err);
+        spread(x - dir * 2, y + 2, 1 / 42, err);
+        spread(x - dir, y + 2, 2 / 42, err);
+        spread(x, y + 2, 4 / 42, err);
+        spread(x + dir, y + 2, 2 / 42, err);
+        spread(x + dir * 2, y + 2, 1 / 42, err);
+      } else if (method === 'burkes') {
+        spread(x + dir, y, 8 / 32, err);
+        spread(x + dir * 2, y, 4 / 32, err);
+        spread(x - dir * 2, y + 1, 2 / 32, err);
+        spread(x - dir, y + 1, 4 / 32, err);
+        spread(x, y + 1, 8 / 32, err);
+        spread(x + dir, y + 1, 4 / 32, err);
+        spread(x + dir * 2, y + 1, 2 / 32, err);
+      } else if (method === 'sierra_lite') {
+        spread(x + dir, y, 2 / 4, err);
+        spread(x - dir, y + 1, 1 / 4, err);
+        spread(x, y + 1, 1 / 4, err);
       } else {
         spread(x + dir, y, 7 / 16, err);
         spread(x - dir, y + 1, 3 / 16, err);

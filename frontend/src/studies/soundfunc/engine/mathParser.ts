@@ -657,7 +657,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
           const cVal = evalNode(pair.cond, env, trace, stmtIndexOffset, recDepth + 1, budget);
           if (Number.isFinite(cVal) && cVal !== 0) {
             trace?.activeSpans.add(stmtIndexOffset + pair.spanId);
-            return evalNode(pair.expr, env, trace, stmtIndexOffset, recDepth + 1);
+            return evalNode(pair.expr, env, trace, stmtIndexOffset, recDepth + 1, budget);
           }
         }
         return NaN;

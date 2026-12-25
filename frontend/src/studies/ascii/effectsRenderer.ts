@@ -187,7 +187,7 @@ function applyTone(
 
 /**
  * Generates an offscreen processed surface representing the chosen effect fully rendered.
- * This lets every single one of the 105 styles work seamlessly with all 5 reveal animations
+ * This lets every single one of the 105 styles work seamlessly with all 12 reveal animations
  * and the full stackable CRT / RGB Split / Bloom / Grain / Glitch / Curvature Post-FX pipeline!
  */
 export class AsciiEffectProcessor {
@@ -242,6 +242,13 @@ export class AsciiEffectProcessor {
       cellLum: this.cellLum,
       cellRgb: this.bakedRgb,
     };
+  }
+
+  public ensureExportGrid(p: AsciiRenderParams): { cols: number; rows: number; cellLum: Float32Array; cellRgb: Uint8Array } {
+    if (this.cellLum.length === 0 || !this.bakedKey) {
+      this.ensureBaked(p, Math.max(320, this.srcW), Math.max(320, this.srcH));
+    }
+    return this.getTextGrid();
   }
 
   public loadSource(preparedCanvas: HTMLCanvasElement, params: AsciiRenderParams): void {
@@ -1937,8 +1944,59 @@ export class AsciiEffectProcessor {
       ctx.clip();
     }
 
-    // 1. Glitch tear bands (clipped cleanly to viewport rect)
-    if (params.fxGlitch > 0.02) {
+    // 1. Glitch tear bands (write directly into a scratch copy when RGB split follows so tears persist!)
+    const needsGlitch = params.fxGlitch > 0.02;
+    const needsRgbSplit = params.fxRgbSplit > 0.5;
+    if (needsGlitch || needsRgbSplit) {
+      if (!this.rgbCanvas) {
+        this.rgbCanvas = document.createElement('canvas');
+        this.rgbCtx = this.rgbCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (this.rgbCanvas.width !== iw || this.rgbCanvas.height !== ih) {
+        this.rgbCanvas.width = iw;
+        this.rgbCanvas.height = ih;
+      }
+    }
+
+    if (needsGlitch && needsRgbSplit && this.rgbCtx && this.rgbCanvas) {
+      // Composite glitch tears into rgbCanvas, then apply horizontal R/B aberration on top of it
+      this.rgbCtx.clearRect(0, 0, iw, ih);
+      this.rgbCtx.drawImage(this.fxCanvas, 0, 0);
+      const tick = Math.floor(timeSec * 12);
+      const slices = Math.ceil(params.fxGlitch * 10);
+      for (let s = 0; s < slices; s++) {
+        if (hash2(tick, s * 3.1) > 0.62) {
+          const sy = Math.floor(hash2(s, tick * 1.7) * ih);
+          const sh = Math.max(4, Math.floor(hash2(s + 9, tick) * ih * 0.07));
+          const shift = (hash2(tick + 5, s) - 0.5) * 44 * params.fxGlitch;
+          this.rgbCtx.drawImage(this.fxCanvas, 0, sy, iw, sh, shift, sy, iw, sh);
+        }
+      }
+      const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
+      const srcImg = this.rgbCtx.getImageData(0, 0, iw, ih);
+      const sData = srcImg.data;
+      const dstImg = this.rgbCtx.createImageData(iw, ih);
+      const dData = dstImg.data;
+      for (let y = 0; y < ih; y++) {
+        const rowBase = y * iw;
+        for (let x = 0; x < iw; x++) {
+          const idx = (rowBase + x) * 4;
+          const rx = Math.min(iw - 1, x + off);
+          const bx = Math.max(0, x - off);
+          dData[idx] = sData[(rowBase + rx) * 4];
+          dData[idx + 1] = sData[idx + 1];
+          dData[idx + 2] = sData[(rowBase + bx) * 4 + 2];
+          dData[idx + 3] = sData[idx + 3];
+        }
+      }
+      this.rgbCtx.putImageData(dstImg, 0, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, iw, ih);
+      ctx.clip();
+      ctx.drawImage(this.rgbCanvas, ox, oy);
+      ctx.restore();
+    } else if (needsGlitch) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(ox, oy, iw, ih);
@@ -1955,41 +2013,28 @@ export class AsciiEffectProcessor {
         }
       }
       ctx.restore();
+    } else if (needsRgbSplit && this.rgbCtx && this.rgbCanvas) {
+      const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
+      const srcImg = fCtx.getImageData(0, 0, iw, ih);
+      const sData = srcImg.data;
+      const dstImg = this.rgbCtx.createImageData(iw, ih);
+      const dData = dstImg.data;
+      for (let y = 0; y < ih; y++) {
+        const rowBase = y * iw;
+        for (let x = 0; x < iw; x++) {
+          const idx = (rowBase + x) * 4;
+          const rx = Math.min(iw - 1, x + off);
+          const bx = Math.max(0, x - off);
+          dData[idx] = sData[(rowBase + rx) * 4];
+          dData[idx + 1] = sData[idx + 1];
+          dData[idx + 2] = sData[(rowBase + bx) * 4 + 2];
+          dData[idx + 3] = sData[idx + 3];
+        }
+      }
+      this.rgbCtx.putImageData(dstImg, 0, 0);
+      ctx.drawImage(this.rgbCanvas, ox, oy);
     } else {
       ctx.drawImage(this.fxCanvas, ox, oy);
-    }
-
-    // 2. Real horizontal R/B channel chromatic aberration
-    if (params.fxRgbSplit > 0.5) {
-      const off = Math.max(1, Math.min(24, Math.round(params.fxRgbSplit)));
-      if (!this.rgbCanvas) {
-        this.rgbCanvas = document.createElement('canvas');
-        this.rgbCtx = this.rgbCanvas.getContext('2d', { willReadFrequently: true });
-      }
-      if (this.rgbCanvas.width !== iw || this.rgbCanvas.height !== ih) {
-        this.rgbCanvas.width = iw;
-        this.rgbCanvas.height = ih;
-      }
-      if (this.rgbCtx) {
-        const srcImg = fCtx.getImageData(0, 0, iw, ih);
-        const sData = srcImg.data;
-        const dstImg = this.rgbCtx.createImageData(iw, ih);
-        const dData = dstImg.data;
-        for (let y = 0; y < ih; y++) {
-          const rowBase = y * iw;
-          for (let x = 0; x < iw; x++) {
-            const idx = (rowBase + x) * 4;
-            const rx = Math.min(iw - 1, x + off);
-            const bx = Math.max(0, x - off);
-            dData[idx] = sData[(rowBase + rx) * 4];
-            dData[idx + 1] = sData[idx + 1];
-            dData[idx + 2] = sData[(rowBase + bx) * 4 + 2];
-            dData[idx + 3] = sData[idx + 3];
-          }
-        }
-        this.rgbCtx.putImageData(dstImg, 0, 0);
-        ctx.drawImage(this.rgbCanvas, ox, oy);
-      }
     }
 
     // 3. Additive Bloom glow
@@ -2057,5 +2102,27 @@ export class AsciiEffectProcessor {
     }
 
     return { lockedCount, totalCells, isReveal, progress: rawP };
+  }
+
+  public dispose(): void {
+    this.srcCanvas.width = 0;
+    this.srcCanvas.height = 0;
+    this.workCanvas.width = 0;
+    this.workCanvas.height = 0;
+    this.bakedEffectCanvas.width = 0;
+    this.bakedEffectCanvas.height = 0;
+    this.fxCanvas.width = 0;
+    this.fxCanvas.height = 0;
+    this.bloomCanvas.width = 0;
+    this.bloomCanvas.height = 0;
+    if (this.rgbCanvas) {
+      this.rgbCanvas.width = 0;
+      this.rgbCanvas.height = 0;
+      this.rgbCanvas = null;
+      this.rgbCtx = null;
+    }
+    this.cellLum = new Float32Array(0);
+    this.bakedRgb = new Uint8Array(0);
+    this.bakedKey = '';
   }
 }

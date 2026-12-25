@@ -42,12 +42,36 @@ interface SavedUserRecipe {
   params: Record<string, unknown>;
 }
 
-function readJsonStorage<T>(key: string, fallback: T): T {
+function readFavorites(key: string): string[] {
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
-    return fallback;
+    return [];
+  }
+}
+
+function readUserRecipes(key: string): SavedUserRecipe[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is SavedUserRecipe => {
+      if (!item || typeof item !== 'object') return false;
+      const r = item as Record<string, unknown>;
+      return (
+        typeof r.id === 'string' &&
+        typeof r.name === 'string' &&
+        typeof r.subtitle === 'string' &&
+        typeof r.accent === 'string' &&
+        Boolean(r.params && typeof r.params === 'object' && !Array.isArray(r.params))
+      );
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -100,9 +124,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const [galleryMode, setGalleryMode] = useState<'explore' | 'favorites' | 'recipes'>('explore');
   const favStorageKey = `prism_${def.id}_favs_v1`;
   const recipeStorageKey = `prism_${def.id}_recipes_v1`;
-  const [favorites, setFavorites] = useState<string[]>(() => readJsonStorage<string[]>(favStorageKey, []));
+  const [favorites, setFavorites] = useState<string[]>(() => readFavorites(favStorageKey));
   const [userRecipes, setUserRecipes] = useState<SavedUserRecipe[]>(() =>
-    readJsonStorage<SavedUserRecipe[]>(recipeStorageKey, []),
+    readUserRecipes(recipeStorageKey),
   );
 
   const toggleFavorite = useCallback(

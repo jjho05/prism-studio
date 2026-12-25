@@ -15,7 +15,7 @@ pub fn bilateral_smooth_rgba(
     if n == 0 || src_rgba.len() < rgba_len || fg_mask.len() < n || out_rgba.len() < rgba_len {
         return false;
     }
-    if smooth_strength <= 0.0 {
+    if !smooth_strength.is_finite() || smooth_strength <= 0.0 {
         out_rgba[..rgba_len].copy_from_slice(&src_rgba[..rgba_len]);
         return true;
     }

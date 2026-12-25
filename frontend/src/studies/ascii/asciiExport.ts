@@ -2,20 +2,34 @@ import { ASCII_CHARSET_PRESETS } from './asciiPresets';
 import { ASCII_PALETTES, type AsciiColorMode } from './effectsRenderer';
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function resolveExportCharset(effect: string, charSetId: string, customChars: string): string {
-  if (customChars.trim().length >= 2) return customChars;
-  const preset = ASCII_CHARSET_PRESETS.find((c) => c.id === charSetId);
-  if (preset && preset.chars.length >= 2) return preset.chars;
-  if (effect === 'block') return ' ░▒▓█';
-  if (effect === 'binary') return ' 01';
-  if (effect === 'katakana') return ' .:-=アイウエオカキクケコサシスセソ';
-  if (effect === 'braille') return ' ⠁⠃⠇⠏⠟⠿⡿⣿';
-  if (effect === 'dots') return ' ·•●⬤';
-  if (effect === 'mixed') return ' .·:+xX#╬█';
-  return ' .`:-=+*#%@';
+function safeHexBg(override: string | undefined, fallback: string): string {
+  return override && /^#[0-9a-f]{6}$/i.test(override.trim()) ? override.trim() : fallback;
+}
+
+function resolveExportCharset(effect: string, charSetId: string, customChars: string): string[] {
+  let raw = '';
+  if (customChars.trim().length >= 2) {
+    raw = customChars;
+  } else {
+    const preset = ASCII_CHARSET_PRESETS.find((c) => c.id === charSetId);
+    if (preset && preset.chars.length >= 2) raw = preset.chars;
+    else if (effect === 'block') raw = ' ░▒▓█';
+    else if (effect === 'binary') raw = ' 01';
+    else if (effect === 'katakana') raw = ' .:-=アイウエオカキクケコサシスセソ';
+    else if (effect === 'braille') raw = ' ⠁⠃⠇⠏⠟⠿⡿⣿';
+    else if (effect === 'dots') raw = ' ·•●⬤';
+    else if (effect === 'mixed') raw = ' .·:+xX#╬█';
+    else raw = ' .`:-=+*#%@';
+  }
+  return Array.from(raw);
 }
 
 export interface AsciiTextGridSnapshot {
@@ -27,17 +41,17 @@ export interface AsciiTextGridSnapshot {
 
 export function buildAsciiPlainText(
   grid: AsciiTextGridSnapshot,
-  opts: { effect: string; charSet: string; customChars: string; invert: boolean },
+  opts: { effect: string; charSet: string; customChars: string; invert?: boolean },
 ): string {
   const chars = resolveExportCharset(opts.effect, opts.charSet, opts.customChars);
   const maxIdx = chars.length - 1;
   const lines: string[] = [];
+  // Note: cellLum from AsciiEffectProcessor is already post-tone (including invert).
   for (let r = 0; r < grid.rows; r++) {
     let row = '';
     for (let c = 0; c < grid.cols; c++) {
       const i = r * grid.cols + c;
-      let lum = grid.cellLum[i] ?? 0;
-      if (opts.invert) lum = 1 - lum;
+      const lum = Math.max(0, Math.min(1, grid.cellLum[i] ?? 0));
       const idx = Math.max(0, Math.min(maxIdx, Math.round(lum * maxIdx)));
       row += chars[idx];
     }
@@ -48,9 +62,18 @@ export function buildAsciiPlainText(
 
 export function buildAsciiHtmlDocument(
   grid: AsciiTextGridSnapshot,
-  opts: { effect: string; charSet: string; customChars: string; invert: boolean; colorMode: AsciiColorMode; title?: string },
+  opts: {
+    effect: string;
+    charSet: string;
+    customChars: string;
+    invert?: boolean;
+    colorMode: AsciiColorMode;
+    bgOverrideHex?: string;
+    title?: string;
+  },
 ): string {
   const pal = ASCII_PALETTES[opts.colorMode] || ASCII_PALETTES.matrix_green;
+  const bg = safeHexBg(opts.bgOverrideHex, pal.bg);
   const chars = resolveExportCharset(opts.effect, opts.charSet, opts.customChars);
   const maxIdx = chars.length - 1;
   const rowsHtml: string[] = [];
@@ -59,8 +82,7 @@ export function buildAsciiHtmlDocument(
     let line = '';
     for (let c = 0; c < grid.cols; c++) {
       const i = r * grid.cols + c;
-      let lum = grid.cellLum[i] ?? 0;
-      if (opts.invert) lum = 1 - lum;
+      const lum = Math.max(0, Math.min(1, grid.cellLum[i] ?? 0));
       const ch = escapeHtml(chars[Math.max(0, Math.min(maxIdx, Math.round(lum * maxIdx)))]);
       if (opts.colorMode === 'true_color') {
         const o = i * 3;
@@ -81,7 +103,7 @@ export function buildAsciiHtmlDocument(
 <meta charset="utf-8" />
 <title>${title}</title>
 <style>
-  html,body{margin:0;height:100%;background:${pal.bg};color:${fg};display:flex;align-items:center;justify-content:center;}
+  html,body{margin:0;height:100%;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;}
   pre{font:10px/1.05 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.06em;margin:16px;white-space:pre;}
 </style>
 </head>
@@ -91,9 +113,17 @@ export function buildAsciiHtmlDocument(
 
 export function buildAsciiSvg(
   grid: AsciiTextGridSnapshot,
-  opts: { effect: string; charSet: string; customChars: string; invert: boolean; colorMode: AsciiColorMode },
+  opts: {
+    effect: string;
+    charSet: string;
+    customChars: string;
+    invert?: boolean;
+    colorMode: AsciiColorMode;
+    bgOverrideHex?: string;
+  },
 ): string {
   const pal = ASCII_PALETTES[opts.colorMode] || ASCII_PALETTES.matrix_green;
+  const bg = safeHexBg(opts.bgOverrideHex, pal.bg);
   const chars = resolveExportCharset(opts.effect, opts.charSet, opts.customChars);
   const maxIdx = chars.length - 1;
   const cw = 9;
@@ -107,8 +137,7 @@ export function buildAsciiSvg(
     let line = '';
     for (let c = 0; c < grid.cols; c++) {
       const i = r * grid.cols + c;
-      let lum = grid.cellLum[i] ?? 0;
-      if (opts.invert) lum = 1 - lum;
+      const lum = Math.max(0, Math.min(1, grid.cellLum[i] ?? 0));
       const glyph = escapeHtml(chars[Math.max(0, Math.min(maxIdx, Math.round(lum * maxIdx)))]);
       if (glyph === ' ') continue;
       const x = 12 + c * cw;
@@ -124,7 +153,7 @@ export function buildAsciiSvg(
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-<rect width="100%" height="100%" fill="${pal.bg}"/>
+<rect width="100%" height="100%" fill="${bg}"/>
 <g font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="${pal.glow}">
 ${els.join('\n')}
 </g>
