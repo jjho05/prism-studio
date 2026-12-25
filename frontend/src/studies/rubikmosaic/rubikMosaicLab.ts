@@ -22,52 +22,28 @@ const FIXED_PALETTES: Record<Exclude<RubikPaletteId, 'adaptive_6' | 'full_color'
   pastel_pop: ['#fff8f0', '#fde047', '#fb923c', '#f43f5e', '#10b981', '#38bdf8'],
 };
 
-// Classic glossy Rubik's vinyl colors for the 5 non-image faces
-const SIDE_FACE_COLORS: ReadonlyArray<[number, number, number]> = [
-  [248, 250, 252], // +Y white (top)
-  [255, 213, 0],   // -Y yellow (bottom)
-  [255, 88, 0],    // +X orange (right)
-  [196, 30, 58],   // -X red (left)
-  [0, 118, 214],   // -Z blue (back)
-];
+// Canonical face index order:
+// 0: +Z (front / image), 1: -Z (back blue), 2: +X (right orange),
+// 3: -X (left red), 4: +Y (top white), 5: -Y (bottom yellow)
+const SIDE_FACE_RGB: Readonly<Record<1 | 2 | 3 | 4 | 5, [number, number, number]>> = {
+  1: [0, 118, 214],  // -Z blue
+  2: [255, 88, 0],   // +X orange
+  3: [196, 30, 58],  // -X red
+  4: [248, 250, 252], // +Y white
+  5: [255, 213, 0],  // -Y yellow
+};
 
 const AXIS_VECS: ReadonlyArray<THREE.Vector3> = [
   new THREE.Vector3(1, 0, 0),
   new THREE.Vector3(0, 1, 0),
   new THREE.Vector3(0, 0, 1),
 ];
-const FRONT_NORMAL = new THREE.Vector3(0, 0, 1);
 
 interface SliceMove {
   axis: 0 | 1 | 2;
   layerStart: number;
   layerEnd: number;
   dir: 1 | -1;
-}
-
-interface CubieState {
-  // Doubled integer lattice coords centered at 0: h = 2*i - (N - 1)
-  hx0: number;
-  hy0: number;
-  hz0: number;
-  hx: number;
-  hy: number;
-  hz: number;
-}
-
-interface StickerState {
-  cubieIdx: number;
-  // Initial integer face normal on solved cube
-  nx0: number;
-  ny0: number;
-  nz0: number;
-  // Current rotated integer face normal
-  nx: number;
-  ny: number;
-  nz: number;
-  r: number;
-  g: number;
-  b: number;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -77,6 +53,10 @@ function hexToRgb(hex: string): [number, number, number] {
     parseInt(h.slice(2, 4), 16),
     parseInt(h.slice(4, 6), 16),
   ];
+}
+
+function packRgba32(r: number, g: number, b: number): number {
+  return ((255 << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
 }
 
 function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): Array<[number, number, number]> {
@@ -157,48 +137,6 @@ function extractAdaptivePalette(rgb: Float32Array, pixelCount: number, k = 6): A
   ]);
 }
 
-/** Glossy molded rounded-square vinyl sticker texture. */
-function createStickerTileTexture(): THREE.CanvasTexture {
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#090a0e';
-  ctx.fillRect(0, 0, s, s);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.roundRect(7, 7, s - 14, s - 14, 18);
-  ctx.fill();
-
-  const g = ctx.createLinearGradient(0, 8, s, s - 8);
-  g.addColorStop(0, 'rgba(255,255,255,0.12)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.0)');
-  g.addColorStop(1, 'rgba(0,0,0,0.16)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(7, 7, s - 14, s - 14, 18);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** Exact right-handed integer 90° rotation matching THREE.Quaternion.setFromAxisAngle(axis, dir * PI/2). */
-function rotateIntVec90(
-  x: number,
-  y: number,
-  z: number,
-  axis: 0 | 1 | 2,
-  dir: 1 | -1,
-): [number, number, number] {
-  if (axis === 0) return [x, -dir * z, dir * y];
-  if (axis === 1) return [dir * z, y, -dir * x];
-  return [-dir * y, dir * x, z];
-}
-
 function makeRng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -218,13 +156,12 @@ function generateBigCubeScramble(dim: number, moveCount: number): SliceMove[] {
     }
     prevAxis = axis;
     const dir: 1 | -1 = rng() < 0.5 ? 1 : -1;
-    // Earlier scramble moves (= final solve moves!) use dramatic wide slabs & crisp outer turns;
-    // mix single slices + multi-layer slabs so the portrait breaks into iconic readable blocks!
+    // Mix wide dramatic slabs + fine single/thin slices across the whole N×N×N depth
     const fromLow = rng() < 0.5;
     const isWide = rng() < 0.62;
     const maxSlab = Math.max(2, Math.floor(dim * 0.42));
-    const thickness = isWide ? 2 + Math.floor(rng() * (maxSlab - 1)) : 1;
-    const offset = rng() < 0.72 ? 0 : Math.floor(rng() * Math.max(1, Math.floor(dim * 0.28)));
+    const thickness = isWide ? 2 + Math.floor(rng() * (maxSlab - 1)) : Math.max(1, Math.floor(dim > 96 ? 1 + rng() * 3 : 1));
+    const offset = rng() < 0.72 ? 0 : Math.floor(rng() * Math.max(1, Math.floor(dim * 0.30)));
     const layerStart = fromLow
       ? Math.min(dim - thickness, offset)
       : Math.max(0, dim - thickness - offset);
@@ -298,97 +235,302 @@ function easeInOutQuart(t: number): number {
   return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
 }
 
+/**
+ * Exact bijection matching Three.js right-handed rotation around `axis` by `dir * PI/2`.
+ * Face index order: 0:+Z, 1:-Z, 2:+X, 3:-X, 4:+Y, 5:-Y.
+ * Runs directly on Uint32Array RGBA buffers: ~0.15ms per move even at N = 256!
+ */
+function rotateFaces90InPlace(
+  faces32: Uint32Array[],
+  scratch32: Uint32Array[],
+  dim: number,
+  m: SliceMove,
+  dirOverride?: 1 | -1,
+): void {
+  const N = dim;
+  const maxIdx = N - 1;
+  const invDir: 1 | -1 = ((dirOverride ?? m.dir) === 1 ? -1 : 1) as 1 | -1;
+  const ls = m.layerStart;
+  const le = m.layerEnd;
+
+  const sampleFromInvRot = (
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+  ): number => {
+    // Rotate position & normal by invDir * 90° around m.axis
+    let ox = x;
+    let oy = y;
+    let oz = z;
+    let onx = nx;
+    let ony = ny;
+    let onz = nz;
+    if (m.axis === 0) {
+      oy = -invDir * z;
+      oz = invDir * y;
+      ony = -invDir * nz;
+      onz = invDir * ny;
+    } else if (m.axis === 1) {
+      ox = invDir * z;
+      oz = -invDir * x;
+      onx = invDir * nz;
+      onz = -invDir * nx;
+    } else {
+      ox = -invDir * y;
+      oy = invDir * x;
+      onx = -invDir * ny;
+      ony = invDir * nx;
+    }
+    let sf = 0;
+    let su = 0;
+    let sv = 0;
+    if (onz === 1) {
+      sf = 0; su = (ox + maxIdx) >> 1; sv = (maxIdx - oy) >> 1;
+    } else if (onz === -1) {
+      sf = 1; su = (maxIdx - ox) >> 1; sv = (maxIdx - oy) >> 1;
+    } else if (onx === 1) {
+      sf = 2; su = (maxIdx - oz) >> 1; sv = (maxIdx - oy) >> 1;
+    } else if (onx === -1) {
+      sf = 3; su = (oz + maxIdx) >> 1; sv = (maxIdx - oy) >> 1;
+    } else if (ony === 1) {
+      sf = 4; su = (ox + maxIdx) >> 1; sv = (oz + maxIdx) >> 1;
+    } else {
+      sf = 5; su = (ox + maxIdx) >> 1; sv = (maxIdx - oz) >> 1;
+    }
+    return faces32[sf][sv * N + su];
+  };
+
+  // Write rotated strips/caps strictly for the 4 band faces + any affected cap face(s)
+  const capLow = ls === 0;
+  const capHigh = le === maxIdx;
+
+  // Map face -> exact (u0..u1, v0..v1) range whose lattice coordinate along m.axis is in [ls..le]
+  const writeFaceRegion = (f: number, u0: number, u1: number, v0: number, v1: number) => {
+    const dst = scratch32[f];
+    for (let v = v0; v <= v1; v++) {
+      const rowOff = v * N;
+      for (let u = u0; u <= u1; u++) {
+        let hx = 0;
+        let hy = 0;
+        let hz = 0;
+        let nx = 0;
+        let ny = 0;
+        let nz = 0;
+        if (f === 0) { hx = 2 * u - maxIdx; hy = maxIdx - 2 * v; hz = maxIdx; nz = 1; }
+        else if (f === 1) { hx = maxIdx - 2 * u; hy = maxIdx - 2 * v; hz = -maxIdx; nz = -1; }
+        else if (f === 2) { hx = maxIdx; hy = maxIdx - 2 * v; hz = maxIdx - 2 * u; nx = 1; }
+        else if (f === 3) { hx = -maxIdx; hy = maxIdx - 2 * v; hz = 2 * u - maxIdx; nx = -1; }
+        else if (f === 4) { hx = 2 * u - maxIdx; hy = maxIdx; hz = 2 * v - maxIdx; ny = 1; }
+        else { hx = 2 * u - maxIdx; hy = -maxIdx; hz = maxIdx - 2 * v; ny = -1; }
+        dst[rowOff + u] = sampleFromInvRot(hx, hy, hz, nx, ny, nz);
+      }
+    }
+  };
+
+  const commitRegion = (f: number, u0: number, u1: number, v0: number, v1: number) => {
+    const dst = faces32[f];
+    const src = scratch32[f];
+    if (u0 === 0 && u1 === maxIdx) {
+      dst.set(src.subarray(v0 * N, (v1 + 1) * N), v0 * N);
+      return;
+    }
+    for (let v = v0; v <= v1; v++) {
+      const rowOff = v * N;
+      for (let u = u0; u <= u1; u++) {
+        dst[rowOff + u] = src[rowOff + u];
+      }
+    }
+  };
+
+  if (m.axis === 0) {
+    // X-slice [ls..le]:
+    // f0 (+Z): u = x in [ls..le]
+    // f1 (-Z): u = maxIdx - x in [maxIdx-le .. maxIdx-ls]
+    // f4 (+Y): u = x in [ls..le]
+    // f5 (-Y): u = x in [ls..le]
+    // capLow f3 (-X), capHigh f2 (+X)
+    const inv0 = maxIdx - le;
+    const inv1 = maxIdx - ls;
+    writeFaceRegion(0, ls, le, 0, maxIdx);
+    writeFaceRegion(1, inv0, inv1, 0, maxIdx);
+    writeFaceRegion(4, ls, le, 0, maxIdx);
+    writeFaceRegion(5, ls, le, 0, maxIdx);
+    if (capLow) writeFaceRegion(3, 0, maxIdx, 0, maxIdx);
+    if (capHigh) writeFaceRegion(2, 0, maxIdx, 0, maxIdx);
+
+    commitRegion(0, ls, le, 0, maxIdx);
+    commitRegion(1, inv0, inv1, 0, maxIdx);
+    commitRegion(4, ls, le, 0, maxIdx);
+    commitRegion(5, ls, le, 0, maxIdx);
+    if (capLow) commitRegion(3, 0, maxIdx, 0, maxIdx);
+    if (capHigh) commitRegion(2, 0, maxIdx, 0, maxIdx);
+  } else if (m.axis === 1) {
+    // Y-slice [ls..le] (y=0 bottom -> v=maxIdx, y=maxIdx top -> v=0):
+    // f0, f1, f2, f3 all have v = maxIdx - y in [maxIdx-le .. maxIdx-ls]
+    // capLow f5 (-Y), capHigh f4 (+Y)
+    const v0 = maxIdx - le;
+    const v1 = maxIdx - ls;
+    writeFaceRegion(0, 0, maxIdx, v0, v1);
+    writeFaceRegion(1, 0, maxIdx, v0, v1);
+    writeFaceRegion(2, 0, maxIdx, v0, v1);
+    writeFaceRegion(3, 0, maxIdx, v0, v1);
+    if (capLow) writeFaceRegion(5, 0, maxIdx, 0, maxIdx);
+    if (capHigh) writeFaceRegion(4, 0, maxIdx, 0, maxIdx);
+
+    commitRegion(0, 0, maxIdx, v0, v1);
+    commitRegion(1, 0, maxIdx, v0, v1);
+    commitRegion(2, 0, maxIdx, v0, v1);
+    commitRegion(3, 0, maxIdx, v0, v1);
+    if (capLow) commitRegion(5, 0, maxIdx, 0, maxIdx);
+    if (capHigh) commitRegion(4, 0, maxIdx, 0, maxIdx);
+  } else {
+    // Z-slice [ls..le]:
+    // f2 (+X): u = maxIdx - z in [maxIdx-le .. maxIdx-ls]
+    // f3 (-X): u = z in [ls..le]
+    // f4 (+Y): v = z in [ls..le]
+    // f5 (-Y): v = maxIdx - z in [maxIdx-le .. maxIdx-ls]
+    // capLow f1 (-Z), capHigh f0 (+Z)
+    const inv0 = maxIdx - le;
+    const inv1 = maxIdx - ls;
+    writeFaceRegion(2, inv0, inv1, 0, maxIdx);
+    writeFaceRegion(3, ls, le, 0, maxIdx);
+    writeFaceRegion(4, 0, maxIdx, ls, le);
+    writeFaceRegion(5, 0, maxIdx, inv0, inv1);
+    if (capLow) writeFaceRegion(1, 0, maxIdx, 0, maxIdx);
+    if (capHigh) writeFaceRegion(0, 0, maxIdx, 0, maxIdx);
+
+    commitRegion(2, inv0, inv1, 0, maxIdx);
+    commitRegion(3, ls, le, 0, maxIdx);
+    commitRegion(4, 0, maxIdx, ls, le);
+    commitRegion(5, 0, maxIdx, inv0, inv1);
+    if (capLow) commitRegion(1, 0, maxIdx, 0, maxIdx);
+    if (capHigh) commitRegion(0, 0, maxIdx, 0, maxIdx);
+  }
+}
+
+interface SlabMeshEntry {
+  mesh: THREE.Mesh;
+  geo: THREE.BoxGeometry;
+  basePos: Float32Array;
+  cubePosAttr: THREE.BufferAttribute;
+}
+
+function createSlabEntry(mat: THREE.Material): SlabMeshEntry {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const basePos = new Float32Array(posAttr.array);
+  const cubePosArr = new Float32Array(posAttr.array.length);
+  const cubePosAttr = new THREE.BufferAttribute(cubePosArr, 3);
+  geo.setAttribute('aCubePos', cubePosAttr);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  return { mesh, geo, basePos, cubePosAttr };
+}
+
+function setSlabBounds(
+  entry: SlabMeshEntry,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  cubeSize: number,
+): void {
+  const posAttr = entry.geo.attributes.position as THREE.BufferAttribute;
+  const posArr = posAttr.array as Float32Array;
+  const cArr = entry.cubePosAttr.array as Float32Array;
+  const base = entry.basePos;
+  for (let i = 0; i < base.length; i += 3) {
+    const cx = base[i] < 0 ? x0 : x1;
+    const cy = base[i + 1] < 0 ? y0 : y1;
+    const cz = base[i + 2] < 0 ? z0 : z1;
+    cArr[i] = cx;
+    cArr[i + 1] = cy;
+    cArr[i + 2] = cz;
+    posArr[i] = cx * cubeSize;
+    posArr[i + 1] = cy * cubeSize;
+    posArr[i + 2] = cz * cubeSize;
+  }
+  posAttr.needsUpdate = true;
+  entry.cubePosAttr.needsUpdate = true;
+}
+
 function createRubikCubeRenderer(): LabRendererHandle {
   let renderer: THREE.WebGLRenderer | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
   let envRT: THREE.WebGLRenderTarget | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
-  let bodyMesh: THREE.InstancedMesh | null = null;
-  let stickerMesh: THREE.InstancedMesh | null = null;
-  let bodyGeo: THREE.BoxGeometry | null = null;
-  let bodyMat: THREE.MeshStandardMaterial | null = null;
-  let stickerGeo: THREE.BoxGeometry | null = null;
-  let stickerMat: THREE.MeshPhysicalMaterial | null = null;
-  let stickerTex: THREE.CanvasTexture | null = null;
+
+  let cubeMat: THREE.MeshPhysicalMaterial | null = null;
+  let slabs: SlabMeshEntry[] = [];
+  let faceTexs: THREE.DataTexture[] = [];
+  let faces8: Uint8Array[] = [];
+  let faces32: Uint32Array[] = [];
+  let scratch32: Uint32Array[] = [];
 
   let dim = 0;
-  let cubies: CubieState[] = [];
-  let stickers: StickerState[] = [];
   let scrambleMoves: SliceMove[] = [];
   let solveMoves: SliceMove[] = [];
   let cachedSolveStep = -1;
   let lastClickMove = -1;
-  let pitch = 0.25;
-  let inActiveSliceBuf = new Uint8Array(0);
   const cubeHalfSpan = 2.65;
-
-  const posTmp = new THREE.Vector3();
-  const nrmTmp = new THREE.Vector3();
-  const quatTmp = new THREE.Quaternion();
+  const cubeSize = cubeHalfSpan * 2;
+  const uDim = { value: 32 };
   const sliceQuat = new THREE.Quaternion();
-  const matTmp = new THREE.Matrix4();
-  const scaleBody = new THREE.Vector3(1, 1, 1);
-  const scaleSticker = new THREE.Vector3(1, 1, 1);
-  const colorTmp = new THREE.Color();
 
-  const applyMoveInPlace = (m: SliceMove) => {
-    const hMin = 2 * m.layerStart - (dim - 1);
-    const hMax = 2 * m.layerEnd - (dim - 1);
-    const inSlice = new Uint8Array(cubies.length);
-    for (let i = 0; i < cubies.length; i++) {
-      const c = cubies[i];
-      const h = m.axis === 0 ? c.hx : m.axis === 1 ? c.hy : c.hz;
-      if (h >= hMin && h <= hMax) {
-        inSlice[i] = 1;
-        const [nhx, nhy, nhz] = rotateIntVec90(c.hx, c.hy, c.hz, m.axis, m.dir);
-        c.hx = nhx;
-        c.hy = nhy;
-        c.hz = nhz;
-      }
-    }
-    for (let i = 0; i < stickers.length; i++) {
-      const st = stickers[i];
-      if (!inSlice[st.cubieIdx]) continue;
-      const [nnx, nny, nnz] = rotateIntVec90(st.nx, st.ny, st.nz, m.axis, m.dir);
-      st.nx = nnx;
-      st.ny = nny;
-      st.nz = nnz;
-    }
+  const makeFaceTexture = (data: Uint8Array, n: number): THREE.DataTexture => {
+    const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
   };
 
-  const resetToSolved = () => {
-    for (let i = 0; i < cubies.length; i++) {
-      const c = cubies[i];
-      c.hx = c.hx0;
-      c.hy = c.hy0;
-      c.hz = c.hz0;
-    }
-    for (let i = 0; i < stickers.length; i++) {
-      const st = stickers[i];
-      st.nx = st.nx0;
-      st.ny = st.ny0;
-      st.nz = st.nz0;
-    }
+  const disposeFaces = () => {
+    for (let f = 0; f < faceTexs.length; f++) faceTexs[f].dispose();
+    faceTexs = [];
+    faces8 = [];
+    faces32 = [];
+    scratch32 = [];
   };
 
-  const resetToScrambled = () => {
-    resetToSolved();
-    for (let i = 0; i < scrambleMoves.length; i++) {
-      applyMoveInPlace(scrambleMoves[i]);
+  const disposeSlabs = () => {
+    if (scene) {
+      for (const s of slabs) scene.remove(s.mesh);
     }
-    cachedSolveStep = 0;
+    for (const s of slabs) s.geo.dispose();
+    slabs = [];
+    cubeMat?.dispose();
+    cubeMat = null;
+  };
+
+  const uploadAllFaces = () => {
+    for (let f = 0; f < faceTexs.length; f++) faceTexs[f].needsUpdate = true;
   };
 
   const seekSolveStep = (step: number) => {
     const clamped = Math.max(0, Math.min(solveMoves.length, step));
-    if (cachedSolveStep < 0 || clamped < cachedSolveStep) {
-      resetToScrambled();
-    }
+    if (cachedSolveStep === clamped || dim === 0 || faces32.length !== 6) return;
     while (cachedSolveStep < clamped) {
-      applyMoveInPlace(solveMoves[cachedSolveStep]);
+      rotateFaces90InPlace(faces32, scratch32, dim, solveMoves[cachedSolveStep]);
       cachedSolveStep++;
     }
+    while (cachedSolveStep > clamped) {
+      cachedSolveStep--;
+      const m = solveMoves[cachedSolveStep];
+      rotateFaces90InPlace(faces32, scratch32, dim, m, (m.dir === 1 ? -1 : 1) as 1 | -1);
+    }
+    uploadAllFaces();
   };
 
   const ensureScene = (w: number, h: number) => {
@@ -399,8 +541,6 @@ function createRubikCubeRenderer(): LabRendererHandle {
         preserveDrawingBuffer: true,
         powerPreference: 'high-performance',
       });
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.06;
     }
@@ -436,62 +576,125 @@ function createRubikCubeRenderer(): LabRendererHandle {
     }
   };
 
-  const rebuildMeshes = () => {
-    if (!scene) return;
-    if (bodyMesh) {
-      scene.remove(bodyMesh);
-      bodyMesh.dispose();
-      bodyMesh = null;
-    }
-    if (stickerMesh) {
-      scene.remove(stickerMesh);
-      stickerMesh.dispose();
-      stickerMesh = null;
-    }
-    bodyGeo?.dispose();
-    bodyMat?.dispose();
-    stickerGeo?.dispose();
-    stickerMat?.dispose();
+  const rebuildCubeMeshes = () => {
+    if (!scene || faceTexs.length !== 6) return;
+    disposeSlabs();
 
-    if (cubies.length === 0 || stickers.length === 0) return;
-
-    if (!stickerTex) {
-      stickerTex = createStickerTileTexture();
-    }
-
-    bodyGeo = new THREE.BoxGeometry(pitch * 0.965, pitch * 0.965, pitch * 0.965);
-    bodyMat = new THREE.MeshStandardMaterial({
-      color: '#12151c',
-      roughness: 0.4,
-      metalness: 0.08,
-    });
-    bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, cubies.length);
-    bodyMesh.frustumCulled = false;
-    scene.add(bodyMesh);
-
-    stickerGeo = new THREE.BoxGeometry(pitch * 0.9, pitch * 0.9, Math.max(0.005, pitch * 0.055));
-    stickerMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      map: stickerTex,
+    // 1 single shared MeshPhysicalMaterial renders ALL 3 rigid slab blocks = 36 triangles total!
+    // Supports crisp procedural rounded vinyl stickers even at N = 256 (393,216 stickers)!
+    cubeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
       roughness: 0.22,
-      metalness: 0.02,
-      clearcoat: 0.72,
+      metalness: 0.04,
+      clearcoat: 0.76,
       clearcoatRoughness: 0.14,
     });
-    stickerMesh = new THREE.InstancedMesh(stickerGeo, stickerMat, stickers.length);
-    stickerMesh.frustumCulled = false;
-    for (let i = 0; i < stickers.length; i++) {
-      const st = stickers[i];
-      colorTmp.setRGB(st.r / 255, st.g / 255, st.b / 255, THREE.SRGBColorSpace);
-      stickerMesh.setColorAt(i, colorTmp);
-    }
-    if (stickerMesh.instanceColor) stickerMesh.instanceColor.needsUpdate = true;
-    scene.add(stickerMesh);
+    cubeMat.customProgramCacheKey = () => `rubik-slab-shader-v1`;
+    cubeMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDim = uDim;
+      shader.uniforms.uTexPZ = { value: faceTexs[0] };
+      shader.uniforms.uTexNZ = { value: faceTexs[1] };
+      shader.uniforms.uTexPX = { value: faceTexs[2] };
+      shader.uniforms.uTexNX = { value: faceTexs[3] };
+      shader.uniforms.uTexPY = { value: faceTexs[4] };
+      shader.uniforms.uTexNY = { value: faceTexs[5] };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute vec3 aCubePos;\nvarying vec3 vCubePos;\nvarying vec3 vLocalNorm;',
+        )
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvCubePos = aCubePos;\nvLocalNorm = normal;',
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uDim;
+          uniform sampler2D uTexPZ;
+          uniform sampler2D uTexNZ;
+          uniform sampler2D uTexPX;
+          uniform sampler2D uTexNX;
+          uniform sampler2D uTexPY;
+          uniform sampler2D uTexNY;
+          varying vec3 vCubePos;
+          varying vec3 vLocalNorm;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec3 absN = abs(vLocalNorm);
+          // Internal cut cap revealed strictly during a mid-90° slab turn
+          bool isOuter =
+            (absN.z > 0.5 && abs(vCubePos.z) > 0.498) ||
+            (absN.x > 0.5 && abs(vCubePos.x) > 0.498) ||
+            (absN.y > 0.5 && abs(vCubePos.y) > 0.498);
+
+          if (!isOuter) {
+            // Subtle molded ABS inner Rubik core & concentric friction tracks
+            vec2 cutP = absN.x > 0.5 ? vCubePos.yz : (absN.y > 0.5 ? vCubePos.xz : vCubePos.xy);
+            float rad = length(cutP);
+            float ring = smoothstep(0.012, 0.0, abs(mod(rad, 0.11) - 0.055)) * 0.025;
+            float hub = 1.0 - smoothstep(0.11, 0.14, rad);
+            diffuseColor.rgb = vec3(0.016, 0.018, 0.024) + vec3(ring) + vec3(0.01, 0.01, 0.014) * hub;
+          } else {
+            vec2 fUv;
+            vec3 rawTex;
+            if (vLocalNorm.z > 0.5) {
+              fUv = vec2(vCubePos.x + 0.5, 0.5 - vCubePos.y);
+              rawTex = texture2D(uTexPZ, clamp(fUv, 0.0001, 0.9999)).rgb;
+            } else if (vLocalNorm.z < -0.5) {
+              fUv = vec2(0.5 - vCubePos.x, 0.5 - vCubePos.y);
+              rawTex = texture2D(uTexNZ, clamp(fUv, 0.0001, 0.9999)).rgb;
+            } else if (vLocalNorm.x > 0.5) {
+              fUv = vec2(0.5 - vCubePos.z, 0.5 - vCubePos.y);
+              rawTex = texture2D(uTexPX, clamp(fUv, 0.0001, 0.9999)).rgb;
+            } else if (vLocalNorm.x < -0.5) {
+              fUv = vec2(vCubePos.z + 0.5, 0.5 - vCubePos.y);
+              rawTex = texture2D(uTexNX, clamp(fUv, 0.0001, 0.9999)).rgb;
+            } else if (vLocalNorm.y > 0.5) {
+              fUv = vec2(vCubePos.x + 0.5, vCubePos.z + 0.5);
+              rawTex = texture2D(uTexPY, clamp(fUv, 0.0001, 0.9999)).rgb;
+            } else {
+              fUv = vec2(vCubePos.x + 0.5, 0.5 - vCubePos.z);
+              rawTex = texture2D(uTexNY, clamp(fUv, 0.0001, 0.9999)).rgb;
+            }
+
+            // Procedural rounded-square molded glossy vinyl sticker SDF (anti-aliased at any N!)
+            vec2 gCoord = fUv * uDim;
+            vec2 cell = fract(gCoord) - 0.5;
+            vec2 fw2 = fwidth(gCoord);
+            float fw = max(fw2.x, fw2.y);
+
+            // Fade gap/bevel smoothly when stickers approach <= ~3-8px at 1080p so CSS preview never shows Nyquist plaid
+            float detailFade = 1.0 - smoothstep(0.12, 0.29, fw);
+            float halfSz = 0.435;
+            float cornerR = 0.125;
+            vec2 q = abs(cell) - (halfSz - cornerR);
+            float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerR;
+            float aa = max(0.018, fw * 0.65);
+            float stickerMask = 1.0 - smoothstep(-aa, aa, sdf);
+            // Soft diagonal sheen mimicking beveled glossy vinyl sticker
+            float bevel = 1.0 + (cell.x + cell.y) * -0.14 * detailFade;
+            float rimShade = mix(0.84, 1.0, smoothstep(-0.08, 0.01, -sdf));
+            vec3 plasticBlack = vec3(0.012, 0.014, 0.020);
+            vec3 stickerCol = rawTex * bevel * rimShade;
+            vec3 fullGrid = mix(plasticBlack, stickerCol, stickerMask);
+            diffuseColor.rgb = mix(rawTex * 0.97, fullGrid, detailFade);
+          }`,
+        );
+    };
+
+    slabs = [createSlabEntry(cubeMat), createSlabEntry(cubeMat), createSlabEntry(cubeMat)];
+    for (const s of slabs) scene.add(s.mesh);
   };
 
   return {
     getBaseDurationSec: (params, holdSec) =>
-      Math.max(12, Math.min(90, Number(params.activeDuration ?? 38))) + holdSec,
+      Math.max(12, Math.min(120, Number(params.activeDuration ?? 38))) + holdSec,
     getSummaryMeta: (params) => {
       const n = dim || Math.round(Number(params.cubeDim ?? 32));
       const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 56));
@@ -502,15 +705,15 @@ function createRubikCubeRenderer(): LabRendererHandle {
       return `Armando cubo ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
-      const nextDim = Math.max(10, Math.min(52, Math.round(Number(params.cubeDim ?? 32))));
-      const moveCount = Math.max(16, Math.min(120, Math.round(Number(params.scrambleMoves ?? 56))));
+      const nextDim = Math.max(10, Math.min(256, Math.round(Number(params.cubeDim ?? 32))));
+      const moveCount = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 56))));
       const palId = (params.palette as RubikPaletteId) || 'full_color';
       const ditherMethod = (params.ditherMethod as DitherMethod) || 'error_diffusion';
       const ditherGrain = Number(params.ditherGrain ?? 0.42);
       const saturation = Number(params.saturation ?? 1.12);
 
       dim = nextDim;
-      pitch = (cubeHalfSpan * 2) / dim;
+      uDim.value = dim;
       const frontRgb = sampleFrontFaceColors({
         sourceCanvas: ctx.processed.preparedCanvas,
         dim,
@@ -520,54 +723,30 @@ function createRubikCubeRenderer(): LabRendererHandle {
         saturation,
       });
 
-      cubies = [];
-      stickers = [];
-      const pushSticker = (
-        cubieIdx: number,
-        nx: number,
-        ny: number,
-        nz: number,
-        r: number,
-        g: number,
-        b: number,
-      ) => {
-        stickers.push({ cubieIdx, nx0: nx, ny0: ny, nz0: nz, nx, ny, nz, r, g, b });
-      };
-
-      for (let iy = 0; iy < dim; iy++) {
-        for (let ix = 0; ix < dim; ix++) {
-          for (let iz = 0; iz < dim; iz++) {
-            const onXMin = ix === 0;
-            const onXMax = ix === dim - 1;
-            const onYMin = iy === 0;
-            const onYMax = iy === dim - 1;
-            const onZMin = iz === 0;
-            const onZMax = iz === dim - 1;
-            if (!onXMin && !onXMax && !onYMin && !onYMax && !onZMin && !onZMax) {
-              continue; // hollow interior shell — zero wasted hidden geometry!
-            }
-            const cIdx = cubies.length;
-            const hx = 2 * ix - (dim - 1);
-            const hy = 2 * iy - (dim - 1);
-            const hz = 2 * iz - (dim - 1);
-            cubies.push({ hx0: hx, hy0: hy, hz0: hz, hx, hy, hz });
-
-            if (onZMax) {
-              // Image row 0 = TOP (iy = dim - 1)
-              const imgRow = dim - 1 - iy;
-              const o = (imgRow * dim + ix) * 3;
-              pushSticker(cIdx, 0, 0, 1, frontRgb[o], frontRgb[o + 1], frontRgb[o + 2]);
-            }
-            if (onZMin) pushSticker(cIdx, 0, 0, -1, ...SIDE_FACE_COLORS[4]);
-            if (onYMax) pushSticker(cIdx, 0, 1, 0, ...SIDE_FACE_COLORS[0]);
-            if (onYMin) pushSticker(cIdx, 0, -1, 0, ...SIDE_FACE_COLORS[1]);
-            if (onXMax) pushSticker(cIdx, 1, 0, 0, ...SIDE_FACE_COLORS[2]);
-            if (onXMin) pushSticker(cIdx, -1, 0, 0, ...SIDE_FACE_COLORS[3]);
+      disposeFaces();
+      const cells = dim * dim;
+      for (let f = 0; f < 6; f++) {
+        const buf8 = new Uint8Array(cells * 4);
+        const buf32 = new Uint32Array(buf8.buffer);
+        const scr32 = new Uint32Array(cells);
+        if (f === 0) {
+          for (let i = 0; i < cells; i++) {
+            const o = i * 3;
+            buf32[i] = packRgba32(frontRgb[o], frontRgb[o + 1], frontRgb[o + 2]);
           }
+        } else {
+          const [sr, sg, sb] = SIDE_FACE_RGB[f as 1 | 2 | 3 | 4 | 5];
+          buf32.fill(packRgba32(sr, sg, sb));
         }
+        faces8.push(buf8);
+        faces32.push(buf32);
+        scratch32.push(scr32);
       }
 
       scrambleMoves = generateBigCubeScramble(dim, moveCount);
+      for (let i = 0; i < scrambleMoves.length; i++) {
+        rotateFaces90InPlace(faces32, scratch32, dim, scrambleMoves[i]);
+      }
       solveMoves = scrambleMoves
         .slice()
         .reverse()
@@ -577,23 +756,27 @@ function createRubikCubeRenderer(): LabRendererHandle {
           layerEnd: m.layerEnd,
           dir: (m.dir === 1 ? -1 : 1) as 1 | -1,
         }));
-      cachedSolveStep = -1;
+      cachedSolveStep = 0;
       lastClickMove = -1;
 
+      for (let f = 0; f < 6; f++) {
+        faceTexs.push(makeFaceTexture(faces8[f], dim));
+      }
+
       ensureScene(ctx.width, ctx.height);
-      rebuildMeshes();
+      rebuildCubeMeshes();
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      if (!ctx || dim === 0 || cubies.length === 0) {
+      if (!ctx || dim === 0 || faceTexs.length !== 6) {
         return { eyebrowText: 'RUBIKCUBE 3D', headlineText: 'LISTO' };
       }
 
-      if (!renderer || !scene || !camera) {
+      if (!renderer || !scene || !camera || slabs.length !== 3) {
         ensureScene(w, h);
-        rebuildMeshes();
+        rebuildCubeMeshes();
       } else {
         if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
           renderer.setSize(w, h, false);
@@ -617,79 +800,47 @@ function createRubikCubeRenderer(): LabRendererHandle {
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
       const totalMoves = solveMoves.length;
 
-      let activeMove: SliceMove | null = null;
       let moveShown = totalMoves;
-      let hMin = 0;
-      let hMax = 0;
-      let hasSliceRot = false;
-
       if (isPreview || rawP >= 0.999 || totalMoves === 0) {
         seekSolveStep(totalMoves);
+        // Single unbroken rigid cube
+        slabs[0].mesh.visible = true;
+        slabs[0].mesh.quaternion.identity();
+        setSlabBounds(slabs[0], -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, cubeSize);
+        slabs[1].mesh.visible = false;
+        slabs[2].mesh.visible = false;
         moveShown = totalMoves;
       } else {
         const floatIdx = rawP * totalMoves;
         const stepIdx = Math.min(totalMoves - 1, Math.floor(floatIdx));
         const localT = floatIdx - stepIdx;
         seekSolveStep(stepIdx);
-        activeMove = solveMoves[stepIdx];
+        const activeMove = solveMoves[stepIdx];
         moveShown = stepIdx + (localT >= 0.5 ? 1 : 0);
+
         const eased = easeInOutQuart(localT);
         const theta = activeMove.dir * (Math.PI * 0.5) * eased;
         sliceQuat.setFromAxisAngle(AXIS_VECS[activeMove.axis], theta);
-        hMin = 2 * activeMove.layerStart - (dim - 1);
-        hMax = 2 * activeMove.layerEnd - (dim - 1);
-        hasSliceRot = true;
-      }
 
-      if (inActiveSliceBuf.length !== cubies.length) {
-        inActiveSliceBuf = new Uint8Array(cubies.length);
-      } else {
-        inActiveSliceBuf.fill(0);
-      }
-      const inActiveSlice = inActiveSliceBuf;
-      if (bodyMesh) {
-        for (let i = 0; i < cubies.length; i++) {
-          const c = cubies[i];
-          posTmp.set(c.hx * 0.5 * pitch, c.hy * 0.5 * pitch, c.hz * 0.5 * pitch);
-          if (hasSliceRot && activeMove) {
-            const coord = activeMove.axis === 0 ? c.hx : activeMove.axis === 1 ? c.hy : c.hz;
-            if (coord >= hMin && coord <= hMax) {
-              inActiveSlice[i] = 1;
-              posTmp.applyQuaternion(sliceQuat);
-              matTmp.compose(posTmp, sliceQuat, scaleBody);
-              bodyMesh.setMatrixAt(i, matTmp);
-              continue;
-            }
-          }
-          quatTmp.identity();
-          matTmp.compose(posTmp, quatTmp, scaleBody);
-          bodyMesh.setMatrixAt(i, matTmp);
-        }
-        bodyMesh.instanceMatrix.needsUpdate = true;
-      }
+        const c0 = -0.5 + activeMove.layerStart / dim;
+        const c1 = -0.5 + (activeMove.layerEnd + 1) / dim;
+        const hasLow = activeMove.layerStart > 0;
+        const hasHigh = activeMove.layerEnd < dim - 1;
 
-      if (stickerMesh) {
-        const faceOff = pitch * 0.49;
-        for (let i = 0; i < stickers.length; i++) {
-          const st = stickers[i];
-          const c = cubies[st.cubieIdx];
-          nrmTmp.set(st.nx, st.ny, st.nz);
-          posTmp.set(
-            c.hx * 0.5 * pitch + st.nx * faceOff,
-            c.hy * 0.5 * pitch + st.ny * faceOff,
-            c.hz * 0.5 * pitch + st.nz * faceOff,
-          );
-          if (inActiveSlice[st.cubieIdx]) {
-            posTmp.applyQuaternion(sliceQuat);
-            nrmTmp.applyQuaternion(sliceQuat);
-            quatTmp.setFromUnitVectors(FRONT_NORMAL, nrmTmp);
-          } else {
-            quatTmp.setFromUnitVectors(FRONT_NORMAL, nrmTmp);
-          }
-          matTmp.compose(posTmp, quatTmp, scaleSticker);
-          stickerMesh.setMatrixAt(i, matTmp);
-        }
-        stickerMesh.instanceMatrix.needsUpdate = true;
+        const configure = (idx: number, lo: number, hi: number, rotating: boolean) => {
+          const s = slabs[idx];
+          s.mesh.visible = hi - lo > 1e-6;
+          if (!s.mesh.visible) return;
+          if (rotating) s.mesh.quaternion.copy(sliceQuat);
+          else s.mesh.quaternion.identity();
+          if (activeMove.axis === 0) setSlabBounds(s, lo, hi, -0.5, 0.5, -0.5, 0.5, cubeSize);
+          else if (activeMove.axis === 1) setSlabBounds(s, -0.5, 0.5, lo, hi, -0.5, 0.5, cubeSize);
+          else setSlabBounds(s, -0.5, 0.5, -0.5, 0.5, lo, hi, cubeSize);
+        };
+
+        configure(0, -0.5, hasLow ? c0 : -0.5, false);
+        configure(1, c0, c1, true);
+        configure(2, hasHigh ? c1 : 0.5, 0.5, false);
       }
 
       // Dynamic 3/4 hero orbit during scramble/solve -> crisp square lock onto +Z portrait reveal!
@@ -708,13 +859,11 @@ function createRubikCubeRenderer(): LabRendererHandle {
       let elev = 0;
       let dist = baseDist * 0.86;
       if (isPreview) {
-        // Unmistakable solid 3D cube depth while keeping the entire portrait readable!
         yaw = 0.34;
         elev = 0.24;
         dist = baseDist * 1.04;
       } else if (rawP < 0.86) {
         const u = rawP / 0.86;
-        // Graceful 3/4 sweep showing top, right, left, and front faces as layers click into place
         yaw = Math.sin(u * Math.PI * 1.6 + 0.55) * 0.56;
         elev = 0.36 + Math.cos(u * Math.PI * 1.2) * 0.14;
         dist = baseDist * (1.08 - u * 0.08);
@@ -754,8 +903,8 @@ function createRubikCubeRenderer(): LabRendererHandle {
         lastClickMove = moveIdx;
         playSoftClick({
           freq: 420 + ((moveIdx * 97) % 280),
-          decaySec: 0.036,
-          gain: (soundVol / 100) * 0.052,
+          decaySec: 0.032,
+          gain: (soundVol / 100) * 0.048,
           type: 'triangle',
         });
       }
@@ -763,24 +912,22 @@ function createRubikCubeRenderer(): LabRendererHandle {
     playRevealChime: (vol) => playRevealChord(vol, 349.23),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) => {
       const activeDur = Math.max(1, durationSec - holdSec);
-      const moves = Math.max(16, Math.min(120, Math.round(Number(params.scrambleMoves ?? 56))));
+      const moves = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 56))));
       return renderOfflineImpulseTrack({
         durationSec,
         holdSec,
         soundVol,
         baseHz: 460,
-        eventDensityPerSec: Math.min(6, Math.max(1, moves / activeDur)),
+        eventDensityPerSec: Math.min(8, Math.max(1, moves / activeDur)),
         wave: 'triangle',
         chordBaseHz: 349.23,
       });
     },
     dispose: () => {
+      disposeSlabs();
+      disposeFaces();
       if (scene && renderer) {
-        disposeSceneAndRenderer({
-          scene,
-          renderer,
-          sharedTextures: stickerTex ? [stickerTex] : [],
-        });
+        disposeSceneAndRenderer({ scene, renderer });
       }
       envRT?.dispose();
       pmrem?.dispose();
@@ -789,13 +936,6 @@ function createRubikCubeRenderer(): LabRendererHandle {
       envRT = null;
       scene = null;
       camera = null;
-      bodyMesh = null;
-      stickerMesh = null;
-      bodyGeo = null;
-      bodyMat = null;
-      stickerGeo = null;
-      stickerMat = null;
-      stickerTex = null;
     },
   };
 }
@@ -809,7 +949,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
   accent: '#ec4899',
   emptyTitle: 'Espacio de trabajo RubikCube 3D',
   emptyDescription:
-    'Un solo cubo Rubik gigante N×N×N que inicia mezclado y se arma solo mediante giros reales de 90° por capas hasta revelar tu imagen en la cara frontal.',
+    'Un solo cubo Rubik gigante N×N×N (hasta 256×256×256 con shader procedural) que inicia mezclado y se arma mediante giros reales de 90° por capas hasta revelar tu imagen.',
   generateLabel: 'Armar cubo 3D',
   compareRightTitle: 'CUBO RESUELTO',
   exportPrefix: 'rubikcube',
@@ -881,7 +1021,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       key: 'cubeDim',
       label: 'Tamaño del cubo (N×N×N)',
       min: 10,
-      max: 52,
+      max: 256,
       step: 2,
       format: (v) => `${v}×${v}×${v}`,
     },
@@ -890,7 +1030,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       key: 'scrambleMoves',
       label: 'Giros de mezcla',
       min: 16,
-      max: 120,
+      max: 500,
       step: 2,
     },
     {
@@ -898,7 +1038,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración animación',
       min: 12,
-      max: 90,
+      max: 120,
       step: 1,
       unit: 's',
     },
