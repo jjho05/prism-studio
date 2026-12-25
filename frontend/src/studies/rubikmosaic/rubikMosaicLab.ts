@@ -320,6 +320,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
   let cachedSolveStep = -1;
   let lastClickMove = -1;
   let pitch = 0.25;
+  let inActiveSliceBuf = new Uint8Array(0);
   const cubeHalfSpan = 2.65;
 
   const posTmp = new THREE.Vector3();
@@ -468,7 +469,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
     bodyMesh.frustumCulled = false;
     scene.add(bodyMesh);
 
-    stickerGeo = new THREE.BoxGeometry(pitch * 0.9, pitch * 0.9, Math.max(0.012, pitch * 0.055));
+    stickerGeo = new THREE.BoxGeometry(pitch * 0.9, pitch * 0.9, Math.max(0.005, pitch * 0.055));
     stickerMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: stickerTex,
@@ -490,10 +491,10 @@ function createRubikCubeRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) =>
-      Math.max(10, Math.min(40, Number(params.activeDuration ?? 22))) + holdSec,
+      Math.max(12, Math.min(90, Number(params.activeDuration ?? 38))) + holdSec,
     getSummaryMeta: (params) => {
-      const n = dim || Math.round(Number(params.cubeDim ?? 22));
-      const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 30));
+      const n = dim || Math.round(Number(params.cubeDim ?? 32));
+      const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 56));
       return `Cubo ${n}×${n}×${n} · ${m} giros`;
     },
     getPhaseLabel: (prog, isReveal) => {
@@ -501,8 +502,8 @@ function createRubikCubeRenderer(): LabRendererHandle {
       return `Armando cubo ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
-      const nextDim = Math.max(10, Math.min(32, Math.round(Number(params.cubeDim ?? 22))));
-      const moveCount = Math.max(14, Math.min(48, Math.round(Number(params.scrambleMoves ?? 30))));
+      const nextDim = Math.max(10, Math.min(52, Math.round(Number(params.cubeDim ?? 32))));
+      const moveCount = Math.max(16, Math.min(120, Math.round(Number(params.scrambleMoves ?? 56))));
       const palId = (params.palette as RubikPaletteId) || 'full_color';
       const ditherMethod = (params.ditherMethod as DitherMethod) || 'error_diffusion';
       const ditherGrain = Number(params.ditherGrain ?? 0.42);
@@ -640,7 +641,12 @@ function createRubikCubeRenderer(): LabRendererHandle {
         hasSliceRot = true;
       }
 
-      const inActiveSlice = new Uint8Array(cubies.length);
+      if (inActiveSliceBuf.length !== cubies.length) {
+        inActiveSliceBuf = new Uint8Array(cubies.length);
+      } else {
+        inActiveSliceBuf.fill(0);
+      }
+      const inActiveSlice = inActiveSliceBuf;
       if (bodyMesh) {
         for (let i = 0; i < cubies.length; i++) {
           const c = cubies[i];
@@ -755,16 +761,19 @@ function createRubikCubeRenderer(): LabRendererHandle {
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 349.23),
-    renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
+    renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) => {
+      const activeDur = Math.max(1, durationSec - holdSec);
+      const moves = Math.max(16, Math.min(120, Math.round(Number(params.scrambleMoves ?? 56))));
+      return renderOfflineImpulseTrack({
         durationSec,
         holdSec,
         soundVol,
         baseHz: 460,
-        eventDensityPerSec: 1.5,
+        eventDensityPerSec: Math.min(6, Math.max(1, moves / activeDur)),
         wave: 'triangle',
         chordBaseHz: 349.23,
-      }),
+      });
+    },
     dispose: () => {
       if (scene && renderer) {
         disposeSceneAndRenderer({
@@ -826,13 +835,13 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
     'activeDuration',
   ],
   defaultParams: {
-    cubeDim: 22,
-    scrambleMoves: 30,
+    cubeDim: 32,
+    scrambleMoves: 56,
     palette: 'full_color',
     ditherMethod: 'error_diffusion',
     ditherGrain: 0.42,
     saturation: 1.12,
-    activeDuration: 22,
+    activeDuration: 38,
     camZoom: 1.0,
   },
   controls: [
@@ -872,7 +881,7 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       key: 'cubeDim',
       label: 'Tamaño del cubo (N×N×N)',
       min: 10,
-      max: 32,
+      max: 52,
       step: 2,
       format: (v) => `${v}×${v}×${v}`,
     },
@@ -880,16 +889,16 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
       kind: 'slider',
       key: 'scrambleMoves',
       label: 'Giros de mezcla',
-      min: 14,
-      max: 48,
+      min: 16,
+      max: 120,
       step: 2,
     },
     {
       kind: 'slider',
       key: 'activeDuration',
       label: 'Duración animación',
-      min: 10,
-      max: 40,
+      min: 12,
+      max: 90,
       step: 1,
       unit: 's',
     },
