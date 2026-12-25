@@ -646,11 +646,21 @@ export function compositePaintSceneWithOverlay(params: {
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(webglCanvas, 0, 0, w, h);
 
+  const CANVAS_STAGE_EN: Readonly<Record<string, string>> = {
+    'Boceto / Aguada': 'UNDERPAINTING / WASH',
+    'Bloqueo de Masas': 'MASS BLOCK-IN',
+    'Volumen y Capas': 'VOLUME & LAYERS',
+    'Detalles Finos': 'FINE DETAILS',
+    'Acabado Fiel': 'FINAL POLISH',
+    'OBRA TERMINADA': 'ARTWORK COMPLETE',
+    'CALCULANDO PINCELADAS…': 'COMPUTING STROKES…',
+  };
+  const canvasStageLabel = (CANVAS_STAGE_EN[stageName] ?? stageName).toUpperCase();
   const isRevealHeadline = phase === 'reveal' && config.revealFinalPhoto && revealProgress > 0.6;
   const headlineText = isRevealHeadline
     ? 'REVEALED!'
     : phase === 'pause' || phase === 'reveal'
-      ? `${detailPct}% · ${stageName.toUpperCase()}`
+      ? `${detailPct}% · ${canvasStageLabel}`
       : `${detailPct}% PAINTED`;
 
   drawScene3dTextOverlay(ctx, w, h, {

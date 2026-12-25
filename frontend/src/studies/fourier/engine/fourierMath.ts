@@ -1403,7 +1403,7 @@ export function buildFourierPreviewStage(
     totalAcSum,
     energyPct: assembled.capturedPct,
     similarityPct: options.harmonicsRatio >= 0.995 ? 100 : assembled.capturedPct,
-    label: 'Vista previa FFT',
+    label: 'FFT Preview',
     isFinal: true,
     baseDrawSec: 1,
     pauseSec: 0,
@@ -1692,8 +1692,8 @@ export async function computeFourierStagesAndSpectrumHybrid(
         similarityPct: rung.targetPct,
         label:
           stageArms.length === 1
-            ? `${rung.targetPct}% parecido · ${targetAc} círc.`
-            : `${rung.targetPct}% parecido · ${targetAc}×${stageArms.length} círc.`,
+            ? `${rung.targetPct}% match · ${targetAc} epicycles`
+            : `${rung.targetPct}% match · ${targetAc}×${stageArms.length} epicycles`,
         isFinal: false,
         baseDrawSec: rung.baseDrawSec,
         pauseSec: 1.0,
@@ -1707,7 +1707,7 @@ export async function computeFourierStagesAndSpectrumHybrid(
     totalAcSum: totalFinalAc,
     energyPct: capturedPct,
     similarityPct: finalFidelityPct,
-    label: `Final ${Math.round(finalFidelityPct)}% · ${totalFinalAc.toLocaleString()} arm.`,
+    label: `Final ${Math.round(finalFidelityPct)}% · ${totalFinalAc.toLocaleString()} harm.`,
     isFinal: true,
     baseDrawSec: revealMode === 'progressive' ? 8.6 : 15.5,
     pauseSec: 1.0,

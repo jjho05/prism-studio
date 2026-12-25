@@ -72,10 +72,10 @@ export function renderOriginalOrPreviewFrame(params: {
     config.sceneBgColor !== 'auto' ? isLightHexBg(config.sceneBgColor) : resolvedTheme === 'light';
 
   const styleLabels: Record<StudioConfig['paintStyle'], string> = {
-    oil_impasto: 'Óleo Impasto',
-    watercolor: 'Acuarela',
-    acrylic_bold: 'Acrílico',
-    charcoal_sketch: 'Carboncillo',
+    oil_impasto: 'Oil Impasto',
+    watercolor: 'Watercolor',
+    acrylic_bold: 'Acrylic',
+    charcoal_sketch: 'Charcoal',
   };
   const ratioTxt = `${processed.canvasWorldW.toFixed(1)}×${processed.canvasWorldH.toFixed(1)}`;
   const isAchromatic = getIsAchromatic(processed.preparedCanvas);

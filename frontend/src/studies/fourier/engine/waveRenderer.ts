@@ -194,17 +194,17 @@ export function buildWaveHarmonics(
 function getWaveFormulaMeta(signalType: WaveSignalType): { title: string; eqText: string } {
   switch (signalType) {
     case 'sawtooth':
-      return { title: 'Diente de sierra', eqText: 'y(t) = (2/π) ∑ (−1)ᵏ⁺¹ sin(kωt) / k' };
+      return { title: 'Sawtooth wave', eqText: 'y(t) = (2/π) ∑ (−1)ᵏ⁺¹ sin(kωt) / k' };
     case 'triangle':
-      return { title: 'Onda triangular', eqText: 'y(t) = (8/π²) ∑ (−1)ᵐ⁺¹ sin((2m−1)ωt) / (2m−1)²' };
+      return { title: 'Triangle wave', eqText: 'y(t) = (8/π²) ∑ (−1)ᵐ⁺¹ sin((2m−1)ωt) / (2m−1)²' };
     case 'pulse':
-      return { title: 'Tren de pulsos', eqText: 'y(t) = ∑ [2 sin(kπD) / kπ] cos(kωt)' };
+      return { title: 'Pulse train', eqText: 'y(t) = ∑ [2 sin(kπD) / kπ] cos(kωt)' };
     case 'rectified':
-      return { title: 'Rectificada completa', eqText: 'y(t) = 2/π − (4/π) ∑ cos(2kωt) / (4k² − 1)' };
+      return { title: 'Full-wave rectified', eqText: 'y(t) = 2/π − (4/π) ∑ cos(2kωt) / (4k² − 1)' };
     case 'image_signal':
-      return { title: 'Señal del trazo 2D', eqText: 'y(t) = Im { ∑ cₖ e^(i k ω t) }' };
+      return { title: '2D path signal', eqText: 'y(t) = Im { ∑ cₖ e^(i k ω t) }' };
     default:
-      return { title: 'Onda cuadrada', eqText: 'y(t) = (4/π) ∑ sin((2m−1)ωt) / (2m−1)' };
+      return { title: 'Square wave', eqText: 'y(t) = (4/π) ∑ sin((2m−1)ωt) / (2m−1)' };
   }
 }
 
@@ -524,8 +524,8 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
     targetCtx.fillStyle = pal.muted;
     targetCtx.font = `600 ${Math.round(18 * s)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
     const subInfo = autoIterate
-      ? `${meta.title}  ·  Iterando N = ${activeIterCount} / ${totalAvailable} ondas`
-      : `${meta.title}  ·  N = ${totalAvailable} ondas activas`;
+      ? `${meta.title}  ·  Iterating N = ${activeIterCount} / ${totalAvailable} waves`
+      : `${meta.title}  ·  N = ${totalAvailable} active waves`;
     targetCtx.fillText(subInfo, logicalW / 2, by + cardH * 0.30, cardW - 32);
 
     targetCtx.fillStyle = pal.fg;
@@ -594,8 +594,8 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
       const sliceTerms = allTerms.slice(0, kCount);
       const isLiveIterCell = idx === 3 && autoIterate;
       const label = isLiveIterCell
-        ? `Iteración en vivo · N = ${kCount} / ${totalAvailable}`
-        : `Aproximación · N = ${kCount} ${kCount === 1 ? 'armónico' : 'armónicos'}`;
+        ? `Live iteration · N = ${kCount} / ${totalAvailable}`
+        : `Approximation · N = ${kCount} ${kCount === 1 ? 'harmonic' : 'harmonics'}`;
 
       drawOscilloscopeCell({
         ctx: targetCtx,
@@ -630,8 +630,8 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
       circleAlpha01,
       showOverlayComponents: showComponents,
       badgeText: autoIterate
-        ? `Señal resultante (sumando onda ${activeIterCount} de ${totalAvailable})`
-        : `Señal resultante (${totalAvailable} ondas sumadas)`,
+        ? `Resulting signal (adding wave ${activeIterCount} of ${totalAvailable})`
+        : `Resulting signal (${totalAvailable} waves summed)`,
     });
 
     // Separador sutil
@@ -679,7 +679,7 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
         strokeWidthPx: strokeWidthPx * 0.95,
         circleAlpha01,
         showOverlayComponents: false,
-        badgeText: `Onda individual #${i + 1} (${term.label} · A=${term.amp.toFixed(2)})`,
+        badgeText: `Individual wave #${i + 1} (${term.label} · A=${term.amp.toFixed(2)})`,
         accentWaveColor: indivColors[i % indivColors.length],
         compact: true,
       });

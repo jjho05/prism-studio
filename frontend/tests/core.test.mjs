@@ -456,4 +456,17 @@ test('Phase 3 custom studio i18n modules cover subject nouns, non-empty maps, an
   assert.equal(soundfuncI18nMod.trSoundFuncDyn('Duración barrido (-12 → 12)', 'en'), 'Sweep duration (-12 → 12)');
   assert.equal(soundfuncI18nMod.trSoundFuncDyn('12.0s · 128 BPM · x ∈ [-12, 12]', 'en'), '12.0s · 128 BPM · x ∈ [-12, 12]');
   assert.equal(soundfuncI18nMod.trSoundFunc('Pausa final', 'es'), 'Pausa final');
+
+  // Guard canvas-drawn renderer strings against Spanish regressions
+  const checks = [
+    ['src/studies/fourier/engine/fourierMath.ts', /'Vista previa FFT'|parecido · /],
+    ['src/studies/fourier/engine/waveRenderer.ts', /title: '(?:Diente de sierra|Onda triangular|Tren de pulsos|Rectificada completa|Señal del trazo 2D|Onda cuadrada)'|Señal resultante|Onda individual|Iteración en vivo/],
+    ['src/studies/paintstroke/engine/previewRenderer2d.ts', /Óleo Impasto|Acuarela|Acrílico|Carboncillo|Calculando vista previa|Resultado final|Original encuadrada/],
+    ['src/studies/pixelcut/engine/previewRenderer2d.ts', /Resultado final|Original encuadrada/],
+    ['src/studies/mural/engine/previewRenderer2d.ts', /Imagen original ·|Borde suave/],
+  ];
+  for (const [rel, pattern] of checks) {
+    const src = fs.readFileSync(path.join(frontendDir, rel), 'utf8');
+    assert.ok(!pattern.test(src), `Spanish canvas text leaked in ${rel}`);
+  }
 });
