@@ -480,7 +480,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
   let lastClickMove = -1;
   const cubeHalfSpan = 2.65;
   const cubeSize = cubeHalfSpan * 2;
-  const uDim = { value: 32 };
+  const uDim = { value: 64 };
   const sliceQuat = new THREE.Quaternion();
 
   const makeFaceTexture = (data: Uint8Array, n: number): THREE.DataTexture => {
@@ -694,10 +694,10 @@ function createRubikCubeRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) =>
-      Math.max(12, Math.min(120, Number(params.activeDuration ?? 38))) + holdSec,
+      Math.max(12, Math.min(120, Number(params.activeDuration ?? 45))) + holdSec,
     getSummaryMeta: (params) => {
-      const n = dim || Math.round(Number(params.cubeDim ?? 32));
-      const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 56));
+      const n = dim || Math.round(Number(params.cubeDim ?? 64));
+      const m = solveMoves.length || Math.round(Number(params.scrambleMoves ?? 250));
       return `Cubo ${n}×${n}×${n} · ${m} giros`;
     },
     getPhaseLabel: (prog, isReveal) => {
@@ -705,8 +705,8 @@ function createRubikCubeRenderer(): LabRendererHandle {
       return `Armando cubo ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
-      const nextDim = Math.max(10, Math.min(256, Math.round(Number(params.cubeDim ?? 32))));
-      const moveCount = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 56))));
+      const nextDim = Math.max(10, Math.min(256, Math.round(Number(params.cubeDim ?? 64))));
+      const moveCount = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 250))));
       const palId = (params.palette as RubikPaletteId) || 'full_color';
       const ditherMethod = (params.ditherMethod as DitherMethod) || 'error_diffusion';
       const ditherGrain = Number(params.ditherGrain ?? 0.42);
@@ -912,7 +912,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
     playRevealChime: (vol) => playRevealChord(vol, 349.23),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) => {
       const activeDur = Math.max(1, durationSec - holdSec);
-      const moves = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 56))));
+      const moves = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 250))));
       return renderOfflineImpulseTrack({
         durationSec,
         holdSec,
@@ -975,13 +975,13 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
     'activeDuration',
   ],
   defaultParams: {
-    cubeDim: 32,
-    scrambleMoves: 56,
+    cubeDim: 64,
+    scrambleMoves: 250,
     palette: 'full_color',
     ditherMethod: 'error_diffusion',
     ditherGrain: 0.42,
     saturation: 1.12,
-    activeDuration: 38,
+    activeDuration: 45,
     camZoom: 1.0,
   },
   controls: [
