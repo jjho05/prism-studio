@@ -31,6 +31,11 @@ const rubikMod = await loadBundledTs('src/studies/rubikmosaic/rubikMosaicLab.ts'
 const dominoMod = await loadBundledTs('src/studies/dominomosaic/dominoMosaicLab.ts');
 const wavMod = await loadBundledTs('src/studies/soundfunc/engine/wavEncoder.ts');
 const i18nMod = await loadBundledTs('src/shared/i18n.ts');
+const labI18nMod = await loadBundledTs('src/shared/lab/labI18n.ts');
+const extraLabsMod = await loadBundledTs('src/studies/extraLabs.ts');
+const sharedPresetsMod = await loadBundledTs('src/shared/lab/sharedPresets.ts');
+const asciiPresetsMod = await loadBundledTs('src/studies/ascii/asciiPresets.ts');
+const effectsCatalogMod = await loadBundledTs('src/studies/ascii/effectsCatalog.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -348,4 +353,70 @@ test('i18n resolveLocale selects ES for Spanish, EN for everything else, and mai
   assert.deepEqual(i18nMod.getI18nCoverageIssues(), []);
   assert.equal(i18nMod.translate('en', 'nav.studiesCount', { count: 12 }), 'Studios (12)');
   assert.equal(i18nMod.translate('es', 'nav.studiesCount', { count: 12 }), 'Estudios (12)');
+});
+
+test('labI18n covers all 7 declarative labs, presets, dither methods, and 105 ASCII effects', () => {
+  const { LAB_EN_MAP, trLabText, trLabDynamic } = labI18nMod;
+  const missing = [];
+  const requireKey = (ctx, val) => {
+    if (!val) return;
+    if (!Object.prototype.hasOwnProperty.call(LAB_EN_MAP, val)) {
+      missing.push(`${ctx}: ${val}`);
+    }
+  };
+
+  for (const [id, def] of Object.entries(extraLabsMod.EXTRA_LAB_DEFS)) {
+    if (!def) continue;
+    requireKey(`${id}.badge`, def.badge);
+    requireKey(`${id}.emptyTitle`, def.emptyTitle);
+    requireKey(`${id}.emptyDescription`, def.emptyDescription);
+    requireKey(`${id}.generateLabel`, def.generateLabel);
+    requireKey(`${id}.subjectNoun`, def.subjectNoun);
+    // Canvas overlays must remain unified universal English
+    assert.ok(!/[¿¡]/.test(def.defaultTopText), `${id}.defaultTopText contains Spanish punctuation: ${def.defaultTopText}`);
+    assert.ok(
+      !/\b(SALIDA|RESUELTO|CAÍDO|HILORAMA|DADOS|DIBUJO|FLUIDO)\b/.test(def.compareRightTitle),
+      `${id}.compareRightTitle contains Spanish: ${def.compareRightTitle}`,
+    );
+    for (const c of def.controls) {
+      requireKey(`${id}.ctrl.${c.key}.label`, c.label);
+      if (c.kind === 'text' && c.placeholder) requireKey(`${id}.ctrl.${c.key}.placeholder`, c.placeholder);
+      if (c.kind === 'select') {
+        for (const o of c.options) {
+          requireKey(`${id}.ctrl.${c.key}.opt.${o.value}`, o.label);
+          if (o.group) requireKey(`${id}.ctrl.${c.key}.group`, o.group);
+        }
+      }
+    }
+    for (const p of def.presets) requireKey(`${id}.preset.${p.id}`, p.label);
+    for (const rec of def.recipes ?? []) requireKey(`${id}.recipe.${rec.id}.subtitle`, rec.subtitle);
+    for (const ex of def.extraExports ?? []) requireKey(`${id}.extraExport.${ex.id}`, ex.label);
+  }
+
+  for (const o of ditherMod.DITHER_METHOD_OPTIONS) requireKey(`dither.${o.value}`, o.label);
+  for (const p of sharedPresetsMod.SHARED_LAB_PRESETS) requireKey(`sharedPreset.${p.id}`, p.label);
+  for (const c of asciiPresetsMod.ASCII_CHARSET_PRESETS) requireKey(`asciiCharset.${c.id}`, c.label);
+  for (const rp of asciiPresetsMod.ASCII_RETRO_PALETTES) requireKey(`asciiPalette.${rp.id}`, rp.label);
+  for (const cat of effectsCatalogMod.ASCII_CATEGORIES) requireKey(`asciiCat.${cat.id}`, cat.label);
+  for (const eff of effectsCatalogMod.ASCII_EFFECTS) {
+    requireKey(`asciiEff.${eff.id}`, eff.label);
+    requireKey(`asciiEffCat.${eff.id}`, eff.categoryLabel);
+  }
+  assert.deepEqual(missing, []);
+
+  // Spot-check dynamic templates
+  assert.equal(trLabText('Hilorama Algorítmico', 'en'), 'Algorithmic String Art');
+  assert.equal(trLabText('Hilorama Algorítmico', 'es'), 'Hilorama Algorítmico');
+  assert.equal(trLabDynamic('280 clavos · 4800 cuerdas', 'en'), '280 nails · 4800 threads');
+  assert.equal(trLabDynamic('Cubo 64×64×64 · 250 giros', 'en'), 'Cube 64×64×64 · 250 moves');
+  assert.equal(trLabDynamic('Armando cubo 45%', 'en'), 'Building cube 45%');
+  assert.equal(trLabDynamic('12,000 fichas caídas · 100%', 'en'), '12,000 dominoes fallen · 100%');
+  assert.equal(trLabDynamic('Cubo 42³ (10,584 dados)', 'en'), 'Cube 42³ (10,584 dice)');
+  assert.equal(trLabDynamic('Lápiz natural · 1,200 trazos', 'en'), 'Natural pencil · 1,200 strokes');
+  assert.equal(trLabDynamic('Renderizando Keycap ASCII 55%', 'en'), 'Rendering Keycap ASCII 55%');
+  assert.equal(trLabDynamic('Impresión & Papel · 84×48', 'en'), 'Print & Paper · 84×48');
+  assert.equal(trLabDynamic('Video MP4 exportado.', 'en'), 'MP4 video exported.');
+  assert.equal(trLabDynamic('GIF animado exportado (312 kB).', 'en'), 'Animated GIF exported (312 kB).');
+  assert.equal(trLabDynamic('ejemplo "Gato"', 'en'), 'sample "Cat"');
+  assert.equal(trLabDynamic('105 Efectos', 'en'), '105 Effects');
 });

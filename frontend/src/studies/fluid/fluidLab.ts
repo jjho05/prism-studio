@@ -933,7 +933,7 @@ function createFluidRenderer(): LabRendererHandle {
       const w = canvas.width;
       const h = canvas.height;
       if (!ctx || !photoTex) {
-        return { eyebrowText: 'FLUIDREVEAL', headlineText: 'LISTO' };
+        return { eyebrowText: 'FLUIDREVEAL', headlineText: 'READY' };
       }
 
       ensureGl(w, h);
@@ -1016,8 +1016,8 @@ function createFluidRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `FLUIDO · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'IMAGEN REVELADA' : rawP < 0.60 ? 'CAOS EN MOVIMIENTO' : 'CONDENSANDO IMAGEN',
+        eyebrowText: `FLUID · ${Math.round(rawP * 100)}%`,
+        headlineText: isReveal ? 'IMAGE REVEALED' : rawP < 0.60 ? 'SWIRLING CHAOS' : 'CONDENSING IMAGE',
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -1102,10 +1102,10 @@ export const FLUID_LAB: LabDefinition = {
   emptyDescription:
     'Fluido Navier-Stokes a pantalla completa adaptado al formato del video (sin recuadro cerrado): arranca en puro caos turbulento estilo PavelDoGreat y condensa tu foto hasta el 100%.',
   generateLabel: 'Simular fluido',
-  compareRightTitle: 'FLUIDO FINAL',
+  compareRightTitle: 'FINAL FLUID',
   exportPrefix: 'fluidreveal',
   subjectNoun: 'simulación fluida',
-  defaultTopText: '¿QUÉ APARECE\nEN EL FLUIDO?',
+  defaultTopText: 'CAN YOU GUESS\nTHE IMAGE?',
   defaultWatermark: '@fluidreveal.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#020308',

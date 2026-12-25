@@ -30,7 +30,9 @@ import { usePlaybackSpaceShortcut } from '../usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../useStageFullscreen';
 import { useStageViewportGestures } from '../useStageViewportGestures';
 import type { SharedCanvasAspect, SharedVideoFormat } from '../videoExportCore';
+import { useI18n } from '../i18nContext';
 import type { GenerativeLabEngine } from './labEngine';
+import { trLabDynamic, trLabText } from './labI18n';
 import { StyleGalleryThumb } from './StyleGalleryThumb';
 import type { LabBaseConfig, LabControlDef, LabControlOption, LabSnapshot, LabStageTab } from './types';
 
@@ -104,6 +106,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   engine,
   resolvedTheme = 'dark',
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trLabText(s, locale), [locale]);
+  const td = useCallback((s: string) => trLabDynamic(s, locale), [locale]);
   const def = engine.def;
   const [config, setConfig] = useState<LabBaseConfig>(() => engine.getConfig());
   const [params, setParams] = useState<Record<string, unknown>>(() => engine.getParams());
@@ -216,19 +221,26 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     const q = galleryQuery.trim().toLowerCase();
     return galleryGroups
       .filter((g) => galleryCategory === 'ALL' || g.name === galleryCategory)
-      .map((g) => ({
-        name: g.name,
-        items: q
-          ? g.items.filter(
-              (item) =>
-                item.label.toLowerCase().includes(q) ||
-                item.value.toLowerCase().includes(q) ||
-                g.name.toLowerCase().includes(q),
-            )
-          : g.items,
-      }))
+      .map((g) => {
+        const gDisplay = trLabText(g.name, locale).toLowerCase();
+        return {
+          name: g.name,
+          items: q
+            ? g.items.filter((item) => {
+                const labelDisplay = trLabText(item.label, locale).toLowerCase();
+                return (
+                  labelDisplay.includes(q) ||
+                  item.label.toLowerCase().includes(q) ||
+                  item.value.toLowerCase().includes(q) ||
+                  gDisplay.includes(q) ||
+                  g.name.toLowerCase().includes(q)
+                );
+              })
+            : g.items,
+        };
+      })
       .filter((g) => g.items.length > 0);
-  }, [galleryGroups, galleryCategory, galleryQuery]);
+  }, [galleryGroups, galleryCategory, galleryQuery, locale]);
 
   const { primaryControls, postFxControls, toggleControls } = useMemo(() => {
     const primary: LabControlDef[] = [];
@@ -301,20 +313,20 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     (f: File) =>
       requestAction({
         kind: 'replace',
-        label: f.name || 'la nueva imagen',
+        label: f.name || tx('la nueva imagen'),
         execute: () => engine.loadImageFile(f),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const onDropUrl = useCallback(
     (u: string) =>
       requestAction({
         kind: 'replace',
-        label: 'el enlace nuevo',
+        label: tx('el enlace nuevo'),
         execute: () => engine.loadImageUrl(u),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -334,14 +346,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
         requestAction({
           kind: 'replace',
-          label: 'imagen del portapapeles',
+          label: tx('imagen del portapapeles'),
           execute: () => engine.loadImageFile(file),
         });
       },
       onUrl: (clipUrl) =>
         requestAction({
           kind: 'replace',
-          label: 'enlace del portapapeles',
+          label: tx('enlace del portapapeles'),
           execute: () => engine.loadImageUrl(clipUrl),
         }),
       onError: (msg) => engine.reportNotice(msg, true),
@@ -446,7 +458,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     if (!hasGroups) {
       return options.map((o) => (
         <option key={o.value} value={o.value}>
-          {o.label}
+          {tx(o.label)}
         </option>
       ));
     }
@@ -463,10 +475,10 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
       bucket.push(o);
     }
     return groups.map((g) => (
-      <optgroup key={g.name} label={g.name}>
+      <optgroup key={g.name} label={tx(g.name)}>
         {g.items.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {tx(o.label)}
           </option>
         ))}
       </optgroup>
@@ -480,7 +492,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
       return (
         <div className="studio-field-stack" key={ctrl.key}>
           <label className="studio-field-label" htmlFor={`${def.id}_${ctrl.key}`}>
-            {ctrl.label}
+            {td(ctrl.label)}
           </label>
           <div className="macos-select-wrap">
             <select
@@ -504,7 +516,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
       return (
         <div className="macos-slider-group" key={ctrl.key}>
           <div className="macos-slider-head">
-            <label htmlFor={`${def.id}_${ctrl.key}`}>{ctrl.label}</label>
+            <label htmlFor={`${def.id}_${ctrl.key}`}>{td(ctrl.label)}</label>
             <span className="macos-val-text">{readout}</span>
           </div>
           <input
@@ -516,7 +528,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             max={ctrl.max}
             step={ctrl.step}
             disabled={isExporting}
-            title={defVal !== null ? 'Doble clic para restablecer' : undefined}
+            title={defVal !== null ? tx('Doble clic para restablecer') : undefined}
             value={numVal}
             onDoubleClick={() => {
               if (!isExporting && defVal !== null) engine.updateParam(ctrl.key, defVal);
@@ -530,14 +542,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
       return (
         <div className="studio-field-stack" key={ctrl.key}>
           <label className="studio-field-label" htmlFor={`${def.id}_${ctrl.key}`}>
-            {ctrl.label}
+            {td(ctrl.label)}
           </label>
           <input
             id={`${def.id}_${ctrl.key}`}
             type="text"
             className="macos-input"
             disabled={isBusy}
-            placeholder={ctrl.placeholder}
+            placeholder={ctrl.placeholder ? tx(ctrl.placeholder) : undefined}
             value={String(val ?? '')}
             onChange={(e) => engine.updateParam(ctrl.key, e.target.value)}
           />
@@ -547,7 +559,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     if (ctrl.kind === 'toggle') {
       return (
         <label className="macos-toggle-row" key={ctrl.key}>
-          <span>{ctrl.label}</span>
+          <span>{td(ctrl.label)}</span>
           <span className="macos-switch">
             <input
               type="checkbox"
@@ -563,7 +575,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     return (
       <div className="macos-prop-row" key={ctrl.key}>
         <label className="macos-prop-label" htmlFor={`${def.id}_${ctrl.key}`}>
-          {ctrl.label}
+          {td(ctrl.label)}
         </label>
         <input
           id={`${def.id}_${ctrl.key}`}
@@ -600,8 +612,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu imagen en {def.displayName}</strong>
-              <span>PNG, JPG, WebP, SVG o imagen arrastrada del navegador</span>
+              <strong>{td(`Suelta tu imagen en ${def.displayName}`)}</strong>
+              <span>{tx('PNG, JPG, WebP, SVG o imagen arrastrada del navegador')}</span>
             </div>
           </div>
         )}
@@ -615,11 +627,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               if (showEngineFeedback) engine.reportNotice('', false);
             }}
           >
-            <span>{toastMessage}</span>
+            <span>{td(toastMessage)}</span>
             <button
               type="button"
               className="drop-error-toast-close"
-              aria-label="Cerrar notificación"
+              aria-label={tx('Cerrar notificación')}
               onClick={(e) => {
                 e.stopPropagation();
                 clearDropError();
@@ -647,7 +659,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         <StudioInspectorShell
           studyId={def.studyId}
           displayName={def.displayName}
-          badge={def.badge}
+          badge={td(def.badge)}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           showSourceDot={!snapshot.hasImage}
@@ -661,17 +673,19 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           onExportPng={() => engine.exportPng()}
           onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
-          extraExports={def.extraExports}
+          extraExports={def.extraExports?.map((ex) => ({ ...ex, label: tx(ex.label) }))}
           onExtraExport={(id) => engine.exportExtra(id)}
           footerDot={!snapshot.hasImage ? 'idle' : hasChanges ? 'dirty' : 'ready'}
           footerMeta={
             !snapshot.hasImage
-              ? 'Sin imagen'
+              ? tx('Sin imagen')
               : snapshot.isPreparing
-                ? 'Procesando…'
+                ? tx('Procesando…')
                 : hasChanges
-                  ? 'Cambios pendientes'
-                  : snapshot.summaryMeta || 'Listo'
+                  ? tx('Cambios pendientes')
+                  : snapshot.summaryMeta
+                    ? td(snapshot.summaryMeta)
+                    : tx('Listo')
           }
           footerRight={snapshot.duration > 0 ? formatTimeSec(snapshot.duration) : undefined}
           footerCta={
@@ -682,27 +696,27 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               onClick={() => engine.generateSimulation()}
             >
               {snapshot.isPreparing
-                ? 'Procesando…'
+                ? tx('Procesando…')
                 : hasChanges
-                  ? 'Actualizar animación'
-                  : def.generateLabel}
+                  ? tx('Actualizar animación')
+                  : tx(def.generateLabel)}
             </button>
           }
         >
           <div className={activeTab === 'source' ? undefined : 'studio-tab-hidden'}>
             <StudioSourceSection
               hasImage={snapshot.hasImage}
-              imageName={snapshot.imageName}
+              imageName={tx(snapshot.imageName)}
               imageDims={snapshot.imageDims}
-              summaryMeta={snapshot.summaryMeta}
+              summaryMeta={td(snapshot.summaryMeta)}
               thumbUrl={snapshot.sourceThumbUrl}
               isBusy={isBusy}
               isDragOver={isDraggingOver}
               fileInputId={`${fileInputId}_panel`}
               urlInputId={urlInputId}
-              urlFeedback={snapshot.urlFeedback}
+              urlFeedback={td(snapshot.urlFeedback)}
               urlFeedbackError={snapshot.urlFeedbackError}
-              presets={def.presets.map((p) => ({ id: p.id, label: p.label }))}
+              presets={def.presets.map((p) => ({ id: p.id, label: tx(p.label) }))}
               activePresetId={snapshot.activePresetId}
               onLoadFile={onDropFile}
               onLoadUrl={onDropUrl}
@@ -711,7 +725,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 const p = def.presets.find((item) => item.id === id);
                 requestAction({
                   kind: 'replace',
-                  label: `ejemplo "${p?.label || id}"`,
+                  label: td(`ejemplo "${p?.label || id}"`),
                   execute: () => engine.loadPreset(id),
                 });
               }}
@@ -725,7 +739,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             >
               <div className="studio-field-stack">
                 <label className="studio-field-label" htmlFor={`${def.id}Fit`}>
-                  Encuadre
+                  {tx('Encuadre')}
                 </label>
                 <div className="macos-select-wrap">
                   <select
@@ -735,15 +749,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     value={config.fitMode}
                     onChange={(e) => engine.updateConfig({ fitMode: e.target.value as SharedImageFitMode })}
                   >
-                    <option value="cover">Llenar</option>
-                    <option value="contain">Ajustar</option>
-                    <option value="stretch">Estirar</option>
+                    <option value="cover">{tx('Llenar')}</option>
+                    <option value="contain">{tx('Ajustar')}</option>
+                    <option value="stretch">{tx('Estirar')}</option>
                   </select>
                 </div>
               </div>
               <div className="studio-field-stack">
                 <label className="studio-field-label" htmlFor={`${def.id}SlabAspect`}>
-                  Proporción
+                  {tx('Proporción')}
                 </label>
                 <div className="macos-select-wrap">
                   <select
@@ -755,18 +769,18 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       engine.updateConfig({ slabAspect: e.target.value as SharedSlabAspectMode })
                     }
                   >
-                    <option value="auto">Auto (según imagen)</option>
-                    <option value="1:1">Cuadrado (1:1)</option>
-                    <option value="4:5">Retrato (4:5)</option>
-                    <option value="3:4">Póster (3:4)</option>
-                    <option value="4:3">Clásico (4:3)</option>
-                    <option value="16:9">Panorámico (16:9)</option>
+                    <option value="auto">{tx('Auto (según imagen)')}</option>
+                    <option value="1:1">{tx('Cuadrado (1:1)')}</option>
+                    <option value="4:5">{tx('Retrato (4:5)')}</option>
+                    <option value="3:4">{tx('Póster (3:4)')}</option>
+                    <option value="4:3">{tx('Clásico (4:3)')}</option>
+                    <option value="16:9">{tx('Panorámico (16:9)')}</option>
                   </select>
                 </div>
               </div>
               <div className="macos-slider-group">
                 <div className="macos-slider-head">
-                  <label htmlFor={`${def.id}Zoom`}>Zoom de imagen</label>
+                  <label htmlFor={`${def.id}Zoom`}>{tx('Zoom de imagen')}</label>
                   <span className="macos-val-text">{Math.round(config.imageZoom * 100)}%</span>
                 </div>
                 <input
@@ -806,15 +820,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     }}
                   >
                     <p className="macos-dropzone-title" style={{ fontSize: 11.5 }}>
-                      Carga una imagen para empezar
+                      {tx('Carga una imagen para empezar')}
                     </p>
-                    <p className="macos-dropzone-hint">Clic aquí, arrastra o Cmd/Ctrl+V</p>
+                    <p className="macos-dropzone-hint">{tx('Clic aquí, arrastra o Cmd/Ctrl+V')}</p>
                   </div>
                 </div>
               )}
 
               <StudioAccordion
-                title="Parámetros base"
+                title={tx('Parámetros base')}
                 meta={`${primaryControls.filter((c) => !c.visibleWhen || c.visibleWhen(params)).length}`}
                 open={openStyle}
                 onToggle={() => setOpenStyle((v) => !v)}
@@ -824,7 +838,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
               {visibleToggles.length > 0 && (
                 <StudioAccordion
-                  title="Opciones"
+                  title={tx('Opciones')}
                   meta={`${visibleToggles.length}`}
                   open={openToggles}
                   onToggle={() => setOpenToggles((v) => !v)}
@@ -835,8 +849,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
               {visiblePostFx.length > 0 && (
                 <StudioAccordion
-                  title="Post-FX CRT"
-                  meta={`${visiblePostFx.length} capas`}
+                  title={tx('Post-FX CRT')}
+                  meta={td(`${visiblePostFx.length} capas`)}
                   open={openPostFx}
                   onToggle={() => setOpenPostFx((v) => !v)}
                 >
@@ -849,20 +863,29 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           {activeTab === 'scene' && (
             <>
               <StudioAccordion
-                title="Textos en video"
+                title={tx('Textos en video')}
                 open={openText}
                 onToggle={() => setOpenText((v) => !v)}
               >
                 {isDirectMode ? (
                   <p className="macos-caption" style={{ margin: 0 }}>
-                    En modo <strong>Solo imagen</strong> no se añaden títulos ni marca de agua. Cambia a{' '}
-                    <strong>Formato Reel</strong> si quieres exportarlo con cabeceras.
+                    {locale === 'en' ? (
+                      <>
+                        In <strong>Image only</strong> mode no headlines or watermark are added. Switch to{' '}
+                        <strong>Reel format</strong> if you want to export with overlays.
+                      </>
+                    ) : (
+                      <>
+                        En modo <strong>Solo imagen</strong> no se añaden títulos ni marca de agua. Cambia a{' '}
+                        <strong>Formato Reel</strong> si quieres exportarlo con cabeceras.
+                      </>
+                    )}
                   </p>
                 ) : (
                   <>
                     <div className="studio-field-stack">
                       <label className="studio-field-label" htmlFor={`${def.id}TopText`}>
-                        Pregunta superior
+                        {tx('Pregunta superior')}
                       </label>
                       <textarea
                         id={`${def.id}TopText`}
@@ -875,7 +898,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     </div>
                     <div className="studio-field-stack">
                       <label className="studio-field-label" htmlFor={`${def.id}Watermark`}>
-                        Marca de agua
+                        {tx('Marca de agua')}
                       </label>
                       <input
                         id={`${def.id}Watermark`}
@@ -887,7 +910,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       />
                     </div>
                     <label className="macos-toggle-row">
-                      <span>Mostrar contadores y %</span>
+                      <span>{tx('Mostrar contadores y %')}</span>
                       <span className="macos-switch">
                         <input
                           type="checkbox"
@@ -903,13 +926,13 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </StudioAccordion>
 
               <StudioAccordion
-                title="Colores y apariencia"
+                title={tx('Colores y apariencia')}
                 meta={config.sceneBgColor === 'auto' ? 'Auto' : config.sceneBgColor.toUpperCase()}
                 open={openColors}
                 onToggle={() => setOpenColors((v) => !v)}
               >
                 <StudioColorAutoRow
-                  label="Fondo del escenario"
+                  label={tx('Fondo del escenario')}
                   value={config.sceneBgColor}
                   fallbackHex="#0e1118"
                   swatches={['#0b0c10', '#18181b', '#ebe6dc', '#f8fafc', '#10211d']}
@@ -919,7 +942,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 {!isDirectMode && (
                   <>
                     <StudioColorAutoRow
-                      label="Color de letras"
+                      label={tx('Color de letras')}
                       value={config.overlayTextColor}
                       fallbackHex="#ffffff"
                       swatches={['#ffffff', '#111827', '#fef08a', '#38bdf8', '#34d399']}
@@ -927,7 +950,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       onChange={(overlayTextColor) => engine.updateConfig({ overlayTextColor })}
                     />
                     <StudioColorAutoRow
-                      label="Contorno de texto"
+                      label={tx('Contorno de texto')}
                       value={config.overlayStrokeColor}
                       fallbackHex="#000000"
                       swatches={['#000000', '#1e293b', '#ffffff']}
@@ -935,7 +958,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       onChange={(overlayStrokeColor) => engine.updateConfig({ overlayStrokeColor })}
                     />
                     <StudioColorAutoRow
-                      label="Acento de revelado"
+                      label={tx('Acento de revelado')}
                       value={config.overlayAccentColor}
                       fallbackHex="#fde047"
                       swatches={['#fde047', '#38bdf8', '#34d399', '#fb7185', '#f97316']}
@@ -947,14 +970,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </StudioAccordion>
 
               <StudioAccordion
-                title="Ritmo y audio"
+                title={tx('Ritmo y audio')}
                 meta={`${config.animSpeed.toFixed(1)}×`}
                 open={openAudio}
                 onToggle={() => setOpenAudio((v) => !v)}
               >
                 <div className="macos-slider-group">
                   <div className="macos-slider-head">
-                    <label htmlFor={`${def.id}Speed`}>Velocidad</label>
+                    <label htmlFor={`${def.id}Speed`}>{tx('Velocidad')}</label>
                     <span className="macos-val-text">{config.animSpeed.toFixed(1)}×</span>
                   </div>
                   <input
@@ -975,7 +998,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 </div>
                 <div className="macos-slider-group">
                   <div className="macos-slider-head">
-                    <label htmlFor={`${def.id}Hold`}>Pausa final</label>
+                    <label htmlFor={`${def.id}Hold`}>{tx('Pausa final')}</label>
                     <span className="macos-val-text">{config.revealHoldSec.toFixed(1)}s</span>
                   </div>
                   <input
@@ -996,7 +1019,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 </div>
                 <div className="macos-slider-group">
                   <div className="macos-slider-head">
-                    <label htmlFor={`${def.id}Vol`}>Volumen ASMR</label>
+                    <label htmlFor={`${def.id}Vol`}>{tx('Volumen ASMR')}</label>
                     <span className="macos-val-text">{config.soundVol}%</span>
                   </div>
                   <input
@@ -1021,7 +1044,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   disabled={isBusy}
                   onClick={() => engine.testFinalSound()}
                 >
-                  Probar sonido final
+                  {tx('Probar sonido final')}
                 </button>
               </StudioAccordion>
             </>
@@ -1032,11 +1055,11 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           <div className="stage-main">
             <header className="stage-topbar macos-stage-bar">
               <div className="stage-topbar-left">
-                <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
+                <div className="macos-seg" role="tablist" aria-label={tx('Vistas del flujo')}>
                   {(
                     [
-                      { id: 'original', label: 'Original' },
-                      { id: 'preview', label: 'Vista previa' },
+                      { id: 'original', label: tx('Original') },
+                      { id: 'preview', label: tx('Vista previa') },
                       { id: 'simulation', label: def.shortName },
                     ] as Array<{ id: LabStageTab; label: string }>
                   ).map((tab) => {
@@ -1061,39 +1084,39 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 </div>
 
                 {hasCanvasMode && (
-                  <div className="macos-seg" role="group" aria-label="Modo de lienzo">
+                  <div className="macos-seg" role="group" aria-label={tx('Modo de lienzo')}>
                     <button
                       type="button"
                       disabled={snapshot.exporting}
                       aria-pressed={isDirectMode}
-                      title="Edita la imagen directamente en su proporción real"
+                      title={tx('Edita la imagen directamente en su proporción real')}
                       className={`macos-seg-btn ${isDirectMode ? 'is-active' : ''}`}
                       onClick={() => engine.updateParam('canvasMode', 'direct')}
                     >
-                      Solo imagen
+                      {tx('Solo imagen')}
                     </button>
                     <button
                       type="button"
                       disabled={snapshot.exporting}
                       aria-pressed={!isDirectMode}
-                      title="Formato vertical/cuadrado/horizontal con títulos y marca"
+                      title={tx('Formato vertical/cuadrado/horizontal con títulos y marca')}
                       className={`macos-seg-btn ${!isDirectMode ? 'is-active' : ''}`}
                       onClick={() => engine.updateParam('canvasMode', 'reel')}
                     >
-                      Reel
+                      {tx('Reel')}
                     </button>
                   </div>
                 )}
 
                 {!isDirectMode && (
-                  <div className="macos-seg" role="group" aria-label="Formato del video">
+                  <div className="macos-seg" role="group" aria-label={tx('Formato del video')}>
                     {ASPECT_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         disabled={snapshot.exporting}
                         aria-pressed={config.aspect === opt.id}
-                        title={opt.title}
+                        title={tx(opt.title)}
                         className={`macos-seg-btn ${config.aspect === opt.id ? 'is-active' : ''}`}
                         onClick={() => engine.updateConfig({ aspect: opt.id })}
                       >
@@ -1111,23 +1134,23 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
                     onClick={() => engine.toggleCompareOriginal()}
                   >
-                    {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
+                    {snapshot.compareOriginal ? tx('Comparando') : tx('Comparar')}
                   </button>
                 )}
               </div>
 
               <div className="stage-stats-row">
                 <span className="macos-stage-telemetry">
-                  {snapshot.hasImage ? snapshot.phaseLabel : 'Esperando imagen'}
+                  {snapshot.hasImage ? td(snapshot.phaseLabel) : tx('Esperando imagen')}
                 </span>
                 {galleryControl && galleryCollapsed && (
                   <button
                     type="button"
                     className="macos-btn macos-btn-xs studio-gallery-reopen"
-                    title="Mostrar galería de estilos"
+                    title={tx('Mostrar galería de estilos')}
                     onClick={() => setGalleryCollapsed(false)}
                   >
-                    Estilos ({galleryControl.options.length})
+                    {td(`Estilos (${galleryControl.options.length})`)}
                   </button>
                 )}
               </div>
@@ -1154,7 +1177,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               onDoubleClick={handleDoubleClick}
             >
               {snapshot.hasImage && isPreview && (
-                <div className="mask-tools-pill macos-hud-pill" role="toolbar" aria-label="Herramientas de vista previa">
+                <div className="mask-tools-pill macos-hud-pill" role="toolbar" aria-label={tx('Herramientas de vista previa')}>
                   <div className="macos-seg">
                     <button
                       type="button"
@@ -1164,7 +1187,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       onClick={() => engine.setPreviewTool('eyedropper')}
                     >
                       <EyedropperIcon size={12} />
-                      <span>Borrar color</span>
+                      <span>{tx('Borrar color')}</span>
                     </button>
                     <button
                       type="button"
@@ -1174,16 +1197,16 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       onClick={() => engine.setPreviewTool('move')}
                     >
                       <MoveHandIcon size={12} />
-                      <span>Mover imagen</span>
+                      <span>{tx('Mover imagen')}</span>
                     </button>
                   </div>
                   {snapshot.customBgSeedCount > 0 && (
                     <>
                       <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.undoBgSeed()}>
-                        Deshacer ({snapshot.customBgSeedCount})
+                        {td(`Deshacer (${snapshot.customBgSeedCount})`)}
                       </button>
                       <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
-                        Limpiar
+                        {tx('Limpiar')}
                       </button>
                     </>
                   )}
@@ -1193,7 +1216,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     onClick={() => engine.generateSimulation()}
                   >
                     <PlayIcon size={11} />
-                    <span>{hasChanges ? 'Actualizar' : 'Animar'}</span>
+                    <span>{hasChanges ? tx('Actualizar') : tx('Animar')}</span>
                   </button>
                 </div>
               )}
@@ -1213,15 +1236,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
               {!snapshot.hasImage && (
                 <div className="stage-overlay workspace-empty-state">
-                  <h2 className="overlay-title">{def.emptyTitle}</h2>
-                  <p className="overlay-desc">{def.emptyDescription}</p>
+                  <h2 className="overlay-title">{tx(def.emptyTitle)}</h2>
+                  <p className="overlay-desc">{tx(def.emptyDescription)}</p>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
                     <button
                       type="button"
                       className="macos-btn is-accent"
                       onClick={() => document.getElementById(fileInputId)?.click()}
                     >
-                      Seleccionar imagen…
+                      {tx('Seleccionar imagen…')}
                     </button>
                     <button
                       type="button"
@@ -1231,7 +1254,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                         if (first) engine.loadPreset(first.id);
                       }}
                     >
-                      Probar ejemplo
+                      {tx('Probar ejemplo')}
                     </button>
                   </div>
                 </div>
@@ -1240,12 +1263,12 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
                 <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
                   <div className="origin-pip-head">
-                    <span className="origin-pip-label">Original</span>
+                    <span className="origin-pip-label">{tx('Original')}</span>
                     <button
                       type="button"
                       className="origin-pip-toggle"
-                      aria-label={showOriginPip ? 'Minimizar referencia original' : 'Mostrar referencia original'}
-                      title={showOriginPip ? 'Minimizar referencia' : 'Mostrar referencia'}
+                      aria-label={showOriginPip ? tx('Minimizar referencia original') : tx('Mostrar referencia original')}
+                      title={showOriginPip ? tx('Minimizar referencia') : tx('Mostrar referencia')}
                       onClick={() => setShowOriginPip((v) => !v)}
                     >
                       {showOriginPip ? '−' : '+'}
@@ -1255,30 +1278,30 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     <button
                       type="button"
                       className="origin-pip-frame"
-                      aria-label="Ver imagen original en grande"
-                      title="Ver imagen original"
+                      aria-label={tx('Ver imagen original en grande')}
+                      title={tx('Ver imagen original')}
                       onClick={() => engine.setViewTab('original')}
                     >
-                      <img src={snapshot.sourceThumbUrl} alt="Referencia" draggable={false} />
+                      <img src={snapshot.sourceThumbUrl} alt={tx('Referencia')} draggable={false} />
                     </button>
                   )}
                 </div>
               )}
 
-              <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+              <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
                 {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
                   <button type="button" className="zoom-hud-reset" onClick={resetViewport}>
-                    Centrar
+                    {tx('Centrar')}
                   </button>
                 )}
-                <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1 / 1.15)} aria-label="Alejar">
+                <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1 / 1.15)} aria-label={tx('Alejar')}>
                   −
                 </button>
                 <button
                   type="button"
                   className="zoom-hud-readout"
-                  aria-label={`Restablecer zoom (${Math.round(zoom * 100)}%)`}
-                  title="Clic para restablecer vista (100%)"
+                  aria-label={td(`Restablecer zoom (${Math.round(zoom * 100)}%)`)}
+                  title={tx('Clic para restablecer vista (100%)')}
                   onClick={resetViewport}
                 >
                   {Math.round(zoom * 100)}%
@@ -1287,7 +1310,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   type="button"
                   className="zoom-hud-btn"
                   onClick={() => stepZoom(1.15)}
-                  aria-label="Acercar"
+                  aria-label={tx('Acercar')}
                 >
                   +
                 </button>
@@ -1297,7 +1320,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
           {snapshot.exporting && (
             <div className="export-progress-banner">
-              <span>{snapshot.exportMessage}</span>
+              <span>{td(snapshot.exportMessage)}</span>
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${snapshot.exportProgress}%` }} />
               </div>
@@ -1305,24 +1328,24 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             </div>
           )}
 
-          <footer className="transport-bar" aria-label="Controles de reproducción y exportación">
+          <footer className="transport-bar" aria-label={tx('Controles de reproducción y exportación')}>
             <div className="transport-group">
               <button
                 type="button"
                 className="btn btn-icon-label btn-play-primary"
                 disabled={isBusy || !snapshot.hasGenerated}
-                aria-label={snapshot.playing ? 'Pausar' : 'Reproducir'}
-                title={snapshot.playing ? 'Pausar' : 'Reproducir'}
+                aria-label={snapshot.playing ? tx('Pausar') : tx('Reproducir')}
+                title={snapshot.playing ? tx('Pausar') : tx('Reproducir')}
                 onClick={() => engine.togglePlay()}
               >
                 {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
-                <span>{snapshot.playing ? 'Pausar' : 'Reproducir'}</span>
+                <span>{snapshot.playing ? tx('Pausar') : tx('Reproducir')}</span>
               </button>
               <button
                 type="button"
                 className="btn btn-icon-label"
                 disabled={isBusy || !snapshot.hasGenerated}
-                aria-label="Reiniciar"
+                aria-label={tx('Reiniciar')}
                 onClick={() => engine.restart()}
               >
                 <RestartIcon size={13} />
@@ -1331,7 +1354,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 type="button"
                 className="btn btn-icon-label"
                 disabled={isBusy || !snapshot.hasGenerated}
-                aria-label="Ir al final"
+                aria-label={tx('Ir al final')}
                 onClick={() => engine.finishRevealNow()}
               >
                 <SkipEndIcon size={13} />
@@ -1339,26 +1362,26 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               <button
                 type="button"
                 aria-pressed={config.loopPlayback}
-                aria-label={config.loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
-                title={config.loopPlayback ? 'Bucle activo' : 'Activar bucle'}
+                aria-label={config.loopPlayback ? tx('Desactivar bucle') : tx('Activar bucle')}
+                title={config.loopPlayback ? tx('Bucle activo') : tx('Activar bucle')}
                 className={`btn btn-icon-label btn-loop ${config.loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
                 disabled={isBusy}
                 onClick={() => engine.toggleLoop()}
               >
                 <LoopIcon size={13} />
-                <span>Bucle</span>
+                <span>{tx('Bucle')}</span>
               </button>
               <button
                 type="button"
                 aria-pressed={config.soundEnabled}
-                aria-label={config.soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-                title={config.soundEnabled ? 'Audio activo' : 'Audio silenciado'}
+                aria-label={config.soundEnabled ? tx('Silenciar audio') : tx('Activar audio')}
+                title={config.soundEnabled ? tx('Audio activo') : tx('Audio silenciado')}
                 className={`btn btn-icon-label btn-sound ${config.soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
                 disabled={isBusy}
                 onClick={() => engine.toggleSound()}
               >
                 <SoundIcon enabled={config.soundEnabled} size={13} />
-                <span>{config.soundEnabled ? 'Audio' : 'Mudo'}</span>
+                <span>{config.soundEnabled ? tx('Audio') : tx('Mudo')}</span>
               </button>
             </div>
 
@@ -1372,7 +1395,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 step={0.02}
                 disabled={isExporting || !snapshot.hasGenerated}
                 value={snapshot.currentTime}
-                aria-label="Progreso de animación"
+                aria-label={tx('Progreso de animación')}
                 onChange={(e) => engine.seek(parseFloat(e.target.value))}
               />
               <span className="progress-mono">
@@ -1393,14 +1416,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 type="button"
                 className="btn"
                 disabled={isBusy || !snapshot.hasImage}
-                title="Exportar animación en GIF89a"
+                title={tx('Exportar animación en GIF89a')}
                 onClick={() => void engine.startOrAbortGifExport()}
               >
                 GIF
               </button>
               <select
                 className="select-input"
-                aria-label="Formato de video"
+                aria-label={tx('Formato de video')}
                 style={{ width: 'auto' }}
                 value={videoFormat}
                 disabled={isBusy || !snapshot.hasImage}
@@ -1414,26 +1437,26 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 type="button"
                 className="btn btn-export-primary"
                 disabled={!snapshot.hasImage || (snapshot.isPreparing && !snapshot.exporting)}
-                title={snapshot.exporting ? 'Clic para cancelar' : `Exportar ${videoFormat.toUpperCase()}`}
+                title={snapshot.exporting ? tx('Clic para cancelar') : td(`Exportar ${videoFormat.toUpperCase()}`)}
                 onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
               >
                 <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
                 <span>
                   {snapshot.exporting
                     ? `${snapshot.exportProgress}%`
-                    : `Exportar`}
+                    : tx('Exportar')}
                 </span>
               </button>
               <button
                 type="button"
                 className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
                 aria-pressed={isFullscreen}
-                aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-                title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+                aria-label={isFullscreen ? tx('Salir de pantalla completa') : tx('Pantalla completa')}
+                title={isFullscreen ? tx('Salir de pantalla completa (Esc)') : tx('Pantalla completa')}
                 onClick={toggleFullscreen}
               >
                 <FullscreenIcon active={isFullscreen} size={13} />
-                {isFullscreen && <span>Salir</span>}
+                {isFullscreen && <span>{tx('Salir')}</span>}
               </button>
             </div>
           </footer>
@@ -1441,26 +1464,26 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
         {/* Right-docked searchable visual gallery (Explore / Favorites / Recipes + live thumbnails) */}
         {galleryControl && !galleryCollapsed && (
-          <aside className="studio-gallery-pane" aria-label={`Estilos de ${def.displayName}`}>
+          <aside className="studio-gallery-pane" aria-label={td(`Estilos de ${def.displayName}`)}>
             <div className="studio-gallery-head">
               <span className="studio-gallery-title">
-                Estilos <span className="studio-gallery-count">{galleryControl.options.length}</span>
+                {tx('Estilos')} <span className="studio-gallery-count">{galleryControl.options.length}</span>
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <button
                   type="button"
                   className="macos-btn macos-btn-xs"
                   disabled={isBusy}
-                  title="Probar estilo aleatorio"
+                  title={tx('Probar estilo aleatorio')}
                   onClick={handleShuffleStyle}
                 >
-                  Aleatorio
+                  {tx('Aleatorio')}
                 </button>
                 <button
                   type="button"
                   className="macos-icon-btn"
-                  aria-label="Ocultar galería de estilos"
-                  title="Ocultar galería"
+                  aria-label={tx('Ocultar galería de estilos')}
+                  title={tx('Ocultar galería')}
                   onClick={() => setGalleryCollapsed(true)}
                 >
                   <CloseIcon size={12} />
@@ -1468,7 +1491,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </div>
             </div>
 
-            <div className="studio-gallery-mode-tabs" role="tablist" aria-label="Sección de galería">
+            <div className="studio-gallery-mode-tabs" role="tablist" aria-label={tx('Sección de galería')}>
               <button
                 type="button"
                 role="tab"
@@ -1476,7 +1499,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 className={`studio-gallery-mode-tab ${galleryMode === 'explore' ? 'is-active' : ''}`}
                 onClick={() => setGalleryMode('explore')}
               >
-                Explorar
+                {tx('Explorar')}
               </button>
               <button
                 type="button"
@@ -1495,7 +1518,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   className={`studio-gallery-mode-tab ${galleryMode === 'recipes' ? 'is-active' : ''}`}
                   onClick={() => setGalleryMode('recipes')}
                 >
-                  Recetas
+                  {tx('Recetas')}
                 </button>
               )}
             </div>
@@ -1510,8 +1533,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   <input
                     type="text"
                     className="studio-gallery-search"
-                    placeholder="Buscar efecto o categoría…"
-                    aria-label="Buscar efecto"
+                    placeholder={tx('Buscar efecto o categoría…')}
+                    aria-label={tx('Buscar efecto')}
                     value={galleryQuery}
                     onChange={(e) => setGalleryQuery(e.target.value)}
                   />
@@ -1519,7 +1542,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     <button
                       type="button"
                       className="studio-gallery-search-clear"
-                      aria-label="Limpiar búsqueda"
+                      aria-label={tx('Limpiar búsqueda')}
                       onClick={() => setGalleryQuery('')}
                     >
                       <CloseIcon size={11} />
@@ -1528,7 +1551,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 </div>
 
                 {galleryMode === 'explore' && (
-                  <div className="studio-gallery-cats" role="tablist" aria-label="Categorías">
+                  <div className="studio-gallery-cats" role="tablist" aria-label={tx('Categorías')}>
                     <button
                       type="button"
                       role="tab"
@@ -1536,7 +1559,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       className={`studio-gallery-cat-chip ${galleryCategory === 'ALL' ? 'is-active' : ''}`}
                       onClick={() => setGalleryCategory('ALL')}
                     >
-                      Todo
+                      {tx('Todo')}
                     </button>
                     {galleryGroups.map((g) => (
                       <button
@@ -1547,7 +1570,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                         className={`studio-gallery-cat-chip ${galleryCategory === g.name ? 'is-active' : ''}`}
                         onClick={() => setGalleryCategory(g.name)}
                       >
-                        {g.name}
+                        {tx(g.name)}
                       </button>
                     ))}
                   </div>
@@ -1564,42 +1587,46 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     disabled={isBusy}
                     onClick={handleSaveCurrentRecipe}
                   >
-                    + Guardar configuración actual
+                    {tx('+ Guardar configuración actual')}
                   </button>
                   {userRecipes.length > 0 && (
                     <>
                       <div className="studio-gallery-group-label">
-                        <span>Mis recetas</span>
+                        <span>{tx('Mis recetas')}</span>
                         <span>{userRecipes.length}</span>
                       </div>
-                      {userRecipes.map((rec) => (
-                        <div key={rec.id} className="studio-recipe-card" style={{ borderLeftColor: rec.accent }}>
-                          <button
-                            type="button"
-                            className="studio-recipe-apply"
-                            disabled={isBusy}
-                            onClick={() => {
-                              engine.updateParams(rec.params);
-                              engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
-                            }}
-                          >
-                            <strong>{rec.name}</strong>
-                            <span>{rec.subtitle}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="studio-recipe-del"
-                            aria-label={`Eliminar ${rec.name}`}
-                            onClick={() => handleDeleteUserRecipe(rec.id)}
-                          >
-                            <CloseIcon size={11} />
-                          </button>
-                        </div>
-                      ))}
+                      {userRecipes.map((rec) => {
+                        const rName = td(rec.name);
+                        const rSub = td(rec.subtitle);
+                        return (
+                          <div key={rec.id} className="studio-recipe-card" style={{ borderLeftColor: rec.accent }}>
+                            <button
+                              type="button"
+                              className="studio-recipe-apply"
+                              disabled={isBusy}
+                              onClick={() => {
+                                engine.updateParams(rec.params);
+                                engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
+                              }}
+                            >
+                              <strong>{rName}</strong>
+                              <span>{rSub}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="studio-recipe-del"
+                              aria-label={td(`Eliminar ${rName}`)}
+                              onClick={() => handleDeleteUserRecipe(rec.id)}
+                            >
+                              <CloseIcon size={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </>
                   )}
                   <div className="studio-gallery-group-label">
-                    <span>Recetas curadas</span>
+                    <span>{tx('Recetas curadas')}</span>
                     <span>{def.recipes.length}</span>
                   </div>
                   {def.recipes.map((rec) => (
@@ -1613,8 +1640,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                           engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
                         }}
                       >
-                        <strong>{rec.name}</strong>
-                        <span>{rec.subtitle}</span>
+                        <strong>{tx(rec.name)}</strong>
+                        <span>{tx(rec.subtitle)}</span>
                       </button>
                     </div>
                   ))}
@@ -1631,70 +1658,74 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   return (
                     <p className="macos-caption" style={{ textAlign: 'center', paddingTop: 20 }}>
                       {galleryMode === 'favorites'
-                        ? 'Pulsa ★ en cualquier estilo para guardarlo aquí.'
-                        : `Sin resultados para "${galleryQuery}"`}
+                        ? tx('Pulsa ★ en cualquier estilo para guardarlo aquí.')
+                        : td(`Sin resultados para "${galleryQuery}"`)}
                     </p>
                   );
                 }
 
                 const srcCanvas = engine.getSourcePreviewCanvas();
-                return groupsToShow.map((g) => (
-                  <div key={g.name}>
-                    <div className="studio-gallery-group-label">
-                      <span>{g.name}</span>
-                      <span>{g.items.length}</span>
-                    </div>
-                    <div className="studio-gallery-grid">
-                      {g.items.map((opt) => {
-                        const active = activeGalleryVal === opt.value;
-                        const isFav = favorites.includes(opt.value);
-                        const shortTitle = opt.label.split(' (')[0];
-                        const subMatch = opt.label.match(/\(([^)]+)\)/);
-                        return (
-                          <div
-                            key={opt.value}
-                            className={`studio-gallery-tile-wrap ${active ? 'is-active' : ''}`}
-                          >
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              aria-pressed={active}
-                              className={`studio-gallery-tile ${active ? 'is-active' : ''} ${def.renderStyleThumb ? 'has-thumb' : ''}`}
-                              title={opt.label}
-                              onClick={() => engine.updateParam(galleryControl.key, opt.value)}
+                return groupsToShow.map((g) => {
+                  const gLabel = tx(g.name);
+                  return (
+                    <div key={g.name}>
+                      <div className="studio-gallery-group-label">
+                        <span>{gLabel}</span>
+                        <span>{g.items.length}</span>
+                      </div>
+                      <div className="studio-gallery-grid">
+                        {g.items.map((opt) => {
+                          const active = activeGalleryVal === opt.value;
+                          const isFav = favorites.includes(opt.value);
+                          const localizedLabel = tx(opt.label);
+                          const shortTitle = localizedLabel.split(' (')[0];
+                          const subMatch = localizedLabel.match(/\(([^)]+)\)/);
+                          return (
+                            <div
+                              key={opt.value}
+                              className={`studio-gallery-tile-wrap ${active ? 'is-active' : ''}`}
                             >
-                              {def.renderStyleThumb && (
-                                <StyleGalleryThumb
-                                  effectId={opt.value}
-                                  sourceCanvas={srcCanvas}
-                                  params={params}
-                                  sourceSeq={snapshot.sourceSeq}
-                                  renderThumb={def.renderStyleThumb}
-                                />
-                              )}
-                              <span className="studio-gallery-tile-meta">
-                                <span className="studio-gallery-tile-name">{shortTitle}</span>
-                                <span className="studio-gallery-tile-sub">{subMatch ? subMatch[1] : g.name}</span>
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              className={`studio-gallery-fav ${isFav ? 'is-fav' : ''}`}
-                              aria-label={isFav ? `Quitar ${shortTitle} de favoritos` : `Guardar ${shortTitle} en favoritos`}
-                              title={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleFavorite(opt.value);
-                              }}
-                            >
-                              {isFav ? '★' : '☆'}
-                            </button>
-                          </div>
-                        );
-                      })}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-pressed={active}
+                                className={`studio-gallery-tile ${active ? 'is-active' : ''} ${def.renderStyleThumb ? 'has-thumb' : ''}`}
+                                title={localizedLabel}
+                                onClick={() => engine.updateParam(galleryControl.key, opt.value)}
+                              >
+                                {def.renderStyleThumb && (
+                                  <StyleGalleryThumb
+                                    effectId={opt.value}
+                                    sourceCanvas={srcCanvas}
+                                    params={params}
+                                    sourceSeq={snapshot.sourceSeq}
+                                    renderThumb={def.renderStyleThumb}
+                                  />
+                                )}
+                                <span className="studio-gallery-tile-meta">
+                                  <span className="studio-gallery-tile-name">{shortTitle}</span>
+                                  <span className="studio-gallery-tile-sub">{subMatch ? subMatch[1] : gLabel}</span>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`studio-gallery-fav ${isFav ? 'is-fav' : ''}`}
+                                aria-label={isFav ? td(`Quitar ${shortTitle} de favoritos`) : td(`Guardar ${shortTitle} en favoritos`)}
+                                title={isFav ? tx('Quitar de favoritos') : tx('Añadir a favoritos')}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleFavorite(opt.value);
+                                }}
+                              >
+                                {isFav ? '★' : '☆'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ));
+                  );
+                });
               })()}
             </div>
           </aside>
@@ -1703,7 +1734,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
       <ConfirmReplaceModal
         pending={pendingAction}
-        currentImageName={snapshot.imageName}
+        currentImageName={tx(snapshot.imageName)}
         videoFormat={videoFormat}
         subjectNoun={def.subjectNoun}
         isBusy={confirmBusy}

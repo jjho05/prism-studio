@@ -1074,7 +1074,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const h = canvas.height;
       const floorId = curFloor ?? ((params.floor as DominoFloor) || 'wood_gym');
       if (!ctx || instances.length === 0) {
-        return { eyebrowText: 'DOMINOMOSAIC 3D', headlineText: 'LISTO' };
+        return { eyebrowText: 'DOMINOMOSAIC 3D', headlineText: 'READY' };
       }
       if (!renderer || !scene || !camera) {
         ensureScene(w, h, floorId);
@@ -1304,27 +1304,27 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const isReveal = rawP >= 0.999;
       const midLabel =
         activeWave === 's_snake'
-          ? 'SERPIENTE EN S'
+          ? 'S-SNAKE WAVE'
           : activeWave === 'spiral_in'
-            ? 'ESPIRAL CENTRAL'
+            ? 'CENTER SPIRAL'
             : activeWave === 'double_split'
-              ? 'DOBLE CHOQUE'
+              ? 'DOUBLE SPLIT'
               : activeWave === 'radial'
-                ? 'ONDA 360°'
+                ? '360° RIPPLE'
                 : activeWave === 'diagonal'
-                  ? 'CASCADA DIAGONAL'
-                  : 'DIVISIÓN PIRAMIDAL';
+                  ? 'DIAGONAL CASCADE'
+                  : 'PYRAMID SPLIT';
       return {
-        eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${instances.length.toLocaleString('en-US')} FICHAS`,
+        eyebrowText: `${fallenCount.toLocaleString('en-US')} / ${instances.length.toLocaleString('en-US')} DOMINOES`,
         headlineText: isReveal
-          ? 'CADENA COMPLETADA'
+          ? 'CHAIN COMPLETE'
           : rawP < act1End
             ? activeWave === 'double_split'
-              ? 'DOBLE INICIO'
-              : 'FICHA 1 INICIADA'
+              ? 'DOUBLE START'
+              : 'TILE 1 STARTED'
             : rawP < act2End
               ? midLabel
-              : `${Math.round(rawP * 100)}% DERRIBADO`,
+              : `${Math.round(rawP * 100)}% FALLEN`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -1433,10 +1433,10 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   emptyDescription:
     'Cadena realista estilo Hevesh5: inicia con una fila curva de dominó, dispara un abanico piramidal y derriba miles de fichas brillantes sobre piso de madera para revelar tu foto.',
   generateLabel: 'Armar dominó 3D',
-  compareRightTitle: 'DOMINÓ CAÍDO',
+  compareRightTitle: 'FALLEN DOMINOES',
   exportPrefix: 'dominomosaic',
   subjectNoun: 'mosaico de dominó',
-  defaultTopText: '¿ADIVINAS\nAL CAER?',
+  defaultTopText: 'CAN YOU GUESS\nIT FALLING?',
   defaultWatermark: '@dominomosaic.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#e5ddd0',

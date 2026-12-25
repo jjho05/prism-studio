@@ -130,7 +130,7 @@ function createStringArtRenderer(): LabRendererHandle {
       const w = canvas.width;
       const h = canvas.height;
       if (!ctx || !plan) {
-        return { eyebrowText: 'STRINGART', headlineText: 'LISTO' };
+        return { eyebrowText: 'STRINGART', headlineText: 'READY' };
       }
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
@@ -229,8 +229,8 @@ function createStringArtRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `${targetCount.toLocaleString('en-US')} CUERDAS · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'HILORAMA COMPLETADO' : `CLAVO #${targetCount > 0 ? plan.chords[Math.min(targetCount - 1, total - 1)].to : 0}`,
+        eyebrowText: `${targetCount.toLocaleString('en-US')} THREADS · ${Math.round(rawP * 100)}%`,
+        headlineText: isReveal ? 'STRING ART COMPLETE' : `NAIL #${targetCount > 0 ? plan.chords[Math.min(targetCount - 1, total - 1)].to : 0}`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -284,10 +284,10 @@ export const STRING_ART_LAB: LabDefinition = {
   emptyDescription:
     'Un solo hilo continuo entre cientos de clavos recrea cualquier fotografía mediante optimización voraz. Arrastra una foto, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
   generateLabel: 'Tejer hilorama',
-  compareRightTitle: 'HILORAMA FINAL',
+  compareRightTitle: 'STRING ART',
   exportPrefix: 'stringart',
   subjectNoun: 'hilorama',
-  defaultTopText: '¿RECONOCES\nEL RETRATO?',
+  defaultTopText: 'CAN YOU GUESS\nTHE PORTRAIT?',
   defaultWatermark: '@stringart.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#f6f2e9',

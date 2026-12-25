@@ -412,7 +412,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
       const w = canvas.width;
       const h = canvas.height;
       if (!plan) {
-        return { eyebrowText: 'PENCILSKETCH 3D', headlineText: 'LISTO' };
+        return { eyebrowText: 'PENCILSKETCH 3D', headlineText: 'READY' };
       }
 
       const medium = ((params.medium as PencilMedium) || 'graphite_white') as PencilMedium;
@@ -645,17 +645,17 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       const stageHeadline = isReveal
-        ? 'DIBUJO COMPLETADO'
+        ? 'SKETCH COMPLETE'
         : stageCode === 1
-          ? 'TRAZO GUÍA HB'
+          ? 'HB GUIDE LINES'
           : stageCode === 2
-            ? 'SOMBRA BASE 2B'
+            ? '2B BASE SHADING'
             : stageCode === 3
-              ? 'CAPAS 4B · 6B'
-              : 'DIFUMINADO Y LUCES';
+              ? '4B · 6B LAYERS'
+              : 'BLEND & HIGHLIGHTS';
 
       return {
-        eyebrowText: `${targetCount.toLocaleString('en-US')} TRAZOS · ${Math.round(rawP * 100)}%`,
+        eyebrowText: `${targetCount.toLocaleString('en-US')} STROKES · ${Math.round(rawP * 100)}%`,
         headlineText: stageHeadline,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
@@ -712,10 +712,10 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
   emptyDescription:
     'Dibujo natural a lápiz sobre un cuaderno espiral, hoja gigante o diario abierto en 3D con lápiz real, sombras suaves, papel prensado y audio ASMR.',
   generateLabel: 'Dibujar a lápiz 3D',
-  compareRightTitle: 'DIBUJO FINAL',
+  compareRightTitle: 'FINAL SKETCH',
   exportPrefix: 'pencilsketch3d',
   subjectNoun: 'dibujo',
-  defaultTopText: '¿RECONOCES\nEL DIBUJO?',
+  defaultTopText: 'CAN YOU GUESS\nTHE SKETCH?',
   defaultWatermark: '@pencilsketch.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#f8f8f6',

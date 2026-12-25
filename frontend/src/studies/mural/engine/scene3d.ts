@@ -1569,18 +1569,18 @@ export function compositeMuralSceneWithOverlay(params: {
 
   const isReveal = pose.phase === 'reveal';
   const eyebrowText = isReveal
-    ? `${houseCount.toLocaleString('en-US')} CASAS · 100%`
+    ? `${houseCount.toLocaleString('en-US')} HOUSES · 100%`
     : config.muralMode === 'orbit'
-      ? 'BUSCANDO EL ÁNGULO SECRETO'
+      ? 'FINDING THE SECRET ANGLE'
       : config.muralMode === 'paint'
-        ? `PINTANDO ${houseCount.toLocaleString('en-US')} CASAS`
-        : 'ALINEANDO & PINTANDO';
+        ? `PAINTING ${houseCount.toLocaleString('en-US')} HOUSES`
+        : 'ALIGNING & PAINTING';
 
   const headlineText = isReveal
-    ? 'MURAL COMPLETADO'
+    ? 'MURAL COMPLETE'
     : config.muralMode === 'orbit'
-      ? `ALINEACIÓN ${pose.headlinePct}%`
-      : `${pose.headlinePct}% COMPLETADO`;
+      ? `ALIGNMENT ${pose.headlinePct}%`
+      : `${pose.headlinePct}% COMPLETE`;
 
   drawScene3dTextOverlay(ctx, w, h, {
     topText: config.topText,

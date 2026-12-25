@@ -959,7 +959,7 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       const w = canvas.width;
       const h = canvas.height;
       if (!ctx || slots.length === 0) {
-        return { eyebrowText: 'DICEMOSAIC 3D', headlineText: 'LISTO' };
+        return { eyebrowText: 'DICEMOSAIC 3D', headlineText: 'READY' };
       }
 
       if (!renderer || !scene || !camera) {
@@ -1137,12 +1137,12 @@ function createDiceMosaicRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `${settledCount.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} DADOS`,
+        eyebrowText: `${settledCount.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} DICE`,
         headlineText: isReveal
           ? activeLayout === 'giant_cube'
-            ? 'CUBO DE DADOS LISTO'
-            : 'MOSAICO COMPLETADO'
-          : `${Math.round(rawP * 100)}% ARMADO`,
+            ? 'CUBE COMPLETE'
+            : 'MOSAIC COMPLETE'
+          : `${Math.round(rawP * 100)}% BUILT`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -1198,10 +1198,10 @@ export const DICE_MOSAIC_LAB: LabDefinition = {
   emptyDescription:
     'Un solo cubo gigante ensamblado con miles de dados reales 1–6 (o modo mosaico plano en mesa) usando 11 algoritmos de tramado, shader SDF sin sangrado y audio acrílico realista.',
   generateLabel: 'Armar dados 3D',
-  compareRightTitle: 'CUBO DE DADOS',
+  compareRightTitle: 'DICE CUBE',
   exportPrefix: 'dicemosaic',
   subjectNoun: 'cubo de dados 3D',
-  defaultTopText: '¿ADIVINAS\nLA IMAGEN?',
+  defaultTopText: 'CAN YOU GUESS\nTHE IMAGE?',
   defaultWatermark: '@dicemosaic.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#0a0f14',

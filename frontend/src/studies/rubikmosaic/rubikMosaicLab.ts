@@ -786,7 +786,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
       const w = canvas.width;
       const h = canvas.height;
       if (!ctx || dim === 0 || faceTexs.length !== 6) {
-        return { eyebrowText: 'RUBIKCUBE 3D', headlineText: 'LISTO' };
+        return { eyebrowText: 'RUBIKCUBE 3D', headlineText: 'READY' };
       }
 
       if (!renderer || !scene || !camera || slabs.length !== 3) {
@@ -903,8 +903,8 @@ function createRubikCubeRenderer(): LabRendererHandle {
 
       const isReveal = rawP >= 0.999;
       return {
-        eyebrowText: `${moveShown} / ${totalMoves} GIROS · ${dim}×${dim}×${dim}`,
-        headlineText: isReveal ? 'CUBO RESUELTO' : `${Math.round(rawP * 100)}% ARMADO`,
+        eyebrowText: `${moveShown} / ${totalMoves} MOVES · ${dim}×${dim}×${dim}`,
+        headlineText: isReveal ? 'CUBE SOLVED' : `${Math.round(rawP * 100)}% SOLVED`,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -966,10 +966,10 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
   emptyDescription:
     'Un solo cubo Rubik gigante N×N×N (hasta 256×256×256 con shader procedural) que inicia mezclado y se arma mediante giros reales de 90° por capas hasta revelar tu imagen.',
   generateLabel: 'Armar cubo 3D',
-  compareRightTitle: 'CUBO RESUELTO',
+  compareRightTitle: 'SOLVED CUBE',
   exportPrefix: 'rubikcube',
   subjectNoun: 'cubo Rubik gigante',
-  defaultTopText: '¿RECONOCES\nEL CUBO?',
+  defaultTopText: 'CAN YOU GUESS\nTHE CUBE?',
   defaultWatermark: '@rubikcube.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#0c0e14',

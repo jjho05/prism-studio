@@ -49,10 +49,10 @@ interface SidebarControlsProps {
 const HALO_SWATCHES = ['#2596e8', '#0ea5e9', '#10b981', '#f97316', '#e11d48', '#8b5cf6', '#f8fafc'];
 
 const TITLE_PRESETS: ReadonlyArray<{ label: string; text: string }> = [
-  { label: 'Mural', text: '¿RECONOCES\nESTE MURAL?' },
-  { label: 'Colonia', text: 'UN MURAL EN\nTODO EL CERRO' },
-  { label: 'Ángulo', text: 'ESPERA AL\nÁNGULO EXACTO' },
-  { label: '¿Qué es?', text: '¿ADIVINAS\nQUÉ ES?' },
+  { label: 'Mural', text: 'CAN YOU GUESS\nTHE MURAL?' },
+  { label: 'Colonia', text: 'ONE MURAL ON\nTHE WHOLE HILL' },
+  { label: 'Ángulo', text: 'WAIT FOR THE\nEXACT ANGLE' },
+  { label: '¿Qué es?', text: 'CAN YOU GUESS\nWHAT THIS IS?' },
 ];
 
 export const SidebarControls: React.FC<SidebarControlsProps> = ({

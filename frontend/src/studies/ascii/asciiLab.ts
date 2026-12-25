@@ -142,7 +142,7 @@ function createAsciiRenderer(): LabRendererHandle {
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       if (!hasSource) {
-        return { eyebrowText: 'MATRIX ASCII', headlineText: 'LISTO' };
+        return { eyebrowText: 'MATRIX ASCII', headlineText: 'READY' };
       }
       const rp = readRenderParams(params);
       if (config.sceneBgColor && config.sceneBgColor !== 'auto') {
@@ -154,7 +154,7 @@ function createAsciiRenderer(): LabRendererHandle {
       const shortEffect = (meta?.label.split(' (')[0] ?? rp.effect).toUpperCase();
       return {
         eyebrowText: `${shortEffect} · ${res.lockedCount.toLocaleString('en-US')} / ${res.totalCells.toLocaleString('en-US')}`,
-        headlineText: res.isReveal ? 'IMAGEN COMPILADA' : `${Math.round(res.progress * 100)}% DECODIFICADO`,
+        headlineText: res.isReveal ? 'DECODED' : `${Math.round(res.progress * 100)}% DECODED`,
         highlightHeadline: res.isReveal,
         milestonePop: res.isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -239,10 +239,10 @@ export const ASCII_LAB: LabDefinition = {
   emptyDescription:
     'Estudio completo inspirado en ASCII Magic con 105 efectos reales en 10 categorías: ASCII, Braille 2×4, LEGO, Voxel, Risograph, Warhol, Comic, Blueprint, Pixel Sort, Cristal acanalado, Voronoi y Post-FX CRT apilable.',
   generateLabel: 'Compilar efecto',
-  compareRightTitle: 'SALIDA ASCII',
+  compareRightTitle: 'ASCII OUTPUT',
   exportPrefix: 'matrixascii',
   subjectNoun: 'animación de efecto',
-  defaultTopText: '¿DECODIFICAS\nLA IMAGEN?',
+  defaultTopText: 'CAN YOU DECODE\nTHE IMAGE?',
   defaultWatermark: '@matrixascii.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#030a05',

@@ -60,7 +60,7 @@ export function renderOriginalOrCompareFrame(params: {
       uiScale,
       canvasBg: stageBg,
       leftTitle: 'ORIGINAL',
-      rightTitle: 'MACROMURAL 3D FINAL',
+      rightTitle: 'MACROMURAL 3D',
       caption: `${houseCount.toLocaleString('en-US')} casas · Escala ${Math.round(config.muralScale * 100)}% · Borde suave ${Math.round(config.edgeFeather * 100)}%`,
       contentAspect: frameAspect,
       topInset: Math.round(h * 0.045),

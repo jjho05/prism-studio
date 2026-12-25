@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { CloseIcon } from './brandIcons';
 import { useI18n } from './i18nContext';
+import { trLabText } from './lab/labI18n';
 
 export interface PendingSourceAction {
   kind: 'replace' | 'clear';
@@ -112,18 +113,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
 
   const isClear = pending.kind === 'clear';
   const isImageSubject = subjectNoun === 'imagen';
-  const displaySubject =
-    locale === 'en' && isImageSubject
-      ? 'image'
-      : locale === 'en' && subjectNoun === 'simulación'
-        ? 'simulation'
-        : locale === 'en' && subjectNoun === 'simulación 3D'
-          ? '3D simulation'
-          : locale === 'en' && subjectNoun === 'pintura 3D'
-            ? '3D painting'
-            : locale === 'en' && subjectNoun === 'macromural 3D'
-              ? '3D macromural'
-              : subjectNoun;
+  const displaySubject = trLabText(subjectNoun, locale);
   const title = isClear
     ? t('confirm.titleClear', { subject: displaySubject })
     : t('confirm.titleReplace', { subject: displaySubject });

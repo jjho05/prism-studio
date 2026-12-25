@@ -16,7 +16,7 @@ import type { MuralStudioEngine } from './engine/studioEngine';
 import type { StudioConfig, StudioSnapshot, VideoFormat } from './types/mural';
 
 export const MURAL_INITIAL_CONFIG: StudioConfig = {
-  topText: '¿RECONOCES\nESTE MURAL?',
+  topText: 'CAN YOU GUESS\nTHE MURAL?',
   showCounters: true,
   watermark: '@macromural.studio',
   aspect: '9:16',
