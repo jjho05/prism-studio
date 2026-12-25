@@ -250,6 +250,13 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
           }
           onAutoCenter={() => engine.autoCenterSubject()}
           onAutoPickHaloColor={() => engine.autoPickHaloColor()}
+          onReset={() => {
+            engine.updateConfig({
+              ...MURAL_INITIAL_CONFIG,
+              aspect: config.aspect,
+            });
+            engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+          }}
           onGenerateSimulation={() => engine.generateSimulation()}
           onTestFinalSound={() => engine.testFinalSound()}
           videoFormat={videoFormat}

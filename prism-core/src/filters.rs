@@ -212,9 +212,9 @@ pub fn bg_flood_fill_rgba(
     }
 
     if remove_holes {
-        for i in 0..n {
-            if fg_out[i] != 0 && is_bg(i) {
-                fg_out[i] = 0;
+        for (i, slot) in fg_out.iter_mut().enumerate().take(n) {
+            if *slot != 0 && is_bg(i) {
+                *slot = 0;
             }
         }
     }

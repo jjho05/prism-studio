@@ -72,13 +72,13 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
   // Global audio/MIDI file drag-and-drop
   useEffect(() => {
     const onDragEnter = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return;
+      if (pendingAction || !e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
       dragDepthRef.current += 1;
       setIsDraggingOver(true);
     };
     const onDragOver = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return;
+      if (pendingAction || !e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
     };
     const onDragLeave = (e: DragEvent) => {
@@ -87,7 +87,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
       if (dragDepthRef.current === 0) setIsDraggingOver(false);
     };
     const onDrop = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return;
+      if (pendingAction || !e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
       dragDepthRef.current = 0;
       setIsDraggingOver(false);
@@ -109,7 +109,7 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [engine, requestAction]);
+  }, [engine, pendingAction, requestAction]);
 
   usePlaybackSpaceShortcut({
     enabled:
@@ -216,6 +216,29 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             })
           }
           onTestTimbre={() => engine.testTimbre()}
+          onReset={() => {
+            engine.updateConfig({
+              graphTheme: 'paper',
+              canvasBgColor: 'auto',
+              textColor: 'auto',
+              accentColor: 'auto',
+              cameraMode: 'overview',
+              cameraZoom: 1.0,
+              synthTimbre: 'dreamy',
+              audioMixMode: 'synth',
+              drumMode: 'off',
+              soundVol: 82,
+              originalVol: 75,
+              playbackSpeed: 1.0,
+              stepsPerBeat: 2,
+              sensitivity: 58,
+              scaleSnap: true,
+              showBpm: true,
+              showFormulas: true,
+              showWatermark: true,
+            });
+            engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+          }}
           videoFormat={videoFormat}
           onChangeVideoFormat={setVideoFormat}
           onExportPng={() => void engine.exportPng()}

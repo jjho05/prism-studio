@@ -194,13 +194,14 @@ export function buildTimelinePlan(
   maxPixelsTarget: number,
   cutSpeed: number,
   roundPauseSec: number,
+  revealHoldSecOverride = 4.5,
 ): TimelinePlan {
   const targetPx = Math.max(16, Math.min(16384, maxPixelsTarget));
   const speed = Math.max(0.3, Math.min(3.0, cutSpeed));
   const pauseBase = Math.max(0, Math.min(3.0, roundPauseSec));
 
   const introHoldSec = Math.max(0.42, Math.min(0.80, pauseBase * 0.72));
-  const revealHoldSec = 4.5; // Smooth glide to centered overhead close-up + admiring hold before looping
+  const revealHoldSec = Math.max(1.0, Math.min(10.0, revealHoldSecOverride));
 
   let xEdges = [0, 1];
   let zEdges = [0, 1];

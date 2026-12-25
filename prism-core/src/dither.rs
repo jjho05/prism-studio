@@ -55,9 +55,9 @@ pub fn quantize_rgb_palette(
 
     match method {
         0 => {
-            for i in 0..n {
+            for (i, slot) in out.iter_mut().enumerate().take(n) {
                 let o = i * 3;
-                out[i] = pick_closest_rgb(rgb[o], rgb[o + 1], rgb[o + 2], palette);
+                *slot = pick_closest_rgb(rgb[o], rgb[o + 1], rgb[o + 2], palette);
             }
         }
         1 => {

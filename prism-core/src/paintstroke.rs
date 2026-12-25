@@ -9,12 +9,12 @@ pub fn compute_error_buf(target: &[u8], sim: &[u8], pixel_count: usize, out_err:
     {
         return false;
     }
-    for i in 0..pixel_count {
+    for (i, slot) in out_err.iter_mut().enumerate().take(pixel_count) {
         let o = i * 4;
         let dr = (target[o] as f32) - (sim[o] as f32);
         let dg = (target[o + 1] as f32) - (sim[o + 1] as f32);
         let db = (target[o + 2] as f32) - (sim[o + 2] as f32);
-        out_err[i] = (0.32 * dr * dr + 0.48 * dg * dg + 0.20 * db * db).sqrt() * 1.732;
+        *slot = (0.32 * dr * dr + 0.48 * dg * dg + 0.20 * db * db).sqrt() * 1.732;
     }
     true
 }
@@ -123,8 +123,8 @@ pub fn order_nearest_neighbor(
         return 0;
     }
     if n <= 2 {
-        for i in 0..n {
-            out_order[i] = i as i32;
+        for (i, slot) in out_order.iter_mut().enumerate().take(n) {
+            *slot = i as i32;
         }
         return n;
     }

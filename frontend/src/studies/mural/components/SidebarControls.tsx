@@ -36,6 +36,7 @@ interface SidebarControlsProps {
   onClearSource: () => void;
   onAutoCenter: () => void;
   onAutoPickHaloColor: () => void;
+  onReset: () => void;
   onGenerateSimulation: () => void;
   onTestFinalSound: () => void;
   videoFormat: SharedVideoFormat;
@@ -66,6 +67,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onClearSource,
   onAutoCenter,
   onAutoPickHaloColor,
+  onReset,
   onGenerateSimulation,
   onTestFinalSound,
   videoFormat,
@@ -96,6 +98,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasImage}
+      onReset={onReset}
       isBusy={isBusy}
       hasSource={snapshot.hasImage}
       exporting={snapshot.exporting}

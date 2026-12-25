@@ -82,6 +82,7 @@ export interface StudioConfig {
   cameraZoom: number;
   cutSpeed: number;
   roundPauseSec: number;
+  revealHoldSec: number;
   maxPixelsTarget: number; // 64..16384
   revealFinalPhoto: boolean;
   soundEnabled: boolean;

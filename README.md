@@ -1273,7 +1273,7 @@ npm run typecheck   # tsc --noEmit (strict: true)
 npm run build       # tsc --noEmit && vite build → ../index.html (archivo único)
 ```
 
-**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `cargo test --manifest-path prism-core/Cargo.toml` (`12` tests), verificación de build `wasm32-unknown-unknown --release`, `npm ci`, `npm run build` (`tsc --noEmit && vite build`) y `npm test` (`node --test tests/core.test.mjs`, `10` pruebas de `dropHelper`, `dither` 11/11, `mathParser` recursivo, `asciiExport`, `gifEncoder`, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, validación SSRF de `iniciar.py` y paridad WASM).
+**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `cargo clippy --manifest-path prism-core/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path prism-core/Cargo.toml` (`12` tests), verificación de build `wasm32-unknown-unknown --release`, `npm ci`, `npm run build` (`tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build`) y `npm test` (`node --test tests/core.test.mjs`, `10` pruebas de `dropHelper`, `dither` 11/11, `mathParser` recursivo, `asciiExport`, `gifEncoder` + paridad del kernel Blob Worker, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, validación SSRF de `iniciar.py` y paridad WASM).
 
 ---
 

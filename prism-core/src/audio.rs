@@ -9,7 +9,7 @@ pub fn detect_bpm_from_mono(mono: &[f32], fs: f32) -> f32 {
     let mut env = vec![0.0_f32; frame_count];
     let mut prev_e = 0.0_f32;
 
-    for i in 0..frame_count {
+    for (i, slot) in env.iter_mut().enumerate() {
         let base = i * hop;
         let mut e = 0.0_f32;
         for j in 0..hop {
@@ -17,7 +17,7 @@ pub fn detect_bpm_from_mono(mono: &[f32], fs: f32) -> f32 {
             e += s * s;
         }
         let rms = (e / (hop as f32)).sqrt();
-        env[i] = (rms - prev_e * 0.85_f32).max(0.0);
+        *slot = (rms - prev_e * 0.85_f32).max(0.0);
         prev_e = rms;
     }
 
@@ -117,7 +117,7 @@ pub fn estimate_pitch_yin(
     let mut tau = min_tau;
     while tau < max_tau {
         if cmnd[tau] < threshold {
-            while tau + 1 <= max_tau && cmnd[tau + 1] < cmnd[tau] {
+            while tau < max_tau && cmnd[tau + 1] < cmnd[tau] {
                 tau += 1;
             }
             best_tau = Some(tau);
@@ -131,9 +131,9 @@ pub fn estimate_pitch_yin(
         None => {
             let mut min_val = 1.0_f32;
             let mut idx: Option<usize> = None;
-            for t in min_tau..=max_tau {
-                if cmnd[t] < min_val {
-                    min_val = cmnd[t];
+            for (t, &val) in cmnd.iter().enumerate().take(max_tau + 1).skip(min_tau) {
+                if val < min_val {
+                    min_val = val;
                     idx = Some(t);
                 }
             }

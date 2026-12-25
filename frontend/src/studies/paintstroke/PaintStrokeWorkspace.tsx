@@ -30,6 +30,7 @@ export const PAINTSTROKE_INITIAL_CONFIG: StudioConfig = {
   cameraZoom: 1.0,
   paintSpeed: 1.0,
   stagePauseSec: 0,
+  revealHoldSec: 3.4,
   revealFinalPhoto: false,
   soundEnabled: true,
   soundPreset: 'canvas_brush',
@@ -242,6 +243,13 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
           }
           onAutoCenter={() => engine.autoCenterSubject()}
           onAutoPickBlockColor={() => engine.autoPickBlockColor()}
+          onReset={() => {
+            engine.updateConfig({
+              ...PAINTSTROKE_INITIAL_CONFIG,
+              aspect: config.aspect,
+            });
+            engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+          }}
           onGenerateSimulation={() => engine.generateSimulation()}
           onTestFinalSound={() => engine.testFinalSound()}
           videoFormat={videoFormat}

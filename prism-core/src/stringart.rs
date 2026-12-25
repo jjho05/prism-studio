@@ -110,6 +110,7 @@ fn sum_line_fast(
     (sum, count)
 }
 
+#[allow(clippy::too_many_arguments)]
 #[inline(always)]
 fn subtract_line_fast(
     x0: i32,
@@ -156,6 +157,7 @@ fn subtract_line_fast(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn solve_greedy_into(
     residual: &mut [f32],
     stride_w: usize,
@@ -193,8 +195,8 @@ pub fn solve_greedy_into(
     let max_diag = stride_w.saturating_add(grid_h).saturating_add(8);
     // Precompute 1 / len^0.28 (or 1 / len) to avoid powf inside the hot candidate loop.
     let mut inv_norm = vec![1.0_f32; max_diag + 1];
-    for len in 1..=max_diag {
-        inv_norm[len] = if is_sum_mode {
+    for (len, slot) in inv_norm.iter_mut().enumerate().skip(1).take(max_diag) {
+        *slot = if is_sum_mode {
             1.0_f32 / (len as f32).powf(0.28_f32)
         } else {
             1.0_f32 / (len as f32)
@@ -231,19 +233,13 @@ pub fn solve_greedy_into(
             if cand == cur {
                 continue;
             }
-            let diff = if cand > cur { cand - cur } else { cur - cand };
+            let diff = cand.abs_diff(cur);
             let ring_dist = diff.min(n_count - diff) as i32;
             if ring_dist < min_dist {
                 continue;
             }
 
-            let mut is_recent = false;
-            for r in 0..recent_len {
-                if recent[r] == cand {
-                    is_recent = true;
-                    break;
-                }
-            }
+            let is_recent = recent[..recent_len].contains(&cand);
             if is_recent {
                 continue;
             }
@@ -333,6 +329,7 @@ pub fn solve_greedy_into(
 /// Minimizes exact squared RGB error across `palette_rgb` (K x 3) against `target_rgb` (N x 3)
 /// using Canvas 2D source-over compositing: cur[p] += alpha_step * (C - cur[p]).
 /// Emits `(from, to, thread_idx)` triples into `out_triples`.
+#[allow(clippy::too_many_arguments)]
 pub fn solve_rgb_greedy_into(
     target_rgb: &[f32],
     bg_rgb: &[f32],
@@ -418,7 +415,7 @@ pub fn solve_rgb_greedy_into(
                 if cand == u {
                     continue;
                 }
-                let diff = if cand > u { cand - u } else { u - cand };
+                let diff = cand.abs_diff(u);
                 if (diff.min(n_count - diff) as i32) < min_dist {
                     continue;
                 }

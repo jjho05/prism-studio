@@ -29,6 +29,7 @@ export const PIXELCUT_INITIAL_CONFIG: StudioConfig = {
   cameraZoom: 1.0,
   cutSpeed: 1.0,
   roundPauseSec: 0.85,
+  revealHoldSec: 4.5,
   maxPixelsTarget: 16384,
   revealFinalPhoto: false,
   soundEnabled: true,
@@ -242,6 +243,13 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
           }
           onAutoCenter={() => engine.autoCenterSubject()}
           onAutoPickBlockColor={() => engine.autoPickBlockColor()}
+          onReset={() => {
+            engine.updateConfig({
+              ...PIXELCUT_INITIAL_CONFIG,
+              aspect: config.aspect,
+            });
+            engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+          }}
           onGenerateSimulation={() => engine.generateSimulation()}
           onTestRevealSound={() => engine.testRevealSound()}
           videoFormat={videoFormat}

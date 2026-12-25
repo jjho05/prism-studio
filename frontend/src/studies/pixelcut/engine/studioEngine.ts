@@ -83,6 +83,7 @@ export class PixelCutStudioEngine {
       this.config.maxPixelsTarget,
       this.config.cutSpeed,
       this.config.roundPauseSec,
+      this.config.revealHoldSec,
     );
   }
 
@@ -305,6 +306,7 @@ export class PixelCutStudioEngine {
     const prevSpeed = this.config.cutSpeed;
     const prevPxTarget = this.config.maxPixelsTarget;
     const prevPause = this.config.roundPauseSec;
+    const prevHold = this.config.revealHoldSec;
     const prevAspect = this.config.aspect;
 
     const imageSettingChanged =
@@ -342,13 +344,15 @@ export class PixelCutStudioEngine {
     if (
       (patch.cutSpeed !== undefined && patch.cutSpeed !== prevSpeed) ||
       (patch.maxPixelsTarget !== undefined && patch.maxPixelsTarget !== prevPxTarget) ||
-      (patch.roundPauseSec !== undefined && patch.roundPauseSec !== prevPause)
+      (patch.roundPauseSec !== undefined && patch.roundPauseSec !== prevPause) ||
+      (patch.revealHoldSec !== undefined && patch.revealHoldSec !== prevHold)
     ) {
       const ratio = this.plan.totalDurationSec > 0 ? this.currentTime / this.plan.totalDurationSec : 0;
       this.plan = buildTimelinePlan(
         this.config.maxPixelsTarget,
         this.config.cutSpeed,
         this.config.roundPauseSec,
+        this.config.revealHoldSec,
       );
       this.currentTime = ratio * this.plan.totalDurationSec;
       this.syncSoundTrackersToTime(this.currentTime);

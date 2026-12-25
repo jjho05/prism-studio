@@ -35,6 +35,7 @@ interface SidebarControlsProps {
   onReanalyze: () => void;
   onClearSource: () => void;
   onTestTimbre: () => void;
+  onReset: () => void;
   videoFormat: SharedVideoFormat;
   onChangeVideoFormat: (fmt: SharedVideoFormat) => void;
   onExportPng: () => void;
@@ -68,6 +69,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onReanalyze,
   onClearSource,
   onTestTimbre,
+  onReset,
   videoFormat,
   onChangeVideoFormat,
   onExportPng,
@@ -162,6 +164,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasTrack}
+      onReset={onReset}
       isBusy={isBusy}
       hasSource={snapshot.hasTrack}
       exporting={snapshot.exporting}

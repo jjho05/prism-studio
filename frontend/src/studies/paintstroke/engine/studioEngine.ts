@@ -127,6 +127,7 @@ export class PaintStrokeStudioEngine {
       this.plan,
       this.config.paintSpeed,
       this.config.stagePauseSec,
+      this.config.revealHoldSec,
     );
     this.currentTime = ratio * this.plan.totalDurationSec;
     this.syncSoundTrackersToTime(this.currentTime);
@@ -402,6 +403,7 @@ export class PaintStrokeStudioEngine {
     const prevStyle = this.config.paintStyle;
     const prevOrder = this.config.paintOrder;
     const prevPause = this.config.stagePauseSec;
+    const prevHold = this.config.revealHoldSec;
     const prevAspect = this.config.aspect;
 
     const imageSettingChanged =
@@ -423,7 +425,8 @@ export class PaintStrokeStudioEngine {
       (patch.paintOrder !== undefined && patch.paintOrder !== prevOrder);
     const timingChanged =
       (patch.paintSpeed !== undefined && patch.paintSpeed !== prevSpeed) ||
-      (patch.stagePauseSec !== undefined && patch.stagePauseSec !== prevPause);
+      (patch.stagePauseSec !== undefined && patch.stagePauseSec !== prevPause) ||
+      (patch.revealHoldSec !== undefined && patch.revealHoldSec !== prevHold);
     const outputChanged =
       imageSettingChanged ||
       styleOrDetailChanged ||

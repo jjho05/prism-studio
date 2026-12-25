@@ -194,6 +194,7 @@ export interface StudioConfig {
   fillAlpha: number; // 0..100 (%)
   circleAlpha: number; // 0..100 (%)
   speed: number; // 3..40 (x0.1)
+  revealHoldSec: number;
   soundEnabled: boolean;
   soundPreset: SoundPreset;
   soundVol: number; // 0..100

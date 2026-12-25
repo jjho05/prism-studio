@@ -45,6 +45,7 @@ export function buildFourierInitialConfig(theme: ResolvedTheme): StudioConfig {
     fillAlpha: 92,
     circleAlpha: 84,
     speed: 10,
+    revealHoldSec: 3.5,
     soundEnabled: true,
     soundPreset: 'tiktok_crystal',
     soundVol: 70,
@@ -276,6 +277,10 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
           }
           onPasteClipboardClick={() => void handlePasteButtonClick()}
           onClearPickedBg={() => engine.clearAllBgSeeds()}
+          onReset={() => {
+            engine.updateConfig(buildFourierInitialConfig(resolvedTheme));
+            engine.reportNotice('Ajustes restablecidos a los valores base.', false);
+          }}
           onGenerate={() => void engine.generateSimulation(true)}
           onTestSound={() => engine.testSoundPreset()}
           videoFormat={videoFormat}

@@ -12,8 +12,10 @@ pub mod stringart;
 use std::alloc::{alloc, dealloc, Layout};
 use std::slice;
 
+/// # Safety
+/// Caller must pass a valid layout size and power-of-two alignment.
 #[no_mangle]
-pub extern "C" fn wasm_alloc(size: usize, align: usize) -> *mut u8 {
+pub unsafe extern "C" fn wasm_alloc(size: usize, align: usize) -> *mut u8 {
     if size == 0 || !align.is_power_of_two() {
         return core::ptr::null_mut();
     }
@@ -24,8 +26,10 @@ pub extern "C" fn wasm_alloc(size: usize, align: usize) -> *mut u8 {
     unsafe { alloc(layout) }
 }
 
+/// # Safety
+/// `ptr` must have been allocated by `wasm_alloc` with the same `size` and `align`.
 #[no_mangle]
-pub extern "C" fn wasm_dealloc(ptr: *mut u8, size: usize, align: usize) {
+pub unsafe extern "C" fn wasm_dealloc(ptr: *mut u8, size: usize, align: usize) {
     if ptr.is_null() || size == 0 || !align.is_power_of_two() {
         return;
     }
@@ -35,8 +39,10 @@ pub extern "C" fn wasm_dealloc(ptr: *mut u8, size: usize, align: usize) {
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching the given lengths.
 #[no_mangle]
-pub extern "C" fn stringart_solve_greedy(
+pub unsafe extern "C" fn stringart_solve_greedy(
     residual_ptr: *mut f32,
     residual_len: usize,
     stride_w: usize,
@@ -80,8 +86,10 @@ pub extern "C" fn stringart_solve_greedy(
     )
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching the given lengths.
 #[no_mangle]
-pub extern "C" fn stringart_solve_rgb_greedy(
+pub unsafe extern "C" fn stringart_solve_rgb_greedy(
     target_rgb_ptr: *const f32,
     target_rgb_len: usize,
     bg_rgb_ptr: *const f32,
@@ -136,8 +144,10 @@ pub extern "C" fn stringart_solve_rgb_greedy(
     )
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching the given lengths.
 #[no_mangle]
-pub extern "C" fn dither_quantize_rgb(
+pub unsafe extern "C" fn dither_quantize_rgb(
     rgb_ptr: *const f32,
     width: usize,
     height: usize,
@@ -174,8 +184,10 @@ pub extern "C" fn dither_quantize_rgb(
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching the given lengths.
 #[no_mangle]
-pub extern "C" fn dither_quantize_ramp(
+pub unsafe extern "C" fn dither_quantize_ramp(
     vals_ptr: *const f32,
     width: usize,
     height: usize,
@@ -205,8 +217,10 @@ pub extern "C" fn dither_quantize_ramp(
     }
 }
 
+/// # Safety
+/// `re_ptr` and `im_ptr` must be valid, disjoint buffers of length `n`.
 #[no_mangle]
-pub extern "C" fn fft_radix2(
+pub unsafe extern "C" fn fft_radix2(
     re_ptr: *mut f64,
     im_ptr: *mut f64,
     n: usize,
@@ -229,8 +243,10 @@ pub extern "C" fn fft_radix2(
     }
 }
 
+/// # Safety
+/// `mono_ptr` must point to `mono_len` valid `f32` values.
 #[no_mangle]
-pub extern "C" fn detect_bpm(mono_ptr: *const f32, mono_len: usize, fs: f32) -> f32 {
+pub unsafe extern "C" fn detect_bpm(mono_ptr: *const f32, mono_len: usize, fs: f32) -> f32 {
     if mono_ptr.is_null() || mono_len == 0 {
         return 110.0;
     }
@@ -239,8 +255,10 @@ pub extern "C" fn detect_bpm(mono_ptr: *const f32, mono_len: usize, fs: f32) -> 
     audio::detect_bpm_from_mono(mono, fs)
 }
 
+/// # Safety
+/// `frame_ptr` must hold `frame_len` `f32`s and `out_ptr` must hold at least 3 writable `f32`s.
 #[no_mangle]
-pub extern "C" fn yin_detect_pitch(
+pub unsafe extern "C" fn yin_detect_pitch(
     frame_ptr: *const f32,
     frame_len: usize,
     start_idx: usize,
@@ -271,8 +289,10 @@ pub extern "C" fn yin_detect_pitch(
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching `pixel_count`.
 #[no_mangle]
-pub extern "C" fn paint_error_buf(
+pub unsafe extern "C" fn paint_error_buf(
     target_ptr: *const u8,
     sim_ptr: *const u8,
     pixel_count: usize,
@@ -299,8 +319,10 @@ pub extern "C" fn paint_error_buf(
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers of length `w * h`.
 #[no_mangle]
-pub extern "C" fn paint_gradient_field(
+pub unsafe extern "C" fn paint_gradient_field(
     raw_lum_ptr: *const f32,
     w: usize,
     h: usize,
@@ -328,8 +350,10 @@ pub extern "C" fn paint_gradient_field(
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers of length `count`.
 #[no_mangle]
-pub extern "C" fn paint_nn_order(
+pub unsafe extern "C" fn paint_nn_order(
     nx_ptr: *const f32,
     ny_ptr: *const f32,
     x1_ptr: *const f32,
@@ -361,8 +385,10 @@ pub extern "C" fn paint_nn_order(
     paintstroke::order_nearest_neighbor(nx, ny, x1, y1, start_x, start_y, out_order)
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching `w * h`.
 #[no_mangle]
-pub extern "C" fn bilateral_smooth(
+pub unsafe extern "C" fn bilateral_smooth(
     src_rgba_ptr: *const u8,
     fg_mask_ptr: *const u8,
     w: usize,
@@ -394,8 +420,10 @@ pub extern "C" fn bilateral_smooth(
     }
 }
 
+/// # Safety
+/// All non-null pointers must refer to valid, disjoint buffers matching `w * h` and `cluster_count`.
 #[no_mangle]
-pub extern "C" fn bg_flood_fill(
+pub unsafe extern "C" fn bg_flood_fill(
     rgba_ptr: *const u8,
     w: usize,
     h: usize,
@@ -437,8 +465,10 @@ pub extern "C" fn bg_flood_fill(
     }
 }
 
+/// # Safety
+/// `lum_ptr` and `out_ptr` must be valid, disjoint buffers of length `cols * rows`.
 #[no_mangle]
-pub extern "C" fn unsharp_3x3(
+pub unsafe extern "C" fn unsharp_3x3(
     lum_ptr: *const f32,
     cols: usize,
     rows: usize,
@@ -465,8 +495,10 @@ pub extern "C" fn unsharp_3x3(
     }
 }
 
+/// # Safety
+/// `src_ptr` and `out_ptr` must be valid, disjoint buffers of length `cols * rows`.
 #[no_mangle]
-pub extern "C" fn box_blur_sep(
+pub unsafe extern "C" fn box_blur_sep(
     src_ptr: *const f32,
     cols: usize,
     rows: usize,
@@ -493,8 +525,10 @@ pub extern "C" fn box_blur_sep(
     }
 }
 
+/// # Safety
+/// `rgb_ptr` must hold `pixel_count * 3` `f32`s and `out_rgb_ptr` must hold `k * 3` writable `f32`s.
 #[no_mangle]
-pub extern "C" fn rubik_kmeans(
+pub unsafe extern "C" fn rubik_kmeans(
     rgb_ptr: *const f32,
     pixel_count: usize,
     k: usize,

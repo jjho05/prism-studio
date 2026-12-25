@@ -1000,7 +1000,18 @@ export class FourierStudioEngine {
       this.rebuildStateToProgress(this.animProgress);
     }
 
-    if (prev.speed !== next.speed && this.hasGenerated && this.timelineStages.length > 0) {
+    if (
+      (prev.speed !== next.speed || prev.revealHoldSec !== next.revealHoldSec) &&
+      this.hasGenerated &&
+      this.timelineStages.length > 0
+    ) {
+      if (prev.revealHoldSec !== next.revealHoldSec) {
+        const lastIdx = this.timelineStages.length - 1;
+        this.timelineStages[lastIdx] = {
+          ...this.timelineStages[lastIdx],
+          pauseSec: Math.max(0.5, Math.min(10.0, next.revealHoldSec)),
+        };
+      }
       this.audioScore = analyzeFourierAudioScore(
         this.timelineStages,
         this.logicalWidth,
@@ -1484,6 +1495,13 @@ export class FourierStudioEngine {
       }
 
       this.timelineStages = built.stages;
+      if (this.timelineStages.length > 0 && typeof this.config.revealHoldSec === 'number') {
+        const lastIdx = this.timelineStages.length - 1;
+        this.timelineStages[lastIdx] = {
+          ...this.timelineStages[lastIdx],
+          pauseSec: Math.max(0.5, Math.min(10.0, this.config.revealHoldSec)),
+        };
+      }
       this.finalArms = built.finalArms;
       this.spectrumStats = built.spectrumStats;
       this.parsevalEnergyPct = built.spectrumStats ? built.spectrumStats.capturedPct : 0;

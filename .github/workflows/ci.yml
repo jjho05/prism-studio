@@ -28,9 +28,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: clippy
 
       - name: Check Python launcher syntax
         run: python3 -m py_compile iniciar.py
+
+      - name: Run Rust Clippy checks (prism-core)
+        run: cargo clippy --manifest-path prism-core/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Rust unit tests (prism-core)
         run: cargo test --manifest-path prism-core/Cargo.toml

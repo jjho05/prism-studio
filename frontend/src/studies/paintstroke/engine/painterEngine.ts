@@ -1252,11 +1252,15 @@ export function retimePainterlyTimeline(
   plan: PaintTimelinePlan,
   paintSpeed: number,
   stagePauseSec: number,
+  finalHoldOverrideSec?: number,
 ): PaintTimelinePlan {
   const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
   const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
-  const finalHoldSec = plan.finalHoldSec;
+  const finalHoldSec =
+    typeof finalHoldOverrideSec === 'number'
+      ? Math.max(1.0, Math.min(10.0, finalHoldOverrideSec))
+      : plan.finalHoldSec;
 
   const pauseMap = new Map<number, { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }>();
   for (const pw of plan.pauses) {

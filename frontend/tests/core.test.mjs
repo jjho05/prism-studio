@@ -233,6 +233,11 @@ test('gifEncoder produces valid GIF89a with NETSCAPE2.0 loop and multi-frame LZW
   assert.equal(bytes[bytes.length - 1], 0x3b);
   assert.ok(Buffer.from(bytes).includes(Buffer.from('NETSCAPE2.0')));
   assert.ok(bytes.length > 1000);
+
+  // Confirm self-contained kernel serialized for Blob Worker executes identically with zero free vars
+  const standaloneKernel = new Function(`return (${gifMod.encodeGifKernel.toString()});`)();
+  const workerBytes = standaloneKernel({ width: w, height: h, frames: frames.slice(), delayCs: 8, loopCount: 0, maxColors: 256 });
+  assert.deepEqual(Array.from(workerBytes), Array.from(bytes));
 });
 
 test('Rubik rotateFaces90InPlace is a bijection satisfying S*S^-1=I, S^4=I, and exact dirtyMask', () => {

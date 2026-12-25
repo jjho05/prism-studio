@@ -88,6 +88,7 @@ export interface StudioConfig {
   cameraZoom: number;
   paintSpeed: number;
   stagePauseSec: number;
+  revealHoldSec: number;
   revealFinalPhoto: boolean;
   soundEnabled: boolean;
   soundPreset: SoundPreset;

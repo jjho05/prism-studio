@@ -27,6 +27,7 @@ interface SidebarControlsProps {
   onClearSource: () => void;
   onPasteClipboardClick: () => void;
   onClearPickedBg: () => void;
+  onReset: () => void;
   onGenerate: () => void;
   onTestSound: () => void;
   videoFormat: SharedVideoFormat;
@@ -146,6 +147,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onClearSource,
   onPasteClipboardClick,
   onClearPickedBg,
+  onReset,
   onGenerate,
   onTestSound,
   videoFormat,
@@ -192,6 +194,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasImage}
+      onReset={onReset}
       isBusy={isBusy}
       hasSource={snapshot.hasImage || snapshot.activeViewTab === 'waves'}
       canExportVideo={snapshot.hasGenerated}
@@ -978,6 +981,26 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     disabled={isBusy}
                     value={config.watermark}
                     onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
+                  />
+                </div>
+
+                <div className="macos-slider-group">
+                  <div className="macos-slider-head">
+                    <span>Pausa final (reveal)</span>
+                    <span className="macos-val-text">{config.revealHoldSec.toFixed(1)}s</span>
+                  </div>
+                  <input
+                    id="rngRevealHoldSec"
+                    type="range"
+                    aria-label="Pausa final de revelación"
+                    className="macos-range"
+                    style={rangeFillStyle(config.revealHoldSec, 1.0, 10.0)}
+                    min={1.0}
+                    max={10.0}
+                    step={0.5}
+                    value={config.revealHoldSec}
+                    disabled={isBusy}
+                    onChange={(e) => onUpdateConfig({ revealHoldSec: parseFloat(e.target.value) })}
                   />
                 </div>
 
