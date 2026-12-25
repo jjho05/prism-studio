@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
+import { useI18n } from '../../../shared/i18nContext';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
 import type { SoundFuncStudioEngine } from '../engine/studioEngine';
+import { trSoundFunc, trSoundFuncDyn } from '../i18n';
 import type { CanvasAspect, SoundFuncSnapshot, StageTab } from '../types/soundfunc';
 import { formatMidiNoteName, PianoRollEditor } from './PianoRollEditor';
 
@@ -37,6 +39,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onStartPreset,
   onStartFormulaPreset,
 }) => {
+  const { locale } = useI18n();
+  const tx = (s: string) => trSoundFunc(s, locale);
+  const td = (s: string) => trSoundFuncDyn(s, locale);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -91,11 +96,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     <div className="stage-main">
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
-          <div className="macos-seg" role="tablist" aria-label="Vistas de SoundFunc">
+          <div className="macos-seg" role="tablist" aria-label={tx('Vistas de SoundFunc')}>
             {(
               [
-                { id: 'simulation', label: 'Gráfica y Fórmulas' },
-                { id: 'editor', label: 'Piano Roll' },
+                { id: 'simulation', label: tx('Gráfica y Fórmulas') },
+                { id: 'editor', label: tx('Piano Roll') },
               ] as Array<{ id: StageTab; label: string }>
             ).map((tab) => {
               const editorLocked = tab.id === 'editor' && snapshot.mode === 'formula';
@@ -106,7 +111,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   role="tab"
                   aria-selected={snapshot.activeViewTab === tab.id}
                   disabled={snapshot.exporting || !snapshot.hasTrack || editorLocked}
-                  title={editorLocked ? 'Modo Fórmula Libre usa ecuaciones matemáticas directas' : undefined}
+                  title={editorLocked ? tx('Modo Fórmula Libre usa ecuaciones matemáticas directas') : undefined}
                   className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
                   onClick={() => engine.setViewTab(tab.id)}
                 >
@@ -116,14 +121,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             })}
           </div>
 
-          <div className="macos-seg" role="group" aria-label="Formato del lienzo">
+          <div className="macos-seg" role="group" aria-label={tx('Formato del lienzo')}>
             {ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 disabled={snapshot.exporting}
                 aria-pressed={aspect === opt.id}
-                title={opt.title}
+                title={tx(opt.title)}
                 className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
                 onClick={() => engine.updateConfig({ aspect: opt.id })}
               >
@@ -137,9 +142,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <span className="macos-stage-telemetry">
             {snapshot.hasTrack
               ? snapshot.mode === 'formula'
-                ? `${snapshot.trackName} · ${snapshot.duration.toFixed(1)}s · ${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM`
-                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · Paso ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
-              : 'Esperando audio, fórmula o preset'}
+                ? `${td(snapshot.trackName)} · ${snapshot.duration.toFixed(1)}s · ${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM`
+                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · ${locale === 'en' ? 'Step' : 'Paso'} ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
+              : tx('Esperando audio, fórmula o preset')}
           </span>
         </div>
       </header>
@@ -183,9 +188,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!snapshot.hasTrack && (
           <div className="stage-overlay workspace-empty-state">
-            <h2 className="overlay-title">Espacio de trabajo SoundFunc</h2>
+            <h2 className="overlay-title">{tx('Espacio de trabajo SoundFunc')}</h2>
             <p className="overlay-desc">
-              Convierte canciones de YouTube, audios MP3/WAV, archivos MIDI o presets en funciones matemáticas que suenan y se iluminan en tiempo real.
+              {tx(
+                'Convierte canciones de YouTube, audios MP3/WAV, archivos MIDI o presets en funciones matemáticas que suenan y se iluminan en tiempo real.',
+              )}
             </p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <button
@@ -198,7 +205,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   else engine.loadPreset(first.id);
                 }}
               >
-                Probar Dreamy Synth
+                {tx('Probar Dreamy Synth')}
               </button>
               <button
                 type="button"
@@ -210,44 +217,44 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   else engine.loadFormulaPreset(fp.id);
                 }}
               >
-                Probar Drop (Fórmula)
+                {tx('Probar Drop (Fórmula)')}
               </button>
               <button
                 type="button"
                 className="macos-btn"
                 onClick={() => document.getElementById('soundfuncFileInput')?.click()}
               >
-                Subir Audio / MIDI…
+                {tx('Subir Audio / MIDI…')}
               </button>
               <button
                 type="button"
                 className="macos-btn"
                 onClick={() => void engine.startTabCapture()}
               >
-                Capturar pestaña
+                {tx('Capturar pestaña')}
               </button>
             </div>
           </div>
         )}
 
         {!showEditor && (
-          <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+          <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
             {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
               <button
                 type="button"
                 className="zoom-hud-reset"
-                title="Centrar en pantalla"
+                title={tx('Centrar en pantalla')}
                 onClick={resetViewport}
               >
-                Centrar
+                {tx('Centrar')}
               </button>
             )}
             <button
               type="button"
               className="zoom-hud-btn"
               onClick={() => stepZoom(1 / 1.15)}
-              title="Alejar"
-              aria-label="Alejar"
+              title={tx('Alejar')}
+              aria-label={tx('Alejar')}
             >
               −
             </button>
@@ -255,7 +262,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               className="zoom-hud-readout"
               onClick={resetViewport}
-              title="Restablecer vista (100%)"
+              title={tx('Restablecer vista (100%)')}
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -263,8 +270,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               className="zoom-hud-btn"
               onClick={() => stepZoom(1.15)}
-              title="Acercar"
-              aria-label="Acercar"
+              title={tx('Acercar')}
+              aria-label={tx('Acercar')}
             >
               +
             </button>

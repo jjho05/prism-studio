@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   AutoPaletteIcon,
   CrosshairIcon,
   rangeFillStyle,
   RestartIcon,
 } from '../../../shared/brandIcons';
+import { useI18n } from '../../../shared/i18nContext';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
 import { StudioColorAutoRow } from '../../../shared/StudioColorControl';
 import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { BUILTIN_PRESETS } from '../engine/presets';
+import { trMural, trMuralDyn } from '../i18n';
 import type {
   BgMode,
   HouseDensity,
@@ -76,6 +78,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onExportGif,
   onExportVideo,
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trMural(s, locale), [locale]);
+  const td = useCallback((s: string) => trMuralDyn(s, locale), [locale]);
   const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openFramingAdv, setOpenFramingAdv] = useState(false);
   const [openHaloAdv, setOpenHaloAdv] = useState(false);
@@ -86,15 +91,17 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   const activePreset = snapshot.activePresetId
     ? BUILTIN_PRESETS.find((p) => p.id === snapshot.activePresetId)
     : undefined;
-  const summaryMeta = snapshot.hasImage
-    ? `${snapshot.sourceAspectLabel} · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`
-    : 'Esperando imagen';
+  const summaryMeta = td(
+    snapshot.hasImage
+      ? `${snapshot.sourceAspectLabel} · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`
+      : 'Esperando imagen',
+  );
 
   return (
     <StudioInspectorShell
       studyId="mural"
       displayName="MacroMural 3D"
-      badge="Mural Anamórfico"
+      badge={tx('Mural Anamórfico')}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasImage}
@@ -115,15 +122,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             ? 'dirty'
             : 'ready'
       }
-      footerMeta={
+      footerMeta={tx(
         !snapshot.hasImage
           ? 'Sin imagen'
           : snapshot.hasGenerated && snapshot.needsRegenerate
             ? 'Cambios pendientes'
             : snapshot.hasGenerated
               ? 'Mural listo'
-              : 'Listo para generar'
-      }
+              : 'Listo para generar',
+      )}
       footerCta={
         <button
           type="button"
@@ -137,11 +144,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           disabled={!snapshot.hasImage || isBusy}
           onClick={onGenerateSimulation}
         >
-          {!snapshot.hasGenerated
-            ? 'Generar MacroMural'
-            : snapshot.needsRegenerate
-              ? 'Actualizar MacroMural'
-              : 'Al día · Repetir animación'}
+          {tx(
+            !snapshot.hasGenerated
+              ? 'Generar MacroMural'
+              : snapshot.needsRegenerate
+                ? 'Actualizar MacroMural'
+                : 'Al día · Repetir animación',
+          )}
         </button>
       }
     >
@@ -149,7 +158,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 1: IMAGEN, ENCUADRE Y RECORTE */}
         <StudioSourceSection
           hasImage={snapshot.hasImage}
-          imageName={snapshot.imageName}
+          imageName={td(snapshot.imageName)}
           imageDims={snapshot.sourceAspectLabel}
           summaryMeta={summaryMeta}
           thumbUrl={snapshot.sourceThumbUrl}
@@ -157,9 +166,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           isDragOver={isDragOverGlobal}
           fileInputId="muralFileInput"
           urlInputId="muralUrlInput"
-          urlFeedback={snapshot.urlFeedback}
+          urlFeedback={td(snapshot.urlFeedback)}
           urlFeedbackError={snapshot.urlFeedbackError}
-          presets={BUILTIN_PRESETS.map((p) => ({ id: p.id, label: p.label }))}
+          presets={BUILTIN_PRESETS.map((p) => ({ id: p.id, label: tx(p.label) }))}
           activePresetId={activePreset?.id}
           onLoadFile={onUploadFile}
           onLoadUrl={onLoadUrl}
@@ -168,7 +177,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           onClearSource={onClearSource}
         >
           <div className="macos-prop-row">
-            <label htmlFor="selMuralAspect" className="macos-prop-label">Proporción</label>
+            <label htmlFor="selMuralAspect" className="macos-prop-label">{tx('Proporción')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralAspect"
@@ -177,18 +186,18 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.slabAspect}
                 onChange={(e) => onUpdateConfig({ slabAspect: e.target.value as SlabAspectMode })}
               >
-                <option value="auto">Auto (según imagen)</option>
-                <option value="1:1">Cuadrado (1:1)</option>
-                <option value="3:4">Póster (3:4)</option>
-                <option value="4:5">Retrato (4:5)</option>
-                <option value="4:3">Clásico (4:3)</option>
-                <option value="16:9">Panorámico (16:9)</option>
+                <option value="auto">{tx('Auto (según imagen)')}</option>
+                <option value="1:1">{tx('Cuadrado (1:1)')}</option>
+                <option value="3:4">{tx('Póster (3:4)')}</option>
+                <option value="4:5">{tx('Retrato (4:5)')}</option>
+                <option value="4:3">{tx('Clásico (4:3)')}</option>
+                <option value="16:9">{tx('Panorámico (16:9)')}</option>
               </select>
             </div>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralFit" className="macos-prop-label">Encuadre</label>
+            <label htmlFor="selMuralFit" className="macos-prop-label">{tx('Encuadre')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralFit"
@@ -197,15 +206,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.fitMode}
                 onChange={(e) => onUpdateConfig({ fitMode: e.target.value as ImageFitMode })}
               >
-                <option value="contain">Ajustar completo</option>
-                <option value="cover">Llenar (recortar)</option>
-                <option value="stretch">Estirar al área</option>
+                <option value="contain">{tx('Ajustar completo')}</option>
+                <option value="cover">{tx('Llenar (recortar)')}</option>
+                <option value="stretch">{tx('Estirar al área')}</option>
               </select>
             </div>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralBgMode" className="macos-prop-label">Recorte fondo</label>
+            <label htmlFor="selMuralBgMode" className="macos-prop-label">{tx('Recorte fondo')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralBgMode"
@@ -214,10 +223,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.bgMode}
                 onChange={(e) => onUpdateConfig({ bgMode: e.target.value as BgMode })}
               >
-                <option value="keep">Mantener original</option>
-                <option value="auto">Auto (bordes/alpha)</option>
-                <option value="remove">Quitar exterior</option>
-                <option value="remove_holes">Quitar + huecos</option>
+                <option value="keep">{tx('Mantener original')}</option>
+                <option value="auto">{tx('Auto (bordes/alpha)')}</option>
+                <option value="remove">{tx('Quitar exterior')}</option>
+                <option value="remove_holes">{tx('Quitar + huecos')}</option>
               </select>
             </div>
           </div>
@@ -225,12 +234,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           {(config.bgMode !== 'keep' || snapshot.customBgSeedCount > 0) && (
             <div className="macos-slider-group">
               <div className="macos-slider-head">
-                <span>Tolerancia de recorte</span>
+                <span>{tx('Tolerancia de recorte')}</span>
                 <span className="macos-val-text">{config.bgTol}</span>
               </div>
               <input
                 type="range"
-                aria-label="Tolerancia de recorte"
+                aria-label={tx('Tolerancia de recorte')}
                 className="macos-range"
                 style={rangeFillStyle(config.bgTol, 8, 100)}
                 min={8}
@@ -252,7 +261,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <span className="macos-disclosure-title">
                 <span className={`macos-disclosure-arrow ${openFramingAdv ? 'is-open' : ''}`}>›</span>
-                Encuadre y posición
+                {tx('Encuadre y posición')}
               </span>
               <span className="macos-disclosure-meta">{config.imageZoom.toFixed(2)}×</span>
             </button>
@@ -266,7 +275,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     onClick={onAutoCenter}
                   >
                     <CrosshairIcon size={11} />
-                    <span>Centrar sujeto</span>
+                    <span>{tx('Centrar sujeto')}</span>
                   </button>
                   <button
                     type="button"
@@ -277,19 +286,19 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     }
                   >
                     <RestartIcon size={11} />
-                    <span>Reset encuadre</span>
+                    <span>{tx('Reset encuadre')}</span>
                   </button>
                 </div>
 
                 <div className="macos-two-col">
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Margen</span>
+                      <span>{tx('Margen')}</span>
                       <span className="macos-val-text">{config.imagePaddingPct}%</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Margen de imagen"
+                      aria-label={tx('Margen de imagen')}
                       className="macos-range"
                       style={rangeFillStyle(config.imagePaddingPct, 0, 25)}
                       min={0}
@@ -302,12 +311,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </div>
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Zoom</span>
+                      <span>{tx('Zoom')}</span>
                       <span className="macos-val-text">{config.imageZoom.toFixed(2)}×</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Zoom de imagen"
+                      aria-label={tx('Zoom de imagen')}
                       className="macos-range"
                       style={rangeFillStyle(config.imageZoom, 0.5, 2.2)}
                       min={0.5}
@@ -323,12 +332,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 <div className="macos-two-col">
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Mover X</span>
+                      <span>{tx('Mover X')}</span>
                       <span className="macos-val-text">{config.imageOffsetX}%</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Mover imagen en X"
+                      aria-label={tx('Mover imagen en X')}
                       className="macos-range"
                       style={rangeFillStyle(config.imageOffsetX, -50, 50)}
                       min={-50}
@@ -341,12 +350,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </div>
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Mover Y</span>
+                      <span>{tx('Mover Y')}</span>
                       <span className="macos-val-text">{config.imageOffsetY}%</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Mover imagen en Y"
+                      aria-label={tx('Mover imagen en Y')}
                       className="macos-range"
                       style={rangeFillStyle(config.imageOffsetY, -50, 50)}
                       min={-50}
@@ -367,12 +376,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 2: CERRO, HALO Y TEXTOS */}
         <section className="macos-section">
           <div className="macos-section-head">
-            <h2 className="macos-section-title">Cerro y textos</h2>
-            <span className="macos-meta-label">Escenario 3D</span>
+            <h2 className="macos-section-title">{tx('Cerro y textos')}</h2>
+            <span className="macos-meta-label">{tx('Escenario 3D')}</span>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralEnv" className="macos-prop-label">Ambiente</label>
+            <label htmlFor="selMuralEnv" className="macos-prop-label">{tx('Ambiente')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralEnv"
@@ -381,10 +390,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.environment}
                 onChange={(e) => onUpdateConfig({ environment: e.target.value as MuralEnvironment })}
               >
-                <option value="cdmx_hill">Cerro CDMX (día)</option>
-                <option value="golden_sunset">Atardecer dorado</option>
-                <option value="night_city">Noche urbana</option>
-                <option value="coastal_hill">Cerro costero</option>
+                <option value="cdmx_hill">{tx('Cerro CDMX (día)')}</option>
+                <option value="golden_sunset">{tx('Atardecer dorado')}</option>
+                <option value="night_city">{tx('Noche urbana')}</option>
+                <option value="coastal_hill">{tx('Cerro costero')}</option>
               </select>
             </div>
           </div>
@@ -399,7 +408,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-toggle-group">
             <label className="macos-toggle-row">
-              <span>Mostrar contador (CASAS / %)</span>
+              <span>{tx('Mostrar contador (CASAS / %)')}</span>
               <span className="macos-switch">
                 <input
                   type="checkbox"
@@ -421,7 +430,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 disabled={isBusy}
                 onClick={() => onUpdateConfig({ topText: tp.text })}
               >
-                {tp.label}
+                {tx(tp.label)}
               </button>
             ))}
           </div>
@@ -429,22 +438,22 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           <textarea
             id="inpMuralTopText"
             className="macos-textarea"
-            aria-label="Texto superior del mural"
+            aria-label={tx('Texto superior del mural')}
             disabled={isBusy}
             value={config.topText}
             onChange={(e) => onUpdateConfig({ topText: e.target.value })}
-            placeholder={`¿RECONOCES\nESTE MURAL?`}
+            placeholder={tx('¿RECONOCES\nESTE MURAL?')}
           />
 
           <input
             id="inpMuralWatermark"
             type="text"
             className="macos-input"
-            aria-label="Marca de agua del mural"
+            aria-label={tx('Marca de agua del mural')}
             disabled={isBusy}
             value={config.watermark}
             onChange={(e) => onUpdateConfig({ watermark: e.target.value })}
-            placeholder="Marca de agua (@cuenta)"
+            placeholder={tx('Marca de agua (@cuenta)')}
           />
 
           <div className="macos-disclosure">
@@ -456,16 +465,16 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <span className="macos-disclosure-title">
                 <span className={`macos-disclosure-arrow ${openColorsAdv ? 'is-open' : ''}`}>›</span>
-                Colores de fondo y letras
+                {tx('Colores de fondo y letras')}
               </span>
               <span className="macos-disclosure-meta">
-                {config.sceneBgColor === 'auto' ? 'Auto' : config.sceneBgColor.toUpperCase()}
+                {config.sceneBgColor === 'auto' ? tx('Auto') : config.sceneBgColor.toUpperCase()}
               </span>
             </button>
             {openColorsAdv && (
               <div className="macos-disclosure-content">
                 <StudioColorAutoRow
-                  label="Cielo / fondo"
+                  label={tx('Cielo / fondo')}
                   value={config.sceneBgColor}
                   fallbackHex="#3b7ab8"
                   swatches={['#3b7ab8', '#0d1526', '#d97757', '#18181b', '#e5e7eb']}
@@ -473,7 +482,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   onChange={(sceneBgColor) => onUpdateConfig({ sceneBgColor })}
                 />
                 <StudioColorAutoRow
-                  label="Color de letras"
+                  label={tx('Color de letras')}
                   value={config.overlayTextColor}
                   fallbackHex="#ffffff"
                   swatches={['#ffffff', '#111827', '#fef08a', '#38bdf8', '#34d399']}
@@ -481,7 +490,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   onChange={(overlayTextColor) => onUpdateConfig({ overlayTextColor })}
                 />
                 <StudioColorAutoRow
-                  label="Contorno de texto"
+                  label={tx('Contorno de texto')}
                   value={config.overlayStrokeColor}
                   fallbackHex="#000000"
                   swatches={['#000000', '#1e293b', '#ffffff']}
@@ -489,7 +498,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   onChange={(overlayStrokeColor) => onUpdateConfig({ overlayStrokeColor })}
                 />
                 <StudioColorAutoRow
-                  label="Acento de revelado"
+                  label={tx('Acento de revelado')}
                   value={config.overlayAccentColor}
                   fallbackHex="#fde047"
                   swatches={['#fde047', '#38bdf8', '#34d399', '#fb7185', '#f97316']}
@@ -509,16 +518,16 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <span className="macos-disclosure-title">
                 <span className={`macos-disclosure-arrow ${openHaloAdv ? 'is-open' : ''}`}>›</span>
-                Halo en casas vecinas
+                {tx('Halo en casas vecinas')}
               </span>
               <span className="macos-disclosure-meta">
-                {config.haloEnabled ? config.haloColor : 'Apagado'}
+                {config.haloEnabled ? config.haloColor : tx('Apagado')}
               </span>
             </button>
             {openHaloAdv && (
               <div className="macos-disclosure-content">
                 <label className="macos-toggle-row">
-                  <span>Pintar zona de halo (estilo Ecatepec)</span>
+                  <span>{tx('Pintar zona de halo (estilo Ecatepec)')}</span>
                   <span className="macos-switch">
                     <input
                       type="checkbox"
@@ -533,7 +542,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 {config.haloEnabled && (
                   <div className="macos-color-block">
                     <div className="macos-slider-head">
-                      <span>Color del halo</span>
+                      <span>{tx('Color del halo')}</span>
                       <button
                         type="button"
                         className="macos-btn macos-btn-xs"
@@ -541,7 +550,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         onClick={onAutoPickHaloColor}
                       >
                         <AutoPaletteIcon size={11} />
-                        <span>Auto</span>
+                        <span>{tx('Auto')}</span>
                       </button>
                     </div>
                     <div className="macos-swatch-bar">
@@ -562,7 +571,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                           !HALO_SWATCHES.includes(config.haloColor.toLowerCase()) ? 'is-selected' : ''
                         }`}
                         style={isBusy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
-                        title="Color personalizado"
+                        title={tx('Color personalizado')}
                       >
                         <span
                           className="macos-custom-color-dot"
@@ -571,7 +580,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         <input
                           type="color"
                           disabled={isBusy}
-                          aria-label="Color personalizado del halo"
+                          aria-label={tx('Color personalizado del halo')}
                           value={config.haloColor}
                           onChange={(e) => onUpdateConfig({ haloColor: e.target.value })}
                         />
@@ -588,14 +597,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 3: MURAL ANAMÓRFICO Y AUDIO */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
-            <h2 className="macos-section-title">Mural anamórfico</h2>
+            <h2 className="macos-section-title">{tx('Mural anamórfico')}</h2>
             <span className="macos-meta-label">
-              {snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Órbita & Pintura'}
+              {snapshot.houseCount > 0 ? td(`${snapshot.houseCount} casas`) : tx('Órbita & Pintura')}
             </span>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralCoverage" className="macos-prop-label">Cobertura</label>
+            <label htmlFor="selMuralCoverage" className="macos-prop-label">{tx('Cobertura')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralCoverage"
@@ -611,14 +620,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   });
                 }}
               >
-                <option value="full_hill">Todo el cerro (adaptable)</option>
-                <option value="hero_center">Colonia central (con halo)</option>
+                <option value="full_hill">{tx('Todo el cerro (adaptable)')}</option>
+                <option value="hero_center">{tx('Colonia central (con halo)')}</option>
               </select>
             </div>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralMode" className="macos-prop-label">Animación</label>
+            <label htmlFor="selMuralMode" className="macos-prop-label">{tx('Animación')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralMode"
@@ -627,15 +636,15 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.muralMode}
                 onChange={(e) => onUpdateConfig({ muralMode: e.target.value as MuralMode })}
               >
-                <option value="combo">Órbita + Pintado (viral)</option>
-                <option value="orbit">Ángulo secreto (órbita)</option>
-                <option value="paint">Pintado en vivo (ola)</option>
+                <option value="combo">{tx('Órbita + Pintado (viral)')}</option>
+                <option value="orbit">{tx('Ángulo secreto (órbita)')}</option>
+                <option value="paint">{tx('Pintado en vivo (ola)')}</option>
               </select>
             </div>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selMuralDensity" className="macos-prop-label">Densidad</label>
+            <label htmlFor="selMuralDensity" className="macos-prop-label">{tx('Densidad')}</label>
             <div className="macos-select-wrap">
               <select
                 id="selMuralDensity"
@@ -644,21 +653,21 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 value={config.houseDensity}
                 onChange={(e) => onUpdateConfig({ houseDensity: e.target.value as HouseDensity })}
               >
-                <option value="medium">Media (~8,000 casas)</option>
-                <option value="dense">Densa (~12,000 casas)</option>
-                <option value="ultra">Ultra (~16,000 casas)</option>
+                <option value="medium">{tx('Media (~8,000 casas)')}</option>
+                <option value="dense">{tx('Densa (~12,000 casas)')}</option>
+                <option value="ultra">{tx('Ultra (~16,000 casas)')}</option>
               </select>
             </div>
           </div>
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Tamaño del mural</span>
+              <span>{tx('Tamaño del mural')}</span>
               <span className="macos-val-text">{Math.round(config.muralScale * 100)}%</span>
             </div>
             <input
               type="range"
-              aria-label="Tamaño del mural"
+              aria-label={tx('Tamaño del mural')}
               className="macos-range"
               style={rangeFillStyle(config.muralScale, 0.4, 2.2)}
               min={0.4}
@@ -672,12 +681,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Borde suave (casa por casa)</span>
+              <span>{tx('Borde suave (casa por casa)')}</span>
               <span className="macos-val-text">{Math.round(config.edgeFeather * 100)}%</span>
             </div>
             <input
               type="range"
-              aria-label="Borde suave casa por casa"
+              aria-label={tx('Borde suave casa por casa')}
               className="macos-range"
               style={rangeFillStyle(config.edgeFeather, 0, 1)}
               min={0}
@@ -691,12 +700,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Realismo en fachadas y ventanas</span>
+              <span>{tx('Realismo en fachadas y ventanas')}</span>
               <span className="macos-val-text">{Math.round(config.facadeRealism * 100)}%</span>
             </div>
             <input
               type="range"
-              aria-label="Realismo en fachadas y ventanas"
+              aria-label={tx('Realismo en fachadas y ventanas')}
               className="macos-range"
               style={rangeFillStyle(config.facadeRealism, 0, 1)}
               min={0}
@@ -710,12 +719,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Velocidad</span>
+              <span>{tx('Velocidad')}</span>
               <span className="macos-val-text">{config.animSpeed.toFixed(1)}×</span>
             </div>
             <input
               type="range"
-              aria-label="Velocidad de animación"
+              aria-label={tx('Velocidad de animación')}
               className="macos-range"
               style={rangeFillStyle(config.animSpeed, 0.4, 2.5)}
               min={0.4}
@@ -736,14 +745,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <span className="macos-disclosure-title">
                 <span className={`macos-disclosure-arrow ${openAudioAdv ? 'is-open' : ''}`}>›</span>
-                Giro, pausa final y audio
+                {tx('Giro, pausa final y audio')}
               </span>
               <span className="macos-disclosure-meta">{config.revealHoldSec.toFixed(1)}s</span>
             </button>
             {openAudioAdv && (
               <div className="macos-disclosure-content">
                 <div className="macos-prop-row">
-                  <label htmlFor="selMuralOrbitSide" className="macos-prop-label">Entrada órbita</label>
+                  <label htmlFor="selMuralOrbitSide" className="macos-prop-label">{tx('Entrada órbita')}</label>
                   <div className="macos-select-wrap">
                     <select
                       id="selMuralOrbitSide"
@@ -754,20 +763,20 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         onUpdateConfig({ orbitSide: e.target.value as 'left' | 'right' })
                       }
                     >
-                      <option value="left">Desde la izquierda</option>
-                      <option value="right">Desde la derecha</option>
+                      <option value="left">{tx('Desde la izquierda')}</option>
+                      <option value="right">{tx('Desde la derecha')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="macos-slider-group">
                   <div className="macos-slider-head">
-                    <span>Pausa en revelación</span>
+                    <span>{tx('Pausa final de revelación')}</span>
                     <span className="macos-val-text">{config.revealHoldSec.toFixed(1)}s</span>
                   </div>
                   <input
                     type="range"
-                    aria-label="Pausa en revelación"
+                    aria-label={tx('Pausa final de revelación')}
                     className="macos-range"
                     style={rangeFillStyle(config.revealHoldSec, 1.5, 10)}
                     min={1.5}
@@ -781,41 +790,41 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
                 <div className="macos-audio-card">
                   <div className="macos-audio-head">
-                    <span className="macos-prop-label">Ambiente sonoro</span>
+                    <span className="macos-prop-label">{tx('Ambiente sonoro')}</span>
                     <button
                       type="button"
                       className="macos-btn macos-btn-xs"
                       disabled={isBusy || !config.soundEnabled}
                       onClick={onTestFinalSound}
-                      title="Escuchar acorde final"
+                      title={tx('Escuchar acorde final')}
                     >
-                      Probar
+                      {tx('Probar')}
                     </button>
                   </div>
                   <div className="macos-select-wrap">
                     <select
                       id="selMuralSoundPreset"
                       className="macos-select"
-                      aria-label="Ambiente sonoro"
+                      aria-label={tx('Ambiente sonoro')}
                       value={config.soundPreset}
                       disabled={isBusy || !config.soundEnabled}
                       onChange={(e) =>
                         onUpdateConfig({ soundPreset: e.target.value as SoundPreset })
                       }
                     >
-                      <option value="roller_soft">Rodillo suave</option>
-                      <option value="spray_mist">Aerosol urbano</option>
-                      <option value="aerial_wind">Brisa de cerro</option>
+                      <option value="roller_soft">{tx('Rodillo suave')}</option>
+                      <option value="spray_mist">{tx('Aerosol urbano')}</option>
+                      <option value="aerial_wind">{tx('Brisa de cerro')}</option>
                     </select>
                   </div>
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Volumen</span>
+                      <span>{tx('Volumen')}</span>
                       <span className="macos-val-text">{config.soundVol}%</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Volumen de audio"
+                      aria-label={tx('Volumen de audio')}
                       className="macos-range"
                       style={rangeFillStyle(config.soundVol, 0, 100)}
                       min={0}

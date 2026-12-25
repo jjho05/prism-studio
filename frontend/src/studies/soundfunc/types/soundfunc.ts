@@ -139,6 +139,7 @@ export interface SoundFuncSnapshot {
   sourceKind: SourceKind;
   trackName: string;
   bpm: number;
+  halfSpanX: number;
   totalSteps: number;
   stepsPerBeat: 2 | 4;
   currentStep: number;

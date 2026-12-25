@@ -85,8 +85,8 @@ export function renderOriginalOrPreviewFrame(params: {
     const uiScale = Math.max(0.72, Math.min(1.4, Math.min(w, h) / 760));
     const caption =
       isUpdatingPreview && !finalPaintedCanvas && !final3dCanvas
-        ? `Calculando vista previa (${styleLabels[config.paintStyle]})...`
-        : `Resultado final 3D (${styleLabels[config.paintStyle]}) · Lienzo ${ratioTxt}`;
+        ? `Computing preview (${styleLabels[config.paintStyle]})...`
+        : `Final 3D result (${styleLabels[config.paintStyle]}) · Canvas ${ratioTxt}`;
     renderSideBySideCompare({
       ctx,
       logicalW: w,
@@ -188,10 +188,10 @@ export function renderOriginalOrPreviewFrame(params: {
   ctx.font = `600 ${capSize}px Inter, sans-serif`;
   const caption =
     mode === 'original'
-      ? `Original encuadrada · Lienzo ${ratioTxt}`
+      ? `Framed original · Canvas ${ratioTxt}`
       : isUpdatingPreview && !finalPaintedCanvas
-        ? `Calculando vista previa (${styleLabels[config.paintStyle]})...`
-        : `Resultado final (${styleLabels[config.paintStyle]}) · Lienzo ${ratioTxt}`;
+        ? `Computing preview (${styleLabels[config.paintStyle]})...`
+        : `Final result (${styleLabels[config.paintStyle]}) · Canvas ${ratioTxt}`;
   ctx.fillText(caption, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)), w * 0.92);
   ctx.restore();
 }

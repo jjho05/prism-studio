@@ -160,6 +160,7 @@ export class SoundFuncStudioEngine {
       sourceKind: this.sourceKind,
       trackName: this.trackName,
       bpm: this.score?.bpm ?? 0,
+      halfSpanX: this.model?.halfSpanX ?? 8,
       totalSteps: this.score?.totalSteps ?? 0,
       stepsPerBeat: this.score?.stepsPerBeat ?? this.config.stepsPerBeat,
       currentStep: ev?.stepIndex ?? 0,

@@ -3,11 +3,13 @@ import {
   rangeFillStyle,
   TrashIcon,
 } from '../../../shared/brandIcons';
+import { useI18n } from '../../../shared/i18nContext';
 import { StudioCameraZoomSlider } from '../../../shared/StudioCameraControl';
 import { StudioColorAutoRow } from '../../../shared/StudioColorControl';
 import { StudioInspectorShell, type StudioRailTab } from '../../../shared/StudioInspectorShell';
 import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
+import { trSoundFunc, trSoundFuncDyn } from '../i18n';
 import type {
   AudioMixMode,
   CameraMode,
@@ -45,7 +47,7 @@ interface SidebarControlsProps {
 
 const TITLE_CHIPS: ReadonlyArray<{ label: string; text: string }> = [
   { label: 'Clásico', text: 'math functions you can hear' },
-  { label: '¿Adivinas?', text: '¿ADIVINAS LA CANCIÓN?' },
+  { label: '¿Adivinas?', text: 'CAN YOU GUESS THE SONG?' },
   { label: 'Drop', text: 'Wait for the Drop' },
   { label: 'Libre', text: '' },
 ];
@@ -76,6 +78,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   onExportGif,
   onExportVideo,
 }) => {
+  const { locale } = useI18n();
+  const tx = (s: string) => trSoundFunc(s, locale);
+  const td = (s: string) => trSoundFuncDyn(s, locale);
+  const isEn = locale === 'en';
   const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [inputMode, setInputMode] = useState<'audio' | 'formula'>('audio');
   const [showYtDrawer, setShowYtDrawer] = useState(false);
@@ -132,11 +138,17 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     onUpdateConfig({ playbackSpeed: Math.max(0.25, Math.min(3.0, clampedBpm / baseBpm)) });
   };
 
+  const formulaSpan = snapshot.mode === 'formula' && snapshot.hasTrack ? snapshot.halfSpanX : 8;
+  const formulaSpanLabel = Number.isInteger(formulaSpan)
+    ? String(formulaSpan)
+    : String(Number(formulaSpan.toFixed(1)));
+  const baseBpmLabel = baseBpm.toFixed(1).replace(/\.0$/, '');
+
   const summaryMeta = snapshot.hasTrack
     ? snapshot.mode === 'formula'
-      ? `${snapshot.duration.toFixed(1)}s · ${effBpmLabel} BPM · x ∈ [-8, 8]`
-      : `${effBpmLabel} BPM · ${snapshot.totalSteps} pasos · ${snapshot.scaleLabel}`
-    : 'Sin archivo';
+      ? `${snapshot.duration.toFixed(1)}s · ${effBpmLabel} BPM · x ∈ [-${formulaSpanLabel}, ${formulaSpanLabel}]`
+      : `${effBpmLabel} BPM · ${snapshot.totalSteps} ${tx('pasos')} · ${td(snapshot.scaleLabel)}`
+    : tx('Sin archivo');
 
   const sourceBadgeLabel =
     snapshot.sourceKind === 'midi'
@@ -160,7 +172,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
     <StudioInspectorShell
       studyId="soundfunc"
       displayName="SoundFunc"
-      badge="Audio & Fórmulas"
+      badge={tx('Audio & Fórmulas')}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       showSourceDot={!snapshot.hasTrack}
@@ -183,11 +195,11 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
       }
       footerMeta={
         !snapshot.hasTrack
-          ? 'Sin pista ni fórmula'
+          ? tx('Sin pista ni fórmula')
           : snapshot.analyzing
-            ? 'Analizando ondas…'
+            ? tx('Analizando ondas…')
             : snapshot.needsReanalyze
-              ? 'Cambios pendientes'
+              ? tx('Cambios pendientes')
               : `${effBpmLabel} BPM`
       }
       footerCta={
@@ -199,10 +211,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onClick={onReanalyze}
           >
             {snapshot.analyzing
-              ? 'Analizando ondas…'
+              ? tx('Analizando ondas…')
               : snapshot.needsReanalyze
-                ? 'Recalcular ecuaciones'
-                : 'Reanalizar fragmento'}
+                ? tx('Recalcular ecuaciones')
+                : tx('Reanalizar fragmento')}
           </button>
         ) : undefined
       }
@@ -211,20 +223,20 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 1: AUDIO, YOUTUBE Y FÓRMULA (IDÉNTICA AL RESTO DE LABS) */}
         <section className="macos-section">
           <div className="macos-section-head">
-            <h2 className="macos-section-title">Audio y Fórmulas</h2>
+            <h2 className="macos-section-title">{tx('Audio y Fórmulas')}</h2>
             <div className="macos-head-right" ref={menuWrapRef}>
               <span className="macos-meta-label">
                 {snapshot.hasTrack
                   ? `${effBpmLabel} BPM`
-                  : 'Sin archivo'}
+                  : tx('Sin archivo')}
               </span>
               <button
                 type="button"
                 className={`macos-icon-btn ${menuOpen ? 'is-active' : ''}`}
-                aria-label="Más opciones de entrada"
+                aria-label={tx('Más opciones de entrada')}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                title="Más opciones"
+                title={tx('Más opciones')}
                 disabled={isBusy}
                 onClick={() => setMenuOpen((v) => !v)}
               >
@@ -243,7 +255,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     fileInputRef.current?.click();
                   }}
                 >
-                  <span>Subir Audio / Video / MIDI…</span>
+                  <span>{tx('Subir Audio / Video / MIDI…')}</span>
                 </button>
                 <button
                   type="button"
@@ -256,7 +268,11 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     onToggleTabCapture();
                   }}
                 >
-                  <span>{snapshot.isTabCapturing ? 'Detener captura de pestaña' : 'Capturar audio de pestaña'}</span>
+                  <span>
+                    {snapshot.isTabCapturing
+                      ? tx('Detener captura de pestaña')
+                      : tx('Capturar audio de pestaña')}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -269,7 +285,11 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     setShowYtDrawer((v) => !v);
                   }}
                 >
-                  <span>{showYtDrawer ? 'Ocultar enlace YouTube' : 'Importar desde YouTube…'}</span>
+                  <span>
+                    {showYtDrawer
+                      ? tx('Ocultar enlace YouTube')
+                      : tx('Importar desde YouTube…')}
+                  </span>
                 </button>
                 {snapshot.hasTrack && (
                   <>
@@ -284,7 +304,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         onClearSource();
                       }}
                     >
-                      <span>Quitar pista actual</span>
+                      <span>{tx('Quitar pista actual')}</span>
                     </button>
                   </>
                 )}
@@ -292,7 +312,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             </div>
           </div>
 
-          <div className="macos-seg macos-seg-grid2" role="tablist" aria-label="Modo de entrada">
+          <div className="macos-seg macos-seg-grid2" role="tablist" aria-label={tx('Modo de entrada')}>
             <button
               type="button"
               role="tab"
@@ -300,7 +320,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               className={`macos-seg-btn ${inputMode === 'audio' ? 'is-active' : ''}`}
               onClick={() => setInputMode('audio')}
             >
-              Audio / MIDI / YT
+              {tx('Audio / MIDI / YT')}
             </button>
             <button
               type="button"
@@ -309,7 +329,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               className={`macos-seg-btn ${inputMode === 'formula' ? 'is-active' : ''}`}
               onClick={() => setInputMode('formula')}
             >
-              Fórmula Libre
+              {tx('Fórmula Libre')}
             </button>
           </div>
 
@@ -333,7 +353,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   className={`macos-dropzone ${isDragOverGlobal ? 'is-dragover' : ''}`}
                   role="button"
                   tabIndex={isBusy ? -1 : 0}
-                  aria-label="Cargar audio o MIDI haciendo clic o arrastrando"
+                  aria-label={tx('Cargar audio o MIDI haciendo clic o arrastrando')}
                   onKeyDown={(e) => {
                     if (isBusy) return;
                     if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
@@ -352,8 +372,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <circle cx="6" cy="18" r="3" />
                     <circle cx="18" cy="16" r="3" />
                   </svg>
-                  <p className="macos-dropzone-title">Arrastra un audio o MIDI aquí</p>
-                  <p className="macos-dropzone-hint">MP3, WAV, M4A, MP4, .mid o enlace YouTube</p>
+                  <p className="macos-dropzone-title">{tx('Arrastra un audio o MIDI aquí')}</p>
+                  <p className="macos-dropzone-hint">{tx('MP3, WAV, M4A, MP4, .mid o enlace YouTube')}</p>
                   <div className="macos-dropzone-btns">
                     <button
                       type="button"
@@ -361,25 +381,25 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       disabled={isBusy}
                       onClick={() => fileInputRef.current?.click()}
                     >
-                      Subir…
+                      {tx('Subir…')}
                     </button>
                     <button
                       type="button"
                       className={`macos-btn ${snapshot.isTabCapturing ? 'is-accent' : ''}`}
                       disabled={snapshot.exporting || snapshot.analyzing}
                       onClick={onToggleTabCapture}
-                      title="Capturar audio de otra pestaña del navegador"
+                      title={tx('Capturar audio de otra pestaña del navegador')}
                     >
-                      {snapshot.isTabCapturing ? `${snapshot.tabCaptureSec}s ■` : 'Pestaña'}
+                      {snapshot.isTabCapturing ? `${snapshot.tabCaptureSec}s ■` : tx('Pestaña')}
                     </button>
                     <button
                       type="button"
                       className={`macos-btn ${showYtDrawer ? 'is-accent' : ''}`}
                       disabled={isBusy}
                       onClick={() => setShowYtDrawer((v) => !v)}
-                      title="Extraer fragmento de un video de YouTube"
+                      title={tx('Extraer fragmento de un video de YouTube')}
                     >
-                      YouTube
+                      {tx('YouTube')}
                     </button>
                   </div>
                 </div>
@@ -388,8 +408,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   <div className="macos-file-info">
                     <span className="macos-file-badge" aria-hidden="true">{sourceBadgeLabel}</span>
                     <div className="macos-file-text">
-                      <span className="macos-file-name" title={snapshot.trackName}>
-                        {snapshot.trackName || 'Pista activa'}
+                      <span className="macos-file-name" title={td(snapshot.trackName)}>
+                        {td(snapshot.trackName) || tx('Pista activa')}
                       </span>
                       <span className="macos-file-sub" title={summaryMeta}>
                         {summaryMeta}
@@ -401,21 +421,21 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       type="button"
                       className="macos-btn macos-btn-xs"
                       disabled={isBusy}
-                      title="Cambiar archivo de audio o MIDI"
+                      title={tx('Cambiar archivo de audio o MIDI')}
                       onClick={() => fileInputRef.current?.click()}
                     >
-                      Cambiar
+                      {tx('Cambiar')}
                     </button>
                     <button
                       type="button"
                       className="macos-btn macos-btn-xs is-danger-ghost"
                       disabled={isBusy}
-                      title="Quitar pista actual"
-                      aria-label="Quitar pista actual"
+                      title={tx('Quitar pista actual')}
+                      aria-label={tx('Quitar pista actual')}
                       onClick={onClearSource}
                     >
                       <TrashIcon size={11} />
-                      <span>Quitar</span>
+                      <span>{tx('Quitar')}</span>
                     </button>
                   </div>
                 </div>
@@ -427,7 +447,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     id="soundfuncYtUrlInput"
                     type="url"
                     className="macos-input"
-                    aria-label="Enlace de YouTube"
+                    aria-label={tx('Enlace de YouTube')}
                     placeholder="https://www.youtube.com/watch?v=..."
                     value={config.ytUrl}
                     disabled={isBusy}
@@ -444,9 +464,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     className="macos-btn"
                     disabled={isBusy || !config.ytUrl.trim()}
                     onClick={() => onFetchYoutubeInfo(config.ytUrl)}
-                    title="Consultar título y duración"
+                    title={tx('Consultar título y duración')}
                   >
-                    Info
+                    {tx('Info')}
                   </button>
                 </div>
 
@@ -458,7 +478,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
                 <div className="macos-slice-pair">
                   <div className="macos-prop-row">
-                    <label htmlFor="inpYtStart" className="macos-prop-label">Inicio (s)</label>
+                    <label htmlFor="inpYtStart" className="macos-prop-label">{tx('Inicio (s)')}</label>
                     <input
                       id="inpYtStart"
                       type="number"
@@ -475,7 +495,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     />
                   </div>
                   <div className="macos-prop-row">
-                    <label htmlFor="inpYtDur" className="macos-prop-label">Tramo (s)</label>
+                    <label htmlFor="inpYtDur" className="macos-prop-label">{tx('Tramo (s)')}</label>
                     <input
                       id="inpYtDur"
                       type="number"
@@ -501,12 +521,20 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   disabled={isBusy || !config.ytUrl.trim()}
                   onClick={() => onExtractYoutubeAudio(config.ytUrl)}
                 >
-                  {snapshot.ytLoading ? 'Extrayendo audio…' : 'Extraer y analizar YouTube'}
+                  {snapshot.ytLoading ? tx('Extrayendo audio…') : tx('Extraer y analizar YouTube')}
                 </button>
 
                 {snapshot.youtubeApiAvailable === false && (
                   <p className="macos-caption">
-                    Enlace directo disponible al abrir en local con <code>python3 iniciar.py</code>. En navegador estático usa <strong>Pestaña</strong>.
+                    {isEn ? (
+                      <>
+                        Direct link extraction requires running locally with <code>python3 iniciar.py</code>. In a static browser use <strong>Tab</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Enlace directo disponible al abrir en local con <code>python3 iniciar.py</code>. En navegador estático usa <strong>Pestaña</strong>.
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -517,7 +545,9 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   className="macos-btn is-accent macos-w-full"
                   onClick={onToggleTabCapture}
                 >
-                  Detener captura ({snapshot.tabCaptureSec}s / 24s) y analizar
+                  {isEn
+                    ? `Stop capture (${snapshot.tabCaptureSec}s / 24s) & analyze`
+                    : `Detener captura (${snapshot.tabCaptureSec}s / 24s) y analizar`}
                 </button>
               )}
 
@@ -542,7 +572,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   disabled={isBusy}
                   onClick={onOpenScoreInFormula}
                 >
-                  Abrir ecuaciones en Fórmula Libre
+                  {tx('Abrir ecuaciones en Fórmula Libre')}
                 </button>
               )}
             </>
@@ -557,14 +587,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     className={`macos-btn macos-btn-xs ${activeFormulaPreset?.id === fp.id ? 'is-active' : ''}`}
                     onClick={() => onSelectFormulaPreset(fp.id)}
                   >
-                    {fp.label.replace(' + Batería', '')}
+                    {tx(fp.label.replace(' + Batería', ''))}
                   </button>
                 ))}
               </div>
 
               <textarea
                 id="inpSfFormula"
-                aria-label="Ecuaciones matemáticas en modo Fórmula Libre"
+                aria-label={tx('Ecuaciones matemáticas en modo Fórmula Libre')}
                 className="macos-textarea sf-formula-editor"
                 rows={5}
                 spellCheck={false}
@@ -576,7 +606,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
               {snapshot.formulaError && (
                 <p className="macos-feedback is-error" role="alert">
-                  {snapshot.formulaError}
+                  {td(snapshot.formulaError)}
                 </p>
               )}
 
@@ -587,27 +617,31 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   disabled={isBusy || !config.freeFormulaCode.trim()}
                   onClick={() => onApplyFormula(config.freeFormulaCode)}
                 >
-                  Aplicar y sonar
+                  {tx('Aplicar y sonar')}
                 </button>
                 <button
                   type="button"
                   className="macos-btn"
                   disabled={isBusy}
                   onClick={onRandomFormula}
-                  title="Generar fórmula matemática aleatoria"
+                  title={tx('Generar fórmula matemática aleatoria')}
                 >
-                  Random
+                  {tx('Random')}
                 </button>
               </div>
 
               <div className="macos-slider-group">
                 <div className="macos-slider-head">
-                  <span>Duración barrido (-8 → 8)</span>
+                  <span>
+                    {isEn
+                      ? `Sweep duration (-${formulaSpanLabel} → ${formulaSpanLabel})`
+                      : `Duración barrido (-${formulaSpanLabel} → ${formulaSpanLabel})`}
+                  </span>
                   <span className="macos-val-text">{config.freeFormulaDurationSec.toFixed(1)}s</span>
                 </div>
                 <input
                   type="range"
-                  aria-label="Duración barrido de fórmula"
+                  aria-label={tx('Duración barrido de fórmula')}
                   className="macos-range"
                   style={rangeFillStyle(config.freeFormulaDurationSec, 3, 20)}
                   min={3}
@@ -630,14 +664,23 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 >
                   <span className="macos-disclosure-title">
                     <span className={`macos-disclosure-arrow ${openSyntaxHelp ? 'is-open' : ''}`}>›</span>
-                    Sintaxis matemática
+                    {tx('Sintaxis matemática')}
                   </span>
                 </button>
                 {openSyntaxHelp && (
                   <div className="macos-disclosure-content">
                     <p className="macos-caption">
-                      <code>y = 0</code> es F3; cada <code>1/7.79</code> sube 1 semitono; <code>0/0</code> silencia.
-                      Soporta <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code> y <code>M(i) = ...</code>.
+                      {isEn ? (
+                        <>
+                          <code>y = 0</code> is F3; each <code>1/7.79</code> raises 1 semitone; <code>0/0</code> rests.
+                          Supports <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code>, and <code>M(i) = ...</code>.
+                        </>
+                      ) : (
+                        <>
+                          <code>y = 0</code> es F3; cada <code>1/7.79</code> sube 1 semitono; <code>0/0</code> silencia.
+                          Soporta <code>sin cos tan exp log mod floor abs piecewise</code>, <code>y2 = ...</code> y <code>M(i) = ...</code>.
+                        </>
+                      )}
                     </p>
                   </div>
                 )}
@@ -650,7 +693,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 2: TEXTO, TEMA Y CÁMARA */}
         <section className="macos-section">
           <div className="macos-section-head">
-            <h2 className="macos-section-title">Título y plano cartesiano</h2>
+            <h2 className="macos-section-title">{tx('Título y plano cartesiano')}</h2>
             <span className="macos-meta-label">{config.aspect}</span>
           </div>
 
@@ -663,14 +706,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 className={`macos-btn macos-btn-xs ${config.topTitle === chip.text ? 'is-active' : ''}`}
                 onClick={() => onUpdateConfig({ topTitle: chip.text })}
               >
-                {chip.label}
+                {tx(chip.label)}
               </button>
             ))}
           </div>
 
           <textarea
             id="inpSfTopTitle"
-            aria-label="Título superior del gráfico"
+            aria-label={tx('Título superior del gráfico')}
             className="macos-textarea"
             rows={2}
             disabled={isBusy}
@@ -680,14 +723,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           />
 
           <div className="macos-prop-row">
-            <span className="macos-prop-label">Tema gráfica</span>
+            <span className="macos-prop-label">{tx('Tema gráfica')}</span>
             <div className="macos-seg macos-seg-grid4">
               {(
                 [
-                  { id: 'paper', label: 'Papel' },
-                  { id: 'dark', label: 'Oscuro' },
-                  { id: 'cream', label: 'Crema' },
-                  { id: 'auto', label: 'Auto' },
+                  { id: 'paper', label: tx('Papel') },
+                  { id: 'dark', label: tx('Oscuro') },
+                  { id: 'cream', label: tx('Crema') },
+                  { id: 'auto', label: tx('Auto') },
                 ] as Array<{ id: SoundFuncTheme; label: string }>
               ).map((t) => (
                 <button
@@ -704,7 +747,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           </div>
 
           <StudioColorAutoRow
-            label="Fondo de gráfica"
+            label={tx('Fondo de gráfica')}
             value={config.canvasBgColor}
             fallbackHex="#f2f2ef"
             swatches={['#f2f2ef', '#f8f2e4', '#0c0f16', '#131b26', '#18181b']}
@@ -712,7 +755,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onChange={(canvasBgColor) => onUpdateConfig({ canvasBgColor })}
           />
           <StudioColorAutoRow
-            label="Color de letras"
+            label={tx('Color de letras')}
             value={config.textColor}
             fallbackHex="#141414"
             swatches={['#141414', '#f8fafc', '#1e293b', '#fef08a', '#38bdf8']}
@@ -720,7 +763,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             onChange={(textColor) => onUpdateConfig({ textColor })}
           />
           <StudioColorAutoRow
-            label="Color de acento"
+            label={tx('Color de acento')}
             value={config.accentColor}
             fallbackHex="#10b981"
             swatches={['#10b981', '#38bdf8', '#f59e0b', '#fb7185', '#a855f7']}
@@ -729,12 +772,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
           />
 
           <div className="macos-prop-row">
-            <span className="macos-prop-label">Cámara</span>
+            <span className="macos-prop-label">{tx('Cámara')}</span>
             <div className="macos-seg macos-seg-grid2">
               {(
                 [
-                  { id: 'overview', label: 'Centrado' },
-                  { id: 'scroll', label: 'Seguimiento' },
+                  { id: 'overview', label: tx('Centrado') },
+                  { id: 'scroll', label: tx('Seguimiento') },
                 ] as Array<{ id: CameraMode; label: string }>
               ).map((cm) => (
                 <button
@@ -752,8 +795,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <StudioCameraZoomSlider
             value={config.cameraZoom}
-            label="Zoom de gráfica"
-            ariaLabel="Zoom del plano cartesiano"
+            label={tx('Zoom de gráfica')}
+            ariaLabel={tx('Zoom del plano cartesiano')}
             max={1.6}
             disabled={isBusy}
             onChange={(val) => onUpdateConfig({ cameraZoom: val })}
@@ -768,13 +811,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             >
               <span className="macos-disclosure-title">
                 <span className={`macos-disclosure-arrow ${openStyleAdv ? 'is-open' : ''}`}>›</span>
-                Etiquetas, fórmulas y marca
+                {tx('Etiquetas, fórmulas y marca')}
               </span>
             </button>
             {openStyleAdv && (
               <div className="macos-disclosure-content">
                 <label className="macos-toggle-row">
-                  <span>Mostrar BPM / dominio</span>
+                  <span>{tx('Mostrar BPM / dominio')}</span>
                   <span className="macos-switch">
                     <input
                       type="checkbox"
@@ -786,7 +829,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </span>
                 </label>
                 <label className="macos-toggle-row">
-                  <span>Fórmulas dinámicas en vivo</span>
+                  <span>{tx('Fórmulas dinámicas en vivo')}</span>
                   <span className="macos-switch">
                     <input
                       type="checkbox"
@@ -798,7 +841,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   </span>
                 </label>
                 <label className="macos-toggle-row">
-                  <span>Marca de agua en eje</span>
+                  <span>{tx('Marca de agua en eje')}</span>
                   <span className="macos-switch">
                     <input
                       type="checkbox"
@@ -811,7 +854,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </label>
                 {config.showWatermark && (
                   <div className="macos-prop-row">
-                    <label htmlFor="inpSfWatermark" className="macos-prop-label">Marca</label>
+                    <label htmlFor="inpSfWatermark" className="macos-prop-label">{tx('Marca')}</label>
                     <input
                       id="inpSfWatermark"
                       type="text"
@@ -831,12 +874,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         {/* SECCIÓN 3: SÍNTESIS SONORA, BATERÍA Y ANÁLISIS DSP */}
         <section className="macos-section macos-section-last">
           <div className="macos-section-head">
-            <h2 className="macos-section-title">Síntesis y extracción</h2>
+            <h2 className="macos-section-title">{tx('Síntesis y extracción')}</h2>
             <span className="macos-meta-label">{effBpmLabel} BPM</span>
           </div>
 
           <div className="macos-prop-row">
-            <label htmlFor="selSfTimbre" className="macos-prop-label">Timbre</label>
+            <label htmlFor="selSfTimbre" className="macos-prop-label">{tx('Timbre')}</label>
             <div style={{ display: 'flex', gap: '6px', flex: 1, minWidth: 0 }}>
               <div className="macos-select-wrap" style={{ flex: 1, minWidth: 0 }}>
                 <select
@@ -846,11 +889,11 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   value={config.synthTimbre}
                   onChange={(e) => onUpdateConfig({ synthTimbre: e.target.value as SynthTimbre })}
                 >
-                  <option value="dreamy">Dreamy Synth (Viral)</option>
-                  <option value="epiano">Electric Piano suave</option>
-                  <option value="celesta">Celesta / Caja musical</option>
-                  <option value="chiptune">Chip 8-Bit</option>
-                  <option value="desmos">Desmos Audio Trace</option>
+                  <option value="dreamy">{tx('Dreamy Synth (Viral)')}</option>
+                  <option value="epiano">{tx('Electric Piano suave')}</option>
+                  <option value="celesta">{tx('Celesta / Caja musical')}</option>
+                  <option value="chiptune">{tx('Chip 8-Bit')}</option>
+                  <option value="desmos">{tx('Desmos Audio Trace')}</option>
                 </select>
               </div>
               <button
@@ -858,22 +901,22 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 className="macos-btn macos-btn-xs"
                 disabled={isBusy || !config.soundEnabled}
                 onClick={onTestTimbre}
-                title="Escuchar muestra del timbre"
+                title={tx('Escuchar muestra del timbre')}
               >
-                Probar
+                {tx('Probar')}
               </button>
             </div>
           </div>
 
           {snapshot.mode === 'score' && (
             <div className="macos-prop-row">
-              <span className="macos-prop-label">Batería math</span>
+              <span className="macos-prop-label">{tx('Batería math')}</span>
               <div className="macos-seg macos-seg-grid3">
                 {(
                   [
-                    { id: 'off', label: 'Sin beat' },
-                    { id: 'groove', label: 'Groove' },
-                    { id: 'drop', label: 'Drop 7/7' },
+                    { id: 'off', label: tx('Sin beat') },
+                    { id: 'groove', label: tx('Groove') },
+                    { id: 'drop', label: tx('Drop 7/7') },
                   ] as Array<{ id: DrumMode; label: string }>
                 ).map((d) => (
                   <button
@@ -892,13 +935,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           {snapshot.hasAudioBuffer && (
             <div className="macos-prop-row">
-              <span className="macos-prop-label">Audio video</span>
+              <span className="macos-prop-label">{tx('Audio video')}</span>
               <div className="macos-seg macos-seg-grid3">
                 {(
                   [
-                    { id: 'synth', label: 'Synth' },
-                    { id: 'blend', label: 'Comparar' },
-                    { id: 'original', label: 'Original' },
+                    { id: 'synth', label: tx('Synth') },
+                    { id: 'blend', label: tx('Comparar') },
+                    { id: 'original', label: tx('Original') },
                   ] as Array<{ id: AudioMixMode; label: string }>
                 ).map((m) => (
                   <button
@@ -917,7 +960,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-slider-group">
             <div className="macos-slider-head">
-              <span>Tempo (BPM)</span>
+              <span>{tx('Tempo (BPM)')}</span>
               <span className="macos-val-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span>
                   {effBpmLabel} BPM{isTempoModified ? ` · ${config.playbackSpeed.toFixed(2)}×` : ''}
@@ -928,10 +971,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     className="macos-btn macos-btn-xs"
                     style={{ height: 18, padding: '0 6px', fontSize: 10 }}
                     disabled={isBusy}
-                    title={`Restablecer al tempo original (${baseBpm.toFixed(1).replace(/\.0$/, '')} BPM)`}
+                    title={td(`Restablecer al tempo original (${baseBpmLabel} BPM)`)}
                     onClick={() => onUpdateConfig({ playbackSpeed: 1.0 })}
                   >
-                    {baseBpm.toFixed(1).replace(/\.0$/, '')}
+                    {baseBpmLabel}
                   </button>
                 )}
               </span>
@@ -945,7 +988,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               step={0.1}
               disabled={isBusy}
               value={Math.max(bpmMin, Math.min(bpmMax, effBpm))}
-              aria-label="Tempo de reproducción en BPM"
+              aria-label={tx('Tempo de reproducción en BPM')}
               onChange={(e) => applyBpm(parseFloat(e.target.value))}
             />
             <div className="macos-range-compact" style={{ marginTop: 6 }}>
@@ -953,7 +996,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 id="inpSfPlaybackBpm"
                 type="number"
                 className="macos-input"
-                aria-label="Valor exacto de BPM"
+                aria-label={tx('Valor exacto de BPM')}
                 min={bpmMin}
                 max={bpmMax}
                 step={0.1}
@@ -965,7 +1008,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 type="button"
                 className="macos-btn macos-btn-xs"
                 disabled={isBusy}
-                title="Mitad de BPM"
+                title={tx('Mitad de BPM')}
                 onClick={() => applyBpm(Math.round(effBpm * 0.5 * 10) / 10)}
               >
                 ÷2
@@ -974,7 +1017,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 type="button"
                 className="macos-btn macos-btn-xs"
                 disabled={isBusy}
-                title="Doble de BPM"
+                title={tx('Doble de BPM')}
                 onClick={() => applyBpm(Math.round(effBpm * 2 * 10) / 10)}
               >
                 ×2
@@ -984,7 +1027,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
           <div className="macos-audio-card">
             <div className="macos-audio-head">
-              <span className="macos-prop-label">Nivel synth</span>
+              <span className="macos-prop-label">{tx('Nivel synth')}</span>
               <span className="macos-val-text">{config.soundVol}%</span>
             </div>
             <input
@@ -996,14 +1039,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               step={1}
               disabled={isBusy || !config.soundEnabled}
               value={config.soundVol}
-              aria-label="Nivel de sintetizador"
+              aria-label={tx('Nivel de sintetizador')}
               onChange={(e) => onUpdateConfig({ soundVol: parseInt(e.target.value, 10) })}
             />
 
             {snapshot.hasAudioBuffer && config.audioMixMode !== 'synth' && (
               <>
                 <div className="macos-audio-head" style={{ marginTop: 8 }}>
-                  <span className="macos-prop-label">Nivel original</span>
+                  <span className="macos-prop-label">{tx('Nivel original')}</span>
                   <span className="macos-val-text">{config.originalVol}%</span>
                 </div>
                 <input
@@ -1015,7 +1058,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   step={1}
                   disabled={isBusy || !config.soundEnabled}
                   value={config.originalVol}
-                  aria-label="Volumen de la pista original"
+                  aria-label={tx('Volumen de la pista original')}
                   onChange={(e) => onUpdateConfig({ originalVol: parseInt(e.target.value, 10) })}
                 />
               </>
@@ -1032,14 +1075,14 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               >
                 <span className="macos-disclosure-title">
                   <span className={`macos-disclosure-arrow ${openAnalysisAdv ? 'is-open' : ''}`}>›</span>
-                  Análisis rítmico y recorte
+                  {tx('Análisis rítmico y recorte')}
                 </span>
                 <span className="macos-disclosure-meta">{snapshot.stepsPerBeat === 4 ? '1/16' : '1/8'}</span>
               </button>
               {openAnalysisAdv && (
                 <div className="macos-disclosure-content">
                   <div className="macos-prop-row">
-                    <span className="macos-prop-label">Rejilla</span>
+                    <span className="macos-prop-label">{tx('Rejilla')}</span>
                     <div className="macos-seg macos-seg-grid2">
                       <button
                         type="button"
@@ -1047,7 +1090,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         className={`macos-seg-btn ${config.stepsPerBeat === 2 ? 'is-active' : ''}`}
                         onClick={() => onUpdateConfig({ stepsPerBeat: 2 })}
                       >
-                        1/8 Corcheas
+                        {tx('1/8 Corcheas')}
                       </button>
                       <button
                         type="button"
@@ -1055,7 +1098,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         className={`macos-seg-btn ${config.stepsPerBeat === 4 ? 'is-active' : ''}`}
                         onClick={() => onUpdateConfig({ stepsPerBeat: 4 })}
                       >
-                        1/16 Semic.
+                        {tx('1/16 Semic.')}
                       </button>
                     </div>
                   </div>
@@ -1063,12 +1106,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   {snapshot.sourceKind !== 'youtube' && snapshot.sourceKind !== 'tab_capture' && snapshot.audioDurationTotalSec > 4 && (
                     <div className="macos-slider-group">
                       <div className="macos-slider-head">
-                        <span>Inicio del fragmento</span>
+                        <span>{tx('Inicio del fragmento')}</span>
                         <span className="macos-val-text">{config.clipStartSec.toFixed(1).replace(/\.0$/, '')}s</span>
                       </div>
                       <input
                         type="range"
-                        aria-label="Inicio del fragmento"
+                        aria-label={tx('Inicio del fragmento')}
                         className="macos-range"
                         style={rangeFillStyle(config.clipStartSec, 0, Math.max(1, maxClipStart))}
                         min={0}
@@ -1083,12 +1126,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
 
                   <div className="macos-slider-group">
                     <div className="macos-slider-head">
-                      <span>Duración del clip</span>
+                      <span>{tx('Duración del clip')}</span>
                       <span className="macos-val-text">{config.clipDurationSec.toFixed(1).replace(/\.0$/, '')}s</span>
                     </div>
                     <input
                       type="range"
-                      aria-label="Duración del clip"
+                      aria-label={tx('Duración del clip')}
                       className="macos-range"
                       style={rangeFillStyle(config.clipDurationSec, 6, 30)}
                       min={6}
@@ -1104,12 +1147,12 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     <>
                       <div className="macos-slider-group">
                         <div className="macos-slider-head">
-                          <span>Sensibilidad notas</span>
+                          <span>{tx('Sensibilidad notas')}</span>
                           <span className="macos-val-text">{config.sensitivity}%</span>
                         </div>
                         <input
                           type="range"
-                          aria-label="Sensibilidad de notas"
+                          aria-label={tx('Sensibilidad de notas')}
                           className="macos-range"
                           style={rangeFillStyle(config.sensitivity, 20, 90)}
                           min={20}
@@ -1122,7 +1165,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                       </div>
 
                       <label className="macos-toggle-row">
-                        <span>Cuantizar a escala musical</span>
+                        <span>{tx('Cuantizar a escala musical')}</span>
                         <span className="macos-switch">
                           <input
                             type="checkbox"
@@ -1137,7 +1180,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   )}
 
                   <div className="macos-prop-row">
-                    <label htmlFor="inpSfBpm" className="macos-prop-label">BPM (0=Auto)</label>
+                    <label htmlFor="inpSfBpm" className="macos-prop-label">{tx('BPM (0=Auto)')}</label>
                     <div className="macos-range-compact">
                       <input
                         id="inpSfBpm"
@@ -1159,7 +1202,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                             type="button"
                             className="macos-btn macos-btn-xs"
                             disabled={isBusy}
-                            title="Mitad de tempo"
+                            title={tx('Mitad de tempo')}
                             onClick={() =>
                               onUpdateConfig({ bpmOverride: Math.max(30, Math.round((snapshot.bpm * 0.5) * 10) / 10) })
                             }
@@ -1170,7 +1213,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                             type="button"
                             className="macos-btn macos-btn-xs"
                             disabled={isBusy}
-                            title="Doble de tempo"
+                            title={tx('Doble de tempo')}
                             onClick={() =>
                               onUpdateConfig({ bpmOverride: Math.min(260, Math.round(snapshot.bpm * 2 * 10) / 10) })
                             }
@@ -1189,10 +1232,10 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     onClick={onReanalyze}
                   >
                     {snapshot.analyzing
-                      ? 'Analizando ondas…'
+                      ? tx('Analizando ondas…')
                       : snapshot.needsReanalyze
-                        ? 'Recalcular ecuaciones'
-                        : 'Reanalizar fragmento'}
+                        ? tx('Recalcular ecuaciones')
+                        : tx('Reanalizar fragmento')}
                   </button>
                 </div>
               )}

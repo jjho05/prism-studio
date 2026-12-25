@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
+import { useI18n } from '../../shared/i18nContext';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
 import { usePlaybackSpaceShortcut } from '../../shared/usePlaybackSpaceShortcut';
@@ -11,6 +12,7 @@ import { TransportBar } from './components/TransportBar';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from './engine/presets';
 import type { SoundFuncStudioEngine } from './engine/studioEngine';
 import { unlockSoundFuncLiveAudio } from './engine/synthEngine';
+import { trSoundFunc, trSoundFuncDyn } from './i18n';
 import type { SoundFuncConfig, SoundFuncSnapshot, VideoFormat } from './types/soundfunc';
 
 interface SoundFuncWorkspaceProps {
@@ -22,6 +24,9 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
   engine,
   resolvedTheme = 'dark',
 }) => {
+  const { locale } = useI18n();
+  const tx = (s: string) => trSoundFunc(s, locale);
+  const td = (s: string) => trSoundFuncDyn(s, locale);
   const [config, setConfig] = useState<SoundFuncConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<SoundFuncSnapshot>(() => engine.getSnapshot());
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
@@ -129,8 +134,8 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu audio o MIDI en SoundFunc</strong>
-              <span>MP3, WAV, M4A, MP4, WebM o archivo MIDI (.mid)</span>
+              <strong>{tx('Suelta tu audio o MIDI en SoundFunc')}</strong>
+              <span>{tx('MP3, WAV, M4A, MP4, WebM o archivo MIDI (.mid)')}</span>
             </div>
           </div>
         )}
@@ -142,11 +147,11 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
             aria-live="polite"
             onClick={dismissToast}
           >
-            <span>{snapshot.feedback}</span>
+            <span>{td(snapshot.feedback)}</span>
             <button
               type="button"
               className="drop-error-toast-close"
-              aria-label="Cerrar notificación"
+              aria-label={tx('Cerrar notificación')}
               onClick={(e) => {
                 e.stopPropagation();
                 dismissToast();
@@ -287,8 +292,8 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
         </main>
 
         <ConfirmReplaceModal
-          pending={pendingAction}
-          currentImageName={snapshot.trackName}
+          pending={pendingAction ? { ...pendingAction, label: td(pendingAction.label) } : null}
+          currentImageName={td(snapshot.trackName)}
           videoFormat={videoFormat}
           subjectNoun="secuencia musical"
           isBusy={confirmBusy || snapshot.exporting || snapshot.analyzing || snapshot.ytLoading}

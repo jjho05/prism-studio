@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { FullscreenIcon } from '../../../shared/brandIcons';
+import { useI18n } from '../../../shared/i18nContext';
 import type { FourierStudioEngine } from '../engine/studioEngine';
+import { trFourier, trFourierDyn } from '../i18n';
 import type { StudioStatusSnapshot, VideoFormat } from '../types/fourier';
 
 interface TransportBarProps {
@@ -32,6 +34,9 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onExportGif,
   onExportVideo,
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trFourier(s, locale), [locale]);
+  const td = useCallback((s: string) => trFourierDyn(s, locale), [locale]);
   const scrubRef = useRef<HTMLInputElement | null>(null);
   const progressLabelRef = useRef<HTMLSpanElement | null>(null);
 
@@ -66,19 +71,19 @@ export const TransportBar: React.FC<TransportBarProps> = ({
     <>
       {snapshot.isRecording && (
         <div className="export-progress-banner">
-          <span>{snapshot.recordText}</span>
+          <span>{td(snapshot.recordText)}</span>
         </div>
       )}
 
-      <footer className="transport-bar" aria-label="Controles de reproducción y exportación">
+      <footer className="transport-bar" aria-label={tx('Controles de reproducción y exportación')}>
       <div className="transport-group">
         <button
           id="btnPlayPause"
           type="button"
           className="btn btn-icon-label btn-play-primary"
           disabled={disabledPlayback}
-          aria-label={playingNow ? 'Pausar' : 'Reproducir'}
-          title={playingNow ? 'Pausar' : 'Reproducir'}
+          aria-label={playingNow ? tx('Pausar') : tx('Reproducir')}
+          title={playingNow ? tx('Pausar') : tx('Reproducir')}
           onClick={() => engine.togglePlayPause()}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -88,15 +93,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               <path d="M8 5v14l11-7z" />
             )}
           </svg>
-          <span>{playingNow ? 'Pausar' : 'Reproducir'}</span>
+          <span>{playingNow ? tx('Pausar') : tx('Reproducir')}</span>
         </button>
         <button
           id="btnRestart"
           type="button"
           className="btn btn-icon-label"
           disabled={disabledPlayback}
-          title="Reiniciar animación"
-          aria-label="Reiniciar animación"
+          title={tx('Reiniciar animación')}
+          aria-label={tx('Reiniciar animación')}
           onClick={() => engine.restartAnimation()}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -109,8 +114,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           className="btn btn-icon-label"
           disabled={disabledPlayback || isWaveView}
-          title="Ir al final (100%)"
-          aria-label="Ir al final"
+          title={tx('Ir al final (100%)')}
+          aria-label={tx('Ir al final')}
           onClick={() => engine.finishRevealNow()}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -121,12 +126,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           id="btnToggleLoop"
           type="button"
           aria-pressed={loopPlayback}
-          aria-label={loopPlayback ? 'Desactivar bucle' : 'Activar bucle'}
+          aria-label={loopPlayback ? tx('Desactivar bucle') : tx('Activar bucle')}
           disabled={snapshot.isRecording}
           title={
             loopPlayback
-              ? 'Reproducción en bucle activada (se repite al terminar)'
-              : 'Reproducción en bucle desactivada (se detiene al final)'
+              ? tx('Reproducción en bucle activada (se repite al terminar)')
+              : tx('Reproducción en bucle desactivada (se detiene al final)')
           }
           className={`btn btn-icon-label btn-loop ${loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
           onClick={() => engine.toggleLoopPlayback()}
@@ -137,15 +142,15 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             <path d="M7 22l-4-4 4-4" />
             <path d="M21 13v1a4 4 0 0 1-4 4H3" />
           </svg>
-          <span>Bucle</span>
+          <span>{tx('Bucle')}</span>
         </button>
         <button
           id="btnToggleSound"
           type="button"
           aria-pressed={soundEnabled}
-          aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
+          aria-label={soundEnabled ? tx('Silenciar audio') : tx('Activar audio')}
           disabled={snapshot.isRecording}
-          title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
+          title={soundEnabled ? tx('Sonido activado') : tx('Sonido silenciado')}
           className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
           onClick={() => engine.toggleSound()}
         >
@@ -163,7 +168,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               </>
             )}
           </svg>
-          <span>{soundEnabled ? 'Audio' : 'Mudo'}</span>
+          <span>{soundEnabled ? tx('Audio') : tx('Mudo')}</span>
         </button>
       </div>
 
@@ -177,7 +182,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           max={SCRUB_MAX}
           defaultValue={0}
           disabled={disabledPlayback || isWaveView}
-          aria-label="Progreso de animación"
+          aria-label={tx('Progreso de animación')}
           onInput={(e) => {
             const val = Number((e.target as HTMLInputElement).value);
             engine.scrubTo(val / SCRUB_MAX);
@@ -194,7 +199,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           className="btn"
           disabled={(!snapshot.hasImage && !isWaveView) || snapshot.isGenerating || snapshot.isRecording}
-          title="Exportar imagen PNG actual"
+          title={tx('Exportar imagen PNG actual')}
           onClick={onExportPng}
         >
           PNG
@@ -204,7 +209,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           className="btn"
           disabled={!snapshot.hasGenerated || isWaveView || snapshot.isGenerating || snapshot.isRecording}
-          title="Exportar animación en GIF89a"
+          title={tx('Exportar animación en GIF89a')}
           onClick={onExportGif}
         >
           GIF
@@ -212,7 +217,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <select
           id="selVideoFormat"
           className="select-input"
-          aria-label="Formato de video"
+          aria-label={tx('Formato de video')}
           style={{ width: 'auto' }}
           value={videoFormat}
           disabled={snapshot.isRecording || snapshot.isGenerating}
@@ -227,7 +232,11 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           className="btn btn-export-primary"
           disabled={disabledExportVideo}
-          title={snapshot.isRecording ? 'Clic para cancelar la exportación actual' : `Exportar ${videoFormat.toUpperCase()}`}
+          title={
+            snapshot.isRecording
+              ? tx('Clic para cancelar la exportación actual')
+              : td(`Exportar ${videoFormat.toUpperCase()}`)
+          }
           onClick={onExportVideo}
         >
           <span
@@ -236,9 +245,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             aria-hidden="true"
           />
           <span id="recordText">
-            {snapshot.isRecording
-              ? snapshot.recordText
-              : 'Exportar'}
+            {snapshot.isRecording ? td(snapshot.recordText) : tx('Exportar')}
           </span>
         </button>
         {onToggleFullscreen && (
@@ -246,12 +253,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             type="button"
             className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
             aria-pressed={isFullscreen}
-            title={isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
-            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            title={isFullscreen ? tx('Salir de pantalla completa (Esc)') : tx('Pantalla completa')}
+            aria-label={isFullscreen ? tx('Salir de pantalla completa') : tx('Pantalla completa')}
             onClick={onToggleFullscreen}
           >
             <FullscreenIcon active={isFullscreen} size={13} />
-            {isFullscreen && <span>Salir</span>}
+            {isFullscreen && <span>{tx('Salir')}</span>}
           </button>
         )}
       </div>

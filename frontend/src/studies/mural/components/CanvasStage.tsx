@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EyedropperIcon,
   MoveHandIcon,
   PlayIcon,
 } from '../../../shared/brandIcons';
+import { useI18n } from '../../../shared/i18nContext';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import type { MuralStudioEngine } from '../engine/studioEngine';
+import { trMural, trMuralDyn } from '../i18n';
 import type { CanvasAspect, StageTab, StudioSnapshot } from '../types/mural';
 
 interface CanvasStageProps {
@@ -37,6 +39,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   resolvedTheme = 'dark',
   onStartPreset,
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trMural(s, locale), [locale]);
+  const td = useCallback((s: string) => trMuralDyn(s, locale), [locale]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [showOriginPip, setShowOriginPip] = useState(true);
@@ -102,11 +107,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     <div className="stage-main">
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
-          <div className="macos-seg" role="tablist" aria-label="Vistas del flujo">
+          <div className="macos-seg" role="tablist" aria-label={tx('Vistas del flujo')}>
             {(
               [
-                { id: 'original', label: 'Original' },
-                { id: 'preview', label: 'Vista previa' },
+                { id: 'original', label: tx('Original') },
+                { id: 'preview', label: tx('Vista previa') },
                 { id: 'simulation', label: 'MacroMural 3D' },
               ] as Array<{ id: StageTab; label: string }>
             ).map((tab) => {
@@ -123,7 +128,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   disabled={tabDisabled}
                   title={
                     tab.id === 'simulation' && !snapshot.hasGenerated
-                      ? 'Primero pulsa Generar macromural'
+                      ? tx('Primero pulsa Generar macromural')
                       : undefined
                   }
                   className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
@@ -135,14 +140,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             })}
           </div>
 
-          <div className="macos-seg" role="group" aria-label="Formato del video">
+          <div className="macos-seg" role="group" aria-label={tx('Formato del video')}>
             {ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 disabled={snapshot.exporting}
                 aria-pressed={aspect === opt.id}
-                title={opt.title}
+                title={tx(opt.title)}
                 className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
                 onClick={() => engine.updateConfig({ aspect: opt.id })}
               >
@@ -156,24 +161,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               disabled={snapshot.exporting}
               aria-pressed={snapshot.compareOriginal}
-              title="Alternar comparativa lado a lado con la imagen original"
+              title={tx('Alternar comparativa lado a lado con la imagen original')}
               className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
               onClick={() => engine.toggleCompareOriginal()}
             >
-              {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
+              {snapshot.compareOriginal ? tx('Comparando') : tx('Comparar')}
             </button>
           )}
         </div>
 
         <div className="stage-stats-row">
           <span className="macos-stage-telemetry">
-            {!snapshot.hasImage
-              ? 'Esperando imagen'
-              : snapshot.activeViewTab === 'original'
-                ? 'Imagen original'
-                : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
-                  ? `Vista previa 100% · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`
-                  : `${snapshot.phaseLabel} · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`}
+            {td(
+              !snapshot.hasImage
+                ? 'Esperando imagen'
+                : snapshot.activeViewTab === 'original'
+                  ? 'Imagen original'
+                  : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
+                    ? `Vista previa 100% · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`
+                    : `${snapshot.phaseLabel} · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`,
+            )}
           </span>
         </div>
       </header>
@@ -205,28 +212,28 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 type="button"
                 className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
                 onClick={() => engine.setPreviewTool('eyedropper')}
-                title="Clic en el fondo para dejar las casas sin pintar"
+                title={tx('Clic en el fondo para dejar las casas sin pintar')}
               >
                 <EyedropperIcon size={12} />
-                <span>Borrar color</span>
+                <span>{tx('Borrar color')}</span>
               </button>
               <button
                 type="button"
                 className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
                 onClick={() => engine.setPreviewTool('move')}
-                title="Arrastra la imagen para acomodarla sobre el cerro"
+                title={tx('Arrastra la imagen para acomodarla sobre el cerro')}
               >
                 <MoveHandIcon size={12} />
-                <span>Mover imagen</span>
+                <span>{tx('Mover imagen')}</span>
               </button>
             </div>
             {snapshot.customBgSeedCount > 0 && (
               <>
                 <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.undoBgSeed()}>
-                  Deshacer ({snapshot.customBgSeedCount})
+                  {td(`Deshacer (${snapshot.customBgSeedCount})`)}
                 </button>
                 <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
-                  Limpiar
+                  {tx('Limpiar')}
                 </button>
               </>
             )}
@@ -236,7 +243,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={() => engine.generateSimulation()}
             >
               <PlayIcon size={11} />
-              <span>{snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar' : 'Animar 3D'}</span>
+              <span>{tx(snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar' : 'Animar 3D')}</span>
             </button>
           </div>
         )}
@@ -256,10 +263,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!snapshot.hasImage && (
           <div className="stage-overlay workspace-empty-state">
-            <h2 className="overlay-title">Espacio de trabajo MacroMural 3D</h2>
+            <h2 className="overlay-title">{tx('Espacio de trabajo MacroMural 3D')}</h2>
             <p className="overlay-desc">
-              Pinta cualquier imagen sobre miles de casas en una sierra volcánica estilo CDMX con vista previa
-              3D real. Arrastra una imagen, pégala con Cmd/Ctrl+V o prueba un ejemplo.
+              {tx(
+                'Pinta cualquier imagen sobre miles de casas en una sierra volcánica estilo CDMX con vista previa 3D real. Arrastra una imagen, pégala con Cmd/Ctrl+V o prueba un ejemplo.',
+              )}
             </p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <button
@@ -267,7 +275,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 className="macos-btn is-accent"
                 onClick={() => document.getElementById('muralFileInput')?.click()}
               >
-                Seleccionar imagen…
+                {tx('Seleccionar imagen…')}
               </button>
               <button
                 type="button"
@@ -279,7 +287,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   else engine.loadPreset(first.id);
                 }}
               >
-                Probar ejemplo
+                {tx('Probar ejemplo')}
               </button>
             </div>
           </div>
@@ -288,12 +296,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
           <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
             <div className="origin-pip-head">
-              <span className="origin-pip-label">Original</span>
+              <span className="origin-pip-label">{tx('Original')}</span>
               <button
                 type="button"
                 className="origin-pip-toggle"
-                title={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
-                aria-label={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
+                title={tx(showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original')}
+                aria-label={tx(showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original')}
                 onClick={() => setShowOriginPip((v) => !v)}
               >
                 {showOriginPip ? '−' : '+'}
@@ -303,33 +311,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <button
                 type="button"
                 className="origin-pip-frame"
-                title="Clic para editar encuadre o fondo en Vista previa"
-                aria-label="Editar encuadre o fondo en Vista previa"
+                title={tx('Clic para editar encuadre o fondo en Vista previa')}
+                aria-label={tx('Editar encuadre o fondo en Vista previa')}
                 onClick={() => engine.setViewTab('preview')}
               >
-                <img src={snapshot.sourceThumbUrl} alt="Referencia" draggable={false} />
+                <img src={snapshot.sourceThumbUrl} alt={tx('Referencia')} draggable={false} />
               </button>
             )}
           </div>
         )}
 
-        <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+        <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
           {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
             <button
               type="button"
               className="zoom-hud-reset"
-              title="Centrar en pantalla"
+              title={tx('Centrar en pantalla')}
               onClick={resetViewport}
             >
-              Centrar
+              {tx('Centrar')}
             </button>
           )}
           <button
             type="button"
             className="zoom-hud-btn"
             onClick={() => stepZoom(1 / 1.15)}
-            title="Alejar"
-            aria-label="Alejar"
+            title={tx('Alejar')}
+            aria-label={tx('Alejar')}
           >
             −
           </button>
@@ -337,7 +345,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             type="button"
             className="zoom-hud-readout"
             onClick={resetViewport}
-            title="Restablecer vista (100%)"
+            title={tx('Restablecer vista (100%)')}
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -345,8 +353,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             type="button"
             className="zoom-hud-btn"
             onClick={() => stepZoom(1.15)}
-            title="Acercar"
-            aria-label="Acercar"
+            title={tx('Acercar')}
+            aria-label={tx('Acercar')}
           >
             +
           </button>

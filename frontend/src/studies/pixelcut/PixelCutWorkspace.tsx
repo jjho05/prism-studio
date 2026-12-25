@@ -6,6 +6,7 @@ import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
 import { usePlaybackSpaceShortcut } from '../../shared/usePlaybackSpaceShortcut';
+import { useI18n } from '../../shared/i18nContext';
 import { useStageFullscreen } from '../../shared/useStageFullscreen';
 import { CanvasStage } from './components/CanvasStage';
 import { SidebarControls } from './components/SidebarControls';
@@ -13,6 +14,7 @@ import { TransportBar } from './components/TransportBar';
 import { unlockLiveAudio } from './engine/audioSynth';
 import { BUILTIN_PRESETS } from './engine/presets';
 import type { PixelCutStudioEngine } from './engine/studioEngine';
+import { trPixelCut, trPixelCutDyn } from './i18n';
 import type { StudioConfig, StudioSnapshot, VideoFormat } from './types/pixelcut';
 
 export const PIXELCUT_INITIAL_CONFIG: StudioConfig = {
@@ -57,6 +59,9 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
   engine,
   resolvedTheme = 'dark',
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trPixelCut(s, locale), [locale]);
+  const td = useCallback((s: string) => trPixelCutDyn(s, locale), [locale]);
   const [config, setConfig] = useState<StudioConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<StudioSnapshot>(() => engine.getSnapshot());
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
@@ -104,20 +109,20 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
     (f: File) =>
       requestAction({
         kind: 'replace',
-        label: f.name || 'la nueva imagen',
+        label: f.name || tx('la nueva imagen'),
         execute: () => engine.loadImageFile(f),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const onDropUrl = useCallback(
     (u: string) =>
       requestAction({
         kind: 'replace',
-        label: 'el enlace nuevo',
+        label: tx('el enlace nuevo'),
         execute: () => engine.loadImageUrl(u),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -137,19 +142,19 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
         const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
         requestAction({
           kind: 'replace',
-          label: 'imagen del portapapeles',
+          label: tx('imagen del portapapeles'),
           execute: () => engine.loadImageFile(file),
         });
       },
       onUrl: (clipUrl) =>
         requestAction({
           kind: 'replace',
-          label: 'enlace del portapapeles',
+          label: tx('enlace del portapapeles'),
           execute: () => engine.loadImageUrl(clipUrl),
         }),
       onError: (msg) => engine.reportNotice(msg, true),
     });
-  }, [engine, requestAction, snapshot.exporting]);
+  }, [engine, requestAction, snapshot.exporting, tx]);
 
   const showEngineFeedback =
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
@@ -174,8 +179,8 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu imagen en PixelCut 3D</strong>
-              <span>PNG, JPG, WebP, SVG o imagen arrastrada del navegador</span>
+              <strong>{tx('Suelta tu imagen en PixelCut 3D')}</strong>
+              <span>{tx('PNG, JPG, WebP, SVG o imagen arrastrada del navegador')}</span>
             </div>
           </div>
         )}
@@ -186,11 +191,11 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
             aria-live="polite"
             onClick={dismissToast}
           >
-            <span>{toastMessage}</span>
+            <span>{td(toastMessage)}</span>
             <button
               type="button"
               className="drop-error-toast-close"
-              aria-label="Cerrar notificación"
+              aria-label={tx('Cerrar notificación')}
               onClick={(e) => {
                 e.stopPropagation();
                 dismissToast();
@@ -210,14 +215,14 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
             const p = BUILTIN_PRESETS.find((item) => item.id === id);
             requestAction({
               kind: 'replace',
-              label: `ejemplo "${p?.label || id}"`,
+              label: td(`ejemplo "${p?.label || id}"`),
               execute: () => engine.loadPreset(id),
             });
           }}
           onUploadFile={(f) =>
             requestAction({
               kind: 'replace',
-              label: f.name || 'la nueva imagen',
+              label: f.name || tx('la nueva imagen'),
               execute: () => engine.loadImageFile(f),
             })
           }
@@ -229,7 +234,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
             }
             requestAction({
               kind: 'replace',
-              label: 'el enlace ingresado',
+              label: tx('el enlace ingresado'),
               execute: () => engine.loadImageUrl(trimmed),
             });
           }}
@@ -269,7 +274,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({
                 kind: 'replace',
-                label: `ejemplo "${p?.label || id}"`,
+                label: td(`ejemplo "${p?.label || id}"`),
                 execute: () => engine.loadPreset(id),
               });
             }}
@@ -288,7 +293,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
 
         <ConfirmReplaceModal
           pending={pendingAction}
-          currentImageName={snapshot.imageName}
+          currentImageName={td(snapshot.imageName)}
           videoFormat={videoFormat}
           subjectNoun="simulación 3D"
           isBusy={confirmBusy || snapshot.exporting}

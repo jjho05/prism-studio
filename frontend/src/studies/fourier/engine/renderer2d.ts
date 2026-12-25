@@ -626,12 +626,12 @@ export function drawFormulaBannerTo(
 
   const stepText =
     isProgressive && stageInfo
-      ? `Iteración ${stageInfo.stageIndex + 1} de ${stageInfo.stageCount}`
+      ? `Iteration ${stageInfo.stageIndex + 1} of ${stageInfo.stageCount}`
       : telemetry.armCount > 1
-        ? `${telemetry.armCount} trazos simultáneos`
-        : 'Serie de Fourier';
-  const countText = `${telemetry.totalAc.toLocaleString()} epiciclos`;
-  const precisionText = stageFidelity > 0 ? `${stageFidelity.toFixed(stageFidelity >= 99.9 ? 0 : 1)}% fidelidad` : '';
+        ? `${telemetry.armCount} simultaneous traces`
+        : 'Fourier series';
+  const countText = `${telemetry.totalAc.toLocaleString()} epicycles`;
+  const precisionText = stageFidelity > 0 ? `${stageFidelity.toFixed(stageFidelity >= 99.9 ? 0 : 1)}% fidelity` : '';
   const metaLine = [stepText, countText, precisionText].filter(Boolean).join('  ·  ');
 
   if (showFormula) {
@@ -1445,7 +1445,7 @@ export function renderSourcePreviewTab(
       uiScale,
       canvasBg,
       leftTitle: 'ORIGINAL',
-      rightTitle: 'VISTA PREVIA FINAL',
+      rightTitle: 'FOURIER FINAL',
       topInset: topPad,
       contentAspect: pw / Math.max(1, ph),
       drawLeft: (box) => {

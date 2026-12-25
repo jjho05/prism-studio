@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../../shared/i18nContext';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
+import { trFourier, trFourierDyn } from '../i18n';
 import type { CanvasAspect, CanvasBgMode, StageTab, StudioStatusSnapshot } from '../types/fourier';
 
 interface CanvasStageProps {
@@ -41,6 +43,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onStartParametricPi,
   onReturnManualMode,
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trFourier(s, locale), [locale]);
+  const td = useCallback((s: string) => trFourierDyn(s, locale), [locale]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [showOriginPip, setShowOriginPip] = useState(true);
@@ -101,7 +106,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* Barra superior: [Original | Recorte | Simulación] + [Simulación π | Ondas de señal] + regreso a imagen manual */}
       <header className="stage-topbar macos-stage-bar">
         <div className="stage-topbar-left">
-          <div className="macos-seg" role="tablist" aria-label="Vistas de imagen">
+          <div className="macos-seg" role="tablist" aria-label={tx('Vistas de imagen')}>
             {[
               { id: 'original', label: 'Original' },
               { id: 'mask', label: 'Vista previa' },
@@ -120,7 +125,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   disabled={tabDisabled}
                   title={
                     tab.id === 'simulation' && !snapshot.hasGenerated
-                      ? 'Primero pulsa Generar simulación'
+                      ? tx('Primero pulsa Generar simulación')
                       : undefined
                   }
                   aria-selected={isTabActive}
@@ -133,19 +138,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     onViewTabChange(tab.id as StageTab);
                   }}
                 >
-                  {tab.label}
+                  {tx(tab.label)}
                 </button>
               );
             })}
           </div>
 
-          <div className="macos-seg" role="group" aria-label="Formato de video y lienzo">
+          <div className="macos-seg" role="group" aria-label={tx('Formato de video y lienzo')}>
             {ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 disabled={isBusy}
-                title={opt.title}
+                title={tx(opt.title)}
                 aria-pressed={snapshot.canvasAspect === opt.id}
                 className={`macos-seg-btn aspect-btn ${snapshot.canvasAspect === opt.id ? 'is-active' : ''}`}
                 onClick={() => onAspectChange(opt.id)}
@@ -161,44 +166,52 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               disabled={isBusy}
               aria-pressed={snapshot.compareOriginal}
-              title="Comparar lado a lado la imagen original contra la vista previa recortada"
+              title={tx('Comparar lado a lado la imagen original contra la vista previa recortada')}
               className={`macos-btn macos-btn-xs compare-toggle-btn ${
                 snapshot.compareOriginal ? 'is-active' : ''
               }`}
               onClick={onToggleCompareOriginal}
             >
-              {snapshot.compareOriginal ? 'Comparando' : 'Comparar'}
+              {snapshot.compareOriginal ? tx('Comparando') : tx('Comparar')}
             </button>
           )}
 
-          <div className="macos-seg" role="group" aria-label="Modos especiales de Fourier">
+          <div className="macos-seg" role="group" aria-label={tx('Modos especiales de Fourier')}>
             <button
               id="btnTestCurve"
               type="button"
               disabled={isBusy}
               aria-pressed={isPiMode}
-              title={isPiMode ? 'Salir de Simulación π y volver a imagen manual' : 'Simular curva paramétrica π'}
+              title={
+                isPiMode
+                  ? tx('Salir de Simulación π y volver a imagen manual')
+                  : tx('Simular curva paramétrica π')
+              }
               className={`macos-seg-btn ${isPiMode ? 'is-active' : ''}`}
               onClick={() => {
                 if (isPiMode) onReturnManualMode();
                 else onStartParametricPi();
               }}
             >
-              Simulación π
+              {tx('Simulación π')}
             </button>
             <button
               id="btnWavesMode"
               type="button"
               disabled={isBusy}
               aria-pressed={isWaveMode}
-              title={isWaveMode ? 'Salir de Ondas y volver a imagen manual' : 'Ver gráficas de ondas de señal con Fourier'}
+              title={
+                isWaveMode
+                  ? tx('Salir de Ondas y volver a imagen manual')
+                  : tx('Ver gráficas de ondas de señal con Fourier')
+              }
               className={`macos-seg-btn ${isWaveMode ? 'is-active' : ''}`}
               onClick={() => {
                 if (isWaveMode) onReturnManualMode();
                 else onViewTabChange('waves');
               }}
             >
-              Ondas de señal
+              {tx('Ondas de señal')}
             </button>
           </div>
 
@@ -208,10 +221,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               disabled={isBusy}
               className="macos-btn macos-btn-xs is-accent"
-              title="Volver al modo de ingresar imágenes manualmente"
+              title={tx('Volver al modo de ingresar imágenes manualmente')}
               onClick={onReturnManualMode}
             >
-              {!snapshot.isParametricSource && snapshot.hasImage ? '← Volver a imagen' : '← Subir imagen'}
+              {!snapshot.isParametricSource && snapshot.hasImage
+                ? tx('← Volver a imagen')
+                : tx('← Subir imagen')}
             </button>
           )}
         </div>
@@ -219,10 +234,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         <div className="stage-stats-row">
           <span id="statsInfo" className="macos-stage-telemetry">
             {isWaveMode
-              ? 'Ondas 1D · Fasores en vivo'
+              ? tx('Ondas 1D · Fasores en vivo')
               : snapshot.hasImage && snapshot.activeViewTab === 'original'
-                ? 'Imagen original'
-                : snapshot.statsInfo}
+                ? tx('Imagen original')
+                : td(snapshot.statsInfo)}
           </span>
         </div>
       </header>
@@ -261,9 +276,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {!snapshot.hasImage && !isWaveMode && (
           <div id="emptyOverlay" className="stage-overlay workspace-empty-state">
-            <h2 className="overlay-title">Espacio de trabajo Fourier</h2>
+            <h2 className="overlay-title">{tx('Espacio de trabajo Fourier')}</h2>
             <p className="overlay-desc">
-              Arrastra una imagen aquí, pégala con Cmd/Ctrl+V, selecciónala o prueba la curva π al instante.
+              {tx('Arrastra una imagen aquí, pégala con Cmd/Ctrl+V, selecciónala o prueba la curva π al instante.')}
             </p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <button
@@ -272,14 +287,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 className="macos-btn is-accent"
                 onClick={() => document.getElementById('imageUpload')?.click()}
               >
-                Seleccionar imagen…
+                {tx('Seleccionar imagen…')}
               </button>
               <button
                 type="button"
                 className="macos-btn"
                 onClick={onStartParametricPi}
               >
-                Probar Simulación π
+                {tx('Probar Simulación π')}
               </button>
             </div>
           </div>
@@ -292,13 +307,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             style={{ backgroundColor: canvasBg }}
           >
             <div className="spinner-ring" aria-hidden="true" />
-            <p className="overlay-title">{snapshot.loadingMessage}</p>
+            <p className="overlay-title">{td(snapshot.loadingMessage)}</p>
           </div>
         )}
 
         {showMaskTools && (
           <div id="maskEyedropperPill" className="mask-tools-pill macos-hud-pill">
-            <span>Clic para quitar fondo · Arrastra para mover</span>
+            <span>{tx('Clic para quitar fondo · Arrastra para mover')}</span>
             <div className="btn-row-auto">
               {snapshot.pickedSeedsCount > 0 && (
                 <>
@@ -309,8 +324,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     onClick={onUndoBgSeed}
                   >
                     {snapshot.pickedSeedsCount > 1
-                      ? `Deshacer (${snapshot.pickedSeedsCount})`
-                      : 'Deshacer'}
+                      ? td(`Deshacer (${snapshot.pickedSeedsCount})`)
+                      : tx('Deshacer')}
                   </button>
                   <button
                     id="btnStageClearBg"
@@ -318,7 +333,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     className="macos-btn macos-btn-xs"
                     onClick={onClearBgSeeds}
                   >
-                    Limpiar
+                    {tx('Limpiar')}
                   </button>
                 </>
               )}
@@ -328,7 +343,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 className={`macos-btn macos-btn-xs ${snapshot.compareOriginal ? 'is-active' : ''}`}
                 onClick={onToggleCompareOriginal}
               >
-                {snapshot.compareOriginal ? 'Vista individual' : 'Comparar lado a lado'}
+                {snapshot.compareOriginal ? tx('Vista individual') : tx('Comparar lado a lado')}
               </button>
             </div>
           </div>
@@ -337,12 +352,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         {showOriginCornerPip && (
           <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
             <div className="origin-pip-head">
-              <span className="origin-pip-label">Original</span>
+              <span className="origin-pip-label">{tx('Original')}</span>
               <button
                 type="button"
                 className="origin-pip-toggle"
-                title={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
-                aria-label={showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original'}
+                title={showOriginPip ? tx('Minimizar miniatura') : tx('Mostrar imagen original')}
+                aria-label={showOriginPip ? tx('Minimizar miniatura') : tx('Mostrar imagen original')}
                 onClick={() => setShowOriginPip((v) => !v)}
               >
                 {showOriginPip ? '−' : '+'}
@@ -352,13 +367,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <button
                 type="button"
                 className="origin-pip-frame"
-                title="Abrir vista previa y ajuste de fondo"
-                aria-label="Abrir vista previa y ajuste de fondo"
+                title={tx('Abrir vista previa y ajuste de fondo')}
+                aria-label={tx('Abrir vista previa y ajuste de fondo')}
                 onClick={() => onViewTabChange('mask')}
               >
                 <img
                   src={snapshot.sourceThumbUrl}
-                  alt={`Original: ${snapshot.imageName}`}
+                  alt={`${tx('Original')}: ${snapshot.imageName}`}
                   draggable={false}
                 />
               </button>
@@ -366,22 +381,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
         )}
 
-        <div className="workspace-zoom-hud" aria-label="Controles de zoom del área de trabajo">
+        <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
           {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
             <button
               type="button"
               className="zoom-hud-reset"
-              title="Centrar en pantalla"
+              title={tx('Centrar en pantalla')}
               onClick={resetViewport}
             >
-              Centrar
+              {tx('Centrar')}
             </button>
           )}
           <button
             type="button"
             className="zoom-hud-btn"
-            title="Alejar"
-            aria-label="Alejar"
+            title={tx('Alejar')}
+            aria-label={tx('Alejar')}
             onClick={() => stepZoom(1 / 1.25)}
           >
             −
@@ -389,7 +404,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <button
             type="button"
             className="zoom-hud-readout"
-            title="Restablecer vista (100%)"
+            title={tx('Restablecer vista (100%)')}
             onClick={resetViewport}
           >
             {Math.round(zoom * 100)}%
@@ -397,8 +412,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <button
             type="button"
             className="zoom-hud-btn"
-            title="Acercar"
-            aria-label="Acercar"
+            title={tx('Acercar')}
+            aria-label={tx('Acercar')}
             onClick={() => stepZoom(1.25)}
           >
             +

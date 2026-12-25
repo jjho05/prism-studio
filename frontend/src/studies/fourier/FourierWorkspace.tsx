@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../../shared/dropHelper';
+import { useI18n } from '../../shared/i18nContext';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
@@ -12,6 +13,7 @@ import { SidebarControls } from './components/SidebarControls';
 import { TransportBar } from './components/TransportBar';
 import { FOURIER_PRESETS } from './engine/presets';
 import type { FourierStudioEngine } from './engine/studioEngine';
+import { trFourier, trFourierDyn } from './i18n';
 import type {
   CanvasAspect,
   StageTab,
@@ -68,6 +70,9 @@ interface FourierWorkspaceProps {
 }
 
 export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, resolvedTheme }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trFourier(s, locale), [locale]);
+  const td = useCallback((s: string) => trFourierDyn(s, locale), [locale]);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
   const [config, setConfig] = useState<StudioConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<StudioStatusSnapshot>(() => engine.getSnapshot());
@@ -209,8 +214,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu imagen en Fourier Studio</strong>
-              <span>PNG, JPG, WebP, SVG o imagen arrastrada del navegador</span>
+              <strong>{tx('Suelta tu imagen en Fourier Studio')}</strong>
+              <span>{tx('PNG, JPG, WebP, SVG o imagen arrastrada del navegador')}</span>
             </div>
           </div>
         )}
@@ -221,11 +226,11 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
             aria-live="polite"
             onClick={dismissToast}
           >
-            <span>{toastMessage}</span>
+            <span>{td(toastMessage)}</span>
             <button
               type="button"
               className="drop-error-toast-close"
-              aria-label="Cerrar notificación"
+              aria-label={tx('Cerrar notificación')}
               onClick={(e) => {
                 e.stopPropagation();
                 dismissToast();
@@ -338,8 +343,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
         </main>
 
         <ConfirmReplaceModal
-          pending={pendingAction}
-          currentImageName={snapshot.imageName}
+          pending={pendingAction ? { ...pendingAction, label: td(pendingAction.label) } : null}
+          currentImageName={snapshot.hasImage ? snapshot.imageName : tx('Sin imagen')}
           videoFormat={videoFormat}
           subjectNoun="simulación"
           isBusy={confirmBusy || snapshot.isGenerating || snapshot.isRecording}

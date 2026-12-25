@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '../../shared/brandIcons';
 import { ConfirmReplaceModal } from '../../shared/ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../../shared/dropHelper';
+import { useI18n } from '../../shared/i18nContext';
 import type { ResolvedTheme } from '../../shared/theme';
 import { useGlobalImageDrop } from '../../shared/useGlobalImageDrop';
 import { useGuardedSourceAction } from '../../shared/useGuardedSourceAction';
@@ -13,6 +14,7 @@ import { TransportBar } from './components/TransportBar';
 import { unlockLiveAudio } from './engine/audioSynth';
 import { BUILTIN_PRESETS } from './engine/presets';
 import type { MuralStudioEngine } from './engine/studioEngine';
+import { trMural, trMuralDyn } from './i18n';
 import type { StudioConfig, StudioSnapshot, VideoFormat } from './types/mural';
 
 export const MURAL_INITIAL_CONFIG: StudioConfig = {
@@ -63,6 +65,9 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
   engine,
   resolvedTheme = 'dark',
 }) => {
+  const { locale } = useI18n();
+  const tx = useCallback((s: string) => trMural(s, locale), [locale]);
+  const td = useCallback((s: string) => trMuralDyn(s, locale), [locale]);
   const [config, setConfig] = useState<StudioConfig>(() => engine.getConfig());
   const [snapshot, setSnapshot] = useState<StudioSnapshot>(() => engine.getSnapshot());
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
@@ -111,20 +116,20 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
     (f: File) =>
       requestAction({
         kind: 'replace',
-        label: f.name || 'la nueva imagen',
+        label: f.name || tx('la nueva imagen'),
         execute: () => engine.loadImageFile(f),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const onDropUrl = useCallback(
     (u: string) =>
       requestAction({
         kind: 'replace',
-        label: 'el enlace nuevo',
+        label: tx('el enlace nuevo'),
         execute: () => engine.loadImageUrl(u),
       }),
-    [engine, requestAction],
+    [engine, requestAction, tx],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -144,19 +149,19 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
         requestAction({
           kind: 'replace',
-          label: 'imagen del portapapeles',
+          label: tx('imagen del portapapeles'),
           execute: () => engine.loadImageFile(file),
         });
       },
       onUrl: (clipUrl) =>
         requestAction({
           kind: 'replace',
-          label: 'enlace del portapapeles',
+          label: tx('enlace del portapapeles'),
           execute: () => engine.loadImageUrl(clipUrl),
         }),
       onError: (msg) => engine.reportNotice(msg, true),
     });
-  }, [engine, requestAction, snapshot.exporting]);
+  }, [engine, requestAction, snapshot.exporting, tx]);
 
   const showEngineFeedback =
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
@@ -181,8 +186,8 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         {isDraggingOver && (
           <div className="global-drop-overlay" aria-hidden="true">
             <div className="global-drop-box">
-              <strong>Suelta tu imagen en MacroMural 3D</strong>
-              <span>PNG, JPG, WebP, SVG o imagen arrastrada del navegador</span>
+              <strong>{tx('Suelta tu imagen en MacroMural 3D')}</strong>
+              <span>{tx('PNG, JPG, WebP, SVG o imagen arrastrada del navegador')}</span>
             </div>
           </div>
         )}
@@ -193,11 +198,11 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             aria-live="polite"
             onClick={dismissToast}
           >
-            <span>{toastMessage}</span>
+            <span>{td(toastMessage)}</span>
             <button
               type="button"
               className="drop-error-toast-close"
-              aria-label="Cerrar notificación"
+              aria-label={tx('Cerrar notificación')}
               onClick={(e) => {
                 e.stopPropagation();
                 dismissToast();
@@ -217,14 +222,14 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             const p = BUILTIN_PRESETS.find((item) => item.id === id);
             requestAction({
               kind: 'replace',
-              label: `ejemplo "${p?.label || id}"`,
+              label: td(`ejemplo "${p?.label || id}"`),
               execute: () => engine.loadPreset(id),
             });
           }}
           onUploadFile={(f) =>
             requestAction({
               kind: 'replace',
-              label: f.name || 'la nueva imagen',
+              label: f.name || tx('la nueva imagen'),
               execute: () => engine.loadImageFile(f),
             })
           }
@@ -236,7 +241,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             }
             requestAction({
               kind: 'replace',
-              label: 'el enlace ingresado',
+              label: tx('el enlace ingresado'),
               execute: () => engine.loadImageUrl(trimmed),
             });
           }}
@@ -276,7 +281,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({
                 kind: 'replace',
-                label: `ejemplo "${p?.label || id}"`,
+                label: td(`ejemplo "${p?.label || id}"`),
                 execute: () => engine.loadPreset(id),
               });
             }}
@@ -295,7 +300,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
 
         <ConfirmReplaceModal
           pending={pendingAction}
-          currentImageName={snapshot.imageName}
+          currentImageName={td(snapshot.imageName)}
           videoFormat={videoFormat}
           subjectNoun="macromural 3D"
           isBusy={confirmBusy || snapshot.exporting}

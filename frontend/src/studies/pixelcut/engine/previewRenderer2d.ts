@@ -190,8 +190,8 @@ export function renderOriginalOrPreviewFrame(params: {
     const uiScale = Math.max(0.72, Math.min(1.4, Math.min(w, h) / 760));
     const rightSrc = final3dCanvas || finalResult!.canvas;
     const caption = finalResult
-      ? `Resultado final 3D (${finalResult.cols}×${finalResult.rows} · ${finalResult.cols * finalResult.rows} px) · Bloque ${ratioTxt}`
-      : `Resultado final 3D · Bloque ${ratioTxt}`;
+      ? `Final 3D result (${finalResult.cols}×${finalResult.rows} · ${finalResult.cols * finalResult.rows} px) · Block ${ratioTxt}`
+      : `Final 3D result · Block ${ratioTxt}`;
     renderSideBySideCompare({
       ctx,
       logicalW: w,
@@ -272,8 +272,8 @@ export function renderOriginalOrPreviewFrame(params: {
   ctx.font = `600 ${capSize}px Inter, sans-serif`;
   const caption =
     mode === 'original'
-      ? `Original encuadrada · Bloque ${ratioTxt}`
-      : `Resultado final (${finalResult!.cols}×${finalResult!.rows} · ${finalResult!.cols * finalResult!.rows} px) · Bloque ${ratioTxt}`;
+      ? `Framed original · Block ${ratioTxt}`
+      : `Final result (${finalResult!.cols}×${finalResult!.rows} · ${finalResult!.cols * finalResult!.rows} px) · Block ${ratioTxt}`;
   ctx.fillText(caption, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)), w * 0.92);
   ctx.restore();
 }

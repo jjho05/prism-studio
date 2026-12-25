@@ -1,6 +1,8 @@
 import React from 'react';
 import { PlayIcon, PauseIcon } from '../../../shared/brandIcons';
+import { useI18n } from '../../../shared/i18nContext';
 import type { SoundFuncStudioEngine } from '../engine/studioEngine';
+import { trSoundFunc, trSoundFuncDyn } from '../i18n';
 import type { SoundScore } from '../types/soundfunc';
 
 const NOTE_LABELS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -26,6 +28,10 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
   currentStep,
   playing,
 }) => {
+  const { locale } = useI18n();
+  const tx = (s: string) => trSoundFunc(s, locale);
+  const td = (s: string) => trSoundFuncDyn(s, locale);
+  const isEn = locale === 'en';
   const activeNotes = score.melodyMidi.filter((n): n is number => n !== null);
   let rawMin = 60;
   let rawMax = 76;
@@ -46,12 +52,12 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
   }
 
   return (
-    <div className="sf-pianoroll-wrap" aria-label="Editor interactivo de notas">
+    <div className="sf-pianoroll-wrap" aria-label={tx('Editor interactivo de notas')}>
       <div className="sf-pianoroll-head">
         <div className="sf-pianoroll-title-row">
-          <strong>Piano Roll · {score.subtitle}</strong>
+          <strong>Piano Roll · {td(score.subtitle)}</strong>
           <span className="macos-meta-label">
-            {score.bpm} BPM · {score.totalSteps} pasos · {score.scaleLabel}
+            {score.bpm} BPM · {score.totalSteps} {tx('pasos')} · {td(score.scaleLabel)}
           </span>
         </div>
         <div className="sf-pianoroll-actions">
@@ -61,20 +67,28 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
             onClick={() => engine.togglePlay()}
           >
             {playing ? <PauseIcon size={11} /> : <PlayIcon size={11} />}
-            <span>{playing ? 'Pausar' : 'Escuchar'}</span>
+            <span>{playing ? tx('Pausar') : tx('Escuchar')}</span>
           </button>
           <button
             type="button"
             className="macos-btn macos-btn-xs"
             onClick={() => engine.setViewTab('simulation')}
           >
-            Ver Gráfica
+            {tx('Ver Gráfica')}
           </button>
         </div>
       </div>
 
       <p className="sf-pianoroll-hint">
-        Haz clic en cualquier celda para activar o mover una nota de melodía (<code>y</code>). Clic sobre una nota activa para silenciarla (<code>0/0</code>). Abajo puedes afinar el bajo (<code>y₂</code>).
+        {isEn ? (
+          <>
+            Click any cell to toggle or move a melody note (<code>y</code>). Click an active note to mute it (<code>0/0</code>). Below you can tune the bass line (<code>y₂</code>).
+          </>
+        ) : (
+          <>
+            Haz clic en cualquier celda para activar o mover una nota de melodía (<code>y</code>). Clic sobre una nota activa para silenciarla (<code>0/0</code>). Abajo puedes afinar el bajo (<code>y₂</code>).
+          </>
+        )}
       </p>
 
       <div className="sf-pianoroll-scroll">
@@ -83,13 +97,13 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
           style={{ '--sf-steps': score.totalSteps } as React.CSSProperties}
         >
           {/* Step header numbers */}
-          <div className="sf-pr-corner">Nota</div>
+          <div className="sf-pr-corner">{tx('Nota')}</div>
           {score.melodyMidi.map((_, sIdx) => (
             <button
               key={`h-${sIdx}`}
               type="button"
               className={`sf-pr-step-head ${sIdx === currentStep ? 'is-current' : ''} ${sIdx % (score.stepsPerBeat * 4) === 0 ? 'is-bar' : ''}`}
-              title={`Ir al paso ${sIdx + 1}`}
+              title={isEn ? `Jump to step ${sIdx + 1}` : `Ir al paso ${sIdx + 1}`}
               onClick={() => {
                 const stepsPerSec = (score.bpm * score.stepsPerBeat) / 60;
                 engine.seek((sIdx + 0.05) / stepsPerSec);
@@ -117,7 +131,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
                       key={`c-${midi}-${sIdx}`}
                       type="button"
                       className={`sf-pr-cell ${isSharp ? 'is-sharp-row' : ''} ${isActive ? 'is-note-on' : ''} ${isColNow ? 'is-now' : ''} ${sIdx % score.stepsPerBeat === 0 ? 'is-beat' : ''}`}
-                      aria-label={`Paso ${sIdx + 1}, nota ${label}`}
+                      aria-label={isEn ? `Step ${sIdx + 1}, note ${label}` : `Paso ${sIdx + 1}, nota ${label}`}
                       aria-pressed={isActive}
                       onClick={() => engine.setMelodyStep(sIdx, isActive ? null : midi)}
                     />
@@ -131,25 +145,25 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
 
       {/* Bass track quick tuner */}
       <div className="sf-bass-strip">
-        <div className="sf-bass-strip-label">Bajo (y₂ / B):</div>
+        <div className="sf-bass-strip-label">{tx('Bajo (y₂ / B):')}</div>
         <div className="sf-bass-pills">
           {score.bassSpans.map((sp, i) => (
             <div key={`b-${sp.startStep}-${i}`} className="sf-bass-pill">
               <button
                 type="button"
                 className="sf-bass-nudge"
-                title="Bajar 1 semitono"
+                title={tx('Bajar 1 semitono')}
                 onClick={() => engine.shiftBassSpanMidi(i, -1)}
               >
                 −
               </button>
               <span className="sf-bass-note">
-                {formatMidiNoteName(sp.midi)} <small>(p{sp.startStep + 1}–{sp.endStep})</small>
+                {formatMidiNoteName(sp.midi)} <small>({isEn ? 's' : 'p'}{sp.startStep + 1}–{sp.endStep})</small>
               </span>
               <button
                 type="button"
                 className="sf-bass-nudge"
-                title="Subir 1 semitono"
+                title={tx('Subir 1 semitono')}
                 onClick={() => engine.shiftBassSpanMidi(i, 1)}
               >
                 +

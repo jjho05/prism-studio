@@ -61,7 +61,7 @@ export function renderOriginalOrCompareFrame(params: {
       canvasBg: stageBg,
       leftTitle: 'ORIGINAL',
       rightTitle: 'MACROMURAL 3D',
-      caption: `${houseCount.toLocaleString('en-US')} casas · Escala ${Math.round(config.muralScale * 100)}% · Borde suave ${Math.round(config.edgeFeather * 100)}%`,
+      caption: `${houseCount.toLocaleString('en-US')} houses · Scale ${Math.round(config.muralScale * 100)}% · Soft edge ${Math.round(config.edgeFeather * 100)}%`,
       contentAspect: frameAspect,
       topInset: Math.round(h * 0.045),
       drawLeft: (box) => {
@@ -122,6 +122,6 @@ export function renderOriginalOrCompareFrame(params: {
   ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.84)' : 'rgba(241, 245, 249, 0.86)';
   const capSize = Math.max(12, Math.round(w * 0.022));
   ctx.font = `600 ${capSize}px Inter, sans-serif`;
-  ctx.fillText(`Imagen original · ${ratioTxt}`, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)), w * 0.92);
+  ctx.fillText(`Original image · ${ratioTxt}`, w * 0.5, rect.y + rect.h + Math.max(22, Math.round(h * 0.036)), w * 0.92);
   ctx.restore();
 }

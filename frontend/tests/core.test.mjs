@@ -11,7 +11,7 @@ const esbuildBin = path.join(frontendDir, 'node_modules', '.bin', 'esbuild');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism_tests_'));
 
 async function loadBundledTs(entryRelPath) {
-  const outName = path.basename(entryRelPath).replace(/\.ts$/, '.mjs');
+  const outName = entryRelPath.replace(/[\\/]/g, '_').replace(/\.ts$/, '.mjs');
   const outPath = path.join(tmpDir, outName);
   execFileSync(
     esbuildBin,
@@ -36,6 +36,11 @@ const extraLabsMod = await loadBundledTs('src/studies/extraLabs.ts');
 const sharedPresetsMod = await loadBundledTs('src/shared/lab/sharedPresets.ts');
 const asciiPresetsMod = await loadBundledTs('src/studies/ascii/asciiPresets.ts');
 const effectsCatalogMod = await loadBundledTs('src/studies/ascii/effectsCatalog.ts');
+const fourierI18nMod = await loadBundledTs('src/studies/fourier/i18n.ts');
+const paintstrokeI18nMod = await loadBundledTs('src/studies/paintstroke/i18n.ts');
+const pixelcutI18nMod = await loadBundledTs('src/studies/pixelcut/i18n.ts');
+const muralI18nMod = await loadBundledTs('src/studies/mural/i18n.ts');
+const soundfuncI18nMod = await loadBundledTs('src/studies/soundfunc/i18n.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -419,4 +424,36 @@ test('labI18n covers all 7 declarative labs, presets, dither methods, and 105 AS
   assert.equal(trLabDynamic('GIF animado exportado (312 kB).', 'en'), 'Animated GIF exported (312 kB).');
   assert.equal(trLabDynamic('ejemplo "Gato"', 'en'), 'sample "Cat"');
   assert.equal(trLabDynamic('105 Efectos', 'en'), '105 Effects');
+});
+
+test('Phase 3 custom studio i18n modules cover subject nouns, non-empty maps, and dynamic templates', () => {
+  const { LAB_EN_MAP } = labI18nMod;
+  const requiredSubjects = ['simulación', 'simulación 3D', 'pintura 3D', 'macromural 3D', 'secuencia musical'];
+  for (const s of requiredSubjects) {
+    assert.ok(Object.prototype.hasOwnProperty.call(LAB_EN_MAP, s), `Missing subjectNoun in LAB_EN_MAP: ${s}`);
+  }
+
+  const maps = [
+    ['fourier', fourierI18nMod.FOURIER_EN_MAP],
+    ['paintstroke', paintstrokeI18nMod.PAINTSTROKE_EN_MAP],
+    ['pixelcut', pixelcutI18nMod.PIXELCUT_EN_MAP],
+    ['mural', muralI18nMod.MURAL_EN_MAP],
+    ['soundfunc', soundfuncI18nMod.SOUNDFUNC_EN_MAP],
+  ];
+  for (const [name, map] of maps) {
+    const keys = Object.keys(map);
+    assert.ok(keys.length >= 150, `${name} map unexpectedly small: ${keys.length}`);
+    for (const k of keys) {
+      assert.equal(typeof map[k], 'string', `${name}[${k}] is not a string`);
+      assert.ok(map[k].trim().length > 0, `${name}[${k}] is empty`);
+    }
+  }
+
+  assert.equal(fourierI18nMod.trFourier('Generar simulación', 'en'), 'Generate simulation');
+  assert.equal(muralI18nMod.trMural('Pausa final de revelación', 'en'), 'Final reveal hold');
+  assert.equal(pixelcutI18nMod.trPixelCutDyn('Deshacer (3)', 'en'), 'Undo (3)');
+  assert.equal(paintstrokeI18nMod.trPaintStrokeDyn('Deshacer (2)', 'en'), 'Undo (2)');
+  assert.equal(soundfuncI18nMod.trSoundFuncDyn('Duración barrido (-12 → 12)', 'en'), 'Sweep duration (-12 → 12)');
+  assert.equal(soundfuncI18nMod.trSoundFuncDyn('12.0s · 128 BPM · x ∈ [-12, 12]', 'en'), '12.0s · 128 BPM · x ∈ [-12, 12]');
+  assert.equal(soundfuncI18nMod.trSoundFunc('Pausa final', 'es'), 'Pausa final');
 });

@@ -20,6 +20,7 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'cubo de dados 3D': '3D dice cube',
   'dibujo': 'sketch',
   'simulación fluida': 'fluid simulation',
+  'secuencia musical': 'musical sequence',
 
   // Shared LabWorkspace UI chrome & tooltips
   'Vertical (1080×1920)': 'Vertical (1080×1920)',
