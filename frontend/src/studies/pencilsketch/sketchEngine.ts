@@ -749,40 +749,39 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     detailLevel > 1.28 ? 2 : 3,
     isNatural ? 36 : 30,
     isNatural ? 4 : 5,
-    isNatural ? 1.26 : 1.02,
-    isNatural ? 0.88 : 0.78,
+    isNatural ? 1.52 : 1.24,
+    isNatural ? 0.94 : 0.86,
     maxChains1,
     visitedPrimary,
     0,
   );
 
-  // In natural sketchbook mode, add loose 2H construction flick lines for true human hand-drawn feel
+  // In natural sketchbook mode, interleave loose 2H construction flick lines RIGHT BEFORE each
+  // matching HB contour (never front-loaded as an invisible opening batch or pencil jump!)
   const stage1: SketchStroke[] = [];
-  if (isNatural) {
-    const ghostCap = Math.min(primaryContours.length, 320);
-    for (let i = 0; i < ghostCap; i++) {
-      if (i % 3 !== 0) continue;
-      const src = primaryContours[i];
-      if (src.pts.length < 6) continue;
-      const oxG = (rng() - 0.5) * 0.008;
-      const oyG = (rng() - 0.5) * 0.008;
+  const ghostCap = isNatural ? Math.min(primaryContours.length, 300) : 0;
+  for (let i = 0; i < primaryContours.length; i++) {
+    const src = primaryContours[i];
+    if (isNatural && i < ghostCap && i % 3 === 0 && src.pts.length >= 6) {
+      const oxG = (rng() - 0.5) * 0.006;
+      const oyG = (rng() - 0.5) * 0.006;
       const pts = new Float32Array(src.pts.length);
       for (let k = 0; k < src.pts.length; k += 2) {
-        pts[k] = src.pts[k] + oxG + (rng() - 0.5) * 0.0022;
-        pts[k + 1] = src.pts[k + 1] + oyG + (rng() - 0.5) * 0.0022;
+        pts[k] = src.pts[k] + oxG + (rng() - 0.5) * 0.0018;
+        pts[k + 1] = src.pts[k + 1] + oyG + (rng() - 0.5) * 0.0018;
       }
       stage1.push({
         kind: 6,
         pts,
-        weight: 0.62,
-        alpha: 0.22,
+        weight: 0.90,
+        alpha: 0.38,
         r: src.r,
         g: src.g,
         b: src.b,
       });
     }
+    stage1.push(src);
   }
-  for (let i = 0; i < primaryContours.length; i++) stage1.push(primaryContours[i]);
 
   // --- STAGES 2 & 3: Directional Shading Layers ---
   const stage2: SketchStroke[] = [];

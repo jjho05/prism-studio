@@ -172,7 +172,7 @@ function strokeStyleFor(
   }
   const baseLead = leadOverride ?? pal.leadRgb;
   const baseDeep = deepOverride ?? pal.deepRgb;
-  if (s.kind === 6) return rgbStr(baseLead, s.alpha * 0.72);
+  if (s.kind === 6) return rgbStr(baseLead, Math.min(0.85, s.alpha * 0.85));
   if (s.kind === 3 || s.kind === 4) return rgbStr(baseDeep, s.alpha);
   return rgbStr(baseLead, s.alpha);
 }
@@ -209,8 +209,8 @@ function paintStrokeOnCtx(
       const i1 = seg === segs - 1 ? count - 1 : Math.floor((seg + 1) * step);
       if (i1 <= i0) continue;
       const uMid = (seg + 0.5) / segs;
-      const pressure = 0.38 + 0.78 * Math.sin(uMid * Math.PI);
-      ctx.lineWidth = Math.max(0.55, peakW * pressure);
+      const pressure = 0.58 + 0.62 * Math.sin(uMid * Math.PI);
+      ctx.lineWidth = Math.max(0.85, peakW * pressure);
       ctx.beginPath();
       ctx.moveTo(pts[i0 * 2] * drawW, pts[i0 * 2 + 1] * drawH);
       for (let i = i0 + 1; i <= i1; i++) {
@@ -342,7 +342,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
     let stageCode: 1 | 2 | 3 | 4 = 1;
 
     if (rawP < 0.22) {
-      const u = rawP / 0.22;
+      const u = Math.pow(Math.max(0, rawP / 0.22), 0.76);
       targetCount = Math.round(u * s1);
       toneProgress = 0;
       stageCode = 1;
@@ -446,7 +446,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
           : { ...basePal, isDarkPaper: effectiveDarkPaper, paperHex };
 
       const aspect = plan.gridW / Math.max(1, plan.gridH);
-      const maxTex = isFlat ? Math.max(w, h) : 960;
+      const maxTex = isFlat ? Math.max(w, h) : 1152;
       let texW = maxTex;
       let texH = Math.round(texW / aspect);
       if (texH > maxTex) {
@@ -514,7 +514,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
       // Incremental stroke render: O(delta strokes) per frame!
       const sCtx = strokeCanvas.getContext('2d')!;
-      const baseLineW = Math.max(0.85, Math.min(texW, texH) / 600);
+      const baseLineW = Math.max(1.1, Math.min(texW, texH) / 470);
       if (targetCount > cachedCount) {
         sCtx.save();
         sCtx.lineCap = 'round';
