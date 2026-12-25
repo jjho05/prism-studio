@@ -161,7 +161,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           </select>
           <button
             type="button"
-            className="btn btn-tiktok"
+            className="btn btn-export-primary"
             disabled={noImage}
             title={snapshot.exporting ? 'Clic para cancelar la exportación' : `Exportar ${videoFormat.toUpperCase()}`}
             onClick={() => void engine.startOrAbortVideoExport(videoFormat)}

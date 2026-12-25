@@ -108,6 +108,8 @@ export class SoundFuncStudioEngine {
 
   private feedback = '';
   private feedbackError = false;
+  private feedbackTimerId: number | null = null;
+  private formulaRebuildTimerId: number | null = null;
 
   private displayCanvas: HTMLCanvasElement | null = null;
   private displayW = 1080;
@@ -191,6 +193,16 @@ export class SoundFuncStudioEngine {
   reportNotice(msg: string, isError: boolean): void {
     this.feedback = msg;
     this.feedbackError = isError;
+    if (this.feedbackTimerId !== null) window.clearTimeout(this.feedbackTimerId);
+    if (msg && !isError) {
+      this.feedbackTimerId = window.setTimeout(() => {
+        this.feedbackTimerId = null;
+        if (this.feedback === msg && !this.feedbackError) {
+          this.feedback = '';
+          this.emit();
+        }
+      }, 4200);
+    }
     this.emit();
   }
 
@@ -229,6 +241,10 @@ export class SoundFuncStudioEngine {
   }
 
   private rebuildFormulaAudioBuffer(): void {
+    if (this.formulaRebuildTimerId !== null) {
+      window.clearTimeout(this.formulaRebuildTimerId);
+      this.formulaRebuildTimerId = null;
+    }
     if (!this.model || this.model.kind !== 'formula') {
       this.formulaAudioBuffer = null;
       return;
@@ -245,6 +261,16 @@ export class SoundFuncStudioEngine {
     } catch {
       this.formulaAudioBuffer = null;
     }
+  }
+
+  private scheduleFormulaAudioRebuild(): void {
+    this.formulaAudioBuffer = null;
+    if (this.formulaRebuildTimerId !== null) window.clearTimeout(this.formulaRebuildTimerId);
+    this.formulaRebuildTimerId = window.setTimeout(() => {
+      this.formulaRebuildTimerId = null;
+      this.rebuildFormulaAudioBuffer();
+      if (this.playing) this.syncStreamAudioAtCurrentTime();
+    }, 120);
   }
 
   updateConfig(patch: Partial<SoundFuncConfig>): void {
@@ -284,8 +310,7 @@ export class SoundFuncStudioEngine {
         this.model = compiled.model;
         this.score = compiled.model.score;
         this.currentTime = Math.min(this.currentTime, this.model.getDurationSec());
-        this.rebuildFormulaAudioBuffer();
-        if (this.playing) this.syncStreamAudioAtCurrentTime();
+        this.scheduleFormulaAudioRebuild();
       }
     }
 
@@ -295,8 +320,7 @@ export class SoundFuncStudioEngine {
         (patch.soundVol !== undefined && patch.soundVol !== prev.soundVol) ||
         (patch.playbackSpeed !== undefined && patch.playbackSpeed !== prev.playbackSpeed))
     ) {
-      this.rebuildFormulaAudioBuffer();
-      if (this.playing) this.syncStreamAudioAtCurrentTime();
+      this.scheduleFormulaAudioRebuild();
     } else if (patch.playbackSpeed !== undefined && this.playing) {
       this.syncStreamAudioAtCurrentTime();
     }

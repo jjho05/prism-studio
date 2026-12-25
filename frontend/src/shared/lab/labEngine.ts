@@ -857,7 +857,6 @@ export class GenerativeLabEngine {
     }
 
     if (this.activeViewTab === 'preview') {
-      const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
       const dur = Math.max(0.2, this.duration || this.computeScaledDuration());
       if (this.compareOriginal && this.compareSourcePreview) {
         const aspectRatio = w / Math.max(1, h);
@@ -902,8 +901,6 @@ export class GenerativeLabEngine {
           this.drawSceneWithOverlay(canvas, dur, true);
         }
       }
-      // Subtle unused-var guard for holdScaled
-      void holdScaled;
       return;
     }
 

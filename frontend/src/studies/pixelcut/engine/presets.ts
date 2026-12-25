@@ -1,31 +1,5 @@
 import type { PresetItem } from '../types/pixelcut';
 
-function createSvgCanvas(svgMarkup: string, size = 512): Promise<HTMLCanvasElement> {
-  return new Promise((resolve) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      resolve(canvas);
-      return;
-    }
-    const img = new Image();
-    const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    img.onload = () => {
-      ctx.drawImage(img, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(canvas);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(canvas);
-    };
-    img.src = url;
-  });
-}
-
 // Synchronous rich vector-style canvas painters for instant zero-async startup
 function paintFox(): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -215,5 +189,3 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   { id: 'panda', label: 'Oso Panda', topText: 'CAN YOU GUESS\nTHE ANIMAL?', renderToCanvas: paintPanda },
   { id: 'wolf', label: 'Lobo Ártico', topText: 'CAN YOU GUESS\nTHE ANIMAL?', renderToCanvas: paintWolf },
 ];
-
-export { createSvgCanvas };

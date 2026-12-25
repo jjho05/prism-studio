@@ -273,6 +273,7 @@ function scheduleCompletionChime(
 
 export class LiveFourierAudioController {
   private ctx: AudioContext | null = null;
+  private streamDest: MediaStreamAudioDestinationNode | null = null;
   private droneNodes: {
     master: GainNode;
     filter: BiquadFilterNode;
@@ -306,6 +307,14 @@ export class LiveFourierAudioController {
       const master = this.ctx.createGain();
       master.gain.value = 0.0;
       master.connect(this.ctx.destination);
+      if (typeof this.ctx.createMediaStreamDestination === 'function') {
+        try {
+          this.streamDest = this.ctx.createMediaStreamDestination();
+          master.connect(this.streamDest);
+        } catch {
+          this.streamDest = null;
+        }
+      }
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
@@ -338,6 +347,13 @@ export class LiveFourierAudioController {
     return this.ctx;
   }
 
+  getStreamTrack(): MediaStreamTrack | null {
+    const ctx = this.ensureReady();
+    if (!ctx || !this.streamDest) return null;
+    const tracks = this.streamDest.stream.getAudioTracks();
+    return tracks[0] ?? null;
+  }
+
   silence(): void {
     if (!this.ctx || !this.droneNodes) return;
     const now = this.ctx.currentTime;
@@ -346,6 +362,9 @@ export class LiveFourierAudioController {
     if (performance.now() >= this.previewActiveUntilMs) {
       this.droneNodes.master.gain.cancelScheduledValues(now);
       this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
     }
   }
 
@@ -353,6 +372,7 @@ export class LiveFourierAudioController {
     const nodes = this.droneNodes;
     const ctx = this.ctx;
     this.droneNodes = null;
+    this.streamDest = null;
     this.ctx = null;
     if (nodes) {
       for (const osc of [nodes.oscA, nodes.oscB]) {

@@ -28,6 +28,18 @@ interface FloorSpec {
   splitterHex: string;
 }
 
+export function clampDominoTiltToFrontNeighbor(
+  curTilt: number,
+  frontTilt: number,
+  dist: number,
+  thickness: number,
+  height: number,
+): number {
+  const ratio = Math.max(0, Math.min(1, (dist * Math.cos(frontTilt) - thickness) / height));
+  const maxTilt = frontTilt + Math.asin(ratio);
+  return curTilt > maxTilt ? maxTilt : curTilt;
+}
+
 const FLOOR_SPECS: Record<DominoFloor, FloorSpec> = {
   // Rich warm maple gymnasium floor with deep graphite dominoes for crisp 3D contrast
   wood_gym: {
@@ -1145,11 +1157,13 @@ function createDominoMosaicRenderer(): LabRendererHandle {
               const curIdx = ch.indices[k];
               const nextIdx = ch.indices[k + 1];
               const phi = tiltScratch[nextIdx];
-              const ratio = Math.max(0, Math.min(1, (ch.dists[k] * Math.cos(phi) - ch.t) / ch.h));
-              const maxTilt = phi + Math.asin(ratio);
-              if (tiltScratch[curIdx] > maxTilt) {
-                tiltScratch[curIdx] = maxTilt;
-              }
+              tiltScratch[curIdx] = clampDominoTiltToFrontNeighbor(
+                tiltScratch[curIdx],
+                phi,
+                ch.dists[k],
+                ch.t,
+                ch.h,
+              );
             }
           }
         }

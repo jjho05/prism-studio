@@ -124,7 +124,7 @@ function createAsciiRenderer(): LabRendererHandle {
   let lastTickBucket = -1;
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 17.6 + holdSec,
+    getBaseDurationSec: (params, holdSec) => Math.max(8, Math.min(60, Number(params.activeDuration ?? 18))) + holdSec,
     getSummaryMeta: (params) => {
       const meta = ASCII_EFFECT_MAP.get(String(params.effect || 'characters'));
       const g = processor.getGridInfo();
@@ -263,6 +263,7 @@ export const ASCII_LAB: LabDefinition = {
     colorMode: 'matrix_green',
     revealMode: 'rain_lock',
     cols: 84,
+    activeDuration: 18,
     strength: 1.0,
     contrast: 1.24,
     saturation: 1.15,
@@ -399,6 +400,15 @@ export const ASCII_LAB: LabDefinition = {
       max: 0.35,
       step: 0.02,
       format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'activeDuration',
+      label: 'Duración animación',
+      min: 8,
+      max: 60,
+      step: 1,
+      unit: 's',
     },
     {
       kind: 'slider',

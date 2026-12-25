@@ -27,6 +27,9 @@ const mathMod = await loadBundledTs('src/studies/soundfunc/engine/mathParser.ts'
 const wasmMod = await loadBundledTs('src/shared/wasm/prismCore.ts');
 const gifMod = await loadBundledTs('src/shared/gifEncoder.ts');
 const asciiExportMod = await loadBundledTs('src/studies/ascii/asciiExport.ts');
+const rubikMod = await loadBundledTs('src/studies/rubikmosaic/rubikMosaicLab.ts');
+const dominoMod = await loadBundledTs('src/studies/dominomosaic/dominoMosaicLab.ts');
+const wavMod = await loadBundledTs('src/studies/soundfunc/engine/wavEncoder.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -230,4 +233,99 @@ test('gifEncoder produces valid GIF89a with NETSCAPE2.0 loop and multi-frame LZW
   assert.equal(bytes[bytes.length - 1], 0x3b);
   assert.ok(Buffer.from(bytes).includes(Buffer.from('NETSCAPE2.0')));
   assert.ok(bytes.length > 1000);
+});
+
+test('Rubik rotateFaces90InPlace is a bijection satisfying S*S^-1=I, S^4=I, and exact dirtyMask', () => {
+  for (const N of [4, 5]) {
+    const makeFaces = () =>
+      Array.from({ length: 6 }, (_, f) => {
+        const arr = new Uint32Array(N * N);
+        for (let i = 0; i < N * N; i++) arr[i] = f * 1000 + i + 1;
+        return arr;
+      });
+    const orig = makeFaces();
+    const cases = [
+      { axis: 0, layerStart: 0, layerEnd: 0, dir: 1, expectedMask: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 3) },
+      { axis: 0, layerStart: 1, layerEnd: 2, dir: -1, expectedMask: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) },
+      { axis: 1, layerStart: N - 1, layerEnd: N - 1, dir: 1, expectedMask: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) },
+      { axis: 2, layerStart: 1, layerEnd: 1, dir: 1, expectedMask: (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) },
+      { axis: 2, layerStart: N - 1, layerEnd: N - 1, dir: -1, expectedMask: (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 0) },
+    ];
+    for (const c of cases) {
+      const faces = makeFaces();
+      const scratch = Array.from({ length: 6 }, () => new Uint32Array(N * N));
+      const maskFwd = rubikMod.rotateFaces90InPlace(faces, scratch, N, c);
+      assert.equal(maskFwd, c.expectedMask);
+
+      // S * S^-1 = I
+      const maskInv = rubikMod.rotateFaces90InPlace(faces, scratch, N, c, c.dir === 1 ? -1 : 1);
+      assert.equal(maskInv, c.expectedMask);
+      for (let f = 0; f < 6; f++) assert.deepEqual(Array.from(faces[f]), Array.from(orig[f]));
+
+      // S^4 = I
+      for (let r = 0; r < 4; r++) rubikMod.rotateFaces90InPlace(faces, scratch, N, c);
+      for (let f = 0; f < 6; f++) assert.deepEqual(Array.from(faces[f]), Array.from(orig[f]));
+    }
+  }
+});
+
+test('Domino rigid-body contact clamp prevents interpenetration on starter chains', () => {
+  const h = 1.0;
+  const t = 0.125;
+  const d = 0.5;
+  // Neighbor upright (phi = 0): max tilt obeys H * sin(theta) + T <= d
+  const theta0 = dominoMod.clampDominoTiltToFrontNeighbor(1.2, 0, d, t, h);
+  assert.ok(h * Math.sin(theta0) + t <= d + 1e-9);
+  assert.ok(theta0 < 0.4 && theta0 > 0.35);
+
+  // Neighbor already leaning (phi = 0.5): clamped tilt never exceeds phi + asin((d cos phi - t)/H)
+  const phi = 0.5;
+  const theta1 = dominoMod.clampDominoTiltToFrontNeighbor(1.4, phi, d, t, h);
+  assert.ok(h * Math.sin(theta1 - phi) + t <= d * Math.cos(phi) + 1e-9);
+  // Smaller tilt stays untouched
+  assert.equal(dominoMod.clampDominoTiltToFrontNeighbor(0.2, phi, d, t, h), 0.2);
+});
+
+test('wavEncoder emits valid 16-bit PCM RIFF/WAVE header and clamps samples', async () => {
+  const fakeBuf = {
+    numberOfChannels: 2,
+    sampleRate: 48000,
+    length: 4,
+    getChannelData: (ch) => (ch === 0 ? new Float32Array([-2, -0.5, 0.5, 2]) : new Float32Array([0, 0.25, -0.25, 1])),
+  };
+  const blob = wavMod.encodeAudioBufferToWavBlob(fakeBuf);
+  const ab = await blob.arrayBuffer();
+  const bytes = new Uint8Array(ab);
+  const dv = new DataView(ab);
+  assert.equal(bytes.length, 44 + 4 * 2 * 2);
+  assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), 'RIFF');
+  assert.equal(String.fromCharCode(...bytes.subarray(8, 12)), 'WAVE');
+  assert.equal(String.fromCharCode(...bytes.subarray(12, 16)), 'fmt ');
+  assert.equal(dv.getUint16(20, true), 1); // PCM
+  assert.equal(dv.getUint16(22, true), 2); // stereo
+  assert.equal(dv.getUint32(24, true), 48000);
+  assert.equal(dv.getUint16(34, true), 16); // 16-bit
+  assert.equal(dv.getInt16(44, true), -32768); // clamped -2 -> -1
+  assert.equal(dv.getInt16(44 + 12, true), 32767); // clamped +2 -> +1
+});
+
+test('iniciar.py validate_youtube_url blocks SSRF/redirects and allows valid YouTube URLs', () => {
+  const repoRoot = path.resolve(frontendDir, '..');
+  const script = [
+    'import sys',
+    `sys.path.insert(0, ${JSON.stringify(repoRoot)})`,
+    'import iniciar',
+    'ok = ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "https://m.youtube.com/watch?v=abc"]',
+    'for u in ok: assert iniciar.validate_youtube_url(u) == u',
+    'bad = ["http://www.youtube.com/watch?v=1", "https://127.0.0.1/watch?v=1", "https://evil-youtube.com/watch?v=1", "https://user@youtube.com/watch?v=1", "https://www.youtube.com:8443/watch?v=1", "https://www.youtube.com/redirect?q=https://evil.com", "javascript:alert(1)", "https://www.youtube.com\\\\@evil.com"]',
+    'for u in bad:',
+    '    try:',
+    '        iniciar.validate_youtube_url(u)',
+    '        raise AssertionError(f"should reject {u}")',
+    '    except ValueError:',
+    '        pass',
+    'print("OK")',
+  ].join('\n');
+  const out = execFileSync('python3', ['-c', script], { encoding: 'utf8' }).trim();
+  assert.equal(out, 'OK');
 });

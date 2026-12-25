@@ -341,10 +341,17 @@ function rootToAppHtmlPlugin(): Plugin {
         }
 
         if (req.url === '/' || req.url?.startsWith('/?')) {
-          req.url = req.url.replace('/', '/app.html');
+          req.url = '/app.html' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
         }
         next();
       });
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        if (!ctx.server) return html;
+        return html.replace('</head>', '  <meta name="prism-yt-api" content="1" />\n  </head>');
+      },
     },
   };
 }

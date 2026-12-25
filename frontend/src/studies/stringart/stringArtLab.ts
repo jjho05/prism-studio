@@ -101,7 +101,7 @@ function createStringArtRenderer(): LabRendererHandle {
   };
 
   return {
-    getBaseDurationSec: (_params, holdSec) => 28.5 + holdSec,
+    getBaseDurationSec: (params, holdSec) => Math.max(10, Math.min(90, Number(params.activeDuration ?? 28.5))) + holdSec,
     getSummaryMeta: (params) => {
       const n = plan?.chords.length ?? Number(params.lineCount || 2600);
       return `${params.nailCount} clavos · ${n} cuerdas`;
@@ -305,6 +305,7 @@ export const STRING_ART_LAB: LabDefinition = {
     solverMode: 'avg',
     nailCount: 280,
     lineCount: 4800,
+    activeDuration: 28,
     contrast: 1.25,
     threadOpacity: 0.22,
   },
@@ -372,6 +373,15 @@ export const STRING_ART_LAB: LabDefinition = {
       max: 0.40,
       step: 0.02,
       format: (v) => `${Math.round(v * 100)}%`,
+    },
+    {
+      kind: 'slider',
+      key: 'activeDuration',
+      label: 'Duración animación',
+      min: 10,
+      max: 90,
+      step: 1,
+      unit: 's',
     },
   ],
   createRenderer: createStringArtRenderer,

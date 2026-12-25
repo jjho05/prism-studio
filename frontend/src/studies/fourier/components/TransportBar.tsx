@@ -36,13 +36,21 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const progressLabelRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
-    return engine.subscribeProgress((prog) => {
+    const fmt = (sec: number) => {
+      const safe = Math.max(0, sec);
+      const m = Math.floor(safe / 60);
+      const s = safe - m * 60;
+      return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+    };
+    return engine.subscribeProgress((prog, curSec = 0, totalSec = 0) => {
       if (scrubRef.current) {
         scrubRef.current.value = String(Math.round(prog * SCRUB_MAX));
         scrubRef.current.style.setProperty('--range-pct', `${(prog * 100).toFixed(1)}%`);
       }
       if (progressLabelRef.current) {
-        progressLabelRef.current.textContent = `${Math.round(prog * 100)}%`;
+        const pct = Math.round(prog * 100);
+        progressLabelRef.current.textContent =
+          totalSec > 0 ? `${pct}% · ${fmt(curSec)}/${fmt(totalSec)}` : `${pct}%`;
       }
     });
   }, [engine]);
@@ -217,7 +225,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <button
           id="btnExportVideo"
           type="button"
-          className="btn btn-tiktok"
+          className="btn btn-export-primary"
           disabled={disabledExportVideo}
           title={snapshot.isRecording ? 'Clic para cancelar la exportación actual' : `Exportar ${videoFormat.toUpperCase()}`}
           onClick={onExportVideo}

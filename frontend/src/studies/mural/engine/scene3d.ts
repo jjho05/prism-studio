@@ -815,13 +815,10 @@ export class MuralScene3D {
             vec2 scNdc = scClip.xy / max(0.0001, scClip.w);
             vec2 safeHalf = max(vec2(0.001), uMuralHalfExtents);
             vec2 muralUv = (scNdc - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
-            float inBounds = mix(
+            float inBounds =
               step(0.0, muralUv.x) * step(muralUv.x, 1.0) *
               step(0.0, muralUv.y) * step(muralUv.y, 1.0) *
-              step(0.0, scClip.w),
-              step(0.0, scClip.w),
-              uFullHillMode
-            );
+              step(0.0, scClip.w);
             vec4 projTex = texture2D(uMuralTex, clamp(muralUv, 0.0, 1.0));
 
             float paintAmt = smoothstep(vPaintOrder - 0.055, vPaintOrder + 0.065, uPaintProgress) * smoothstep(0.0, 0.035, uPaintProgress);
@@ -1373,6 +1370,24 @@ export class MuralScene3D {
   public screenToMuralUv(normX: number, normY: number): { u: number; v: number } | null {
     const ndcX = normX * 2 - 1;
     const ndcY = -(normY * 2 - 1);
+    const cx = this.houseUniforms.uMuralCenterNdc.value.x;
+    const cy = this.houseUniforms.uMuralCenterNdc.value.y;
+    const hx = this.houseUniforms.uMuralHalfExtents.value.x;
+    const hy = this.houseUniforms.uMuralHalfExtents.value.y;
+    if (hx <= 0.001 || hy <= 0.001) return null;
+
+    // Project cursor ray against the 3D terrain hillside so picking stays accurate at any orbit/zoom
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hits = raycaster.intersectObject(this.terrainMesh, false);
+    if (hits.length > 0) {
+      const sweetPt = hits[0].point.clone().applyMatrix4(this.houseUniforms.uSweetViewProj.value);
+      const u = (sweetPt.x - cx) / (hx * 2) + 0.5;
+      const v = 1 - ((sweetPt.y - cy) / (hy * 2) + 0.5);
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return { u, v };
+      return null;
+    }
+
     const liveDist = this.camera.position.distanceTo(LOOK_TARGET);
     const sweetDist = SWEET_CAM_POS.distanceTo(LOOK_TARGET);
     const halfLiveSpanY = liveDist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
@@ -1381,11 +1396,6 @@ export class MuralScene3D {
     const scaleX = scaleY * this.camera.aspect;
     const sweetNdcX = ndcX * scaleX;
     const sweetNdcY = ndcY * scaleY;
-    const cx = this.houseUniforms.uMuralCenterNdc.value.x;
-    const cy = this.houseUniforms.uMuralCenterNdc.value.y;
-    const hx = this.houseUniforms.uMuralHalfExtents.value.x;
-    const hy = this.houseUniforms.uMuralHalfExtents.value.y;
-    if (hx <= 0.001 || hy <= 0.001) return null;
     const u = (sweetNdcX - cx) / (hx * 2) + 0.5;
     const vFromBottom = (sweetNdcY - cy) / (hy * 2) + 0.5;
     const v = 1 - vFromBottom;

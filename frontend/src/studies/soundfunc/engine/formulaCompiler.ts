@@ -483,8 +483,7 @@ export function compileFreeFormulaModel(params: {
   const magnitudes: number[] = [];
   for (let i = 0; i <= 240; i++) {
     const x = -halfSpanX + (i / 240) * totalBeats;
-    const v1 = program.evalMain(x);
-    const v2 = program.evalSecondary(x);
+    const { y: v1, y2: v2 } = program.evalPair(x);
     if (v1 !== null && Math.abs(v1) < 35) magnitudes.push(Math.abs(v1));
     if (v2 !== null && Math.abs(v2) < 35) magnitudes.push(Math.abs(v2));
   }
@@ -507,8 +506,7 @@ export function compileFreeFormulaModel(params: {
 
   const evalStateAt = (x: number): FormulaEvalState => {
     const trace: EvalTraceContext = { activeSpans: new Set<number>() };
-    const yVal = program.evalMain(x, trace);
-    const y2Val = program.evalSecondary(x, trace);
+    const { y: yVal, y2: y2Val } = program.evalPair(x, trace);
     const stepPos = 2 * (x + halfSpanX);
     const stepIndex = Math.max(0, Math.min(31, Math.floor(stepPos)));
     return {

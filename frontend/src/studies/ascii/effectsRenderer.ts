@@ -403,19 +403,19 @@ export class AsciiEffectProcessor {
         ? ASCII_RETRO_PALETTES.find((rp) => rp.id === p.retroPalette)?.colors ?? null
         : null;
 
+    const mapRetro = (rr: number, gg: number, bb: number): [number, number, number] => {
+      if (activeRetro && activeRetro.length >= 2) {
+        const pi = pickClosestRgbIndex(rr, gg, bb, activeRetro);
+        return [activeRetro[pi][0], activeRetro[pi][1], activeRetro[pi][2]];
+      }
+      return [rr, gg, bb];
+    };
+
     const sampleCell = (c: number, r: number): { r: number; g: number; b: number; l: number } => {
       const sx = Math.min(this.srcW - 1, Math.max(0, Math.floor(((c + 0.5) / cols) * this.srcW)));
       const sy = Math.min(this.srcH - 1, Math.max(0, Math.floor(((r + 0.5) / rows) * this.srcH)));
       const o = (sy * this.srcW + sx) * 4;
-      let rr = tonedPixels[o];
-      let gg = tonedPixels[o + 1];
-      let bb = tonedPixels[o + 2];
-      if (activeRetro && activeRetro.length >= 2) {
-        const pi = pickClosestRgbIndex(rr, gg, bb, activeRetro);
-        rr = activeRetro[pi][0];
-        gg = activeRetro[pi][1];
-        bb = activeRetro[pi][2];
-      }
+      const [rr, gg, bb] = mapRetro(tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]);
       return { r: rr, g: gg, b: bb, l: luma(rr, gg, bb) / 255 };
     };
 
@@ -597,9 +597,7 @@ export class AsciiEffectProcessor {
           const sx = Math.min(this.srcW - 1, Math.floor(((c + 0.5) / sCols) * this.srcW));
           const sy = Math.min(this.srcH - 1, Math.floor(((r + 0.5) / sRows) * this.srcH));
           const o = (sy * this.srcW + sx) * 4;
-          const rr = tonedPixels[o];
-          const gg = tonedPixels[o + 1];
-          const bb = tonedPixels[o + 2];
+          const [rr, gg, bb] = mapRetro(tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]);
           const x = c * sw;
           const y = r * sh;
           ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
@@ -643,9 +641,7 @@ export class AsciiEffectProcessor {
           const sx = Math.min(this.srcW - 1, Math.floor(((c + 0.5) / vCols) * this.srcW));
           const sy = Math.min(this.srcH - 1, Math.floor(((r + 0.5) / vRows) * this.srcH));
           const o = (sy * this.srcW + sx) * 4;
-          const rr = tonedPixels[o];
-          const gg = tonedPixels[o + 1];
-          const bb = tonedPixels[o + 2];
+          const [rr, gg, bb] = mapRetro(tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]);
           const lum = tonedLum[sy * this.srcW + sx];
           const lift = lum * ch * (eff === 'iso_extrude' ? 1.35 : 0.72) * strength;
           const x = c * cw;
@@ -687,9 +683,7 @@ export class AsciiEffectProcessor {
           const sx = Math.min(this.srcW - 1, Math.max(0, Math.floor((cx / w) * this.srcW)));
           const sy = Math.min(this.srcH - 1, Math.max(0, Math.floor((cy / h) * this.srcH)));
           const o = (sy * this.srcW + sx) * 4;
-          const rr = tonedPixels[o];
-          const gg = tonedPixels[o + 1];
-          const bb = tonedPixels[o + 2];
+          const [rr, gg, bb] = mapRetro(tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]);
           const lum = tonedLum[sy * this.srcW + sx];
           drawHex(cx, cy, eff === 'honeycomb_screen' ? Math.max(1, rad * (0.28 + lum * 0.72)) : rad * 0.96);
           ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
@@ -746,8 +740,26 @@ export class AsciiEffectProcessor {
         const ca = Math.cos(sc.angle);
         const sa = Math.sin(sc.angle);
         ctx.fillStyle = sc.color;
-        for (let gy = -h; gy < h * 1.5; gy += step) {
-          for (let gx = -w; gx < w * 1.5; gx += step) {
+        // Tight bounding box in rotated screen space around canvas corners
+        const corners: Array<[number, number]> = [
+          [-w * 0.5, -h * 0.5],
+          [w * 0.5, -h * 0.5],
+          [w * 0.5, h * 0.5],
+          [-w * 0.5, h * 0.5],
+        ];
+        let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
+        for (const [cx, cy] of corners) {
+          const rx = cx * ca + cy * sa;
+          const ry = -cx * sa + cy * ca;
+          if (rx < minGx) minGx = rx;
+          if (rx > maxGx) maxGx = rx;
+          if (ry < minGy) minGy = ry;
+          if (ry > maxGy) maxGy = ry;
+        }
+        const gxStart = Math.floor((minGx - step) / step) * step;
+        const gyStart = Math.floor((minGy - step) / step) * step;
+        for (let gy = gyStart; gy <= maxGy + step; gy += step) {
+          for (let gx = gxStart; gx <= maxGx + step; gx += step) {
             const px = gx * ca - gy * sa + w * 0.5;
             const py = gx * sa + gy * ca + h * 0.5;
             if (px < -step || px > w + step || py < -step || py > h + step) continue;
@@ -1239,7 +1251,16 @@ export class AsciiEffectProcessor {
       const pal: Array<[number, number, number]> =
         retro && retro.length >= 2
           ? retro.map((c) => [c[0], c[1], c[2]])
-          : p.colorMode === 'true_color'
+          : p.bgOverrideHex && /^#[0-9a-f]{6}$/i.test(p.bgOverrideHex)
+            ? [
+                [
+                  parseInt(p.bgOverrideHex.slice(1, 3), 16),
+                  parseInt(p.bgOverrideHex.slice(3, 5), 16),
+                  parseInt(p.bgOverrideHex.slice(5, 7), 16),
+                ],
+                [236, 240, 246],
+              ]
+            : p.colorMode === 'true_color'
         ? [
             [14, 18, 28],
             [236, 240, 246],
@@ -1311,15 +1332,48 @@ export class AsciiEffectProcessor {
         const o = (sy * w + sx) * 4;
         seeds.push([sx, sy, tonedPixels[o], tonedPixels[o + 1], tonedPixels[o + 2]]);
       }
+      // Spatial bucket grid reduces exact Voronoi lookup from O(cells) to ~O(1) per pixel
+      const gCols = Math.max(4, Math.round(Math.sqrt(cells * (w / Math.max(1, h)))));
+      const gRows = Math.max(4, Math.round(cells / gCols));
+      const buckets: number[][] = Array.from({ length: gCols * gRows }, () => []);
+      for (let k = 0; k < seeds.length; k++) {
+        const bx = Math.min(gCols - 1, Math.floor((seeds[k][0] / w) * gCols));
+        const by = Math.min(gRows - 1, Math.floor((seeds[k][1] / h) * gRows));
+        buckets[by * gCols + bx].push(k);
+      }
       for (let y = 0; y < h; y++) {
+        const by = Math.min(gRows - 1, Math.floor((y / h) * gRows));
         for (let x = 0; x < w; x++) {
+          const bx = Math.min(gCols - 1, Math.floor((x / w) * gCols));
           let d1 = 1e9, d2 = 1e9, b = 0;
-          for (let k = 0; k < seeds.length; k++) {
-            const dx = x - seeds[k][0];
-            const dy = y - seeds[k][1];
-            const d = dx * dx + dy * dy;
-            if (d < d1) { d2 = d1; d1 = d; b = k; }
-            else if (d < d2) d2 = d;
+          const searchR = 2;
+          let found = 0;
+          for (let oy = -searchR; oy <= searchR; oy++) {
+            const cy = by + oy;
+            if (cy < 0 || cy >= gRows) continue;
+            for (let ox = -searchR; ox <= searchR; ox++) {
+              const cx = bx + ox;
+              if (cx < 0 || cx >= gCols) continue;
+              const list = buckets[cy * gCols + cx];
+              for (let m = 0; m < list.length; m++) {
+                const k = list[m];
+                const dx = x - seeds[k][0];
+                const dy = y - seeds[k][1];
+                const d = dx * dx + dy * dy;
+                found++;
+                if (d < d1) { d2 = d1; d1 = d; b = k; }
+                else if (d < d2) d2 = d;
+              }
+            }
+          }
+          if (found < 2) {
+            for (let k = 0; k < seeds.length; k++) {
+              const dx = x - seeds[k][0];
+              const dy = y - seeds[k][1];
+              const d = dx * dx + dy * dy;
+              if (d < d1) { d2 = d1; d1 = d; b = k; }
+              else if (d < d2) d2 = d;
+            }
           }
           const o = (y * w + x) * 4;
           const edge = Math.sqrt(d2) - Math.sqrt(d1);
@@ -1385,6 +1439,36 @@ export class AsciiEffectProcessor {
       eff === 'tilt_shift' || eff === 'radial_blur' || eff === 'oil_paint' || eff === 'watercolor'
     ) {
       const rMax = Math.max(2, Math.min(9, Math.round(4 * strength)));
+      if (eff === 'gaussian_blur') {
+        // Separable 2-pass box blur (O(r) instead of O(r^2))
+        const tmp = new Float32Array(w * h * 3);
+        const span = rMax * 2 + 1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let sr = 0, sg = 0, sb = 0;
+            for (let kx = -rMax; kx <= rMax; kx++) {
+              const ix = x + kx < 0 ? 0 : x + kx >= w ? w - 1 : x + kx;
+              const io = (y * w + ix) * 4;
+              sr += tonedPixels[io]; sg += tonedPixels[io + 1]; sb += tonedPixels[io + 2];
+            }
+            const to = (y * w + x) * 3;
+            tmp[to] = sr / span; tmp[to + 1] = sg / span; tmp[to + 2] = sb / span;
+          }
+        }
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let sr = 0, sg = 0, sb = 0;
+            for (let ky = -rMax; ky <= rMax; ky++) {
+              const iy = y + ky < 0 ? 0 : y + ky >= h ? h - 1 : y + ky;
+              const to = (iy * w + x) * 3;
+              sr += tmp[to]; sg += tmp[to + 1]; sb += tmp[to + 2];
+            }
+            const o = (y * w + x) * 4;
+            out[o] = sr / span; out[o + 1] = sg / span; out[o + 2] = sb / span; out[o + 3] = 255;
+          }
+        }
+        return;
+      }
       const cx = w * 0.5;
       const cy = h * 0.5;
       for (let y = 0; y < h; y++) {

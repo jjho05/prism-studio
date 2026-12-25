@@ -132,7 +132,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
-    enabled: true,
+    enabled: !pendingAction,
     onFile: onDropFile,
     onUrl: onDropUrl,
     ignoreUrlInputId: 'txtImageUrl',

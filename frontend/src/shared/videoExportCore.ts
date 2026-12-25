@@ -459,7 +459,6 @@ export async function exportEncodedVideoPipeline(params: {
   shouldAbort?: () => boolean;
   onProgress: (pct: number, msg: string) => void;
   bitrate?: number;
-  preferHighFpsForWebCodecs?: boolean;
 }): Promise<{ blob: Blob; filename: string; actualFormat: SharedVideoFormat }> {
   const {
     width,

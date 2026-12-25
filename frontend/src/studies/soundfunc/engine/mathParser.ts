@@ -31,6 +31,7 @@ export interface CompiledMathProgram {
   hasY2: boolean;
   evalMain: (x: number, trace?: EvalTraceContext) => number | null;
   evalSecondary: (x: number, trace?: EvalTraceContext) => number | null;
+  evalPair: (x: number, trace?: EvalTraceContext) => { y: number | null; y2: number | null };
   error: string | null;
 }
 
@@ -503,6 +504,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
       hasY2: false,
       evalMain: () => null,
       evalSecondary: () => null,
+      evalPair: () => ({ y: null, y2: null }),
       error: 'Escribe al menos una ecuación (ej. y = tan(x^3/20)).',
     };
   }
@@ -599,6 +601,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
       hasY2: false,
       evalMain: () => null,
       evalSecondary: () => null,
+      evalPair: () => ({ y: null, y2: null }),
       error: err instanceof Error ? err.message : 'Error de sintaxis en la fórmula.',
     };
   }
@@ -739,6 +742,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
     hasY2: Boolean(y2Stmt),
     evalMain: (x, trace) => evalAllAtX(x, trace).y,
     evalSecondary: (x, trace) => evalAllAtX(x, trace).y2,
+    evalPair: evalAllAtX,
     error: null,
   };
 }

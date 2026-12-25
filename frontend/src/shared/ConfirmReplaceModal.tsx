@@ -182,7 +182,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
 
           <button
             type="button"
-            className="btn btn-tiktok confirm-video-btn"
+            className="btn btn-export-primary confirm-video-btn"
             disabled={isBusy}
             onClick={onExportVideoInstead}
           >

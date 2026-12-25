@@ -207,9 +207,24 @@ export class PaintStrokeStudioEngine {
     }
   }
 
+  private noticeTimerId: number | null = null;
+
   public reportNotice(msg: string, isError = false): void {
+    if (this.noticeTimerId !== null) {
+      window.clearTimeout(this.noticeTimerId);
+      this.noticeTimerId = null;
+    }
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
+    if (msg && !isError && !msg.startsWith('Cargando')) {
+      this.noticeTimerId = window.setTimeout(() => {
+        this.noticeTimerId = null;
+        if (this.urlFeedback === msg && !this.urlFeedbackError) {
+          this.urlFeedback = '';
+          this.emit();
+        }
+      }, 3600);
+    }
     this.emit();
   }
 
@@ -997,8 +1012,7 @@ export class PaintStrokeStudioEngine {
       const off = document.createElement('canvas');
       off.width = box.width;
       off.height = box.height;
-      const offCtx = off.getContext('2d', { willReadFrequently: true });
-      if (!offCtx) throw new Error('Contexto 2D no disponible para GIF.');
+      if (!off.getContext('2d', { willReadFrequently: true })) throw new Error('Contexto 2D no disponible para GIF.');
       const dur = Math.max(0.8, this.plan.totalDurationSec);
       const gifDurationSec = Math.min(4.8, Math.max(2.6, dur * 0.35));
       const totalFrames = 40;
@@ -1010,12 +1024,7 @@ export class PaintStrokeStudioEngine {
         canvas: off,
         renderFrame: (idx) => {
           const p = totalFrames <= 1 ? 1 : idx / (totalFrames - 1);
-          this.currentTime = p * dur;
-          this.renderCurrentFrame();
-          if (this.displayCanvas) {
-            offCtx.clearRect(0, 0, box.width, box.height);
-            offCtx.drawImage(this.displayCanvas, 0, 0, box.width, box.height);
-          }
+          this.renderSimulationFrameTo(off, p * dur);
         },
         shouldAbort: () => this.abortExportRequested,
         onProgress: (pct, msg) => {
@@ -1386,8 +1395,51 @@ export class PaintStrokeStudioEngine {
         revealProgress: ev.revealProgress,
         milestonePop: ev.milestonePop,
       });
-    } catch {
-      // ignore teardown errors
+    } catch (err) {
+      if (!this.disposed) console.warn('[paintstroke] renderFrame error:', err);
     }
+  }
+
+  private renderSimulationFrameTo(targetCanvas: HTMLCanvasElement, timeSec: number): void {
+    if (!this.scene3d || this.scene3d.isContextLost() || !this.plan || !this.paintRenderer) return;
+    const ev = evaluatePaintTimelineAt(
+      this.plan,
+      timeSec,
+      this.activeCanvasWorldW,
+      this.activeCanvasWorldH,
+    );
+    const paintCanvas = this.paintRenderer.renderAtState(
+      this.plan.strokes,
+      ev.completedCount,
+      ev.activeStroke,
+      ev.strokeDrawProgress,
+    );
+    const texRevision =
+      this.sourceSeq * 1_000_000 +
+      ev.completedCount * 100 +
+      (ev.activeStroke ? Math.round(ev.strokeDrawProgress * 99) : 0);
+    this.scene3d.renderFrame({
+      config: this.config,
+      paintCanvas,
+      canvasWorldW: this.activeCanvasWorldW,
+      canvasWorldH: this.activeCanvasWorldH,
+      revealProgress: ev.revealProgress,
+      phase: ev.phase,
+      brushPose: ev.brushPose,
+      texRevision,
+    });
+    const webglCanvas = this.scene3d.getDomCanvas();
+    if (webglCanvas.width <= 0 || webglCanvas.height <= 0) return;
+    compositePaintSceneWithOverlay({
+      targetCanvas,
+      webglCanvas,
+      config: this.config,
+      currentStrokes: ev.completedCount + (ev.activeStroke ? 1 : 0),
+      stageName: ev.currentStageName,
+      detailPct: ev.detailPct,
+      phase: ev.phase,
+      revealProgress: ev.revealProgress,
+      milestonePop: ev.milestonePop,
+    });
   }
 }

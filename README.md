@@ -406,6 +406,15 @@ $$
 
 **Opciones reales**: escenarios `garden_table`, `studio_clean`, `wood_studio`, `dark_marble`, `pastel_minimal`; materiales `clay_matte`, `soap_glossy`, `marble_stone`, `cake_velvet`; proporción del bloque `auto`, `1:1`, `3:4`, `4:5`, `4:3`, `16:9`; relleno `solid`, `gradient`, `blur`.
 
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Bloque 3D WebGL"]
+  B --> C["Rondas ortogonales X / Z"]
+  C --> D["Cuchillo Hermite + S1"]
+  D --> E["Audio DSP ASMR en 34%"]
+  E --> F["16,384 px / 254 cortes"]
+```
+
 ---
 
 ### 03 · PaintStroke 3D
@@ -477,6 +486,14 @@ d_{\text{best}}^2 \le \left(\frac{r - 1}{24}\right)^2 \quad \Longrightarrow \qua
 $$
 
 **Parámetros reales**: estilos `oil_impasto`, `watercolor`, `acrylic_bold`, `charcoal_sketch`; orden `layers`, `progressive`, `sweep`, `palette` (5 cubetas tonales en `L_601/255` con cortes `0.22, 0.44, 0.66, 0.84`); detalle `fast`, `medium` *(recomendado)*, `high`, `ultra`; escenarios `art_studio`, `warm_atelier`, `clean_gallery`, `dark_studio`; audio `canvas_brush`, `watercolor_soft`, `impasto_palette`, `charcoal_dry`.
+
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Tensor estructural (WASM)"]
+  B --> C["Residual multiescala"]
+  C --> D["Mulberry32 + grilla NN 24x24"]
+  D --> E["Caballete 3D + pincel animado"]
+```
 
 ---
 
@@ -555,6 +572,14 @@ $$
 - **Compilador / Parser AST (`mathParser.ts`)**: parser de **descenso recursivo** puro que construye un árbol sintáctico abstracto sin `eval` ni `new Function`, con tope de `8,000` evaluaciones contra bucles o expresiones patológicas. Incluye **27 funciones integradas**: `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` + `piecewise`.
 - **Presets reales**: 4 musicales (`Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`) y 5 de Fórmula Libre (`Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`). Exportación adicional a **WAV estéreo `48 kHz`**.
 
+```mermaid
+flowchart LR
+  A["Audio / MIDI / Formula"] --> B["Parser AST sin eval"]
+  B --> C["Compilador y/y2 + bateria"]
+  C --> D["Graficador 2D cartesiano"]
+  C --> E["Sintesis DSP + WAV 48 kHz"]
+```
+
 ---
 
 ### 05 · MacroMural 3D
@@ -621,6 +646,14 @@ $$
 
 **Parámetros reales**: escenarios `cdmx_hill`, `golden_sunset`, `night_city`, `coastal_hill`; cobertura `full_hill` / `hero_center`; modos `combo` (Órbita + Pintado), `orbit`, `paint`; densidad `medium (~8k)`, `dense (~12k)`, `ultra (~16k)`; audio `roller_soft`, `spray_mist`, `aerial_wind`.
 
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Terreno gaussiano + casas instanciadas"]
+  B --> C["Proyeccion sweetCamera P3"]
+  C --> D["Shader de pintado + recorte UV"]
+  D --> E["Orbita esferica -> reveal alineado"]
+```
+
 ---
 
 ### 06 · StringArt
@@ -679,6 +712,14 @@ $$
   El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`). Además, en `color_rgb` y `adaptive_color` se dispone del solver conjunto `source-over` en Rust/WASM (`stringart_solve_rgb_greedy`) con paleta adaptativa agrupada por tono HSV (*hue-binned*), distancia mínima entre clavos `minDist = 0.065 N` y duración extendida (`28.5 s` activos + pausa final).
 
 **Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`120–280`, paso `10`, def. `280`), `lineCount` (`800–6,800`, paso `100`, def. `4,800`), `contrast` (`0.80×–1.90×`, def. `1.25×`), `threadOpacity` (`12%–40%`, def. `22%`).
+
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Unsharp + percentiles"]
+  B --> C["Worker + WASM Bresenham greedy"]
+  C --> D["Residual mono / RGB conjunto"]
+  D --> E["Lienzo incremental + clavos"]
+```
 
 ---
 
@@ -742,6 +783,14 @@ $$
 El valor de `d(p)` es negativo dentro del punto, `0` sobre el contorno exacto y positivo afuera. Como toda SDF euclidiana cumple la condición de **Lipschitz-1** (`‖∇d‖ = 1` casi en todas partes), `smoothstep(−aa, aa, d)` produce una transición subpíxel idéntica a cualquier distancia de cámara sin pixelarse jamás. Además, la concavidad interna atenúa la luz con `clamp(0.92 + 0.08 · d / r, 0.88, 1.0)` creando un sombreado esférico realista sin geometría adicional.
 
 **Parámetros reales**: `layout` (`giant_cube` cubo gigante de dados 3D / `mosaic_wall` mosaico plano en mesa), `theme` (`dual_bw`, `obsidian_white`, `ivory_black`, `casino_red`, `brass_gold`), `ditherMethod` (los **11** compartidos en `dither.ts`), `cubeDim` (`18–52`, paso `2`, def. `42`), `cols` (`24–140`, paso `2`, def. `96`, tope `18,000` dados en mesa), `pattern` (`wave`, `spiral`, `rows`), `activeDuration` (`10–90 s`, def. `24 s`), `contrast` (`0.75×–1.80×`), `camZoom` (`0.80×–1.40×`).
+
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Muestreo de caras + 11 dithers"]
+  B --> C["Shader SDF con AA subpixel"]
+  C --> D["Cubo gigante / mesa instanciada"]
+  D --> E["Ensamblado 3D + click acrilico"]
+```
 
 ---
 
@@ -920,6 +969,14 @@ $$
 | **Desenfoque & Enfoque** | `4` | Motion Blur · Tilt-Shift · Gaussian Blur · Radial Blur |
 
 **Parámetros reales**: `colorMode` (`matrix_green`, `true_color`, `amber_crt`, `cyber_cyan`, `synthwave`, `monochrome`), `revealMode` (`rain_lock`, `scanline`, `sweep_bt`, `sweep_lr`, `sweep_rl`, `pixel_wave`, `diag_tr`, `decrypt`, `radial_iris`, `ripple_in`, `spiral_lock`, `shimmer`), `cols` (`32–128`), `strength` (`0.30×–1.60×`), `contrast` (`0.60×–2.00×`), `saturation` (`0.00×–2.00×`), `brightness` (`-35%` a `+35%`), `fxScanlines`, `fxRgbSplit` (`0–18 px`), `fxBloom`, `fxGrain`, `fxGlitch`, `fxVignette`, `fxCurvature`, `invert`.
+
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Tono + paleta retro"]
+  B --> C["105 efectos vector / pixel / optica"]
+  C --> D["12 modos de revelado"]
+  D --> E["Post-FX CRT apilable + TXT/HTML/SVG"]
+```
 
 ---
 
@@ -1216,7 +1273,7 @@ npm run typecheck   # tsc --noEmit (strict: true)
 npm run build       # tsc --noEmit && vite build → ../index.html (archivo único)
 ```
 
-**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `cargo test --manifest-path prism-core/Cargo.toml` (`12` tests), verificación de build `wasm32-unknown-unknown --release`, `npm ci`, `npm run build` (`tsc --noEmit && vite build`) y `npm test` (`node --test tests/core.test.mjs`, `6` pruebas de `dropHelper`, `dither` 11/11, `mathParser` recursivo, `asciiExport`, `gifEncoder` y paridad WASM).
+**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `cargo test --manifest-path prism-core/Cargo.toml` (`12` tests), verificación de build `wasm32-unknown-unknown --release`, `npm ci`, `npm run build` (`tsc --noEmit && vite build`) y `npm test` (`node --test tests/core.test.mjs`, `10` pruebas de `dropHelper`, `dither` 11/11, `mathParser` recursivo, `asciiExport`, `gifEncoder`, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, validación SSRF de `iniciar.py` y paridad WASM).
 
 ---
 

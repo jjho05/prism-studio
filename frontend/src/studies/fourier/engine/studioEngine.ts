@@ -50,7 +50,7 @@ import { exportFourierVideoOffline, triggerBlobDownload } from './videoExport';
 import { renderFourierWavesFrame } from './waveRenderer';
 
 export type SnapshotListener = (snapshot: StudioStatusSnapshot) => void;
-export type ProgressUiListener = (progress01: number) => void;
+export type ProgressUiListener = (progress01: number, currentSec?: number, totalSec?: number) => void;
 
 const DEFAULT_LOGICAL_W = 1080;
 const DEFAULT_LOGICAL_H = 1920;
@@ -171,7 +171,12 @@ export class FourierStudioEngine {
   }
 
   private emitProgress(): void {
-    this.progressListeners.forEach((fn) => fn(this.animProgress));
+    const totalSec =
+      this.timelineStages.length > 0
+        ? computeTimelineSchedule(this.timelineStages, this.config.speed / 10).totalDurationSec
+        : 0;
+    const curSec = this.animProgress * totalSec;
+    this.progressListeners.forEach((fn) => fn(this.animProgress, curSec, totalSec));
   }
 
   getConfig(): StudioConfig {
@@ -1083,9 +1088,24 @@ export class FourierStudioEngine {
     this.setCompareOriginal(!this.compareOriginal);
   }
 
+  private noticeTimerId: number | null = null;
+
   reportNotice(msg: string, isError = false): void {
+    if (this.noticeTimerId !== null) {
+      window.clearTimeout(this.noticeTimerId);
+      this.noticeTimerId = null;
+    }
     this.urlFeedback = msg;
     this.urlFeedbackError = isError;
+    if (msg && !isError && !msg.startsWith('Cargando')) {
+      this.noticeTimerId = window.setTimeout(() => {
+        this.noticeTimerId = null;
+        if (this.urlFeedback === msg && !this.urlFeedbackError) {
+          this.urlFeedback = '';
+          this.emitSnapshot();
+        }
+      }, 3600);
+    }
     this.emitSnapshot();
   }
 
@@ -1620,7 +1640,7 @@ export class FourierStudioEngine {
   }
 
   exportPng(): Promise<boolean> {
-    if (!this.liveCanvas || (!this.source && this.activeViewTab !== 'waves')) {
+    if (!this.source && this.activeViewTab !== 'waves') {
       this.urlFeedback = 'Carga una imagen antes de exportar PNG.';
       this.urlFeedbackError = true;
       this.emitSnapshot();
@@ -1628,13 +1648,115 @@ export class FourierStudioEngine {
     }
     const sourceAtStart = this.source;
     const genAtStart = this.generateSeq;
-    this.renderCurrentFrameImmediate();
-    return new Promise((resolve) => {
-      if (!this.liveCanvas) {
-        resolve(false);
-        return;
+    const exportW = this.logicalWidth;
+    const exportH = this.logicalHeight;
+    let target: HTMLCanvasElement | null = null;
+
+    if (this.activeViewTab === 'waves') {
+      const off = document.createElement('canvas');
+      off.width = exportW;
+      off.height = exportH;
+      const offCtx = off.getContext('2d');
+      if (offCtx) {
+        renderFourierWavesFrame({
+          targetCtx: offCtx,
+          bufW: exportW,
+          bufH: exportH,
+          logicalW: exportW,
+          logicalH: exportH,
+          scale: 1,
+          canvasBg: this.config.canvasBg,
+          signalType: this.config.waveSignal,
+          layoutMode: this.config.waveLayout,
+          maxHarmonics: this.config.waveMaxHarmonics,
+          autoIterate: this.config.waveAutoIterate,
+          showComponents: this.config.waveShowComponents,
+          showFormula: this.config.showFormula,
+          topText: this.config.topText,
+          watermark: this.config.watermark,
+          strokeWidthPx: this.config.strokeWidth / 10,
+          circleAlpha01: this.config.circleAlpha / 100,
+          phaseRad: this.wavePhaseRad,
+          elapsedSec: this.waveElapsedSec,
+          imageArms: this.finalArms,
+        });
+        target = off;
       }
-      this.liveCanvas.toBlob((blob) => {
+    } else if (this.activeViewTab === 'simulation' && this.hasGenerated && this.timelineStages.length > 0 && this.cachedExtraction) {
+      const off = document.createElement('canvas');
+      off.width = exportW;
+      off.height = exportH;
+      const offCtx = off.getContext('2d');
+      const offSharp = document.createElement('canvas');
+      offSharp.width = exportW;
+      offSharp.height = exportH;
+      const offLines = document.createElement('canvas');
+      offLines.width = exportW;
+      offLines.height = exportH;
+      const offReveal = document.createElement('canvas');
+      offReveal.width = exportW;
+      offReveal.height = exportH;
+      const offComp = document.createElement('canvas');
+      offComp.width = exportW;
+      offComp.height = exportH;
+      const sCtx = offSharp.getContext('2d');
+      const lCtx = offLines.getContext('2d');
+      const rCtx = offReveal.getContext('2d');
+      const cCtx = offComp.getContext('2d');
+      if (offCtx && sCtx && lCtx && rCtx && cCtx) {
+        drawPosterLayerTo(sCtx, exportW, exportH, 1, this.cachedExtraction, this.lastLayout);
+        const speed = this.config.speed / 10;
+        const offCursor: TimelineCursor = { stageIndex: -1, stepIndex: -1 };
+        const resolved = advanceCursorToTimeline(
+          this.timelineStages,
+          offCursor,
+          this.animProgress,
+          lCtx,
+          rCtx,
+          this.config.strokeWidth / 10,
+          this.config.bridgeStyle,
+          this.config.canvasBg,
+          1,
+          exportW,
+          exportH,
+          speed,
+        );
+        renderCompositeFrame({
+          targetCtx: offCtx,
+          linesCanvas: offLines,
+          sharpCanvas: offSharp,
+          compCanvas: offComp,
+          compCtx: cCtx,
+          bufW: exportW,
+          bufH: exportH,
+          logicalW: exportW,
+          logicalH: exportH,
+          scale: 1,
+          progress: this.animProgress,
+          fillAlpha: this.config.fillAlpha / 100,
+          circleAlpha: this.config.circleAlpha / 100,
+          renderMode: this.config.renderMode,
+          canvasBg: this.config.canvasBg,
+          showGhost: this.config.showRefGhost,
+          showFormula: this.config.showFormula,
+          topText: this.config.topText,
+          watermark: this.config.watermark,
+          stageInfo: resolved,
+          fallbackArms: this.finalArms,
+          energyPct: this.parsevalEnergyPct,
+        });
+        target = off;
+      }
+    }
+
+    if (!target) {
+      if (!this.liveCanvas) return Promise.resolve(false);
+      this.renderCurrentFrameImmediate();
+      target = this.liveCanvas;
+    }
+
+    return new Promise((resolve) => {
+      target!.toBlob((blob) => {
         if (this.source !== sourceAtStart || this.generateSeq !== genAtStart) {
           resolve(false);
           return;
@@ -1646,9 +1768,7 @@ export class FourierStudioEngine {
         }
         triggerBlobDownload(blob, `fourier_frame_${Date.now()}.png`);
         this.hasExportedCurrent = true;
-        this.urlFeedback = 'Imagen PNG guardada en Descargas.';
-        this.urlFeedbackError = false;
-        this.emitSnapshot();
+        this.reportNotice('Imagen PNG guardada en Descargas.', false);
         resolve(true);
       }, 'image/png');
     });
@@ -1884,6 +2004,10 @@ export class FourierStudioEngine {
     ];
     const mime = mimeList.find((m) => (MediaRecorder.isTypeSupported ? MediaRecorder.isTypeSupported(m) : false));
     const stream = this.liveCanvas.captureStream(60);
+    if (this.config.soundEnabled) {
+      const audioTrack = this.liveAudio.getStreamTrack();
+      if (audioTrack) stream.addTrack(audioTrack.clone());
+    }
     const stopStreamTracks = () => {
       for (const track of stream.getTracks()) {
         try {

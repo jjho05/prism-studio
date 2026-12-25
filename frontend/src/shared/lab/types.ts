@@ -194,8 +194,6 @@ export interface LabDefinition {
   cameraZoomMax?: number;
   /** Keys whose changes force a solver re-prepare before updating preview/simulation */
   rebuildKeys: ReadonlyArray<string>;
-  /** Keys whose changes can re-render preview instantaneously without solver re-run */
-  previewInstantKeys?: ReadonlyArray<string>;
   /** Processing resolution for buildAdaptedSurfaceImage */
   prepMaxSide?: number;
   /** Optional curated multi-param recipes displayed in the gallery Recetas tab */

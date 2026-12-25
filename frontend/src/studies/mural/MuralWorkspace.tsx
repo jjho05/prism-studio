@@ -128,7 +128,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
-    enabled: true,
+    enabled: !pendingAction,
     onFile: onDropFile,
     onUrl: onDropUrl,
     ignoreUrlInputId: 'muralUrlInput',

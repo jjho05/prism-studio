@@ -120,7 +120,7 @@ export const PixelCutWorkspace: React.FC<PixelCutWorkspaceProps> = ({
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
-    enabled: true,
+    enabled: !pendingAction,
     onFile: onDropFile,
     onUrl: onDropUrl,
     ignoreUrlInputId: 'pixelcutUrlInput',

@@ -318,7 +318,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
-    enabled: true,
+    enabled: !pendingAction,
     onFile: onDropFile,
     onUrl: onDropUrl,
     ignoreUrlInputId: urlInputId,
@@ -643,7 +643,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           }}
         />
 
-        {/* UNIFIED LEFT INSPECTOR — identical pixel position across ALL 11 labs */}
+        {/* UNIFIED LEFT INSPECTOR — identical pixel position across ALL 12 labs */}
         <StudioInspectorShell
           studyId={def.studyId}
           displayName={def.displayName}
@@ -1412,7 +1412,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </select>
               <button
                 type="button"
-                className="btn btn-tiktok"
+                className="btn btn-export-primary"
                 disabled={!snapshot.hasImage || (snapshot.isPreparing && !snapshot.exporting)}
                 title={snapshot.exporting ? 'Clic para cancelar' : `Exportar ${videoFormat.toUpperCase()}`}
                 onClick={() => void engine.startOrAbortVideoExport(videoFormat)}

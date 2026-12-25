@@ -164,7 +164,7 @@
   background: var(--bg-app);
 }
 
-/* ALL 11 labs lock Inspector on the LEFT (348px) for suite-wide homogeneity; MatrixASCII gallery docks on the RIGHT (268px) */
+/* ALL 12 labs lock Inspector on the LEFT (348px) for suite-wide homogeneity; MatrixASCII gallery docks on the RIGHT (268px) */
 .study-workspace .studio-shell.has-gallery {
   grid-template-columns: 348px minmax(0, 1fr) 268px;
 }
@@ -261,7 +261,7 @@
   text-overflow: ellipsis;
 }
 
-/* Option 1C: Right-docked Effects / Presets Gallery Drawer (keeps Inspector locked left on all 11 labs) */
+/* Option 1C: Right-docked Effects / Presets Gallery Drawer (keeps Inspector locked left on all 12 labs) */
 .study-workspace .studio-gallery-pane {
   display: flex;
   flex-direction: column;
@@ -1939,7 +1939,7 @@
   box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-/* Disclosure Group — aligned to StudioAccordion instrument chrome across all 11 labs */
+/* Disclosure Group — aligned to StudioAccordion instrument chrome across all 12 labs */
 .study-workspace .macos-disclosure {
   padding-top: 10px;
   margin-top: 2px;
@@ -2539,7 +2539,7 @@
   flex-shrink: 0;
 }
 
-/* YouTube-style full-width top timeline scrubber across ALL 11 labs */
+/* YouTube-style full-width top timeline scrubber across ALL 12 labs */
 .study-workspace .scrub-wrap {
   position: static;
   flex: 1 1 auto;
@@ -2760,7 +2760,7 @@
   cursor: pointer;
 }
 
-.study-workspace .transport-bar .btn.btn-tiktok {
+.study-workspace .transport-bar .btn.btn-export-primary {
   height: 28px;
   padding: 0 11px;
   border-radius: 6px;
@@ -2771,7 +2771,7 @@
   border-color: transparent;
 }
 
-.study-workspace .transport-bar .btn.btn-tiktok:hover:not(:disabled) {
+.study-workspace .transport-bar .btn.btn-export-primary:hover:not(:disabled) {
   filter: brightness(1.08);
   background: linear-gradient(135deg, #be123c, #9f1239);
 }
@@ -3104,7 +3104,7 @@
     gap: 5px;
   }
 
-  .study-workspace .transport-bar .btn.btn-tiktok {
+  .study-workspace .transport-bar .btn.btn-export-primary {
     flex: 1 1 auto;
   }
 

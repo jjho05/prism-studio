@@ -246,13 +246,13 @@ function easeInOutQuart(t: number): number {
  * Face index order: 0:+Z, 1:-Z, 2:+X, 3:-X, 4:+Y, 5:-Y.
  * Runs directly on Uint32Array RGBA buffers: ~0.15ms per move even at N = 256!
  */
-function rotateFaces90InPlace(
+export function rotateFaces90InPlace(
   faces32: Uint32Array[],
   scratch32: Uint32Array[],
   dim: number,
   m: SliceMove,
   dirOverride?: 1 | -1,
-): void {
+): number {
   const N = dim;
   const maxIdx = N - 1;
   const invDir: 1 | -1 = ((dirOverride ?? m.dir) === 1 ? -1 : 1) as 1 | -1;
@@ -351,6 +351,7 @@ function rotateFaces90InPlace(
     }
   };
 
+  let dirtyMask = 0;
   if (m.axis === 0) {
     // X-slice [ls..le]:
     // f0 (+Z): u = x in [ls..le]
@@ -371,8 +372,9 @@ function rotateFaces90InPlace(
     commitRegion(1, inv0, inv1, 0, maxIdx);
     commitRegion(4, ls, le, 0, maxIdx);
     commitRegion(5, ls, le, 0, maxIdx);
-    if (capLow) commitRegion(3, 0, maxIdx, 0, maxIdx);
-    if (capHigh) commitRegion(2, 0, maxIdx, 0, maxIdx);
+    dirtyMask |= (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5);
+    if (capLow) { commitRegion(3, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 3; }
+    if (capHigh) { commitRegion(2, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 2; }
   } else if (m.axis === 1) {
     // Y-slice [ls..le] (y=0 bottom -> v=maxIdx, y=maxIdx top -> v=0):
     // f0, f1, f2, f3 all have v = maxIdx - y in [maxIdx-le .. maxIdx-ls]
@@ -390,8 +392,9 @@ function rotateFaces90InPlace(
     commitRegion(1, 0, maxIdx, v0, v1);
     commitRegion(2, 0, maxIdx, v0, v1);
     commitRegion(3, 0, maxIdx, v0, v1);
-    if (capLow) commitRegion(5, 0, maxIdx, 0, maxIdx);
-    if (capHigh) commitRegion(4, 0, maxIdx, 0, maxIdx);
+    dirtyMask |= (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3);
+    if (capLow) { commitRegion(5, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 5; }
+    if (capHigh) { commitRegion(4, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 4; }
   } else {
     // Z-slice [ls..le]:
     // f2 (+X): u = maxIdx - z in [maxIdx-le .. maxIdx-ls]
@@ -412,9 +415,11 @@ function rotateFaces90InPlace(
     commitRegion(3, ls, le, 0, maxIdx);
     commitRegion(4, 0, maxIdx, ls, le);
     commitRegion(5, 0, maxIdx, inv0, inv1);
-    if (capLow) commitRegion(1, 0, maxIdx, 0, maxIdx);
-    if (capHigh) commitRegion(0, 0, maxIdx, 0, maxIdx);
+    dirtyMask |= (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5);
+    if (capLow) { commitRegion(1, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 1; }
+    if (capHigh) { commitRegion(0, 0, maxIdx, 0, maxIdx); dirtyMask |= 1 << 0; }
   }
+  return dirtyMask;
 }
 
 interface SlabMeshEntry {
@@ -521,23 +526,26 @@ function createRubikCubeRenderer(): LabRendererHandle {
     cubeMat = null;
   };
 
-  const uploadAllFaces = () => {
-    for (let f = 0; f < faceTexs.length; f++) faceTexs[f].needsUpdate = true;
+  const uploadFacesMask = (mask: number) => {
+    for (let f = 0; f < faceTexs.length; f++) {
+      if ((mask & (1 << f)) !== 0) faceTexs[f].needsUpdate = true;
+    }
   };
 
   const seekSolveStep = (step: number) => {
     const clamped = Math.max(0, Math.min(solveMoves.length, step));
     if (cachedSolveStep === clamped || dim === 0 || faces32.length !== 6) return;
+    let dirtyMask = 0;
     while (cachedSolveStep < clamped) {
-      rotateFaces90InPlace(faces32, scratch32, dim, solveMoves[cachedSolveStep]);
+      dirtyMask |= rotateFaces90InPlace(faces32, scratch32, dim, solveMoves[cachedSolveStep]);
       cachedSolveStep++;
     }
     while (cachedSolveStep > clamped) {
       cachedSolveStep--;
       const m = solveMoves[cachedSolveStep];
-      rotateFaces90InPlace(faces32, scratch32, dim, m, (m.dir === 1 ? -1 : 1) as 1 | -1);
+      dirtyMask |= rotateFaces90InPlace(faces32, scratch32, dim, m, (m.dir === 1 ? -1 : 1) as 1 | -1);
     }
-    uploadAllFaces();
+    if (dirtyMask !== 0) uploadFacesMask(dirtyMask);
   };
 
   const ensureScene = (w: number, h: number) => {

@@ -1,3 +1,7 @@
 #!/bin/bash
+set -euo pipefail
 cd "$(dirname "$0")"
+if command -v python3 >/dev/null 2>&1 && [ -f "./iniciar.py" ]; then
+  exec python3 ./iniciar.py
+fi
 open "./index.html"

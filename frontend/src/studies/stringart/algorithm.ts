@@ -437,6 +437,69 @@ function solveChannelPass(opts: {
   return chords;
 }
 
+const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+async function solveChannelPassAsyncFallback(opts: {
+  residual: Float32Array;
+  nails: Array<{ x: number; y: number }>;
+  strideW: number;
+  maxLines: number;
+  minDist: number;
+  subtractAmt: number;
+  color: string;
+  alpha: number;
+  startNail: number;
+  lineBuf: Int32Array;
+  solverMode: StringArtSolverMode;
+}): Promise<StringArtChord[]> {
+  const { residual, nails, strideW, maxLines, minDist, subtractAmt, color, alpha, lineBuf, solverMode } = opts;
+  const nCount = nails.length;
+  const chords: StringArtChord[] = [];
+  const usedPairs = new Set<number>();
+  const recent: number[] = [];
+  const recentLimit = solverMode === 'sum' ? 20 : 18;
+  let cur = opts.startNail % nCount;
+  const minClamp = solverMode === 'sum' ? 0 : -255;
+
+  for (let step = 0; step < maxLines; step++) {
+    if (step > 0 && step % 120 === 0) await yieldFrame();
+    let bestNail = -1;
+    let bestScore = -1e9;
+    const n0 = nails[cur];
+    for (let cand = 0; cand < nCount; cand++) {
+      if (cand === cur) continue;
+      const ringDist = Math.min(Math.abs(cand - cur), nCount - Math.abs(cand - cur));
+      if (ringDist < minDist || recent.includes(cand)) continue;
+      const pairKey = cur < cand ? cur * 1000 + cand : cand * 1000 + cur;
+      if (usedPairs.has(pairKey)) continue;
+      const n1 = nails[cand];
+      const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
+      if (len < 10) continue;
+      let sum = 0;
+      for (let k = 0; k < len; k++) sum += residual[lineBuf[k]];
+      const score = solverMode === 'sum' ? sum / Math.pow(len, 0.28) : sum / len;
+      if (score > bestScore) { bestScore = score; bestNail = cand; }
+    }
+    if (bestNail < 0) break;
+    if (solverMode !== 'sum' && chords.length >= 500 && bestScore <= subtractAmt * 0.5) break;
+    const n1 = nails[bestNail];
+    const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
+    for (let k = 0; k < len; k++) {
+      const pi = lineBuf[k];
+      let nextV = residual[pi] - subtractAmt;
+      if (nextV < minClamp) nextV = minClamp;
+      if (nextV > 255) nextV = 255;
+      residual[pi] = nextV;
+    }
+    usedPairs.add(cur < bestNail ? cur * 1000 + bestNail : bestNail * 1000 + cur);
+    chords.push({ from: cur, to: bestNail, color, alpha });
+    recent.push(cur);
+    if (recent.length > recentLimit) recent.shift();
+    cur = bestNail;
+  }
+  return chords;
+}
+
 function solveRgbGreedyFallback(opts: {
   targetRgb: Float32Array;
   bgRgb: [number, number, number];
@@ -512,6 +575,88 @@ function solveRgbGreedyFallback(opts: {
         }
         const pk = u < bestJ ? u * 1000 + bestJ : bestJ * 1000 + u;
         used[ti].add(pk);
+        out.push(u, bestJ, ti);
+        recent[ti].push(u);
+        if (recent[ti].length > 14) recent[ti].shift();
+        curNail[ti] = bestJ;
+        picked = true;
+        break;
+      }
+    }
+    if (!picked) break;
+  }
+  return new Int32Array(out);
+}
+
+async function solveRgbGreedyFallbackAsync(opts: {
+  targetRgb: Float32Array;
+  bgRgb: [number, number, number];
+  strideW: number;
+  nails: Array<{ x: number; y: number }>;
+  palette: Array<[number, number, number]>;
+  maxLines: number;
+  minDist: number;
+  alphaStep: number;
+}): Promise<Int32Array> {
+  const { targetRgb, bgRgb, strideW, nails, palette, maxLines, minDist, alphaStep } = opts;
+  const nCount = nails.length;
+  const k = palette.length;
+  const pixelCount = targetRgb.length / 3;
+  const cur = new Float32Array(pixelCount * 3);
+  for (let p = 0; p < pixelCount; p++) {
+    cur[p * 3] = bgRgb[0];
+    cur[p * 3 + 1] = bgRgb[1];
+    cur[p * 3 + 2] = bgRgb[2];
+  }
+  const used = Array.from({ length: k }, () => new Set<number>());
+  const recent: number[][] = Array.from({ length: k }, () => []);
+  const curNail = Array.from({ length: k }, (_, ti) => Math.floor((ti * nCount) / k));
+  const lineBuf = new Int32Array(strideW * 4);
+  const out: number[] = [];
+
+  for (let step = 0; step < maxLines; step++) {
+    if (step > 0 && step % 80 === 0) await yieldFrame();
+    let picked = false;
+    for (let offTi = 0; offTi < k; offTi++) {
+      const ti = (step + offTi) % k;
+      const [cr, cg, cb] = palette[ti];
+      const u = curNail[ti];
+      const n0 = nails[u];
+      let bestJ = -1;
+      let bestSc = 2.0;
+      for (let cand = 0; cand < nCount; cand++) {
+        if (cand === u) continue;
+        const rd = Math.min(Math.abs(cand - u), nCount - Math.abs(cand - u));
+        if (rd < minDist || recent[ti].includes(cand)) continue;
+        const pk = u < cand ? u * 1000 + cand : cand * 1000 + u;
+        if (used[ti].has(pk)) continue;
+        const n1 = nails[cand];
+        const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
+        if (len < 10) continue;
+        let acc = 0;
+        for (let m = 0; m < len; m++) {
+          const o = lineBuf[m] * 3;
+          const dr = cr - cur[o];
+          const dg = cg - cur[o + 1];
+          const db = cb - cur[o + 2];
+          const er = targetRgb[o] - cur[o];
+          const eg = targetRgb[o + 1] - cur[o + 1];
+          const eb = targetRgb[o + 2] - cur[o + 2];
+          acc += 2 * (er * dr + eg * dg + eb * db) - alphaStep * (dr * dr + dg * dg + db * db);
+        }
+        const sc = acc / len;
+        if (sc > bestSc) { bestSc = sc; bestJ = cand; }
+      }
+      if (bestJ >= 0) {
+        const n1 = nails[bestJ];
+        const len = getLineIndices(n0.x, n0.y, n1.x, n1.y, strideW, lineBuf);
+        for (let m = 0; m < len; m++) {
+          const o = lineBuf[m] * 3;
+          cur[o] += alphaStep * (cr - cur[o]);
+          cur[o + 1] += alphaStep * (cg - cur[o + 1]);
+          cur[o + 2] += alphaStep * (cb - cur[o + 2]);
+        }
+        used[ti].add(u < bestJ ? u * 1000 + bestJ : bestJ * 1000 + u);
         out.push(u, bestJ, ti);
         recent[ti].push(u);
         if (recent[ti].length > 14) recent[ti].shift();
@@ -838,7 +983,7 @@ function prepareStringArtPasses(opts: {
         targetRgb,
         bgRgb,
         palette,
-        maxLines: Math.min(7200, Math.round(safeLines * 1.25)),
+        maxLines: Math.min(8500, Math.round(safeLines * 1.25)),
         alphaStep: 0.12,
         renderAlpha,
       },
@@ -1076,7 +1221,7 @@ export async function solveStringArtAsync(opts: {
         minDist: prep.minDist,
         alphaStep: spec.alphaStep,
       })) ??
-      solveRgbGreedyFallback({
+      (await solveRgbGreedyFallbackAsync({
         targetRgb: spec.targetRgb,
         bgRgb: spec.bgRgb,
         strideW: prep.gridW,
@@ -1085,7 +1230,7 @@ export async function solveStringArtAsync(opts: {
         maxLines: spec.maxLines,
         minDist: prep.minDist,
         alphaStep: spec.alphaStep,
-      });
+      }));
     return {
       gridW: prep.gridW,
       gridH: prep.gridH,
@@ -1118,7 +1263,7 @@ export async function solveStringArtAsync(opts: {
         }
         return chords;
       }
-      return solveChannelPass({
+      return solveChannelPassAsyncFallback({
         residual: p.residual,
         nails: prep.nails,
         strideW: prep.gridW,

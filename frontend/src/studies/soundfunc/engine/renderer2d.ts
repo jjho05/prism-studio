@@ -341,7 +341,8 @@ export function renderSoundFuncFrame(params: {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     const effBpm = (score.bpm * Math.max(0.25, config.playbackSpeed)).toFixed(1).replace(/\.0$/, '');
-    const subReadout = model.kind === 'formula' ? `${effBpm} BPM · x ∈ [-8, 8]` : `${effBpm} BPM`;
+    const span = model.kind === 'formula' ? model.halfSpanX : 8;
+    const subReadout = model.kind === 'formula' ? `${effBpm} BPM · x ∈ [-${span}, ${span}]` : `${effBpm} BPM`;
     ctx.fillText(subReadout, width * 0.5, cursorY + unit * 0.012);
     cursorY += bpmPx * 1.65;
   } else {
