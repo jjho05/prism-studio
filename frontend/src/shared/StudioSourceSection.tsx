@@ -52,6 +52,10 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
   children,
 }) => {
   const { t } = useI18n();
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /mac|iphone|ipad|ipod/i.test(`${navigator.platform || ''} ${navigator.userAgent || ''}`);
+  const pasteShortcutLabel = isMac ? '⌘V' : 'Ctrl+V';
   const [urlInput, setUrlInput] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -116,7 +120,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
               }}
             >
               <span>{t('source.pasteClipboard')}</span>
-              <span className="macos-kbd">⌘V</span>
+              <span className="macos-kbd">{pasteShortcutLabel}</span>
             </button>
             <button
               type="button"
@@ -167,16 +171,6 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
       {!hasImage ? (
         <div
           className={`macos-dropzone ${isDragOver ? 'is-dragover' : ''}`}
-          role="button"
-          tabIndex={isBusy ? -1 : 0}
-          aria-label={t('source.dropAria')}
-          onKeyDown={(e) => {
-            if (isBusy) return;
-            if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
-              e.preventDefault();
-              fileInputRef.current?.click();
-            }
-          }}
           onClick={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest('button') || isBusy) return;

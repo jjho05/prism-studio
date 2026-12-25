@@ -6,13 +6,6 @@ import type { SharedVideoFormat } from './videoExportCore';
 
 export type StudioRailTab = 'source' | 'motor' | 'scene' | 'export';
 
-export const STUDIO_RAIL_META: Record<StudioRailTab, { title: string; short: string }> = {
-  source: { title: 'Fuente y encuadre', short: 'Fuente' },
-  motor: { title: 'Motor y estilo', short: 'Motor' },
-  scene: { title: 'Escena, texto y audio', short: 'Escena' },
-  export: { title: 'Salida y exportación', short: 'Export' },
-};
-
 const EXPORT_TILES: ReadonlyArray<{ id: 'png' | SharedVideoFormat; title: string; ext: string }> = [
   { id: 'png', title: 'PNG', ext: '.png · HD' },
   { id: 'mp4', title: 'MP4', ext: '.mp4 · 1080p' },
@@ -116,7 +109,7 @@ interface StudioInspectorShellProps {
 }
 
 /**
- * Single unified 348px left-docked Inspector Shell used identically across ALL 11 Prism Studio labs:
+ * Single unified 348px left-docked Inspector Shell used identically across ALL 12 Prism Studio labs:
  * - Same 44px vertical icon rail (Fuente, Motor, Escena, Export + Reset)
  * - Same / DOMAIN header bar
  * - Same 2×2 export tile matrix
@@ -246,6 +239,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                           key={tile.id}
                           type="button"
                           className={`studio-export-tile ${active ? 'is-active' : ''}`}
+                          aria-pressed={tile.id === 'png' ? undefined : active}
                           disabled={isBusy || !hasSource}
                           onClick={() => {
                             if (tile.id === 'png') {

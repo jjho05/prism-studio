@@ -307,9 +307,13 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Este navegador no soporta captureStream para exportar video.':
     'This browser does not support captureStream for video export.',
   'Datos inválidos para generar GIF.': 'Invalid data for GIF encoding.',
+  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
   'Error codificando GIF.': 'Error encoding GIF.',
+  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
   'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
+  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
+  'No se pudo completar la carga de imagen.': 'Could not finish loading the image.',
   'No se pudo leer la imagen del portapapeles.': 'Could not read image from clipboard.',
   'El enlace pegado no es válido o fue bloqueado por seguridad.':
     'The pasted link is invalid or blocked for security.',
@@ -432,6 +436,8 @@ export function trFourierDyn(text: string, locale: ResolvedLocale): string {
   if (m) return `${m[1]} video ready!`;
   m = text.match(/^Grabando ([A-Z0-9]+) (\d+\/\d+)\.\.\.$/);
   if (m) return `Recording ${m[1]} ${m[2]}...`;
+  m = text.match(/^Error grabando el stream ([A-Z0-9]+)\.$/);
+  if (m) return `Error recording ${m[1]} stream.`;
   m = text.match(/^Capturando cuadro (\d+\/\d+)…$/);
   if (m) return `Capturing frame ${m[1]}…`;
   m = text.match(/^Comprimiendo GIF (\d+%)…$/);

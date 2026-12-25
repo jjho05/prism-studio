@@ -2846,7 +2846,8 @@
   }
 
   .study-workspace .macos-stage-bar .stage-topbar-left {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -2858,7 +2859,11 @@
     display: none;
   }
 
-  .study-workspace .stage-stats-row {
+  .study-workspace .stage-stats-row:not(:has(.studio-gallery-reopen)) {
+    display: none;
+  }
+
+  .study-workspace .stage-stats-row .macos-stage-telemetry {
     display: none;
   }
 
@@ -2984,6 +2989,21 @@
     gap: 6px 8px;
     flex-wrap: wrap;
     border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
+@media (max-width: 520px) {
+  .study-workspace .macos-stage-bar,
+  .study-workspace .stage-topbar {
+    padding: 6px 10px;
+  }
+
+  .study-workspace .macos-stage-bar .stage-topbar-left,
+  .study-workspace .stage-topbar-left {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-inline-end: 8px;
   }
 }
 

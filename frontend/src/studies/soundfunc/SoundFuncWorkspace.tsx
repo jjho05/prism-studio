@@ -143,8 +143,8 @@ export const SoundFuncWorkspace: React.FC<SoundFuncWorkspaceProps> = ({
         {snapshot.feedback && (
           <div
             className={`drop-error-toast ${snapshot.feedbackError ? '' : 'is-success'}`}
-            role="status"
-            aria-live="polite"
+            role={snapshot.feedbackError ? 'alert' : 'status'}
+            aria-live={snapshot.feedbackError ? 'assertive' : 'polite'}
             onClick={dismissToast}
           >
             <span>{td(snapshot.feedback)}</span>

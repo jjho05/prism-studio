@@ -143,7 +143,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {snapshot.hasTrack
               ? snapshot.mode === 'formula'
                 ? `${td(snapshot.trackName)} · ${snapshot.duration.toFixed(1)}s · ${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM`
-                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · ${locale === 'en' ? 'Step' : 'Paso'} ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
+                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · ${tx('Paso')} ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
               : tx('Esperando audio, fórmula o preset')}
           </span>
         </div>

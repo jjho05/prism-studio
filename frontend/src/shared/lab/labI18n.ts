@@ -173,6 +173,14 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Error codificando GIF.': 'Error encoding GIF.',
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
   'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
+  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
+  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
+  'Cuantizando paleta y comprimiendo GIF…': 'Quantizing palette and compressing GIF…',
+  'GIF listo.': 'GIF ready.',
+  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
+  'Ingresa una URL de imagen válida.': 'Enter a valid image URL.',
+  'No se pudo preparar la imagen para exportar.': 'Could not prepare image for export.',
+  'No se pudo generar la imagen PNG.': 'Could not generate PNG image.',
   'No se recibió descripción AVC del codificador.': 'Did not receive AVC description from encoder.',
   'Codificando pista de audio...': 'Encoding audio track...',
   'Preparando grabación...': 'Preparing recording...',
@@ -180,6 +188,25 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
     'This browser does not support MP4/WebM video export.',
   'Este navegador no soporta captureStream para exportar video.':
     'This browser does not support captureStream for video export.',
+  'No se pudo completar la carga de imagen.': 'Could not complete image load.',
+  'Espera a que termine la operación actual antes de cambiar de imagen.':
+    'Wait for the current operation to finish before changing the image.',
+  'No se pudo leer la imagen del portapapeles.': 'Could not read image from clipboard.',
+  'El enlace pegado no es válido o fue bloqueado por seguridad.':
+    'The pasted link is invalid or blocked for security.',
+  'El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.':
+    'Link blocked by CORS; download the image or paste it with Cmd/Ctrl+V.',
+  'No se pudo leer esa imagen.': 'Could not read that image.',
+  'Formato no compatible. Suelta una imagen PNG, JPG, WebP o SVG.':
+    'Unsupported format. Drop a PNG, JPG, WebP, or SVG image.',
+  'Acceso al portapapeles restringido. Presiona Cmd/Ctrl + V directo sobre la ventana.':
+    'Clipboard access restricted. Press Cmd/Ctrl+V directly on the window.',
+  'El enlace del portapapeles no es una imagen segura o válida.':
+    'The clipboard link is not a safe or valid image.',
+  'No se encontró ninguna imagen ni enlace válido en el portapapeles.':
+    'No valid image or link found in clipboard.',
+  'El navegador bloqueó el botón Pegar o no se pudo cargar el elemento. Prueba Cmd/Ctrl + V directo.':
+    'Browser blocked the Paste button or could not load the item. Try Cmd/Ctrl+V directly.',
 
   // Shared presets (sharedPresets.ts)
   'Gato': 'Cat',
@@ -295,6 +322,7 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Cascada diagonal (45°)': 'Diagonal cascade (45°)',
 
   // --- FLUID REVEAL ---
+  'Pavel N-S': 'Pavel N-S',
   'Pavel N-S Fullscreen': 'Pavel N-S Fullscreen',
   'Espacio de trabajo FluidReveal': 'FluidReveal workspace',
   'Fluido Navier-Stokes a pantalla completa adaptado al formato del video (sin recuadro cerrado): arranca en puro caos turbulento estilo PavelDoGreat y condensa tu foto hasta el 100%.':
@@ -351,6 +379,11 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Flujo de contorno (grabado)': 'Contour flow (engraving)',
   'Boceto gestual (loops)': 'Gesture sketch (loops)',
   'Punteado fino (puntillismo)': 'Fine stippling',
+  'Lápiz natural': 'Natural pencil',
+  'Achurado': 'Crosshatch',
+  'Flujo': 'Flow',
+  'Gestual': 'Gesture',
+  'Punteado': 'Stipple',
   'Duración del dibujo': 'Drawing duration',
   'Detalle de contorno': 'Contour detail',
   'Densidad de sombreado': 'Shading density',
@@ -690,9 +723,9 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
 
   // Workspace toasts & recipe strings
   m = text.match(/^Estilo aleatorio: (.+)$/);
-  if (m) return `Random style: ${m[1]}`;
+  if (m) return `Random style: ${trLabText(m[1], 'en')}`;
   m = text.match(/^Receta "(.+)" aplicada\.$/);
-  if (m) return `Recipe "${m[1]}" applied.`;
+  if (m) return `Recipe "${trLabText(m[1], 'en')}" applied.`;
   m = text.match(/^"(.+)" guardada en Recetas\.$/);
   if (m) return `"${m[1]}" saved to Recipes.`;
   m = text.match(/^Receta #(\d+)$/);
@@ -723,6 +756,10 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
   // Export progress & completion notices
   m = text.match(/^GIF animado exportado \((.+)\)\.$/);
   if (m) return `Animated GIF exported (${m[1]}).`;
+  m = text.match(/^Capturando cuadro (\d+\/\d+)…$/);
+  if (m) return `Capturing frame ${m[1]}…`;
+  m = text.match(/^Comprimiendo GIF (\d+%)…$/);
+  if (m) return `Compressing GIF ${m[1]}…`;
   m = text.match(/^Archivo (.+) descargado\.$/);
   if (m) return `Downloaded ${m[1]}.`;
   m = text.match(/^Video ([A-Z0-9]+) exportado\.$/);

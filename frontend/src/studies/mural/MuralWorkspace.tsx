@@ -116,20 +116,20 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
     (f: File) =>
       requestAction({
         kind: 'replace',
-        label: f.name || tx('la nueva imagen'),
+        label: f.name || 'la nueva imagen',
         execute: () => engine.loadImageFile(f),
       }),
-    [engine, requestAction, tx],
+    [engine, requestAction],
   );
 
   const onDropUrl = useCallback(
     (u: string) =>
       requestAction({
         kind: 'replace',
-        label: tx('el enlace nuevo'),
+        label: 'el enlace nuevo',
         execute: () => engine.loadImageUrl(u),
       }),
-    [engine, requestAction, tx],
+    [engine, requestAction],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -149,19 +149,19 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
         requestAction({
           kind: 'replace',
-          label: tx('imagen del portapapeles'),
+          label: 'imagen del portapapeles',
           execute: () => engine.loadImageFile(file),
         });
       },
       onUrl: (clipUrl) =>
         requestAction({
           kind: 'replace',
-          label: tx('enlace del portapapeles'),
+          label: 'enlace del portapapeles',
           execute: () => engine.loadImageUrl(clipUrl),
         }),
       onError: (msg) => engine.reportNotice(msg, true),
     });
-  }, [engine, requestAction, snapshot.exporting, tx]);
+  }, [engine, requestAction, snapshot.exporting]);
 
   const showEngineFeedback =
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
@@ -194,8 +194,8 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         {toastMessage && (
           <div
             className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
-            role="status"
-            aria-live="polite"
+            role={toastIsError ? 'alert' : 'status'}
+            aria-live={toastIsError ? 'assertive' : 'polite'}
             onClick={dismissToast}
           >
             <span>{td(toastMessage)}</span>
@@ -222,14 +222,14 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             const p = BUILTIN_PRESETS.find((item) => item.id === id);
             requestAction({
               kind: 'replace',
-              label: td(`ejemplo "${p?.label || id}"`),
+              label: `ejemplo "${p?.label || id}"`,
               execute: () => engine.loadPreset(id),
             });
           }}
           onUploadFile={(f) =>
             requestAction({
               kind: 'replace',
-              label: f.name || tx('la nueva imagen'),
+              label: f.name || 'la nueva imagen',
               execute: () => engine.loadImageFile(f),
             })
           }
@@ -241,7 +241,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
             }
             requestAction({
               kind: 'replace',
-              label: tx('el enlace ingresado'),
+              label: 'el enlace ingresado',
               execute: () => engine.loadImageUrl(trimmed),
             });
           }}
@@ -281,7 +281,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({
                 kind: 'replace',
-                label: td(`ejemplo "${p?.label || id}"`),
+                label: `ejemplo "${p?.label || id}"`,
                 execute: () => engine.loadPreset(id),
               });
             }}
@@ -299,7 +299,7 @@ export const MuralWorkspace: React.FC<MuralWorkspaceProps> = ({
         </main>
 
         <ConfirmReplaceModal
-          pending={pendingAction}
+          pending={pendingAction ? { ...pendingAction, label: td(pendingAction.label) } : null}
           currentImageName={td(snapshot.imageName)}
           videoFormat={videoFormat}
           subjectNoun="macromural 3D"

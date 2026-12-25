@@ -159,8 +159,13 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
   pencilsketch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181a20"/><path d="M21 6l5 5-13 13H8v-5L21 6z" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round"/><path d="M18.5 8.5l5 5" stroke="#94a3b8" stroke-width="1.8"/><path d="M16 25h9" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/></svg>`,
 };
 
+const HUB_TITLE_BY_LOCALE: Record<'es' | 'en', string> = {
+  es: `${STUDIO_BRAND.name} — 12 Motores de Revelación Visual & Matemática`,
+  en: `${STUDIO_BRAND.name} — 12 Visual & Math Reveal Engines`,
+};
+
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
-  hub: `${STUDIO_BRAND.name} — 12 Motores de Revelación Visual & Matemática`,
+  hub: HUB_TITLE_BY_LOCALE.es,
   fourier: `Fourier Studio — ${STUDIO_BRAND.name}`,
   pixelcut: `PixelCut 3D — ${STUDIO_BRAND.name}`,
   paintstroke: `PaintStroke 3D — ${STUDIO_BRAND.name}`,
@@ -175,9 +180,9 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   pencilsketch: `PencilSketch 3D — ${STUDIO_BRAND.name}`,
 };
 
-export function syncBrowserBrandForRoute(route: RouteView): void {
+export function syncBrowserBrandForRoute(route: RouteView, locale: 'es' | 'en' = 'es'): void {
   if (typeof document === 'undefined') return;
-  document.title = TITLE_BY_ROUTE[route];
+  document.title = route === 'hub' ? HUB_TITLE_BY_LOCALE[locale] : TITLE_BY_ROUTE[route];
   const svg = FAVICON_SVG_BY_ROUTE[route] || FAVICON_SVG_BY_ROUTE.hub;
   const href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");

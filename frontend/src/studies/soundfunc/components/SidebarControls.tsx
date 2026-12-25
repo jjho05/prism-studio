@@ -560,7 +560,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     className={`macos-btn macos-btn-xs ${activePreset?.id === p.id ? 'is-active' : ''}`}
                     onClick={() => onSelectPreset(p.id)}
                   >
-                    {p.label.replace(' Synth', '').replace(' Clockwork', '').replace(' Piano', '').replace(' 8-Bit', '')}
+                    {tx(p.label)}
                   </button>
                 ))}
               </div>

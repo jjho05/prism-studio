@@ -1136,7 +1136,7 @@ export const FLUID_LAB: LabDefinition = {
   studyId: 'fluid',
   displayName: 'FluidReveal',
   shortName: 'FluidReveal',
-  badge: 'Pavel N-S Fullscreen',
+  badge: 'Pavel N-S',
   accent: '#06b6d4',
   emptyTitle: 'Espacio de trabajo FluidReveal',
   emptyDescription:

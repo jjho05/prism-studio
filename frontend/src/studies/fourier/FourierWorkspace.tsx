@@ -222,8 +222,8 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
         {toastMessage && (
           <div
             className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
-            role="status"
-            aria-live="polite"
+            role={toastIsError ? 'alert' : 'status'}
+            aria-live={toastIsError ? 'assertive' : 'polite'}
             onClick={dismissToast}
           >
             <span>{td(toastMessage)}</span>
@@ -344,7 +344,7 @@ export const FourierWorkspace: React.FC<FourierWorkspaceProps> = ({ engine, reso
 
         <ConfirmReplaceModal
           pending={pendingAction ? { ...pendingAction, label: td(pendingAction.label) } : null}
-          currentImageName={snapshot.hasImage ? snapshot.imageName : tx('Sin imagen')}
+          currentImageName={snapshot.hasImage ? td(snapshot.imageName) : tx('Sin imagen')}
           videoFormat={videoFormat}
           subjectNoun="simulación"
           isBusy={confirmBusy || snapshot.isGenerating || snapshot.isRecording}

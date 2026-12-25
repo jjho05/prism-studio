@@ -30,6 +30,7 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Fórmula Libre': 'Free Formula',
   'Fórmula Aleatoria': 'Random Formula',
   'Pista activa': 'Active track',
+  'Paso': 'Step',
   'pasos': 'steps',
 
   // Drag overlay & dropzone
@@ -266,9 +267,14 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
     'Could not create the canvas for video export.',
   'Preparando renderizado matemático 1080p...': 'Preparing 1080p math rendering...',
   'Datos inválidos para generar GIF.': 'Invalid data for GIF encoding.',
+  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
+  'Error codificando GIF.': 'Error encoding GIF.',
+  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
+  'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
   'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
   'Cuantizando paleta y comprimiendo GIF…': 'Quantizing palette and compressing GIF…',
   'GIF listo.': 'GIF ready.',
+  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
   'No se recibió descripción AVC del codificador.':
     'Did not receive AVC description from encoder.',
   'Codificando pista de audio...': 'Encoding audio track...',
@@ -319,6 +325,8 @@ export function trSoundFuncDyn(text: string, locale: ResolvedLocale): string {
   }
 
   // ConfirmReplaceModal action labels
+  m = text.match(/^preset "(.+)"$/);
+  if (m) return `preset "${trSoundFunc(m[1], 'en')}"`;
   m = text.match(/^fórmula "(.+)"$/);
   if (m) return `formula "${trSoundFunc(m[1], 'en')}"`;
 
@@ -371,6 +379,8 @@ export function trSoundFuncDyn(text: string, locale: ResolvedLocale): string {
   if (m) return `${m[1]} video ready!`;
   m = text.match(/^Grabando ([A-Z0-9]+) (\d+\/\d+)\.\.\.$/);
   if (m) return `Recording ${m[1]} ${m[2]}...`;
+  m = text.match(/^Error grabando el stream ([A-Z0-9]+)\.$/);
+  if (m) return `Error recording ${m[1]} stream.`;
 
   // Math parser errors
   m = text.match(/^Número decimal inválido cerca de "(.+)"\.$/);

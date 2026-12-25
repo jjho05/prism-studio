@@ -263,10 +263,16 @@ export const PAINTSTROKE_EN_MAP: Readonly<Record<string, string>> = {
 
   // Shared encoder & drop helper notices surfaced in PaintStroke UI
   'Datos inválidos para generar GIF.': 'Invalid data for GIF encoding.',
+  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
+  'Error codificando GIF.': 'Error encoding GIF.',
+  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
   'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
   'Cuantizando paleta y comprimiendo GIF…': 'Quantizing palette and compressing GIF…',
   'GIF listo.': 'GIF ready.',
+  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
+  'No se pudo generar la imagen PNG.': 'Could not generate PNG image.',
+  'No se pudo completar la carga de imagen.': 'Could not finish loading the image.',
   'Codificando pista de audio...': 'Encoding audio track...',
   'Preparando grabación...': 'Preparing recording...',
   'No se recibió descripción AVC del codificador.':
@@ -344,6 +350,8 @@ export function trPaintStrokeDyn(text: string, locale: ResolvedLocale): string {
   if (m) return `${m[1]} video ready!`;
   m = text.match(/^Grabando ([A-Z0-9]+) (\d+\/\d+)\.\.\.$/);
   if (m) return `Recording ${m[1]} ${m[2]}...`;
+  m = text.match(/^Error grabando el stream ([A-Z0-9]+)\.$/);
+  if (m) return `Error recording ${m[1]} stream.`;
 
   return text;
 }

@@ -653,7 +653,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       drawOutlinedText(ctx, 'CAN YOU GUESS THE PAINTING?', w * 0.5, 24, '700 16px Inter, -apple-system, sans-serif');
       drawOutlinedText(
         ctx,
-        pct >= 100 ? '100% · OBRA TERMINADA' : `${activeCount * 12} STROKES · ${pct}%`,
+        pct >= 100 ? '100% · ARTWORK COMPLETE' : `${activeCount * 12} STROKES · ${pct}%`,
         w * 0.5,
         h - 22,
         '700 14px "JetBrains Mono", monospace',
@@ -962,12 +962,12 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = 'rgba(0,0,0,0.78)';
-      const topLabel = '¿RECONOCES ESTE MURAL?';
+      const topLabel = 'CAN YOU GUESS THE MURAL?';
       ctx.strokeText(topLabel, w * 0.5, 22);
       ctx.fillStyle = '#ffffff';
       ctx.fillText(topLabel, w * 0.5, 22);
 
-      const botLabel = eased >= 0.99 ? 'MURAL COMPLETADO · 100%' : `ALINEACIÓN ${Math.round(eased * 100)}%`;
+      const botLabel = eased >= 0.99 ? 'MURAL COMPLETE · 100%' : `ALIGNMENT ${Math.round(eased * 100)}%`;
       ctx.strokeText(botLabel, w * 0.5, h - 18);
       ctx.fillStyle = eased >= 0.99 ? '#fde047' : '#e9d5ff';
       ctx.fillText(botLabel, w * 0.5, h - 18);
@@ -1160,8 +1160,9 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
           const u1 = -1 + ((c + 1) / n) * 2;
           const v0 = -1 + (r / n) * 2;
           const v1 = -1 + ((r + 1) / n) * 2;
-          const topIdx = (r + c) % 3 === 0 ? 4 : 4;
-          drawQuad([proj(u0, -1, v0), proj(u1, -1, v0), proj(u1, -1, v1), proj(u0, -1, v1)], topIdx === 4 ? '#f8fafc' : '#ff5800');
+          const topPalette = ['#f8fafc', '#ff5800', '#009b48', '#0046ad', '#ffd500', '#b71234'];
+          const topIdx = (r * 3 + c * 5 + ((r + c) & 1)) % topPalette.length;
+          drawQuad([proj(u0, -1, v0), proj(u1, -1, v0), proj(u1, -1, v1), proj(u0, -1, v1)], topPalette[topIdx]);
           drawQuad([proj(1, v0, u0), proj(1, v0, u1), proj(1, v1, u1), proj(1, v1, u0)], '#ff5800');
           const d = Math.hypot((u0 + u1) * 0.5, (v0 + v1) * 0.5);
           const fIdx = Math.min(4, Math.max(0, Math.floor((1 - d * 0.65) * 4.9)));
@@ -1283,7 +1284,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.strokeRect(w - 134, 14, 120, 22);
       ctx.fillStyle = '#4ade80';
       ctx.font = '600 10px "JetBrains Mono", monospace';
-      ctx.fillText('105 EFECTOS · CRT', w - 74, 25);
+      ctx.fillText('105 EFFECTS · CRT', w - 74, 25);
     };
 
     const drawFluidDemo = (tSec: number, w: number, h: number) => {

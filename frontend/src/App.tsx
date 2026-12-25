@@ -74,7 +74,9 @@ interface PendingCrossHandoff {
 }
 
 export const App: React.FC = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [route, setRouteState] = useState<RouteView>(getInitialRoute);
   const [themePref, setThemePref] = useState<ThemePreference>(loadInitialThemePref);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(themePref));
@@ -157,8 +159,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!suiteNotice) return;
-    const t = window.setTimeout(() => setSuiteNotice(null), 5000);
-    return () => window.clearTimeout(t);
+    const timerId = window.setTimeout(() => setSuiteNotice(null), 5000);
+    return () => window.clearTimeout(timerId);
   }, [suiteNotice]);
 
   useEffect(() => {
@@ -167,7 +169,7 @@ export const App: React.FC = () => {
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
       if (target === routeRef.current) return;
       if (activeBusyRef.current) {
-        setSuiteNotice(t('app.busySwitch'));
+        setSuiteNotice(tRef.current('app.busySwitch'));
         try {
           window.history.replaceState(null, '', buildRouteUrl(routeRef.current));
         } catch {
@@ -253,10 +255,10 @@ export const App: React.FC = () => {
     return undefined;
   }, [themePref]);
 
-  // Update browser favicon & tab title per active app
+  // Update browser favicon & tab title per active app and locale
   useEffect(() => {
-    syncBrowserBrandForRoute(route);
-  }, [route]);
+    syncBrowserBrandForRoute(route, locale);
+  }, [locale, route]);
 
   // Cleanup all instantiated engines on app unmount (clear refs so StrictMode remount starts fresh)
   useEffect(() => {
@@ -264,9 +266,13 @@ export const App: React.FC = () => {
       fourierRef.current?.unmount();
       fourierRef.current = null;
       pixelcutRef.current?.suspend();
+      pixelcutRef.current = null;
       paintRef.current?.suspend();
+      paintRef.current = null;
       soundfuncRef.current?.suspend();
+      soundfuncRef.current = null;
       muralRef.current?.suspend();
+      muralRef.current = null;
       Object.values(extraRefs.current).forEach((eng) => eng?.dispose());
       extraRefs.current = {};
     };
@@ -333,7 +339,17 @@ export const App: React.FC = () => {
         setActiveBusy(snap.exporting);
       });
     }
-    if (route !== 'paintstroke' && EXTRA_LAB_DEFS[route]) {
+    if (route === 'paintstroke') {
+      const eng = getOrCreatePaintStroke();
+      const s = eng.getSnapshot();
+      setActiveHasImage(s.hasImage);
+      setActiveBusy(s.exporting);
+      return eng.subscribe((snap) => {
+        setActiveHasImage(snap.hasImage);
+        setActiveBusy(snap.exporting);
+      });
+    }
+    if (EXTRA_LAB_DEFS[route]) {
       const eng = getOrCreateExtra(route);
       if (eng) {
         const s = eng.getSnapshot();
@@ -345,14 +361,9 @@ export const App: React.FC = () => {
         });
       }
     }
-    const eng = getOrCreatePaintStroke();
-    const s = eng.getSnapshot();
-    setActiveHasImage(s.hasImage);
-    setActiveBusy(s.exporting);
-    return eng.subscribe((snap) => {
-      setActiveHasImage(snap.hasImage);
-      setActiveBusy(snap.exporting);
-    });
+    setActiveHasImage(false);
+    setActiveBusy(false);
+    return undefined;
   }, [getOrCreateExtra, getOrCreateFourier, getOrCreateMural, getOrCreatePaintStroke, getOrCreatePixelCut, getOrCreateSoundFunc, route]);
 
   const handleStageHubImage = useCallback((payload: SharedSourcePayload) => {
@@ -523,7 +534,7 @@ export const App: React.FC = () => {
       if (!exported) return;
       openStudyWithOptionalImage(targetStudy, exported);
     },
-    [openStudyWithOptionalImage, route],
+    [openStudyWithOptionalImage, route, t],
   );
 
   const exportTargetPng = async (study: StudyId): Promise<boolean> => {
@@ -648,7 +659,7 @@ export const App: React.FC = () => {
         onSavePngAndContinue={async () => {
           if (!pendingHandoff || handoffBusy) return;
           const cur = pendingHandoff;
-          if (activeBusyRef.current && route !== cur.targetStudy) {
+          if (activeBusyRef.current) {
             setSuiteNotice(t('app.handoffBusy'));
             return;
           }
@@ -674,8 +685,8 @@ export const App: React.FC = () => {
         onExportVideoInstead={() => {
           if (!pendingHandoff || handoffBusy) return;
           const cur = pendingHandoff;
-          if (activeBusyRef.current && route !== cur.targetStudy) {
-            setSuiteNotice('Espera a que termine la operación actual antes de cambiar de laboratorio.');
+          if (activeBusyRef.current) {
+            setSuiteNotice(t('app.busySwitch'));
             return;
           }
           setPendingHandoff(null);

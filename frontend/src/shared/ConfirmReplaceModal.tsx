@@ -183,7 +183,6 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
             type="button"
             data-primary-confirm="true"
             className="macos-cta-btn is-primary"
-            autoFocus
             disabled={isBusy}
             onClick={onSavePngAndContinue}
           >

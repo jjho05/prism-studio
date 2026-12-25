@@ -55,23 +55,60 @@ function readFavorites(key: string): string[] {
   }
 }
 
-function readUserRecipes(key: string): SavedUserRecipe[] {
+const HEX_ACCENT_RE = /^#[0-9a-f]{3,8}$/i;
+
+function sanitizeRecipeParams(
+  raw: Record<string, unknown>,
+  defaultParams: Record<string, unknown>,
+): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(defaultParams, key)) continue;
+    const expected = defaultParams[key];
+    const val = raw[key];
+    if (typeof expected === 'number') {
+      if (typeof val === 'number' && Number.isFinite(val)) clean[key] = val;
+    } else if (typeof expected === 'boolean') {
+      if (typeof val === 'boolean') clean[key] = val;
+    } else if (typeof expected === 'string') {
+      if (typeof val === 'string') clean[key] = val;
+    }
+  }
+  return clean;
+}
+
+function readUserRecipes(
+  key: string,
+  defaultParams: Record<string, unknown>,
+  defaultAccent: string,
+): SavedUserRecipe[] {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is SavedUserRecipe => {
-      if (!item || typeof item !== 'object') return false;
+    const out: SavedUserRecipe[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
       const r = item as Record<string, unknown>;
-      return (
-        typeof r.id === 'string' &&
-        typeof r.name === 'string' &&
-        typeof r.subtitle === 'string' &&
-        typeof r.accent === 'string' &&
-        Boolean(r.params && typeof r.params === 'object' && !Array.isArray(r.params))
-      );
-    });
+      if (
+        typeof r.id !== 'string' ||
+        typeof r.name !== 'string' ||
+        typeof r.subtitle !== 'string' ||
+        !r.params ||
+        typeof r.params !== 'object' ||
+        Array.isArray(r.params)
+      ) {
+        continue;
+      }
+      const accent =
+        typeof r.accent === 'string' && HEX_ACCENT_RE.test(r.accent)
+          ? r.accent
+          : defaultAccent;
+      const params = sanitizeRecipeParams(r.params as Record<string, unknown>, defaultParams);
+      out.push({ id: r.id, name: r.name, subtitle: r.subtitle, accent, params });
+    }
+    return out;
   } catch {
     return [];
   }
@@ -131,7 +168,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const recipeStorageKey = `prism_${def.id}_recipes_v1`;
   const [favorites, setFavorites] = useState<string[]>(() => readFavorites(favStorageKey));
   const [userRecipes, setUserRecipes] = useState<SavedUserRecipe[]>(() =>
-    readUserRecipes(recipeStorageKey),
+    readUserRecipes(recipeStorageKey, def.defaultParams, def.accent),
   );
 
   const toggleFavorite = useCallback(
@@ -1605,7 +1642,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                               className="studio-recipe-apply"
                               disabled={isBusy}
                               onClick={() => {
-                                engine.updateParams(rec.params);
+                                engine.updateParams(sanitizeRecipeParams(rec.params, def.defaultParams));
                                 engine.reportNotice(`Receta "${rec.name}" aplicada.`, false);
                               }}
                             >

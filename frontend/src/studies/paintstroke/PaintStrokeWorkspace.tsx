@@ -109,20 +109,20 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
     (f: File) =>
       requestAction({
         kind: 'replace',
-        label: f.name || tx('la nueva imagen'),
+        label: f.name || 'la nueva imagen',
         execute: () => engine.loadImageFile(f),
       }),
-    [engine, requestAction, tx],
+    [engine, requestAction],
   );
 
   const onDropUrl = useCallback(
     (u: string) =>
       requestAction({
         kind: 'replace',
-        label: tx('el enlace nuevo'),
+        label: 'el enlace nuevo',
         execute: () => engine.loadImageUrl(u),
       }),
-    [engine, requestAction, tx],
+    [engine, requestAction],
   );
 
   const { isDraggingOver, dropError, clearDropError } = useGlobalImageDrop({
@@ -142,19 +142,19 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
         const file = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
         requestAction({
           kind: 'replace',
-          label: tx('imagen del portapapeles'),
+          label: 'imagen del portapapeles',
           execute: () => engine.loadImageFile(file),
         });
       },
       onUrl: (clipUrl) =>
         requestAction({
           kind: 'replace',
-          label: tx('enlace del portapapeles'),
+          label: 'enlace del portapapeles',
           execute: () => engine.loadImageUrl(clipUrl),
         }),
       onError: (msg) => engine.reportNotice(msg, true),
     });
-  }, [engine, requestAction, snapshot.exporting, tx]);
+  }, [engine, requestAction, snapshot.exporting]);
 
   const showEngineFeedback =
     Boolean(snapshot.urlFeedback) && !snapshot.urlFeedback.startsWith('Cargando');
@@ -187,8 +187,8 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
         {toastMessage && (
           <div
             className={`drop-error-toast ${toastIsError ? '' : 'is-success'}`}
-            role="status"
-            aria-live="polite"
+            role={toastIsError ? 'alert' : 'status'}
+            aria-live={toastIsError ? 'assertive' : 'polite'}
             onClick={dismissToast}
           >
             <span>{td(toastMessage)}</span>
@@ -215,14 +215,14 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
             const p = BUILTIN_PRESETS.find((item) => item.id === id);
             requestAction({
               kind: 'replace',
-              label: td(`ejemplo "${p?.label || id}"`),
+              label: `ejemplo "${p?.label || id}"`,
               execute: () => engine.loadPreset(id),
             });
           }}
           onUploadFile={(f) =>
             requestAction({
               kind: 'replace',
-              label: f.name || tx('la nueva imagen'),
+              label: f.name || 'la nueva imagen',
               execute: () => engine.loadImageFile(f),
             })
           }
@@ -234,7 +234,7 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
             }
             requestAction({
               kind: 'replace',
-              label: tx('el enlace ingresado'),
+              label: 'el enlace ingresado',
               execute: () => engine.loadImageUrl(trimmed),
             });
           }}
@@ -274,7 +274,7 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
               const p = BUILTIN_PRESETS.find((item) => item.id === id);
               requestAction({
                 kind: 'replace',
-                label: td(`ejemplo "${p?.label || id}"`),
+                label: `ejemplo "${p?.label || id}"`,
                 execute: () => engine.loadPreset(id),
               });
             }}
@@ -292,7 +292,7 @@ export const PaintStrokeWorkspace: React.FC<PaintStrokeWorkspaceProps> = ({
         </main>
 
         <ConfirmReplaceModal
-          pending={pendingAction}
+          pending={pendingAction ? { ...pendingAction, label: td(pendingAction.label) } : null}
           currentImageName={td(snapshot.imageName)}
           videoFormat={videoFormat}
           subjectNoun="pintura 3D"

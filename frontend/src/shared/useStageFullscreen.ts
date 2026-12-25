@@ -64,11 +64,14 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
           : null;
 
       if (reqMethod) {
+        let timerId: number | undefined;
         try {
           // Embedded webviews / headless browsers can resolve to undefined OR hang indefinitely without entering :fullscreen
           await Promise.race([
             reqMethod(),
-            new Promise<void>((resolve) => window.setTimeout(resolve, 220)),
+            new Promise<void>((resolve) => {
+              timerId = window.setTimeout(resolve, 220);
+            }),
           ]);
           if (attemptSeqRef.current !== myAttempt) return;
           if (getActiveFullscreenEl() === el) {
@@ -76,6 +79,8 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
           }
         } catch {
           // Fall through to viewport CSS fullscreen fallback
+        } finally {
+          if (timerId !== undefined) window.clearTimeout(timerId);
         }
       }
     }

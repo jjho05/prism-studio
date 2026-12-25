@@ -287,7 +287,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
             {stagedImage && (
               <div className="hub-hero-staged-pill">
-                <img src={stagedThumbUrl} alt={stagedImage.name} />
+                {stagedThumbUrl && <img src={stagedThumbUrl} alt={stagedImage.name} />}
                 <span>
                   <strong>{stagedImage.name}</strong> · {stagedImage.canvas.width}×{stagedImage.canvas.height}
                 </span>
@@ -608,7 +608,9 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                     </>
                   ) : (
                     <div className="hub-staged-card hub-staged-card-col">
-                      <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-preview" />
+                      {stagedThumbUrl && (
+                        <img src={stagedThumbUrl} alt={stagedImage.name} className="hub-staged-preview" />
+                      )}
                       <div className="hub-staged-info">
                         <span className="hub-staged-tag">
                           {t('hub.readyForCount', { count: STUDY_CATALOG.filter((s) => s.inputKind === 'image').length })}
