@@ -244,7 +244,11 @@ pub fn solve_greedy_into(
                 continue;
             }
 
-            let pair_idx = if cur < cand { row_off + cand } else { cand * n_count + cur };
+            let pair_idx = if cur < cand {
+                row_off + cand
+            } else {
+                cand * n_count + cur
+            };
             if used[pair_idx] != 0 {
                 continue;
             }
@@ -387,9 +391,7 @@ pub fn solve_rgb_greedy_into(
 
     let pair_stride = n_count * n_count;
     let mut used = vec![0u8; k_colors.saturating_mul(pair_stride)];
-    let mut cur_nail: Vec<usize> = (0..k_colors)
-        .map(|ti| (ti * n_count) / k_colors)
-        .collect();
+    let mut cur_nail: Vec<usize> = (0..k_colors).map(|ti| (ti * n_count) / k_colors).collect();
     let recent_limit = 14usize;
     let mut recent = vec![0usize; k_colors * recent_limit];
     let mut recent_len = vec![0usize; k_colors];
@@ -550,8 +552,6 @@ mod tests {
         assert!(n >= 2);
         let saw_blue = (0..n).any(|i| out[i * 3 + 2] == 1);
         assert!(saw_blue, "cobalt thread should be woven onto the blue band");
-        assert!(
-            (out[0] == 0 && out[1] == 2) || (out[0] == 2 && out[1] == 0)
-        );
+        assert!((out[0] == 0 && out[1] == 2) || (out[0] == 2 && out[1] == 0));
     }
 }

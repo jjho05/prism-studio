@@ -8,6 +8,7 @@ import json
 import math
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -47,6 +48,92 @@ def find_binary(name: str) -> str | None:
 
 
 YT_CONCURRENCY_SEM = threading.Semaphore(2)
+MAX_YT_INFO_STDOUT_BYTES = 8 * 1024 * 1024
+
+
+class _MetadataTooLargeError(Exception):
+    """Raised when yt-dlp metadata stdout exceeds the safety limit."""
+
+
+def _kill_process_group(proc: subprocess.Popen[bytes]) -> None:
+    """Terminate the spawned process and any child processes (e.g. ffmpeg)."""
+    try:
+        if os.name == "posix":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+
+
+def _run_process_group(
+    cmd: list[str],
+    *,
+    timeout: float,
+    capture_stdout: bool = False,
+    max_stdout_bytes: int = MAX_YT_INFO_STDOUT_BYTES,
+) -> tuple[int, str]:
+    """Run a command in its own process group with optional bounded stdout capture."""
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=(os.name == "posix"),
+    )
+    chunks: list[bytes] = []
+    overflow = threading.Event()
+    reader: threading.Thread | None = None
+
+    if capture_stdout and proc.stdout is not None:
+        pipe = proc.stdout
+
+        def _drain_stdout() -> None:
+            total = 0
+            while True:
+                chunk = pipe.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_stdout_bytes:
+                    overflow.set()
+                    _kill_process_group(proc)
+                    break
+                chunks.append(chunk)
+
+        reader = threading.Thread(target=_drain_stdout, daemon=True)
+        reader.start()
+
+    try:
+        returncode = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(proc)
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+        if reader is not None:
+            reader.join(timeout=2.0)
+        raise
+    except BaseException:
+        _kill_process_group(proc)
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+        if reader is not None:
+            reader.join(timeout=2.0)
+        raise
+    finally:
+        if reader is not None:
+            reader.join(timeout=2.0)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+    if overflow.is_set():
+        raise _MetadataTooLargeError("Los metadatos de YouTube exceden el límite permitido.")
+    stdout_text = b"".join(chunks).decode("utf-8", errors="replace") if capture_stdout else ""
+    return returncode, stdout_text
 
 
 def validate_youtube_url(raw_url: str) -> str:
@@ -59,7 +146,11 @@ def validate_youtube_url(raw_url: str) -> str:
     parsed = urllib.parse.urlparse(trimmed)
     if parsed.scheme != "https":
         raise ValueError("El enlace debe comenzar con https://.")
-    if "@" in parsed.netloc or parsed.username or parsed.password or parsed.port is not None:
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Puerto inválido en la URL.") from exc
+    if "@" in parsed.netloc or parsed.username or parsed.password or port is not None:
         raise ValueError("No se permiten credenciales ni puertos personalizados en la URL.")
     host = (parsed.hostname or "").lower()
     if host.startswith("www."):
@@ -230,7 +321,7 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
         try:
             body = self._read_json_body()
             url = validate_youtube_url(str(body.get("url", "")))
-            proc = subprocess.run(
+            returncode, stdout_text = _run_process_group(
                 [
                     yt_dlp,
                     "--ignore-config",
@@ -245,15 +336,14 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
                     "--",
                     url,
                 ],
-                capture_output=True,
-                text=True,
                 timeout=30,
-                check=False,
+                capture_stdout=True,
+                max_stdout_bytes=MAX_YT_INFO_STDOUT_BYTES,
             )
-            if proc.returncode != 0 or not proc.stdout.strip():
+            if returncode != 0 or not stdout_text.strip():
                 self._send_json(422, {"ok": False, "error": "No se pudo consultar el video de YouTube."})
                 return
-            info = json.loads(proc.stdout)
+            info = json.loads(stdout_text)
             raw_dur = float(info.get("duration") or 0)
             self._send_json(
                 200,
@@ -266,6 +356,8 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
             )
         except (BrokenPipeError, ConnectionResetError):
             return
+        except _MetadataTooLargeError as exc:
+            self._send_json(422, {"ok": False, "error": str(exc)})
         except subprocess.TimeoutExpired:
             self._send_json(504, {"ok": False, "error": "Tiempo de espera agotado consultando YouTube."})
         except ValueError as exc:
@@ -300,9 +392,9 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
             raw_start = float(raw_start_obj)
             raw_dur = float(raw_dur_obj)
             if not math.isfinite(raw_start):
-                raw_start = 0.0
+                raise ValueError("startSec debe ser un número finito.")
             if not math.isfinite(raw_dur):
-                raw_dur = 16.0
+                raise ValueError("durationSec debe ser un número finito.")
             start_sec = max(0.0, min(36000.0, raw_start))
             duration_sec = max(4.0, min(35.0, raw_dur))
             end_sec = start_sec + duration_sec
@@ -335,7 +427,7 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
                     "--",
                     url,
                 ]
-                proc = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=75, check=False)
+                dl_code, _ = _run_process_group(dl_cmd, timeout=75)
                 downloaded = sorted(
                     p
                     for p in tmp_path.glob("src.*")
@@ -345,7 +437,7 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
                     and ".temp." not in p.name
                 )
 
-                if proc.returncode != 0 or not downloaded:
+                if dl_code != 0 or not downloaded:
                     self._send_json(422, {"ok": False, "error": "No se pudo descargar el fragmento de YouTube."})
                     return
 
@@ -368,8 +460,8 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
                     "pcm_s16le",
                     str(wav_path),
                 ]
-                ff_proc = subprocess.run(ff_cmd, capture_output=True, text=True, timeout=35, check=False)
-                if ff_proc.returncode != 0 or not wav_path.is_file():
+                ff_code, _ = _run_process_group(ff_cmd, timeout=35)
+                if ff_code != 0 or not wav_path.is_file():
                     self._send_json(500, {"ok": False, "error": "ffmpeg no pudo convertir el audio a WAV."})
                     return
 

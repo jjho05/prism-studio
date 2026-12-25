@@ -1,7 +1,12 @@
 //! PaintStroke 3D compute kernels: residual error buffer, structure-tensor gradient field,
 //! and 24x24 spatial-grid nearest-neighbor stroke ordering.
 
-pub fn compute_error_buf(target: &[u8], sim: &[u8], pixel_count: usize, out_err: &mut [f32]) -> bool {
+pub fn compute_error_buf(
+    target: &[u8],
+    sim: &[u8],
+    pixel_count: usize,
+    out_err: &mut [f32],
+) -> bool {
     if pixel_count == 0
         || target.len() < pixel_count * 4
         || sim.len() < pixel_count * 4
@@ -68,15 +73,10 @@ pub fn compute_gradient_field(
         let r = y * w;
         for x in 1..(w - 1) {
             let idx = r + x;
-            let gx = -lum[idx - w - 1]
-                + lum[idx - w + 1]
-                - 2.0 * lum[idx - 1]
-                + 2.0 * lum[idx + 1]
+            let gx = -lum[idx - w - 1] + lum[idx - w + 1] - 2.0 * lum[idx - 1] + 2.0 * lum[idx + 1]
                 - lum[idx + w - 1]
                 + lum[idx + w + 1];
-            let gy = -lum[idx - w - 1]
-                - 2.0 * lum[idx - w]
-                - lum[idx - w + 1]
+            let gy = -lum[idx - w - 1] - 2.0 * lum[idx - w] - lum[idx - w + 1]
                 + lum[idx + w - 1]
                 + 2.0 * lum[idx + w]
                 + lum[idx + w + 1];
@@ -132,8 +132,12 @@ pub fn order_nearest_neighbor(
     const GRID: usize = 24;
     let mut buckets: Vec<Vec<usize>> = (0..GRID * GRID).map(|_| Vec::new()).collect();
     for i in 0..n {
-        let bx = (nx[i] * (GRID as f32)).floor().clamp(0.0, (GRID - 1) as f32) as usize;
-        let by = (ny[i] * (GRID as f32)).floor().clamp(0.0, (GRID - 1) as f32) as usize;
+        let bx = (nx[i] * (GRID as f32))
+            .floor()
+            .clamp(0.0, (GRID - 1) as f32) as usize;
+        let by = (ny[i] * (GRID as f32))
+            .floor()
+            .clamp(0.0, (GRID - 1) as f32) as usize;
         buckets[by * GRID + bx].push(i);
     }
 
@@ -224,7 +228,10 @@ mod tests {
         let x1 = [0.92_f32, 0.12, 0.53];
         let y1 = [0.92_f32, 0.12, 0.50];
         let mut out = [0i32; 3];
-        assert_eq!(order_nearest_neighbor(&nx, &ny, &x1, &y1, 0.5, 0.5, &mut out), 3);
+        assert_eq!(
+            order_nearest_neighbor(&nx, &ny, &x1, &y1, 0.5, 0.5, &mut out),
+            3
+        );
         assert_eq!(out[0], 2);
     }
 }

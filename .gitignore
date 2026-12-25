@@ -12,3 +12,7 @@ frontend/.vite/
 *.bak
 *.orig
 *.wav
+*.mp4
+*.mov
+*.webm
+*.gif

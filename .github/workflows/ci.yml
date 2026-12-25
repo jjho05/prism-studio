@@ -16,6 +16,7 @@ concurrency:
 jobs:
   rust-and-web:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -28,19 +29,29 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-          components: clippy
+          components: clippy, rustfmt
 
-      - name: Check Python launcher syntax
-        run: python3 -m py_compile iniciar.py
+      - name: Check Python launcher and shell script syntax
+        run: |
+          python3 -m py_compile iniciar.py
+          bash -n Abrir_PrismStudio.command prism-core/build.sh
+
+      - name: Check Rust formatting (prism-core)
+        run: cargo fmt --manifest-path prism-core/Cargo.toml --check
 
       - name: Run Rust Clippy checks (prism-core)
-        run: cargo clippy --manifest-path prism-core/Cargo.toml --all-targets -- -D warnings
+        run: |
+          cargo clippy --manifest-path prism-core/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path prism-core/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
 
       - name: Run Rust unit tests (prism-core)
         run: cargo test --manifest-path prism-core/Cargo.toml
 
-      - name: Verify Rust WASM builds cleanly
-        run: cargo build --manifest-path prism-core/Cargo.toml --target wasm32-unknown-unknown --release
+      - name: Verify Rust WASM builds cleanly and matches committed binary
+        run: |
+          cargo build --manifest-path prism-core/Cargo.toml --target wasm32-unknown-unknown --release
+          cmp -s prism-core/target/wasm32-unknown-unknown/release/prism_core.wasm frontend/src/shared/wasm/prism_core.wasm
+          python3 -c "import base64, pathlib, re, sys; src = pathlib.Path('frontend/src/shared/wasm/prismCoreBytes.ts').read_text(); m = re.search(r\"'([A-Za-z0-9+/=]+)'\", src); assert m, 'Missing base64 payload'; wasm = pathlib.Path('frontend/src/shared/wasm/prism_core.wasm').read_bytes(); sys.exit(0 if base64.b64decode(m.group(1)) == wasm else 1)"
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -49,6 +60,9 @@ jobs:
       - name: Typecheck & build single-file index.html
         working-directory: frontend
         run: npm run build
+
+      - name: Verify committed index.html matches fresh build
+        run: git diff --exit-code index.html
 
       - name: Run frontend unit tests & WASM parity checks
         working-directory: frontend

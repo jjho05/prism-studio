@@ -11,8 +11,8 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-12-f97316?style=flat-square" alt="12 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~844%20kB-06b6d4?style=flat-square" alt="Build ~844 kB gzip" />
-  <img src="https://img.shields.io/badge/Rust%20WASM-39.7%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 39.7 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~896%20kB-06b6d4?style=flat-square" alt="Build ~896 kB gzip" />
+  <img src="https://img.shields.io/badge/Rust%20WASM-40.1%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 40.1 kB gzip" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -91,12 +91,12 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.42 MB` sin comprimir / **`~844 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.58 MB` sin comprimir / **`~896 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~844 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~896 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
 | **Ecosistema** | 12 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
 | **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 11 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `GIF89a`, `PNG` | WebM sin sincronía o exportación de pago |
@@ -709,7 +709,7 @@ $$
 w_c(\mathbf{x}) = \exp\!\left(-\frac{\|\mathbf{x} - \mathbf{c}\|_2}{128}\right)
 $$
 
-  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`). Además, en `color_rgb` y `adaptive_color` se dispone del solver conjunto `source-over` en Rust/WASM (`stringart_solve_rgb_greedy`) con paleta adaptativa agrupada por tono HSV (*hue-binned*), distancia mínima entre clavos `minDist = 0.065 N` y duración extendida (`28.5 s` activos + pausa final).
+  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`). Además, en `color_rgb` y `adaptive_color` se dispone del solver conjunto `source-over` en Rust/WASM (`stringart_solve_rgb_greedy`) con paleta adaptativa agrupada por tono HSV (*hue-binned*), distancia mínima entre clavos `minDist = 0.065 N` y duración extendida (`28 s` activos + pausa final).
 
 **Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`120–280`, paso `10`, def. `280`), `lineCount` (`800–6,800`, paso `100`, def. `4,800`), `contrast` (`0.80×–1.90×`, def. `1.25×`), `threadOpacity` (`12%–40%`, def. `22%`).
 
@@ -924,7 +924,7 @@ $$
 
 #### Cómo funciona por dentro
 
-Estudio completo con panel lateral derecho dedicado (`268 px`) que lista **los 105 efectos reales** en 10 categorías con **miniaturas renderizadas en vivo** (`IntersectionObserver`), pestañas **`Explorar` / `★ Favoritos` / `Recetas`** (`10` recetas curadas + guardar tus propias en `localStorage`), botón **`Aleatorio`**, `17` charsets + cadena personalizada, `16` paletas retro, `11` algoritmos dither y un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT). Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, con selector `Solo imagen | Reel`), **`12` animaciones de revelado** (`17.6 s` activos por defecto) y exportación a **`PNG`**, **`GIF89a` animado**, **`MP4/MOV/WebM`**, **`.txt`**, **`.html`** y **`.svg`**.
+Estudio completo con panel lateral derecho dedicado (`268 px`) que lista **los 105 efectos reales** en 10 categorías con **miniaturas renderizadas en vivo** (`IntersectionObserver`), pestañas **`Explorar` / `★ Favoritos` / `Recetas`** (`10` recetas curadas + guardar tus propias en `localStorage`), botón **`Aleatorio`**, `17` charsets + cadena personalizada, `16` paletas retro, `11` algoritmos dither y un **pipeline Post-FX apilable** (`scanlines`, `RGB Split`, `bloom`, grano, *glitch tear*, viñeta y curvatura CRT). Incluye **`canvasMode: 'direct'`** por defecto (edición directa borde a borde sobre la proporción real de la imagen, con selector `Solo imagen | Reel`), **`12` animaciones de revelado** (`18 s` activos por defecto) y exportación a **`PNG`**, **`GIF89a` animado**, **`MP4/MOV/WebM`**, **`.txt`**, **`.html`** y **`.svg`**.
 
 #### Fundamento matemático ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts))
 
@@ -1218,7 +1218,7 @@ El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por 
 
 Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado a WebAssembly** ([`prism-core/`](./prism-core/)) sin `wasm-bindgen` ni `wasm-pack`: solo C-ABI `extern "C"` operando directo sobre memoria lineal de WASM (`wasm_alloc` / `wasm_dealloc`), `opt-level = 3`, `lto = true`, `panic = "abort"` y `strip = true`, con **fallback automático a TypeScript** si WebAssembly no está disponible.
 
-- **Tamaño del `.wasm`**: `97.9 kB` sin comprimir / **`39.7 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver mono y RGB conjunto en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
+- **Tamaño del `.wasm`**: `99.4 kB` (`99,390 B`) sin comprimir / **`40.1 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver mono y RGB conjunto en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
 - **Portabilidad intacta**: funciona igual en **GitHub Pages**, `localhost` y `file://`.
 - **Cero sobreingeniería**: React, Three.js, shaders GLSL, Web Audio y WebCodecs permanecen en JS/navegador donde ya rinden al máximo; Rust acelera únicamente los cuellos de botella de CPU pura.
 
@@ -1241,7 +1241,7 @@ Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` 
 **Compilar y probar `prism-core`** (requiere `rustup target add wasm32-unknown-unknown`):
 
 ```bash
-./prism-core/build.sh    # corre cargo test (12 tests), compila wasm32 release y regenera prismCoreBytes.ts
+./prism-core/build.sh    # corre cargo test (13 tests), compila wasm32 release y regenera prismCoreBytes.ts
 cd frontend && npm run build
 ```
 
@@ -1252,7 +1252,7 @@ cd frontend && npm run build
 ### Opción 1 — Archivo portable [`index.html`](./index.html)
 Abre [`index.html`](./index.html) directamente o publícalo en GitHub Pages. No requiere instalación para los 11 motores de imagen ni para presets, archivos locales, MIDI y fórmulas en **SoundFunc**.
 
-> **macOS**: [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) ejecuta `open "./index.html"` vía `file://` (en `file://` no corre el puente de YouTube y algunos navegadores restringen `navigator.clipboard.read()`).
+> **macOS**: [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) ejecuta `python3 ./iniciar.py` (servidor `127.0.0.1` con soporte YouTube) y solo cae a `open "./index.html"` vía `file://` si falta `python3` o `iniciar.py`.
 
 ### Opción 2 — Lanzador local endurecido con soporte YouTube ([`iniciar.py`](./iniciar.py))
 Requiere Python 3 y (solo para YouTube) [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) y [`ffmpeg`](https://ffmpeg.org/):
@@ -1268,12 +1268,12 @@ Levanta el servidor en `http://127.0.0.1:4198/` (o el siguiente puerto libre), s
 cd frontend
 npm install
 npm run dev         # http://localhost:5198/ con middleware /api/yt-*
-npm test            # Pruebas unitarias (dropHelper, dither, mathParser y paridad WASM)
-npm run typecheck   # tsc --noEmit (strict: true)
-npm run build       # tsc --noEmit && vite build → ../index.html (archivo único)
+npm test            # Pruebas unitarias (dropHelper, dither, mathParser, WASM, GIF, videoExport y cobertura i18n)
+npm run typecheck   # tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit
+npm run build       # npm run typecheck && vite build → ../index.html (archivo único)
 ```
 
-**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `cargo clippy --manifest-path prism-core/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path prism-core/Cargo.toml` (`12` tests), verificación de build `wasm32-unknown-unknown --release`, `npm ci`, `npm run build` (`tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build`) y `npm test` (`node --test tests/core.test.mjs`, `10` pruebas de `dropHelper`, `dither` 11/11, `mathParser` recursivo, `asciiExport`, `gifEncoder` + paridad del kernel Blob Worker, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, validación SSRF de `iniciar.py` y paridad WASM).
+**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `bash -n` sobre los scripts `.command`/`.sh`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `--target wasm32-unknown-unknown -- -D warnings`, `cargo test` (`13` tests), verificación byte a byte de `prism_core.wasm` + `prismCoreBytes.ts`, `npm ci`, `npm run build` + `git diff --exit-code index.html` y `npm test` (`node --test tests/core.test.mjs`, `20` pruebas de `dropHelper`, `dither` 11/11 + Bayer/vacío, `mathParser` `atan2`/recursión/`cmpChain`, `asciiExport` `lang`, `gifEncoder` + paridad Blob Worker, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, `videoExportCore` resoluciones/FPS, validación SSRF de `iniciar.py`, byte-sync WASM y cobertura completa de i18n).
 
 ---
 
@@ -1314,7 +1314,7 @@ flowchart TD
 | **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
 | **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
 | **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
-| **GIF animado** *(todos los 12 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) | Bucle `NETSCAPE2.0`, 100% local sin librerías externas |
+| **GIF animado** *(todos los 12 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) en **Blob Web Worker** | Transferable zero-copy, handshake `'ready'`, bucle `NETSCAPE2.0` y fallback síncrono |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
 
@@ -1324,7 +1324,7 @@ flowchart TD
 | Firefox (escritorio) | Completo | Completo | Con `iniciar.py` / Vite | WebM / fallback según versión |
 | Safari (macOS / iOS moderno) | Completo | Completo | Con `iniciar.py` (macOS) | `MediaRecorder` MP4 / WebM |
 | GitHub Pages / estático | Completo | Sin YouTube (cero sondeos) | No aplica | Según navegador |
-| `file://` ([`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command)) | Completo | Sin YouTube (`clipboard.read()` restringible) | No aplica | Según navegador |
+| `file://` (sin servidor / fallback de [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command)) | Completo | Sin YouTube (`clipboard.read()` restringible) | No aplica | Según navegador |
 
 ---
 
@@ -1391,9 +1391,9 @@ flowchart TD
     Nav["SuiteNavbar (Picker · Enviar imagen · Tema)"] --> App
     App --> Shell["StudioInspectorShell (348 px, pestañas persistentes)"]
     App --> Base["5 Motores Base (Fourier · PixelCut · PaintStroke · MacroMural · SoundFunc)"]
-    App --> Lab["LabWorkspace + GenerativeLabEngine"]
+    App --> Lab["LabWorkspace + labEngine.ts"]
     Lab --> Extra["7 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch 3D)"]
-    Base --> Shared["videoExportCore · dither · imageFraming · dropHelper · threeDispose · ConfirmReplaceModal"]
+    Base --> Shared["videoExportCore · gifEncoder · i18n · dither · imageFraming · dropHelper · threeDispose · ConfirmReplaceModal"]
     Extra --> Shared
     Shared --> Wasm["prism-core (Rust/WASM · fallback TS · Blob Worker StringArt)"]
     Base -->|"Solo localhost"| YT["iniciar.py / Vite Middleware (/api/yt-*)"]
@@ -1402,32 +1402,33 @@ flowchart TD
 ```text
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
-├── .github/workflows/ci.yml    # CI: cargo test, npm ci, npm run build, npm test
-├── index.html                  # Build portable único (~2.42 MB / ~844 kB gzip)
+├── .github/workflows/ci.yml    # CI: fmt, clippy (native+wasm), cargo test, WASM sync, build, index check, npm test
+├── index.html                  # Build portable único (~2.58 MB / ~896 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
-├── Abrir_PrismStudio.command   # Acceso directo macOS a ./index.html
+├── Abrir_PrismStudio.command   # Lanzador macOS (prefiere iniciar.py; fallback a ./index.html)
 ├── README.md
 ├── docs/screenshots/           # 16 capturas reales (dark/light hero, grid, móvil y los 12 estudios)
-├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (97.9 kB / 39.7 kB gzip)
+├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (99.4 kB / 40.1 kB gzip)
 │   ├── Cargo.toml
-│   ├── build.sh                # cargo test (12 tests) + wasm32 release + prismCoreBytes.ts
+│   ├── build.sh                # cargo test (13 tests) + wasm32 release + prismCoreBytes.ts
 │   └── src/                    # lib.rs, stringart.rs, paintstroke.rs, filters.rs, palette.rs, dither.rs, fft.rs, audio.rs
 └── frontend/
     ├── app.html                # HTML fuente, pre-paint de tema y favicon SVG
     ├── package.json            # React 19, TypeScript 5.8, Three.js 0.174, Vite 6.3, @fontsource
-    ├── tsconfig.json
-    ├── vite.config.ts          # vite-plugin-singlefile + middleware local /api/yt-*
-    ├── tests/core.test.mjs     # Pruebas unitarias y paridad WASM (node:test + esbuild)
+    ├── tsconfig.json           # Typecheck estricto de navegador
+    ├── tsconfig.node.json      # Typecheck estricto de vite.config.ts
+    ├── vite.config.ts          # vite-plugin-singlefile + middleware local /api/yt-* endurecido
+    ├── tests/core.test.mjs     # 20 pruebas unitarias, i18n y paridad WASM (node:test + esbuild)
     └── src/
         ├── App.tsx             # Hash routing, sesiones vivas y handoff entre estudios
         ├── main.tsx
         ├── config/brand.ts     # Marca (STUDIO_BRAND) y catálogo (STUDY_CATALOG)
-        ├── components/         # HubLanding, SuiteNavbar, StudyCardPreview, PrismAmbientCanvas
-        ├── shared/             # Inspector, ConfirmReplaceModal, gestos, exportCore, dropHelper, threeDispose
+        ├── components/         # AppErrorBoundary, HubLanding, SuiteNavbar, StudyCardPreview, PrismAmbientCanvas
+        ├── shared/             # i18n, i18nContext, Inspector, ConfirmReplaceModal, gifEncoder, exportCore, dropHelper, threeDispose
         │   ├── wasm/           # prismCore.ts (C-ABI + failover TS), prismCoreBytes.ts, prism_core.wasm
-        │   └── lab/            # LabWorkspace, GenerativeLabEngine, dither, audioUtils, sharedPresets, types
+        │   └── lab/            # LabWorkspace, labEngine.ts, labI18n.ts, dither, audioUtils, sharedPresets, types
         ├── styles/             # fonts.css (woff2-only), suite.css, studio-common.css, studio3d.css
-        └── studies/            # 12 módulos independientes (incl. stringart/stringArtWorker.ts y pencilsketch/)
+        └── studies/            # 12 módulos independientes (con i18n.ts en los 5 custom, stringArtWorker y pencilsketch/)
 ```
 
 ---
@@ -1435,12 +1436,12 @@ prism-studio/
 ## Privacidad y seguridad auditada
 
 1. **Allowlist estática estricta** en [`iniciar.py`](./iniciar.py): hereda directo de `BaseHTTPRequestHandler`, solo responde `GET` a `/` e `/index.html`, devuelve `405` a `HEAD` y `404` a `/.git/config`, `/iniciar.py` o dotfiles.
-2. **Defensa DNS-rebinding y CSRF simple**: valida `Host` (`127.0.0.1` / `localhost`), exige `Origin` con esquema `http://` cuando está presente, valida `Sec-Fetch-Site` y `Content-Type: application/json` (`403` / `415`).
-3. **Validación estricta de URLs de YouTube**: exige `https://`, bloquea credenciales (`@` en `netloc`), `\`, caracteres de control, puertos custom y `/redirect`; admite solo `youtube.com`, `youtu.be`, `music.youtube.com` y `youtube-nocookie.com`.
-4. **Aislamiento y resiliencia de subprocesos**: `yt-dlp` y `ffmpeg` corren sin `shell=True`, con `--ignore-config`, `--no-exec`, `--use-extractors youtube`, `--max-filesize 60M`, `--socket-timeout 15`, semáforo (`2`), guarda `headers_sent` en streaming WAV, captura `BrokenPipeError`/`ConnectionResetError` y errores sanitizados sin trazas.
-5. **Cabeceras de seguridad locales**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`.
-6. **Validación y failover en cliente**: [`dropHelper.ts`](./frontend/src/shared/dropHelper.ts) limita decodificación a `MAX_SOURCE_DIM = 4096 px`, rechaza `javascript:` / `file:`, ignora parámetros de redirección vacíos (`imgurl=`) y valida `http(s)` con `new URL(...)`. [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts) desactiva el módulo ante `WebAssembly.RuntimeError` y cae limpiamente a TypeScript; **SoundFunc** evalúa fórmulas por AST recursivo con tope de `8,000` operaciones (cero `eval`).
-7. **Superficie mínima**: cero `dangerouslySetInnerHTML`, `innerHTML`, `postMessage` o proxy `wsrv.nl` en `frontend/src/`, y cero sondeos a `/api/yt-status` en hosting estático.
+2. **Defensa DNS-rebinding y CSRF simple** (simétrica en `iniciar.py` y `vite.config.ts`): valida `Host` (`127.0.0.1` / `localhost` / `[::1]`), exige `Origin` con esquema `http://` cuando está presente, valida `Sec-Fetch-Site` y `Content-Type: application/json` (`403` / `415`).
+3. **Validación estricta de URLs de YouTube**: exige `https://`, bloquea credenciales (`@` en `netloc`), `\`, caracteres de control, puertos custom y `/redirect`; admite solo `youtube.com`, `youtu.be`, `music.youtube.com` y `youtube-nocookie.com`, devolviendo la URL normalizada.
+4. **Aislamiento y resiliencia de subprocesos**: `yt-dlp` y `ffmpeg` corren sin `shell=True`, en sesión/grupo de procesos propio (`killpg` al cancelar o expirar timeout para no dejar `ffmpeg` huérfanos), con `--ignore-config`, `--no-exec`, `--use-extractors youtube`, `--max-filesize 60M`, `--socket-timeout 15`, semáforo (`2`), tope de `8 MB` en stdout de metadatos, guarda `headers_sent` en streaming WAV y errores sanitizados sin trazas.
+5. **Cabeceras de seguridad locales**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y `Content-Security-Policy` en `iniciar.py` (más `Cache-Control: no-store` en `/api/yt-*`).
+6. **Validación y failover en cliente**: [`dropHelper.ts`](./frontend/src/shared/dropHelper.ts) limita decodificación a `MAX_SOURCE_DIM = 4096 px`, rechaza `javascript:` / `file:`, ignora parámetros de redirección vacíos (`imgurl=`) y valida `http(s)` con `new URL(...)`. [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts) y `prism-core/src/lib.rs` verifican alineación, overflow y valores finitos, desactivando el módulo ante `WebAssembly.RuntimeError` con caída limpia a TypeScript; **SoundFunc** evalúa fórmulas por AST recursivo con tope de `8,000` operaciones (cero `eval`).
+7. **Superficie mínima**: cero `dangerouslySetInnerHTML`, `innerHTML` o proxy `wsrv.nl` en `frontend/src/`, cero sondeos a `/api/yt-status` en hosting estático y `postMessage` usado exclusivamente dentro de los 2 **Blob Web Workers** locales (`stringArtWorker.ts` y `gifEncoder.ts`).
 
 ---
 
@@ -1448,7 +1449,7 @@ prism-studio/
 
 - **¿Por qué falla una imagen cargada por URL?** Los navegadores bloquean lectura de píxeles si el servidor remoto no envía cabeceras CORS. Como no se usa proxy externo, usa `Copiar imagen` + `Cmd / Ctrl + V` o arrastra el archivo descargado.
 - **¿Puedo extraer YouTube desde GitHub Pages?** No. Requiere `python3 iniciar.py` o `npm run dev` en local con `yt-dlp` y `ffmpeg` instalados.
-- **¿Qué cambia al abrir con `Abrir_PrismStudio.command`?** Corre en `file://`: funcionan los 11 labs de imagen y SoundFunc local/MIDI/fórmulas, pero sin puente YouTube y algunos navegadores restringen `navigator.clipboard.read()`.
+- **¿Qué cambia al abrir en `file://`?** Si se abre [`index.html`](./index.html) directo (o si [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) cae a fallback por no encontrar `python3`/`iniciar.py`), funcionan los 11 labs de imagen y SoundFunc local/MIDI/fórmulas, pero sin puente YouTube y algunos navegadores restringen `navigator.clipboard.read()`.
 - **¿Cómo acelerar vistas con `18k` dados o `23k` dominós?** Reduce temporalmente `cols` (o usa `Media ~8,000` en MacroMural) al ajustar encuadre y súbelo justo antes de exportar. Los `8` labs WebGL liberan contexto y texturas al salir.
 - **¿Cómo renombro la suite?** Edita `STUDIO_BRAND` y `STUDY_CATALOG` en [`frontend/src/config/brand.ts`](./frontend/src/config/brand.ts) y recompila con `cd frontend && npm run build`.
 - **¿Qué licencia aplica?** El repositorio actualmente **no incluye archivo `LICENSE`** en la raíz; no se declara una licencia open-source explícita hasta que el autor publique una.
@@ -1459,7 +1460,10 @@ prism-studio/
 
 **Atajos**: `Espacio` reproducir / pausar · `Cmd / Ctrl + V` pegar imagen/enlace global · `Esc` cerrar menús, salir de pantalla completa o cancelar reemplazo · `Rueda` zoom anclado al cursor (respeta Piano Roll y scroll móvil) · `Doble clic` en slider procedural restablece valor por defecto · `Atrás / Adelante` historial real `#hash`.
 
-**Hitos recientes (`115+` commits)**:
+**Hitos recientes (`125+` commits)**:
+- **`35936d0` / `e279939`** · Auditoría v2 Olas 1 y 2: seek/rewind completo en `FluidReveal`, recuperación `webglcontextrestored` y `cornerAo` en `MacroMural`, primer Play con sonido en `SoundFunc`, throttling offline en `PixelCut`, 4 aristas traseras en `DiceMosaic`, `dither` y `exportExtra` en `MatrixASCII`, `stringArtWorker` sin leaks ni fallbacks post-unmount, `onended` en Web Audio, paridad i18n/A11y y fixes responsive (`<= 960px` / `390px` / `1021–1199px`).
+- **`48198b9` → `de85ea5`** · Sistema i18n **ES/EN** cero-dependencias con selector `Auto | ES | EN` en los **12 estudios** (`es*` → español, resto → inglés) y unificación de todos los overlays de canvas/video a inglés universal.
+- **`78f9098` / `8bd1bc6`** · `GIF89a` en **Blob Web Worker** zero-copy, `prism-core` limpio bajo `cargo clippy -- -D warnings`, `tsconfig.node.json`, `Reset`/`revealHold` en los 5 estudios custom y capturas frescas.
 - **`PencilSketch 3D` (evolución 3D + trazo natural)** · Estilo **`sketch_natural`** (papel blanco puro en luces, contornos ahusados con boceto `2H`, planos de achurado limpios y negros `6B/8B` sin lavado gris) + **Three.js WebGL2** con `4` entornos físicos (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, más `flat_sheet` 2D), `4` escritorios, `4` cámaras y lápiz hexagonal 3D con sombras reales.
 - **`b11fcae`** · Incorporación inicial de `PencilSketch` como 12º laboratorio (`crosshatch`, `flow_contour`, `scribble`, `stipple`, `7` papeles, audio ASMR de grafito y cuadrícula `3×4` + barra `Entrada rápida` en el Hub).
 - **`1004052`** · `FluidReveal`: curva de caos tardía con `5` vórtices contrarrotativos y energía sostenida más allá del `60%` para evitar spoilear la foto antes del remate.

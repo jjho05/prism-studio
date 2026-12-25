@@ -10,7 +10,42 @@ pub mod palette;
 pub mod stringart;
 
 use std::alloc::{alloc, dealloc, Layout};
+use std::mem::size_of;
 use std::slice;
+
+/// Validates non-null, alignment, and `isize::MAX` byte-size invariants before slicing.
+///
+/// # Safety
+/// Caller must ensure that if `Some` is returned, `ptr` points to `len` initialized,
+/// validly aliased elements of `T` for lifetime `'a`.
+unsafe fn safe_slice_ref<'a, T>(ptr: *const T, len: usize) -> Option<&'a [T]> {
+    if ptr.is_null() || !ptr.is_aligned() {
+        return None;
+    }
+    let byte_len = len.checked_mul(size_of::<T>())?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    // SAFETY: pointer is non-null, aligned, byte size fits in isize, and caller guarantees validity.
+    Some(unsafe { slice::from_raw_parts(ptr, len) })
+}
+
+/// Validates non-null, alignment, and `isize::MAX` byte-size invariants before mutable slicing.
+///
+/// # Safety
+/// Caller must ensure that if `Some` is returned, `ptr` points to `len` initialized,
+/// uniquely accessible elements of `T` for lifetime `'a`.
+unsafe fn safe_slice_mut<'a, T>(ptr: *mut T, len: usize) -> Option<&'a mut [T]> {
+    if ptr.is_null() || !ptr.is_aligned() {
+        return None;
+    }
+    let byte_len = len.checked_mul(size_of::<T>())?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    // SAFETY: pointer is non-null, aligned, byte size fits in isize, and caller guarantees validity.
+    Some(unsafe { slice::from_raw_parts_mut(ptr, len) })
+}
 
 /// # Safety
 /// Caller must pass a valid layout size and power-of-two alignment.
@@ -56,9 +91,6 @@ pub unsafe extern "C" fn stringart_solve_greedy(
     out_pairs_ptr: *mut i32,
     out_pairs_cap: usize,
 ) -> usize {
-    if residual_ptr.is_null() || nails_xy_ptr.is_null() || out_pairs_ptr.is_null() {
-        return 0;
-    }
     let Some(nails_len) = nails_count.checked_mul(2) else {
         return 0;
     };
@@ -66,12 +98,14 @@ pub unsafe extern "C" fn stringart_solve_greedy(
         return 0;
     };
     // SAFETY: JS loader allocates disjoint buffers in linear memory via wasm_alloc.
-    let (residual, nails_xy, out_pairs) = unsafe {
+    let (Some(residual), Some(nails_xy), Some(out_pairs)) = (unsafe {
         (
-            slice::from_raw_parts_mut(residual_ptr, residual_len),
-            slice::from_raw_parts(nails_xy_ptr, nails_len),
-            slice::from_raw_parts_mut(out_pairs_ptr, out_len),
+            safe_slice_mut(residual_ptr, residual_len),
+            safe_slice_ref(nails_xy_ptr, nails_len),
+            safe_slice_mut(out_pairs_ptr, out_len),
         )
+    }) else {
+        return 0;
     };
     stringart::solve_greedy_into(
         residual,
@@ -104,14 +138,6 @@ pub unsafe extern "C" fn stringart_solve_rgb_greedy(
     out_triples_ptr: *mut i32,
     out_triples_cap: usize,
 ) -> usize {
-    if target_rgb_ptr.is_null()
-        || bg_rgb_ptr.is_null()
-        || nails_xy_ptr.is_null()
-        || palette_rgb_ptr.is_null()
-        || out_triples_ptr.is_null()
-    {
-        return 0;
-    }
     let Some(nails_len) = nails_count.checked_mul(2) else {
         return 0;
     };
@@ -122,14 +148,16 @@ pub unsafe extern "C" fn stringart_solve_rgb_greedy(
         return 0;
     };
     // SAFETY: JS loader allocates disjoint buffers in linear memory via wasm_alloc.
-    let (target_rgb, bg_rgb, nails_xy, palette_rgb, out_triples) = unsafe {
+    let (Some(target_rgb), Some(bg_rgb), Some(nails_xy), Some(palette_rgb), Some(out_triples)) = (unsafe {
         (
-            slice::from_raw_parts(target_rgb_ptr, target_rgb_len),
-            slice::from_raw_parts(bg_rgb_ptr, 3),
-            slice::from_raw_parts(nails_xy_ptr, nails_len),
-            slice::from_raw_parts(palette_rgb_ptr, pal_len),
-            slice::from_raw_parts_mut(out_triples_ptr, out_len),
+            safe_slice_ref(target_rgb_ptr, target_rgb_len),
+            safe_slice_ref(bg_rgb_ptr, 3),
+            safe_slice_ref(nails_xy_ptr, nails_len),
+            safe_slice_ref(palette_rgb_ptr, pal_len),
+            safe_slice_mut(out_triples_ptr, out_len),
         )
+    }) else {
+        return 0;
     };
     stringart::solve_rgb_greedy_into(
         target_rgb,
@@ -157,9 +185,6 @@ pub unsafe extern "C" fn dither_quantize_rgb(
     grain_strength: f32,
     out_ptr: *mut u8,
 ) -> i32 {
-    if rgb_ptr.is_null() || pal_ptr.is_null() || out_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = width.checked_mul(height) else {
         return 0;
     };
@@ -170,12 +195,14 @@ pub unsafe extern "C" fn dither_quantize_rgb(
         return 0;
     };
     // SAFETY: buffers allocated via wasm_alloc with matching lengths.
-    let (rgb, pal, out) = unsafe {
+    let (Some(rgb), Some(pal), Some(out)) = (unsafe {
         (
-            slice::from_raw_parts(rgb_ptr, rgb_len),
-            slice::from_raw_parts(pal_ptr, pal_f_len),
-            slice::from_raw_parts_mut(out_ptr, n),
+            safe_slice_ref(rgb_ptr, rgb_len),
+            safe_slice_ref(pal_ptr, pal_f_len),
+            safe_slice_mut(out_ptr, n),
         )
+    }) else {
+        return 0;
     };
     if dither::quantize_rgb_palette(rgb, width, height, pal, method, grain_strength, out) {
         1
@@ -196,19 +223,18 @@ pub unsafe extern "C" fn dither_quantize_ramp(
     method: i32,
     out_ptr: *mut u8,
 ) -> i32 {
-    if vals_ptr.is_null() || levels_ptr.is_null() || out_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = width.checked_mul(height) else {
         return 0;
     };
     // SAFETY: buffers allocated via wasm_alloc with matching lengths.
-    let (vals, levels, out) = unsafe {
+    let (Some(vals), Some(levels), Some(out)) = (unsafe {
         (
-            slice::from_raw_parts(vals_ptr, n),
-            slice::from_raw_parts(levels_ptr, levels_len),
-            slice::from_raw_parts_mut(out_ptr, n),
+            safe_slice_ref(vals_ptr, n),
+            safe_slice_ref(levels_ptr, levels_len),
+            safe_slice_mut(out_ptr, n),
         )
+    }) else {
+        return 0;
     };
     if dither::quantize_scalar_ramp(vals, width, height, levels, method, out) {
         1
@@ -226,15 +252,13 @@ pub unsafe extern "C" fn fft_radix2(
     n: usize,
     inverse: i32,
 ) -> i32 {
-    if re_ptr.is_null() || im_ptr.is_null() || n < 2 {
+    if n < 2 {
         return 0;
     }
     // SAFETY: JS loader passes disjoint f64 slices of length n.
-    let (re, im) = unsafe {
-        (
-            slice::from_raw_parts_mut(re_ptr, n),
-            slice::from_raw_parts_mut(im_ptr, n),
-        )
+    let (Some(re), Some(im)) = (unsafe { (safe_slice_mut(re_ptr, n), safe_slice_mut(im_ptr, n)) })
+    else {
+        return 0;
     };
     if fft::fft_radix2_inplace(re, im, inverse != 0) {
         1
@@ -247,11 +271,13 @@ pub unsafe extern "C" fn fft_radix2(
 /// `mono_ptr` must point to `mono_len` valid `f32` values.
 #[no_mangle]
 pub unsafe extern "C" fn detect_bpm(mono_ptr: *const f32, mono_len: usize, fs: f32) -> f32 {
-    if mono_ptr.is_null() || mono_len == 0 {
+    if mono_len == 0 {
         return 110.0;
     }
     // SAFETY: JS loader allocates f32 slice of length mono_len.
-    let mono = unsafe { slice::from_raw_parts(mono_ptr, mono_len) };
+    let Some(mono) = (unsafe { safe_slice_ref(mono_ptr, mono_len) }) else {
+        return 110.0;
+    };
     audio::detect_bpm_from_mono(mono, fs)
 }
 
@@ -269,15 +295,17 @@ pub unsafe extern "C" fn yin_detect_pitch(
     threshold: f32,
     out_ptr: *mut f32,
 ) -> i32 {
-    if frame_ptr.is_null() || out_ptr.is_null() || frame_len == 0 {
+    if frame_len == 0 {
         return 0;
     }
     // SAFETY: JS loader allocates frame_len f32 input and 3-f32 output buffer.
-    let (frame, out) = unsafe {
+    let (Some(frame), Some(out)) = (unsafe {
         (
-            slice::from_raw_parts(frame_ptr, frame_len),
-            slice::from_raw_parts_mut(out_ptr, 3),
+            safe_slice_ref(frame_ptr, frame_len),
+            safe_slice_mut(out_ptr, 3),
         )
+    }) else {
+        return 0;
     };
     if let Some(res) =
         audio::estimate_pitch_yin(frame, start_idx, win_size, fs, min_hz, max_hz, threshold)
@@ -298,19 +326,21 @@ pub unsafe extern "C" fn paint_error_buf(
     pixel_count: usize,
     out_err_ptr: *mut f32,
 ) -> i32 {
-    if target_ptr.is_null() || sim_ptr.is_null() || out_err_ptr.is_null() || pixel_count == 0 {
+    if pixel_count == 0 {
         return 0;
     }
     let Some(rgba_len) = pixel_count.checked_mul(4) else {
         return 0;
     };
     // SAFETY: JS loader allocates matching buffers.
-    let (target, sim, out_err) = unsafe {
+    let (Some(target), Some(sim), Some(out_err)) = (unsafe {
         (
-            slice::from_raw_parts(target_ptr, rgba_len),
-            slice::from_raw_parts(sim_ptr, rgba_len),
-            slice::from_raw_parts_mut(out_err_ptr, pixel_count),
+            safe_slice_ref(target_ptr, rgba_len),
+            safe_slice_ref(sim_ptr, rgba_len),
+            safe_slice_mut(out_err_ptr, pixel_count),
         )
+    }) else {
+        return 0;
     };
     if paintstroke::compute_error_buf(target, sim, pixel_count, out_err) {
         1
@@ -329,19 +359,18 @@ pub unsafe extern "C" fn paint_gradient_field(
     out_mag_ptr: *mut f32,
     out_tan_ptr: *mut f32,
 ) -> i32 {
-    if raw_lum_ptr.is_null() || out_mag_ptr.is_null() || out_tan_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = w.checked_mul(h) else {
         return 0;
     };
     // SAFETY: JS loader allocates matching buffers.
-    let (raw_lum, out_mag, out_tan) = unsafe {
+    let (Some(raw_lum), Some(out_mag), Some(out_tan)) = (unsafe {
         (
-            slice::from_raw_parts(raw_lum_ptr, n),
-            slice::from_raw_parts_mut(out_mag_ptr, n),
-            slice::from_raw_parts_mut(out_tan_ptr, n),
+            safe_slice_ref(raw_lum_ptr, n),
+            safe_slice_mut(out_mag_ptr, n),
+            safe_slice_mut(out_tan_ptr, n),
         )
+    }) else {
+        return 0;
     };
     if paintstroke::compute_gradient_field(raw_lum, w, h, out_mag, out_tan) {
         1
@@ -363,24 +392,20 @@ pub unsafe extern "C" fn paint_nn_order(
     start_y: f32,
     out_order_ptr: *mut i32,
 ) -> usize {
-    if nx_ptr.is_null()
-        || ny_ptr.is_null()
-        || x1_ptr.is_null()
-        || y1_ptr.is_null()
-        || out_order_ptr.is_null()
-        || count == 0
-    {
+    if count == 0 {
         return 0;
     }
     // SAFETY: JS loader allocates matching buffers of length count.
-    let (nx, ny, x1, y1, out_order) = unsafe {
+    let (Some(nx), Some(ny), Some(x1), Some(y1), Some(out_order)) = (unsafe {
         (
-            slice::from_raw_parts(nx_ptr, count),
-            slice::from_raw_parts(ny_ptr, count),
-            slice::from_raw_parts(x1_ptr, count),
-            slice::from_raw_parts(y1_ptr, count),
-            slice::from_raw_parts_mut(out_order_ptr, count),
+            safe_slice_ref(nx_ptr, count),
+            safe_slice_ref(ny_ptr, count),
+            safe_slice_ref(x1_ptr, count),
+            safe_slice_ref(y1_ptr, count),
+            safe_slice_mut(out_order_ptr, count),
         )
+    }) else {
+        return 0;
     };
     paintstroke::order_nearest_neighbor(nx, ny, x1, y1, start_x, start_y, out_order)
 }
@@ -396,9 +421,6 @@ pub unsafe extern "C" fn bilateral_smooth(
     smooth_strength: f32,
     out_rgba_ptr: *mut u8,
 ) -> i32 {
-    if src_rgba_ptr.is_null() || fg_mask_ptr.is_null() || out_rgba_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = w.checked_mul(h) else {
         return 0;
     };
@@ -406,12 +428,14 @@ pub unsafe extern "C" fn bilateral_smooth(
         return 0;
     };
     // SAFETY: JS loader allocates disjoint buffers of matching sizes.
-    let (src, mask, out) = unsafe {
+    let (Some(src), Some(mask), Some(out)) = (unsafe {
         (
-            slice::from_raw_parts(src_rgba_ptr, rgba_len),
-            slice::from_raw_parts(fg_mask_ptr, n),
-            slice::from_raw_parts_mut(out_rgba_ptr, rgba_len),
+            safe_slice_ref(src_rgba_ptr, rgba_len),
+            safe_slice_ref(fg_mask_ptr, n),
+            safe_slice_mut(out_rgba_ptr, rgba_len),
         )
+    }) else {
+        return 0;
     };
     if filters::bilateral_smooth_rgba(src, mask, w, h, smooth_strength, out) {
         1
@@ -433,9 +457,6 @@ pub unsafe extern "C" fn bg_flood_fill(
     remove_holes: i32,
     fg_out_ptr: *mut u8,
 ) -> i32 {
-    if rgba_ptr.is_null() || fg_out_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = w.checked_mul(h) else {
         return 0;
     };
@@ -449,14 +470,19 @@ pub unsafe extern "C" fn bg_flood_fill(
             return 0;
         };
         // SAFETY: JS loader allocates cluster_count * 3 f32 entries.
-        unsafe { slice::from_raw_parts(clusters_ptr, clen) }
+        let Some(slice) = (unsafe { safe_slice_ref(clusters_ptr, clen) }) else {
+            return 0;
+        };
+        slice
     };
     // SAFETY: JS loader allocates disjoint buffers.
-    let (rgba, fg_out) = unsafe {
+    let (Some(rgba), Some(fg_out)) = (unsafe {
         (
-            slice::from_raw_parts(rgba_ptr, rgba_len),
-            slice::from_raw_parts_mut(fg_out_ptr, n),
+            safe_slice_ref(rgba_ptr, rgba_len),
+            safe_slice_mut(fg_out_ptr, n),
         )
+    }) else {
+        return 0;
     };
     if filters::bg_flood_fill_rgba(rgba, w, h, clusters, tol_sq, remove_holes != 0, fg_out) {
         1
@@ -475,18 +501,14 @@ pub unsafe extern "C" fn unsharp_3x3(
     amount: f32,
     out_ptr: *mut f32,
 ) -> i32 {
-    if lum_ptr.is_null() || out_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = cols.checked_mul(rows) else {
         return 0;
     };
     // SAFETY: JS loader allocates matching f32 slices.
-    let (lum, out) = unsafe {
-        (
-            slice::from_raw_parts(lum_ptr, n),
-            slice::from_raw_parts_mut(out_ptr, n),
-        )
+    let (Some(lum), Some(out)) =
+        (unsafe { (safe_slice_ref(lum_ptr, n), safe_slice_mut(out_ptr, n)) })
+    else {
+        return 0;
     };
     if filters::unsharp_mask_3x3(lum, cols, rows, amount, out) {
         1
@@ -505,18 +527,14 @@ pub unsafe extern "C" fn box_blur_sep(
     radius: usize,
     out_ptr: *mut f32,
 ) -> i32 {
-    if src_ptr.is_null() || out_ptr.is_null() {
-        return 0;
-    }
     let Some(n) = cols.checked_mul(rows) else {
         return 0;
     };
     // SAFETY: JS loader allocates matching f32 slices.
-    let (src, out) = unsafe {
-        (
-            slice::from_raw_parts(src_ptr, n),
-            slice::from_raw_parts_mut(out_ptr, n),
-        )
+    let (Some(src), Some(out)) =
+        (unsafe { (safe_slice_ref(src_ptr, n), safe_slice_mut(out_ptr, n)) })
+    else {
+        return 0;
     };
     if filters::box_blur_separable(src, cols, rows, radius, out) {
         1
@@ -534,7 +552,7 @@ pub unsafe extern "C" fn rubik_kmeans(
     k: usize,
     out_rgb_ptr: *mut f32,
 ) -> i32 {
-    if rgb_ptr.is_null() || out_rgb_ptr.is_null() || k == 0 {
+    if k == 0 {
         return 0;
     }
     let Some(rgb_len) = pixel_count.checked_mul(3) else {
@@ -544,11 +562,13 @@ pub unsafe extern "C" fn rubik_kmeans(
         return 0;
     };
     // SAFETY: JS loader allocates matching f32 buffers.
-    let (rgb, out_rgb) = unsafe {
+    let (Some(rgb), Some(out_rgb)) = (unsafe {
         (
-            slice::from_raw_parts(rgb_ptr, rgb_len),
-            slice::from_raw_parts_mut(out_rgb_ptr, out_len),
+            safe_slice_ref(rgb_ptr, rgb_len),
+            safe_slice_mut(out_rgb_ptr, out_len),
         )
+    }) else {
+        return 0;
     };
     if palette::extract_adaptive_palette_kmeans(rgb, pixel_count, k, out_rgb) {
         1

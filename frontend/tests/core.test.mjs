@@ -25,6 +25,8 @@ const dropMod = await loadBundledTs('src/shared/dropHelper.ts');
 const ditherMod = await loadBundledTs('src/shared/lab/dither.ts');
 const mathMod = await loadBundledTs('src/studies/soundfunc/engine/mathParser.ts');
 const wasmMod = await loadBundledTs('src/shared/wasm/prismCore.ts');
+const wasmBytesMod = await loadBundledTs('src/shared/wasm/prismCoreBytes.ts');
+const videoExportCoreMod = await loadBundledTs('src/shared/videoExportCore.ts');
 const gifMod = await loadBundledTs('src/shared/gifEncoder.ts');
 const asciiExportMod = await loadBundledTs('src/studies/ascii/asciiExport.ts');
 const rubikMod = await loadBundledTs('src/studies/rubikmosaic/rubikMosaicLab.ts');
@@ -142,12 +144,14 @@ test('prism-core WASM instantiates, handles NaN/bounds guards, and matches JS ma
   assert.equal(wasmMod.wasmBoxBlurSeparable(lum, 4, 4, -1), null);
   assert.ok(wasmMod.wasmUnsharp3x3(lum, 4, 4, 0.3)?.every((v) => Math.abs(v - 0.5) < 1e-5));
 
-  // Regression: NaN smooth_strength must pass pixels through unchanged, not blacken mask
+  // Regression: NaN smooth_strength is rejected cleanly at the JS wrapper boundary;
+  // zero strength passes pixels through unchanged without darkening the mask.
   const rgba = new Uint8Array([120, 140, 160, 255, 80, 90, 100, 255, 200, 10, 20, 255, 30, 40, 50, 255]);
   const mask = new Uint8Array([1, 1, 1, 1]);
-  const smoothNan = wasmMod.wasmBilateralSmooth(rgba, mask, 2, 2, Number.NaN);
-  assert.ok(smoothNan);
-  assert.deepEqual(Array.from(smoothNan.slice(0, 4)), [120, 140, 160, 255]);
+  assert.equal(wasmMod.wasmBilateralSmooth(rgba, mask, 2, 2, Number.NaN), null);
+  const smoothZero = wasmMod.wasmBilateralSmooth(rgba, mask, 2, 2, 0);
+  assert.ok(smoothZero);
+  assert.deepEqual(Array.from(smoothZero.slice(0, 4)), [120, 140, 160, 255]);
 
   // Regression: invalid StringArt WASM bounds must return null (never empty Int32Array)
   assert.equal(
@@ -469,4 +473,172 @@ test('Phase 3 custom studio i18n modules cover subject nouns, non-empty maps, an
     const src = fs.readFileSync(path.join(frontendDir, rel), 'utf8');
     assert.ok(!pattern.test(src), `Spanish canvas text leaked in ${rel}`);
   }
+});
+
+test('videoExportCore getExportResolution maps aspects and exportEncodedVideoPipeline rejects invalid fps', async () => {
+  assert.deepEqual(videoExportCoreMod.getExportResolution('9:16'), { width: 1080, height: 1920 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('1:1'), { width: 1080, height: 1080 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('16:9'), { width: 1920, height: 1080 });
+
+  const baseParams = {
+    width: 1080,
+    height: 1920,
+    totalFrames: 1,
+    format: 'mp4',
+    canvas: {},
+    filenamePrefix: 'test',
+    renderFrame: () => {},
+    audioEnabled: false,
+    onProgress: () => {},
+  };
+
+  for (const badFps of [0, -24, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await assert.rejects(
+      () => videoExportCoreMod.exportEncodedVideoPipeline({ ...baseParams, fps: badFps }),
+      { message: 'FPS inválido para exportar video.' },
+    );
+  }
+});
+
+test('mathParser supports atan2 and rejects unknown calls inside cmpChain', () => {
+  const atan2Res = mathMod.compileMathFormulaProgram('y = atan2(1, 1)');
+  assert.equal(atan2Res.error, null);
+  const val = atan2Res.evalMain(0);
+  assert.ok(val !== null && Math.abs(val - Math.PI / 4) < 1e-12);
+
+  const badCmp = mathMod.compileMathFormulaProgram('y = piecewise(foo(x) < 1, 1, 0)');
+  assert.ok(Boolean(badCmp.error) || badCmp.evalMain(0) === null);
+});
+
+test('dither handles empty gradient inputs and keeps bayer_2/bayer_8/ordered distinct and deterministic', () => {
+  const palette = [
+    [0, 0, 0],
+    [255, 255, 255],
+  ];
+  const emptyRgb = ditherMod.quantizeRgbPalette({
+    rgb: new Float32Array(0),
+    width: 0,
+    height: 0,
+    palette,
+    method: 'gradient',
+  });
+  assert.equal(emptyRgb.length, 0);
+
+  const levels = [0, 0.25, 0.5, 0.75, 1];
+  const emptyScalar = ditherMod.quantizeScalarRamp({
+    values: new Float32Array(0),
+    width: 0,
+    height: 0,
+    levels,
+    method: 'gradient',
+  });
+  assert.equal(emptyScalar.length, 0);
+
+  const w = 8;
+  const h = 8;
+  const vals = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    vals[i] = i / (w * h - 1);
+  }
+  const rgb = new Float32Array(w * h * 3).fill(115);
+
+  const scalarPatterns = {};
+  const rgbPatterns = {};
+  for (const method of ['bayer_2', 'bayer_8', 'ordered']) {
+    const s1 = ditherMod.quantizeScalarRamp({ values: vals, width: w, height: h, levels, method });
+    const s2 = ditherMod.quantizeScalarRamp({ values: vals, width: w, height: h, levels, method });
+    assert.deepEqual(Array.from(s1), Array.from(s2));
+    scalarPatterns[method] = Array.from(s1).join(',');
+
+    const r1 = ditherMod.quantizeRgbPalette({ rgb, width: w, height: h, palette, method });
+    const r2 = ditherMod.quantizeRgbPalette({ rgb, width: w, height: h, palette, method });
+    assert.deepEqual(Array.from(r1), Array.from(r2));
+    rgbPatterns[method] = Array.from(r1).join(',');
+  }
+
+  assert.notEqual(scalarPatterns.bayer_2, scalarPatterns.bayer_8);
+  assert.notEqual(scalarPatterns.bayer_2, scalarPatterns.ordered);
+  assert.notEqual(scalarPatterns.bayer_8, scalarPatterns.ordered);
+  assert.notEqual(rgbPatterns.bayer_2, rgbPatterns.bayer_8);
+  assert.notEqual(rgbPatterns.bayer_2, rgbPatterns.ordered);
+  assert.notEqual(rgbPatterns.bayer_8, rgbPatterns.ordered);
+});
+
+test('asciiExport buildAsciiHtmlDocument defaults to en and honors lang es', () => {
+  const grid = {
+    cols: 2,
+    rows: 1,
+    cellLum: new Float32Array([0.1, 0.9]),
+    cellRgb: new Uint8Array([20, 40, 60, 200, 220, 240]),
+  };
+  const htmlDefault = asciiExportMod.buildAsciiHtmlDocument(grid, {
+    effect: 'characters',
+    charSet: 'auto',
+    customChars: ' .#',
+    colorMode: 'matrix_green',
+  });
+  assert.ok(htmlDefault.includes('<html lang="en">'));
+
+  const htmlEs = asciiExportMod.buildAsciiHtmlDocument(grid, {
+    effect: 'characters',
+    charSet: 'auto',
+    customChars: ' .#',
+    colorMode: 'matrix_green',
+    lang: 'es',
+  });
+  assert.ok(htmlEs.includes('<html lang="es">'));
+});
+
+test('gifEncoder encodeGifKernel rejects frames shorter than width * height * 4', () => {
+  assert.throws(
+    () =>
+      gifMod.encodeGifKernel({
+        width: 4,
+        height: 4,
+        frames: [new Uint8ClampedArray(4 * 4 * 4 - 1)],
+        delayCs: 8,
+        loopCount: 0,
+        maxColors: 16,
+      }),
+    /Dimensiones de frame RGBA inválidas para GIF\./,
+  );
+});
+
+test('prism_core.wasm matches decoded PRISM_CORE_WASM_B64 byte-for-byte', () => {
+  const onDisk = fs.readFileSync(path.join(frontendDir, 'src/shared/wasm/prism_core.wasm'));
+  const decoded = Buffer.from(wasmBytesMod.PRISM_CORE_WASM_B64, 'base64');
+  assert.ok(onDisk.length > 0);
+  assert.equal(decoded.length, onDisk.length);
+  assert.equal(Buffer.compare(decoded, onDisk), 0);
+});
+
+test('labI18n and soundfunc i18n Wave 2 keys and dynamic templates translate cleanly', () => {
+  const { LAB_EN_MAP, trLabText, trLabDynamic } = labI18nMod;
+  const requiredLabKeys = [
+    ['Lápiz natural', 'Natural pencil'],
+    ['No se pudo generar la imagen PNG.', 'Could not generate PNG image.'],
+    ['Ingresa una URL de imagen válida.', 'Enter a valid image URL.'],
+    ['GIF listo.', 'GIF ready.'],
+    ['Pavel N-S', 'Pavel N-S'],
+  ];
+  for (const [es, en] of requiredLabKeys) {
+    assert.ok(Object.prototype.hasOwnProperty.call(LAB_EN_MAP, es), `Missing LAB_EN_MAP key: ${es}`);
+    assert.equal(trLabText(es, 'en'), en);
+  }
+  assert.equal(trLabDynamic('Capturando cuadro 1/42…', 'en'), 'Capturing frame 1/42…');
+  assert.equal(trLabDynamic('Comprimiendo GIF 50%…', 'en'), 'Compressing GIF 50%…');
+
+  assert.equal(soundfuncI18nMod.trSoundFuncDyn('preset "Dreamy"', 'en'), 'preset "Dreamy"');
+  assert.equal(soundfuncI18nMod.trSoundFuncDyn('preset "Sub Láser"', 'en'), 'preset "Sub Laser"');
+  assert.equal(soundfuncI18nMod.trSoundFunc('Paso', 'en'), 'Step');
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(
+      soundfuncI18nMod.SOUNDFUNC_EN_MAP,
+      'Error en el Worker de codificación GIF.',
+    ),
+  );
+  assert.equal(
+    soundfuncI18nMod.trSoundFunc('Error en el Worker de codificación GIF.', 'en'),
+    'Error in the GIF encoder Worker.',
+  );
 });

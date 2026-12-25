@@ -43,11 +43,7 @@ pub fn quantize_rgb_palette(
     out: &mut [u8],
 ) -> bool {
     let n = width.saturating_mul(height);
-    if n == 0
-        || rgb.len() < n * 3
-        || out.len() < n
-        || palette.len() < 3
-        || palette.len() / 3 > 256
+    if n == 0 || rgb.len() < n * 3 || out.len() < n || palette.len() < 3 || palette.len() / 3 > 256
     {
         return false;
     }

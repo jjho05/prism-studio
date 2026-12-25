@@ -170,7 +170,11 @@ function tokenize(input: string): Token[] {
   return tokens;
 }
 
-function insertImplicitMultiplications(tokens: Token[], userFuncs: Set<string>): Token[] {
+function insertImplicitMultiplications(
+  tokens: Token[],
+  userFuncs: Set<string>,
+  knownVars: Set<string>,
+): Token[] {
   if (tokens.length <= 1) return tokens;
   const out: Token[] = [];
   let pipeDepth = 0;
@@ -197,7 +201,9 @@ function insertImplicitMultiplications(tokens: Token[], userFuncs: Set<string>):
       const isFnCall =
         prev.kind === 'ident' &&
         cur.kind === 'lparen' &&
-        (BUILTIN_FUNCTIONS.has(prev.value.toLowerCase()) || userFuncs.has(prev.value));
+        (BUILTIN_FUNCTIONS.has(prev.value.toLowerCase()) ||
+          userFuncs.has(prev.value) ||
+          !knownVars.has(prev.value));
 
       if (prevEndsFactor && curStartsFactor && !isFnCall) {
         out.push({ kind: 'op', value: '*', start: cur.start, end: cur.start });
@@ -569,6 +575,11 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
   const fnMap = new Map<string, ParsedStatement>();
   const varDefs: ParsedStatement[] = [];
 
+  const declaredVars = new Set<string>(['x', 't', 'pi', 'e', 'tau', 'phi', 'PI', 'E', 'TAU']);
+  for (const def of rawDefs) {
+    if (!def.paramName) declaredVars.add(def.targetName);
+  }
+
   try {
     for (let sIdx = 0; sIdx < rawDefs.length; sIdx++) {
       const def = rawDefs[sIdx];
@@ -576,7 +587,8 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
       if (rawToks.length === 0) {
         throw new Error(`Falta el lado derecho en "${def.rawLine}".`);
       }
-      const toks = insertImplicitMultiplications(rawToks, userFuncs);
+      const scopeVars = def.paramName ? new Set([...declaredVars, def.paramName]) : declaredVars;
+      const toks = insertImplicitMultiplications(rawToks, userFuncs, scopeVars);
       const parser = new ExprParser(toks);
       const ast = parser.parseExpression();
       if (parser.peek() !== null) {
