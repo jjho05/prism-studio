@@ -744,13 +744,13 @@ export class SketchScene3DController {
       rSheet.castShadow = true;
       this.envGroup.add(rSheet);
 
-      // Crimson silk ribbon bookmark draping down from spine crease
+      // Crimson silk ribbon bookmark tucked cleanly inside the spine gutter (zero overlap on drawing!)
       const ribbon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.015, sh * 0.72),
+        new THREE.BoxGeometry(0.085, 0.015, sh * 0.72),
         new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.65 }),
       );
-      ribbon.position.set(-sw * 0.5 - 0.015, this.basePageY + 0.02, sh * 0.42);
-      ribbon.rotation.y = 0.09;
+      ribbon.position.set(-sw * 0.5 - 0.085, this.basePageY + 0.018, sh * 0.42);
+      ribbon.rotation.y = 0.03;
       ribbon.castShadow = true;
       this.envGroup.add(ribbon);
 
@@ -908,7 +908,7 @@ export class SketchScene3DController {
     const heroDist = Math.max(distByH, distByW) / Math.max(0.55, opts.cameraZoom);
 
     const lookCenter = new THREE.Vector3(
-      opts.env === 'open_journal' ? -this.sheetW * 0.5 - 0.015 : 0,
+      opts.env === 'open_journal' ? -this.sheetW * 0.14 : 0,
       this.basePageY,
       isPortrait ? 0.34 : 0.28,
     );

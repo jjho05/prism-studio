@@ -97,10 +97,10 @@ async function renderOfflineGraphiteAudio(opts: {
   let idx = 0;
   for (let t = 0.04; t < activeDur - 0.08; ) {
     const p = t / activeDur;
-    const isContour = p < 0.20;
-    const isBlend = p >= 0.82;
+    const isContour = p < 0.22;
+    const isBlend = p >= 0.84;
     const dur = isBlend ? 0.18 : isContour ? 0.075 : 0.095 + ((idx * 13) % 5) * 0.015;
-    const freq = isBlend ? 1250 : isContour ? 3250 : p < 0.46 ? 2450 : 1820;
+    const freq = isBlend ? 1250 : isContour ? 3250 : p < 0.48 ? 2450 : 1820;
     const q = isBlend ? 1.1 : isContour ? 3.2 : 2.1;
 
     const src = ctx.createBufferSource();
@@ -588,15 +588,27 @@ function createPencilSketchRenderer(): LabRendererHandle {
       if (isFlat) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(compositeSheetCanvas, 0, 0, w, h);
+          ctx.fillStyle = paperHex;
+          ctx.fillRect(0, 0, w, h);
+          const sAspect = compositeSheetCanvas.width / Math.max(1, compositeSheetCanvas.height);
+          const cAspect = w / Math.max(1, h);
+          let dw = w;
+          let dh = h;
+          if (sAspect > cAspect) {
+            dh = w / sAspect;
+          } else {
+            dw = h * sAspect;
+          }
+          const ox = (w - dw) * 0.5;
+          const oy = (h - dh) * 0.5;
+          ctx.drawImage(compositeSheetCanvas, ox, oy, dw, dh);
           if (showPencil && !isPreview && rawP < 0.996 && targetCount > 0) {
             const wobble = Math.sin(timeSec * 14.5) * 0.032 + Math.cos(timeSec * 6.3) * 0.022;
             drawFlatPencilCursor(
               ctx,
-              tipNormX * w,
-              tipNormY * h,
-              Math.min(w, h),
+              ox + tipNormX * dw,
+              oy + tipNormY * dh,
+              Math.min(dw, dh),
               effectivePal.barrelHex,
               leadHex,
               lift,
@@ -741,10 +753,10 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
     technique: 'sketch_natural',
     activeDuration: 45,
     detailLevel: 1.15,
-    hatchDensity: 1.12,
-    contrast: 1.24,
+    hatchDensity: 1.10,
+    contrast: 1.25,
     blendStrength: 26,
-    paperGrain: 42,
+    paperGrain: 40,
     showPencil: true,
     showHighlights: true,
   },

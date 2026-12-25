@@ -8,6 +8,7 @@ import {
   type StringArtPlan,
   type StringArtSolverMode,
 } from './algorithm';
+import { stringArtWorkerClient } from './stringArtWorker';
 
 function createStringArtRenderer(): LabRendererHandle {
   let plan: StringArtPlan | null = null;
@@ -112,8 +113,8 @@ function createStringArtRenderer(): LabRendererHandle {
     prepare: async (ctx, params) => {
       plan = await solveStringArtAsync({
         sourceCanvas: ctx.processed.preparedCanvas,
-        nailCount: Number(params.nailCount ?? 220),
-        lineCount: Number(params.lineCount ?? 2600),
+        nailCount: Number(params.nailCount ?? 280),
+        lineCount: Number(params.lineCount ?? 4800),
         frame: (params.frame as StringArtFrame) || 'rect_auto',
         mode: (params.mode as StringArtMode) || 'black_on_white',
         solverMode: (params.solverMode as StringArtSolverMode) || 'avg',
@@ -167,12 +168,21 @@ function createStringArtRenderer(): LabRendererHandle {
         cCtx.save();
         cCtx.lineWidth = Math.max(0.72, minSide / 820);
         cCtx.lineCap = 'round';
+        // Subtractive CMYK passes must blend with multiply so Y/C/M never bleach black chords!
+        if (plan.mode === 'color_rgb') {
+          cCtx.globalCompositeOperation = 'multiply';
+        }
+        // Keep physical stroke alpha matched to solver alphaStep across canvas resolutions
+        const coverageRatio = Math.min(1, cCtx.lineWidth / Math.max(0.5, scaleX));
+        const alphaBoost = plan.mode === 'adaptive_color' && coverageRatio < 0.85
+          ? Math.min(2.2, 0.12 / Math.max(0.03, coverageRatio * 0.226))
+          : 1.0;
         for (let i = cachedCount; i < targetCount; i++) {
           const ch = plan.chords[i];
           const a = plan.nails[ch.from];
           const b = plan.nails[ch.to];
           cCtx.strokeStyle = ch.color;
-          cCtx.globalAlpha = ch.alpha;
+          cCtx.globalAlpha = Math.min(0.85, ch.alpha * alphaBoost);
           cCtx.beginPath();
           cCtx.moveTo(ox + a.x * scaleX, oy + a.y * scaleY);
           cCtx.lineTo(ox + b.x * scaleX, oy + b.y * scaleY);
@@ -202,7 +212,7 @@ function createStringArtRenderer(): LabRendererHandle {
         const a = plan.nails[ch.from];
         const b = plan.nails[ch.to];
         ctx.save();
-        ctx.strokeStyle = '#eab308';
+        ctx.strokeStyle = isDark ? '#facc15' : '#2563eb';
         ctx.lineWidth = Math.max(1.8, minSide / 340);
         ctx.globalAlpha = 0.9;
         ctx.beginPath();
@@ -210,7 +220,7 @@ function createStringArtRenderer(): LabRendererHandle {
         ctx.lineTo(ox + b.x * scaleX, oy + b.y * scaleY);
         ctx.stroke();
 
-        ctx.fillStyle = '#fef08a';
+        ctx.fillStyle = isDark ? '#fef08a' : '#60a5fa';
         ctx.beginPath();
         ctx.arc(ox + b.x * scaleX, oy + b.y * scaleY, nr * 2.4, 0, Math.PI * 2);
         ctx.fill();
@@ -250,7 +260,7 @@ function createStringArtRenderer(): LabRendererHandle {
         soundVol,
         baseHz: 261.63,
         eventDensityPerSec: 9.5,
-        wave: 'sawtooth',
+        wave: 'triangle',
         chordBaseHz: 293.66,
       }),
     dispose: () => {
@@ -258,6 +268,7 @@ function createStringArtRenderer(): LabRendererHandle {
       cachedPlanRef = null;
       cacheCanvas.width = 0;
       cacheCanvas.height = 0;
+      stringArtWorkerClient.dispose();
     },
   };
 }

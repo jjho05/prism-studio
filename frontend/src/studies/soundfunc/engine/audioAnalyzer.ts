@@ -72,6 +72,20 @@ function downsampleToMono22k(audioBuffer: AudioBuffer, startSec: number, duratio
   const outLen = Math.max(1024, Math.floor(len / ratio));
   const out = new Float32Array(outLen);
 
+  if (ratio < 1) {
+    // Linear interpolation upsampling when source SR < 22050 Hz (avoids stair-step aliasing)
+    for (let i = 0; i < outLen; i++) {
+      const pos = s0 + i * ratio;
+      const idx0 = Math.min(s1 - 1, Math.floor(pos));
+      const idx1 = Math.min(s1 - 1, idx0 + 1);
+      const f = pos - idx0;
+      const a = 0.5 * (ch0[idx0] + ch1[idx0]);
+      const b = 0.5 * (ch0[idx1] + ch1[idx1]);
+      out[i] = a + (b - a) * f;
+    }
+    return out;
+  }
+
   for (let i = 0; i < outLen; i++) {
     const start = s0 + Math.floor(i * ratio);
     const end = Math.min(s1, s0 + Math.max(start - s0 + 1, Math.floor((i + 1) * ratio)));
@@ -155,24 +169,26 @@ function estimatePitchYin(
 ): { hz: number; clarity: number; rms: number } | null {
   const wasmRes = wasmEstimatePitchYin(frame, startIdx, winSize, fs, minHz, maxHz, threshold);
   if (wasmRes !== null) return wasmRes.pitch;
-  if (startIdx + winSize * 2 >= frame.length) return null;
+  const avail = frame.length - startIdx;
+  if (avail < Math.floor(winSize * 1.15)) return null;
+  const effWin = Math.min(winSize, Math.floor(avail * 0.5));
 
   let energy = 0;
-  for (let i = 0; i < winSize; i++) {
+  for (let i = 0; i < effWin; i++) {
     const s = frame[startIdx + i];
     energy += s * s;
   }
-  const rms = Math.sqrt(energy / winSize);
+  const rms = Math.sqrt(energy / effWin);
   if (rms < 0.008) return null;
 
   const minTau = Math.max(4, Math.floor(fs / maxHz));
-  const maxTau = Math.min(winSize - 2, Math.ceil(fs / minHz));
+  const maxTau = Math.min(effWin - 2, Math.ceil(fs / minHz));
   if (maxTau <= minTau + 2) return null;
 
   const diff = new Float32Array(maxTau + 1);
   for (let tau = minTau; tau <= maxTau; tau++) {
     let sum = 0;
-    for (let j = 0; j < winSize; j++) {
+    for (let j = 0; j < effWin; j++) {
       const d = frame[startIdx + j] - frame[startIdx + j + tau];
       sum += d * d;
     }

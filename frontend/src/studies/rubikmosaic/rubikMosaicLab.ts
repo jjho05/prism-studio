@@ -161,10 +161,11 @@ function generateBigCubeScramble(dim: number, moveCount: number): SliceMove[] {
     const maxSlab = Math.max(2, Math.floor(dim * 0.42));
     const thickness = isWide ? 2 + Math.floor(rng() * (maxSlab - 1)) : Math.max(1, Math.floor(dim > 96 ? 1 + rng() * 3 : 1));
     const offset = rng() < 0.72 ? 0 : Math.floor(rng() * Math.max(1, Math.floor(dim * 0.30)));
-    // Keep the portrait upright during the final climax (last 12 solve moves = first 12 scramble moves)
-    // so the whole +Z front face never sits rotated 90° sideways until the very last frame!
+    // Keep the portrait upright during the final climax (last 4 solve moves = first 4 scramble moves)
+    // and avoid outer-front Z turns during i < 12 so the final climax shows lively visible side/edge turns!
     if (i < 12 && axis === 2 && !fromLow && offset === 0) {
-      fromLow = true;
+      axis = (rng() < 0.5 ? 0 : 1) as 0 | 1 | 2;
+      if (axis === prevAxis) axis = axis === 0 ? 1 : 0;
     }
     const layerStart = fromLow
       ? Math.min(dim - thickness, offset)
@@ -492,8 +493,9 @@ function createRubikCubeRenderer(): LabRendererHandle {
     const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false;
-    tex.generateMipmaps = false;
-    tex.minFilter = THREE.NearestFilter;
+    // Enable mipmaps on WebGL2 so high-N cubes (128–256) never shimmer/moiré during rotation!
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.NearestFilter;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -853,7 +855,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
       const isPortrait = h > w * 1.1;
       const aspect = w / Math.max(1, h);
       const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov ?? 34) * 0.5));
-      const diagRadius = cubeHalfSpan * 1.48;
+      const diagRadius = cubeHalfSpan * 1.732; // True cube half-diagonal (√3) so corners never clip at camZoom=1.4!
       const safeW = isPortrait ? 0.78 : 0.70;
       const safeH = isPortrait ? 0.52 : 0.62;
       const dW = diagRadius / (tanHalfFov * aspect * safeW);
@@ -977,15 +979,14 @@ export const RUBIK_MOSAIC_LAB: LabDefinition = {
     'ditherMethod',
     'ditherGrain',
     'saturation',
-    'activeDuration',
   ],
   defaultParams: {
     cubeDim: 64,
     scrambleMoves: 250,
     palette: 'full_color',
     ditherMethod: 'error_diffusion',
-    ditherGrain: 0.42,
-    saturation: 1.12,
+    ditherGrain: 0.40,
+    saturation: 1.10,
     activeDuration: 45,
     camZoom: 1.0,
   },

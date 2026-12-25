@@ -398,13 +398,13 @@ export function compileSoundScore(
  * Exports a score as clean editable Sound Factory / Desmos formula source lines.
  */
 export function scoreToEditableFormulaText(score: SoundScore): string {
-  const { chunks, melodyCodes, melodyBaseShift, effectiveBaseMidiRef } = buildCompactChunks(score);
+  const { chunks, melodyBaseShift, effectiveBaseMidiRef } = buildCompactChunks(score);
   const totalSteps = Math.max(8, score.totalSteps);
   const sb = score.stepsPerBeat;
   const h = (totalSteps / sb) * 0.5;
   const shift = effectiveBaseMidiRef - 53; // F3 = MIDI 53
-  const maxCode = melodyCodes.length > 0 ? Math.max(...melodyCodes) : 18;
-  const sy = Number(Math.max(7.79, (shift + maxCode + 1.2) / 6.2).toFixed(2));
+  // Always emit the exact 7.79 divisor matching rawYToHz() so pitch never drifts in Fórmula Libre!
+  const sy = 7.79;
 
   const mBranches: string[] = [];
   chunks.forEach((ch, idx) => {

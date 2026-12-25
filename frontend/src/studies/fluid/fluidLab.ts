@@ -318,8 +318,8 @@ const DISPLAY_FRAG = `
   }
 
   void main() {
-    // Late-breaking chaos curve: stays violent through ~60% (0.68+) and resolves dramatically 72% -> 99%!
-    float chaos = pow(clamp(1.0 - smoothstep(0.38, 0.99, uReveal), 0.0, 1.0), 0.78);
+    // Late-breaking chaos curve: stays violent through ~60% and resolves dramatically 60% -> 99%!
+    float chaos = pow(clamp(1.0 - smoothstep(0.58, 0.99, uReveal), 0.0, 1.0), 0.78);
     vec2 vel = texture2D(uVelocity, vUv).xy;
 
     // Authentic PavelDoGreat dye pass (SHADING + subtle BLOOM + optional SUNRAYS)
@@ -386,15 +386,15 @@ const DISPLAY_FRAG = `
     vec3 outCol;
     if (uMode < 0.5) {
       // Mode 0 (pavel_chaos): TRUE PavelDoGreat dark full-screen fluid tank!
-      // 0% -> 52%: blazing swirling smoke/ink ribbons (photo heavily scrambled & unspoiled!)
-      // 52% -> 97%: glowing wakes sweep open the sharp portrait right to the final second!
-      float revealBase = smoothstep(0.52, 0.97, uReveal);
-      float dyeRevealBoost = smoothstep(0.14, 0.56, dyeEnergy) * smoothstep(0.38, 0.84, uReveal) * 0.58;
+      // 0% -> 60%: blazing swirling smoke/ink ribbons (photo strictly hidden until 60%!)
+      // 60% -> 98%: glowing wakes sweep open the sharp portrait cleanly to 0 dye haze at 100%!
+      float revealBase = smoothstep(0.60, 0.98, uReveal);
+      float dyeRevealBoost = smoothstep(0.16, 0.58, dyeEnergy) * smoothstep(0.58, 0.88, uReveal) * 0.48;
       float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0);
-      float dyeFade = smoothstep(0.70, 0.99, uReveal);
-      vec3 dyeGlow = pavelDye * (1.36 - dyeFade * 1.16) + vec3(spec * (1.0 - revealBase));
+      float dyeFade = smoothstep(0.68, 0.97, uReveal);
+      vec3 dyeGlow = pavelDye * (1.36 * (1.0 - dyeFade)) + vec3(spec * (1.0 - revealBase));
       vec3 baseDark = uBgColor;
-      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * (0.56 * (1.0 - dyeFade)), photoMask);
+      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * 0.52, photoMask);
     } else {
       // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
       float ribbonFade = smoothstep(0.0, 0.30, chaos);
@@ -514,6 +514,7 @@ function createFluidRenderer(): LabRendererHandle {
   let lastRenderTime = -1;
   let lastSwooshBucket = -1;
   let strokeSeed = 1;
+  let hasFloatFbo = true;
   let strokes: StrokeState[] = [];
 
   const samplePhotoColorAt = (u: number, v: number): [number, number, number] => {
@@ -569,6 +570,9 @@ function createFluidRenderer(): LabRendererHandle {
       const canHalfFloat =
         renderer.capabilities.isWebGL2 &&
         Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+      // On GPUs lacking float/half-float FBOs, skip broken clamped Navier-Stokes feedback
+      // (preserve deterministic procedural warp modes without collapsing velocity/pressure to [0,1]).
+      hasFloatFbo = canHalfFloat;
       const fboType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
       const rtOpts: THREE.RenderTargetOptions = {
         type: fboType,
@@ -892,7 +896,7 @@ function createFluidRenderer(): LabRendererHandle {
       return `${label} · ${Math.round(Number(params.activeDuration ?? 28))}s`;
     },
     getPhaseLabel: (prog, isReveal) =>
-      isReveal ? 'Condensado · 100%' : prog < 0.28 ? `Turbulencia ${Math.round(prog * 100)}%` : `Revelando ${Math.round(prog * 100)}%`,
+      isReveal ? 'Condensado · 100%' : prog < 0.60 ? `Turbulencia ${Math.round(prog * 100)}%` : `Revelando ${Math.round(prog * 100)}%`,
     prepare: (ctx, params) => {
       ensureGl(ctx.width, ctx.height);
       photoTex?.dispose();
@@ -944,26 +948,41 @@ function createFluidRenderer(): LabRendererHandle {
       const sunrays = Boolean(params.sunrays ?? true);
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      const rawP = isPreview ? 0.72 : Math.max(0, Math.min(1, timeSec / activeDur));
+      const rawP = isPreview ? 1.0 : Math.max(0, Math.min(1, timeSec / activeDur));
       // Keep Navier-Stokes jets roaring actively through ~70% before settling cleanly
-      const eT = Math.max(0, Math.min(1, (rawP - 0.55) / 0.44));
-      const energy = isPreview ? 0.62 : 1.0 - eT * eT * (3 - 2 * eT) * 0.90;
+      const eT = Math.max(0, Math.min(1, (rawP - 0.58) / 0.40));
+      const energy = isPreview ? 0.0 : 1.0 - eT * eT * (3 - 2 * eT) * 0.90;
 
-      if (isPreview) {
-        stepFluid(0.016, aspect, curlVal, colorTheme, 0.45);
-      } else if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01 || timeSec - lastRenderTime > 0.35) {
-        clearFbos();
-        resetStrokes(3.14 + Math.floor(timeSec * 0.5) * 2.1);
-        multipleSplats(11, aspect, colorTheme, 4.3 + timeSec * 0.7);
-        const steps = 22;
-        for (let i = 0; i < steps; i++) stepFluid(0.02, aspect, curlVal, colorTheme, Math.max(0.35, energy));
-      } else if (timeSec - lastRenderTime > 1e-4) {
-        const dt = Math.max(0.012, Math.min(0.0334, timeSec - lastRenderTime));
-        stepFluid(dt, aspect, curlVal, colorTheme, energy);
+      if (!isPreview && hasFloatFbo) {
+        if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01) {
+          // Rewind or fresh start: rebuild deterministically to target timeSec (capped sub-steps)
+          clearFbos();
+          resetStrokes(3.14);
+          multipleSplats(10, aspect, colorTheme, 1.7);
+          const warmupSteps = 20;
+          for (let i = 0; i < warmupSteps; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
+          const simDt = 1 / 30;
+          const nSteps = Math.min(48, Math.floor(timeSec / simDt));
+          for (let i = 0; i < nSteps; i++) {
+            const pStep = Math.min(1, (i * simDt) / activeDur);
+            const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
+            const en = 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
+            stepFluid(simDt, aspect, curlVal, colorTheme, Math.max(0.25, en));
+          }
+        } else if (timeSec - lastRenderTime > 1e-4) {
+          // Forward playback or GIF export jump: deterministic sub-stepping (ZERO random re-seeding!)
+          const delta = timeSec - lastRenderTime;
+          const maxStep = 0.0334;
+          const nSub = Math.min(24, Math.max(1, Math.ceil(delta / maxStep)));
+          const subDt = delta / nSub;
+          for (let i = 0; i < nSub; i++) {
+            stepFluid(subDt, aspect, curlVal, colorTheme, energy);
+          }
+        }
+        lastRenderTime = timeSec;
       }
-      if (!isPreview) lastRenderTime = timeSec;
 
-      updatePost(bloom, sunrays);
+      if (hasFloatFbo) updatePost(bloom, sunrays);
 
       if (dispMat && dyeFbo && velFbo && bloomMips.length > 0 && sunFbo) {
         dispMat.uniforms.uDye.value = dyeFbo.read.texture;
@@ -971,17 +990,22 @@ function createFluidRenderer(): LabRendererHandle {
         dispMat.uniforms.uPhoto.value = photoTex;
         dispMat.uniforms.uBloom.value = bloomMips[Math.min(2, bloomMips.length - 1)].texture;
         dispMat.uniforms.uSunrays.value = sunFbo.texture;
-        dispMat.uniforms.uMode.value = modeNum;
+        dispMat.uniforms.uMode.value = hasFloatFbo ? modeNum : Math.max(1, modeNum);
         dispMat.uniforms.uReveal.value = rawP;
         dispMat.uniforms.uSwirlAmp.value = swirlAmp;
         dispMat.uniforms.uTime.value = isPreview ? simClock : timeSec;
         dispMat.uniforms.uShading.value = shading ? 1 : 0;
-        dispMat.uniforms.uBloomEnabled.value = bloom ? 1 : 0;
-        dispMat.uniforms.uSunraysEnabled.value = sunrays ? 1 : 0;
+        dispMat.uniforms.uBloomEnabled.value = hasFloatFbo && bloom ? 1 : 0;
+        dispMat.uniforms.uSunraysEnabled.value = hasFloatFbo && sunrays ? 1 : 0;
         dispMat.uniforms.uPhotoAspect.value = photoAspect;
         dispMat.uniforms.uCanvasAspect.value = aspect;
-        if (config.sceneBgColor && config.sceneBgColor !== 'auto') {
-          (dispMat.uniforms.uBgColor.value as THREE.Color).set(config.sceneBgColor);
+        if (config.sceneBgColor && /^#[0-9a-f]{6}$/i.test(config.sceneBgColor)) {
+          // Pass raw sRGB values directly (DISPLAY_FRAG writes directly to sRGB canvas without linear->gamma)
+          const hStr = config.sceneBgColor.slice(1);
+          const sr = parseInt(hStr.slice(0, 2), 16) / 255;
+          const sg = parseInt(hStr.slice(2, 4), 16) / 255;
+          const sb = parseInt(hStr.slice(4, 6), 16) / 255;
+          (dispMat.uniforms.uBgColor.value as THREE.Color).setRGB(sr, sg, sb);
         } else {
           (dispMat.uniforms.uBgColor.value as THREE.Color).setRGB(0.008, 0.01, 0.018);
         }
@@ -993,7 +1017,7 @@ function createFluidRenderer(): LabRendererHandle {
       const isReveal = rawP >= 0.999;
       return {
         eyebrowText: `FLUIDO · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'IMAGEN REVELADA' : rawP < 0.52 ? 'CAOS EN MOVIMIENTO' : 'CONDENSANDO IMAGEN',
+        headlineText: isReveal ? 'IMAGEN REVELADA' : rawP < 0.60 ? 'CAOS EN MOVIMIENTO' : 'CONDENSANDO IMAGEN',
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
@@ -1033,19 +1057,19 @@ function createFluidRenderer(): LabRendererHandle {
       for (const m of bloomMips) m.dispose();
       bloomMips = [];
       photoTex?.dispose();
-      splatMat?.dispose();
-      clearMat?.dispose();
-      curlMat?.dispose();
-      vortMat?.dispose();
-      divMat?.dispose();
-      pressMat?.dispose();
-      gradMat?.dispose();
-      advMat?.dispose();
-      bloomPreMat?.dispose();
-      bloomBlurMat?.dispose();
-      sunMaskMat?.dispose();
-      sunMat?.dispose();
-      dispMat?.dispose();
+      splatMat?.dispose(); splatMat = null;
+      clearMat?.dispose(); clearMat = null;
+      curlMat?.dispose(); curlMat = null;
+      vortMat?.dispose(); vortMat = null;
+      divMat?.dispose(); divMat = null;
+      pressMat?.dispose(); pressMat = null;
+      gradMat?.dispose(); gradMat = null;
+      advMat?.dispose(); advMat = null;
+      bloomPreMat?.dispose(); bloomPreMat = null;
+      bloomBlurMat?.dispose(); bloomBlurMat = null;
+      sunMaskMat?.dispose(); sunMaskMat = null;
+      sunMat?.dispose(); sunMat = null;
+      dispMat?.dispose(); dispMat = null;
       quadMesh?.geometry.dispose();
       renderer?.renderLists?.dispose();
       renderer?.dispose();
@@ -1092,7 +1116,7 @@ export const FLUID_LAB: LabDefinition = {
   defaultSoundVol: 65,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 720,
-  rebuildKeys: ['activeDuration'],
+  rebuildKeys: ['colorTheme'],
   defaultParams: {
     mode: 'pavel_chaos',
     colorTheme: 'pavel_hsv',

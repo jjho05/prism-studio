@@ -263,7 +263,7 @@ async function renderOfflineDominoAudio(opts: {
   const activeDur = Math.max(0.5, total - Math.max(0.4, opts.holdSec));
 
   // Synchronized starter hits (one-by-one realistic clacks!)
-  const maxStarterT = opts.isFan ? 0.168 : 0.178;
+  const maxStarterT = opts.isFan ? 0.168 : 0.175;
   opts.starterTimes.forEach((normT, idx) => {
     const when = normT * activeDur;
     if (when >= 0.01 && when < activeDur - 0.05) {
@@ -272,12 +272,16 @@ async function renderOfflineDominoAudio(opts: {
     }
   });
 
-  // Accelerating splitter + roaring full-field cascade
+  // Accelerating splitter + roaring full-field cascade (cap total nodes cleanly for long 90s exports!)
   let idx = 0;
-  for (let t = maxStarterT * activeDur; t < activeDur - 0.06; ) {
+  const maxWaveNodes = 1600;
+  for (let t = maxStarterT * activeDur; t < activeDur - 0.06 && idx < maxWaveNodes; ) {
     const p = t / activeDur;
     const isSplit = opts.isFan && p < 0.268;
-    const rate = isSplit ? 16 + ((p - 0.168) / 0.10) * 14 : 26 + Math.sin(Math.min(1, (p - 0.26) / 0.68) * Math.PI) * 18;
+    const fieldU = Math.max(0, Math.min(1, (p - (opts.isFan ? 0.26 : 0.175)) / 0.72));
+    const rate = isSplit
+      ? 14 + Math.max(0, Math.min(1, (p - 0.168) / 0.10)) * 10
+      : Math.min(24, 16 + Math.sin(fieldU * Math.PI) * 10);
     const jit = 0.82 + (((idx * 53 + 11) % 29) / 29) * 0.42;
     const amp = vol * (isSplit ? 0.095 : 0.072);
     scheduleDominoClack(ctx, noiseBuf, t, amp, jit, isSplit ? 0.55 : 0.28);
@@ -335,6 +339,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let curFloor: DominoFloor | null = null;
   let lastClackBucket = -1;
   let lastStarterIdx = -1;
+  let lastObservedAudioTime = -1;
 
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';
@@ -707,8 +712,21 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const wMode = (params.wave as DominoWave) || 'fan_cascade';
       const a1End = wMode === 'fan_cascade' ? 0.168 : 0.175;
       const a2End = wMode === 'fan_cascade' ? 0.268 : 0.270;
-      if (prog < a1End) return wMode === 'double_split' ? 'Doble cadena inicial' : 'Cadena inicial · 1 → 32';
-      if (prog < a2End && wMode === 'fan_cascade') return 'División piramidal';
+      const sCount = wMode === 'fan_cascade' ? 30 : 24;
+      if (prog < a1End) return wMode === 'double_split' ? 'Doble cadena inicial' : `Cadena inicial · 1 → ${sCount}`;
+      if (prog < a2End) {
+        return wMode === 's_snake'
+          ? 'Serpiente en S'
+          : wMode === 'spiral_in'
+            ? 'Espiral central'
+            : wMode === 'double_split'
+              ? 'Doble choque'
+              : wMode === 'radial'
+                ? 'Onda expansiva'
+                : wMode === 'diagonal'
+                  ? 'Cascada diagonal'
+                  : 'División piramidal';
+      }
       return `Cascada ${Math.round(prog * 100)}%`;
     },
     prepare: (ctx, params) => {
@@ -986,11 +1004,15 @@ function createDominoMosaicRenderer(): LabRendererHandle {
             startT = 0.185;
             spanT = 0.71;
           } else if (wave === 'radial') {
-            const maxRad = Math.hypot(worldW * 0.5, worldD * 0.5);
-            fieldT = Math.min(1, Math.hypot(wx, wz) / Math.max(0.1, maxRad));
-            yaw = Math.atan2(wx, wz);
-            startT = 0.185;
-            spanT = 0.71;
+            // Physically connected radial wave emanating straight from the starter impact at (0, backZ)!
+            const originZ = -worldD * 0.5;
+            const maxRad = Math.hypot(worldW * 0.5, worldD);
+            const dx = wx;
+            const dz = wz - originZ;
+            fieldT = Math.min(1, Math.hypot(dx, dz) / Math.max(0.1, maxRad));
+            yaw = Math.atan2(dx, Math.max(0.05, dz));
+            startT = 0.180;
+            spanT = 0.72;
           } else if (wave === 'diagonal') {
             fieldT = Math.min(1, u * 0.45 + v * 0.55);
             yaw = Math.atan2(worldW, worldD);
@@ -1020,24 +1042,25 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       ensureScene(ctx.width, ctx.height, floorId);
       if (keyLight) {
-        const spanX = worldW * 0.65 + 4;
-        const spanZ = worldD * 0.65 + 6;
+        const spanX = Math.max(worldW * 0.65 + 4, activeWave === 'double_split' ? worldW * 0.5 + 8 : 0);
+        const spanZ = Math.max(worldD * 0.65 + 6, activeWave === 'fan_cascade' ? worldD * 0.5 + 11 : worldD * 0.5 + 8);
         keyLight.shadow.camera.left = -spanX;
         keyLight.shadow.camera.right = spanX;
         keyLight.shadow.camera.top = spanZ;
         keyLight.shadow.camera.bottom = -spanZ - 3;
-        keyLight.shadow.camera.far = Math.max(56, spanZ * 3.5);
+        keyLight.shadow.camera.far = Math.max(64, spanZ * 3.5);
         keyLight.shadow.camera.updateProjectionMatrix();
       }
       rebuildMesh(floorId);
       lastClackBucket = -1;
       lastStarterIdx = -1;
+      lastObservedAudioTime = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-      const floorId = (params.floor as DominoFloor) || 'wood_gym';
+      const floorId = curFloor ?? ((params.floor as DominoFloor) || 'wood_gym');
       if (!ctx || instances.length === 0) {
         return { eyebrowText: 'DOMINOMOSAIC 3D', headlineText: 'LISTO' };
       }
@@ -1303,11 +1326,12 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const prevProg = prevTime / activeDur;
       const vol = soundVol / 100;
 
-      // Reset indices on loop/rewind
-      if (curTime < prevTime) {
+      // Reset indices on loop, rewind, OR pause+seek backward!
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
         lastStarterIdx = -1;
         lastClackBucket = -1;
       }
+      lastObservedAudioTime = curTime;
 
       const maxStarterT = activeWave === 'fan_cascade' ? 0.168 : 0.175;
       if (prog <= maxStarterT + 0.01 && starterPath.length > 0) {
@@ -1368,10 +1392,18 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       camera = null;
       floorMesh = null;
       floorTex = null;
+      hemiLight = null;
+      keyLight = null;
+      rimLight = null;
       dominoMesh = null;
       dominoGeo = null;
       dominoMat = null;
+      instances = [];
+      starterPath = [];
+      starterChains = [];
+      tiltScratch = new Float32Array(0);
       curFloor = null;
+      lastObservedAudioTime = -1;
     },
   };
 }
@@ -1401,7 +1433,7 @@ export const DOMINO_MOSAIC_LAB: LabDefinition = {
   defaultSoundVol: 75,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 520,
-  rebuildKeys: ['cols', 'colorMode', 'floor', 'wave', 'activeDuration'],
+  rebuildKeys: ['cols', 'colorMode', 'floor', 'wave'],
   defaultParams: {
     cols: 120,
     colorMode: 'full_color',

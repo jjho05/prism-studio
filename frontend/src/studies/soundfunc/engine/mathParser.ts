@@ -455,6 +455,38 @@ function evalBuiltin(name: string, args: number[]): number {
   }
 }
 
+const KNOWN_BUILTINS = new Set([
+  'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'asin', 'acos', 'atan', 'atan2',
+  'sinh', 'cosh', 'tanh', 'exp', 'ln', 'log', 'log2', 'log10',
+  'sqrt', 'cbrt', 'abs', 'sign', 'floor', 'ceil', 'round', 'mod', 'min', 'max',
+]);
+
+function assertKnownCalls(node: AstNode, userFuncs: Set<string>): void {
+  if (node.kind === 'call') {
+    const lower = node.name.toLowerCase();
+    if (!KNOWN_BUILTINS.has(lower) && !userFuncs.has(node.name)) {
+      throw new Error(`Función desconocida "${node.name}".`);
+    }
+    node.args.forEach((a) => assertKnownCalls(a, userFuncs));
+    return;
+  }
+  if (node.kind === 'bin') {
+    assertKnownCalls(node.left, userFuncs);
+    assertKnownCalls(node.right, userFuncs);
+    return;
+  }
+  if (node.kind === 'unary') {
+    assertKnownCalls(node.arg, userFuncs);
+    return;
+  }
+  if (node.kind === 'piecewise') {
+    node.pairs.forEach((p) => {
+      if (p.cond) assertKnownCalls(p.cond, userFuncs);
+      assertKnownCalls(p.expr, userFuncs);
+    });
+  }
+}
+
 export function compileMathFormulaProgram(rawSource: string): CompiledMathProgram {
   const normalized = normalizeMathUnicode(rawSource)
     .replace(/y₂/gi, 'y2')
@@ -543,6 +575,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
       if (parser.peek() !== null) {
         throw new Error(`Sintaxis inesperada cerca de "${parser.peek()!.value}".`);
       }
+      assertKnownCalls(ast, userFuncs);
 
       const stmt: ParsedStatement = {
         rawLine: def.rawLine,

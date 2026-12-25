@@ -21,9 +21,9 @@ import { parseMidiBufferToScore } from './midiParser';
 import { FORMULA_PRESETS, generateRandomMathFormula, SOUNDFUNC_PRESETS } from './presets';
 import { renderSoundFuncFrame } from './renderer2d';
 import {
+  closeSoundFuncLiveAudio,
   LiveScoreAudioController,
   renderSoundFuncAudioOffline,
-  silenceSoundFuncLiveAudio,
   synthesizeFreeFormulaAudioBuffer,
   unlockSoundFuncLiveAudio,
 } from './synthEngine';
@@ -326,7 +326,10 @@ export class SoundFuncStudioEngine {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     const isLocalHost =
       host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-    if (!isLocalHost) {
+    const hasMetaFlag =
+      typeof document !== 'undefined' &&
+      Boolean(document.querySelector('meta[name="prism-yt-api"][content="1"]'));
+    if (!isLocalHost || (!force && !hasMetaFlag)) {
       this.youtubeApiAvailable = false;
       this.ytInfoAvailable = false;
       this.emit();
@@ -399,6 +402,7 @@ export class SoundFuncStudioEngine {
   loadFormulaPreset(id: string): void {
     const preset = FORMULA_PRESETS.find((p) => p.id === id) || FORMULA_PRESETS[0];
     if (!preset) return;
+    this.loadSeq++;
     unlockSoundFuncLiveAudio();
     this.config = {
       ...this.config,
@@ -455,6 +459,7 @@ export class SoundFuncStudioEngine {
 
     this.stopPlaybackLoop();
     this.audioCtrl.stopAll();
+    this.loadSeq++;
     this.rawAudioBuffer = null;
     this.rawMidiBuffer = null;
     this.mode = 'formula';
@@ -922,6 +927,8 @@ export class SoundFuncStudioEngine {
   }
 
   clearSource(): void {
+    this.loadSeq++;
+    this.tabCaptureSeq++;
     this.stopPlaybackLoop();
     this.stopTabCapture();
     this.audioCtrl.stopAll();
@@ -1243,7 +1250,9 @@ export class SoundFuncStudioEngine {
         totalAudioSec: playDuration,
         sampleRate: 48000,
       });
+      if (this.exportAborted) throw new Error('Exportación WAV cancelada.');
       const wavBlob = encodeAudioBufferToWavBlob(audioBuf);
+      if (this.exportAborted) throw new Error('Exportación WAV cancelada.');
       const effBpm = Math.round((this.score?.bpm || 120) * Math.max(0.25, this.config.playbackSpeed));
       triggerBlobDownload(wavBlob, `soundfunc_loop_${effBpm}bpm.wav`);
       this.hasExportedCurrent = true;
@@ -1406,7 +1415,7 @@ export class SoundFuncStudioEngine {
     this.stopPlaybackLoop();
     this.cleanupTabStream();
     this.audioCtrl.stopAll();
-    silenceSoundFuncLiveAudio();
+    closeSoundFuncLiveAudio();
     this.emit();
   }
 }

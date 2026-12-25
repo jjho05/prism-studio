@@ -191,11 +191,11 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     inputKind: 'image',
     tagline: 'Un solo cubo Rubik gigante N×N×N que se mezcla y se arma solo en 3D',
     description:
-      'Un único cubo Rubik gigante (10×10 hasta 32×32) con mezcla física real por capas anchas y finas de 90° hasta resolver tu imagen completa en la cara frontal.',
+      'Un único cubo Rubik gigante (10×10 hasta 256×256 con shader procedural DataTexture) que inicia mezclado y se resuelve mediante giros reales de 90° por capas hasta revelar tu imagen.',
     highlights: [
-      'Un solo cubo gigante N×N×N con giros mecánicos de 90°',
-      'Color real de la foto, k-means adaptativo o paletas WCA',
-      'Reversión exacta de la mezcla sin parpadeos (10–40 s)',
+      'Un solo cubo gigante N×N×N (hasta 256×256×256, 3 bloques rígidos)',
+      'Color real de la foto, k-means++ adaptativo o paletas WCA',
+      'Reversión exacta de hasta 500 giros (45 s por defecto, 12–120 s)',
     ],
     idealFor: 'Cultura pop, retratos icónicos y reveals coloridos',
   },
@@ -209,11 +209,11 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
     inputKind: 'image',
     tagline: 'Cadena curva → división piramidal → miles de fichas brillantes',
     description:
-      'Simulación realista estilo Hevesh5: inicia con una fila curva de dominó, dispara un abanico piramidal y derriba 11,000–23,000 fichas brillantes (34 s por defecto) con piso de madera, reflejos PMREM y cámara tipo dron.',
+      'Simulación realista estilo Hevesh5: inicia con una fila curva de dominó con contacto físico rígido, dispara un abanico piramidal de 12 niveles y derriba 11,000–23,000 fichas brillantes (45 s por defecto) con audio ABS en 3 capas.',
     highlights: [
-      'Cadena inicial curva + abanico piramidal de 8 niveles',
+      'Cadena inicial curva con clamp rígido + abanico piramidal de 12 niveles',
       'Hasta ~23,000 fichas nítidas con proporciones y clearcoat reales',
-      '34 s activos por defecto (14–55 s) + madera, concreto o pizarra',
+      '45 s activos por defecto (14–90 s) + madera, concreto o pizarra',
     ],
     idealFor: 'Timelapses hipnóticos, logos y paisajes contrastados',
   },

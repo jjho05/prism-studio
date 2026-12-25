@@ -75,6 +75,27 @@ export function unlockSoundFuncLiveAudio(): void {
   }
 }
 
+export function closeSoundFuncLiveAudio(): void {
+  silenceSoundFuncLiveAudio();
+  if (sharedCtx) {
+    const ctx = sharedCtx;
+    sharedCtx = null;
+    sharedMaster = null;
+    sharedOutGain = null;
+    sharedVoiceBus = null;
+    ctx.close().catch(() => {});
+  }
+}
+
+function createStereoBuffer(numFrames: number, sampleRate: number): AudioBuffer {
+  if (typeof AudioBuffer !== 'undefined') {
+    return new AudioBuffer({ numberOfChannels: 2, length: numFrames, sampleRate });
+  }
+  const live = ensureLiveCtx();
+  if (live) return live.ctx.createBuffer(2, numFrames, sampleRate);
+  throw new Error('AudioBuffer no soportado en este entorno.');
+}
+
 function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const cached = contextNoiseBuffers.get(ctx);
   if (cached) return cached;
@@ -373,14 +394,7 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
   const { model, timbre, volumePct, sampleRate = 48000 } = params;
   const dur = Math.max(0.5, params.durationSec ?? model.getDurationSec());
   const numFrames = Math.max(Math.round(sampleRate * 0.5), Math.ceil(dur * sampleRate));
-  const Ctor =
-    typeof OfflineAudioContext !== 'undefined'
-      ? OfflineAudioContext
-      : null;
-
-  const buffer = Ctor
-    ? new Ctor(2, numFrames, sampleRate).createBuffer(2, numFrames, sampleRate)
-    : ensureLiveCtx()!.ctx.createBuffer(2, numFrames, sampleRate);
+  const buffer = createStereoBuffer(numFrames, sampleRate);
 
   const chL = buffer.getChannelData(0);
   const chR = buffer.getChannelData(1);
@@ -686,7 +700,7 @@ export async function renderSoundFuncAudioOffline(params: {
       return formulaBuf;
     }
     const totalSamples = Math.ceil(containerSec * sampleRate);
-    const padded = new OfflineAudioContext(2, totalSamples, sampleRate).createBuffer(2, totalSamples, sampleRate);
+    const padded = createStereoBuffer(totalSamples, sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       padded.getChannelData(ch).set(formulaBuf.getChannelData(ch).subarray(0, totalSamples));
     }

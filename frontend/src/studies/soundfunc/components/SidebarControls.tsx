@@ -86,9 +86,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (snapshot.mode === 'formula' && snapshot.hasTrack) {
-      setInputMode('formula');
-    }
+    if (!snapshot.hasTrack) return;
+    setInputMode(snapshot.mode === 'formula' ? 'formula' : 'audio');
   }, [snapshot.mode, snapshot.hasTrack]);
 
   useEffect(() => {
@@ -1142,13 +1141,13 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                         type="number"
                         className="macos-input"
                         min={0}
-                        max={220}
+                        max={260}
                         step={0.1}
                         disabled={isBusy}
                         value={config.bpmOverride}
                         onChange={(e) => {
                           const val = parseFloat(e.target.value);
-                          onUpdateConfig({ bpmOverride: Number.isFinite(val) ? Math.max(0, Math.min(220, val)) : 0 });
+                          onUpdateConfig({ bpmOverride: Number.isFinite(val) ? Math.max(0, Math.min(260, val)) : 0 });
                         }}
                       />
                       {snapshot.bpm > 0 && (

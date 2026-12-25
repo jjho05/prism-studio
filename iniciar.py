@@ -105,6 +105,10 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https: http:;",
+        )
 
     def _validate_local_request(self, require_json: bool = False) -> bool:
         host_hdr = (self.headers.get("Host") or "").strip().lower()
@@ -135,7 +139,7 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
         return True
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        raw = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
@@ -182,7 +186,11 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
             if not index_file.is_file():
                 self._send_json(404, {"ok": False, "error": "index.html no encontrado."})
                 return
-            body = index_file.read_bytes()
+            body = index_file.read_bytes().replace(
+                b"</head>",
+                b'<meta name="prism-yt-api" content="1" />\n</head>',
+                1,
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -246,12 +254,13 @@ class PrismRequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(422, {"ok": False, "error": "No se pudo consultar el video de YouTube."})
                 return
             info = json.loads(proc.stdout)
+            raw_dur = float(info.get("duration") or 0)
             self._send_json(
                 200,
                 {
                     "ok": True,
                     "title": str(info.get("title") or "YouTube Audio"),
-                    "duration": float(info.get("duration") or 0),
+                    "duration": raw_dur if math.isfinite(raw_dur) else 0.0,
                     "uploader": str(info.get("uploader") or info.get("channel") or ""),
                 },
             )
