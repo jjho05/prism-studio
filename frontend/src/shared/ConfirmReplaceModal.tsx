@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { CloseIcon } from './brandIcons';
+import { useI18n } from './i18nContext';
 
 export interface PendingSourceAction {
   kind: 'replace' | 'clear';
@@ -31,6 +32,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
   onSavePngAndContinue,
   onExportVideoInstead,
 }) => {
+  const { t, locale } = useI18n();
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -110,7 +112,21 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
 
   const isClear = pending.kind === 'clear';
   const isImageSubject = subjectNoun === 'imagen';
-  const title = isClear ? `¿Quitar la ${subjectNoun} actual?` : `¿Reemplazar la ${subjectNoun} actual?`;
+  const displaySubject =
+    locale === 'en' && isImageSubject
+      ? 'image'
+      : locale === 'en' && subjectNoun === 'simulación'
+        ? 'simulation'
+        : locale === 'en' && subjectNoun === 'simulación 3D'
+          ? '3D simulation'
+          : locale === 'en' && subjectNoun === 'pintura 3D'
+            ? '3D painting'
+            : locale === 'en' && subjectNoun === 'macromural 3D'
+              ? '3D macromural'
+              : subjectNoun;
+  const title = isClear
+    ? t('confirm.titleClear', { subject: displaySubject })
+    : t('confirm.titleReplace', { subject: displaySubject });
 
   return (
     <div
@@ -145,7 +161,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
           <button
             type="button"
             className="confirm-close-x"
-            aria-label="Cerrar aviso"
+            aria-label={t('confirm.closeAria')}
             disabled={isBusy}
             onClick={onCancel}
           >
@@ -154,16 +170,20 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
         </div>
 
         <p id={descId} className="confirm-modal-desc">
-          Ya generaste la {subjectNoun} de <strong>{currentImageName || (isImageSubject ? 'la imagen actual' : 'la pista actual')}</strong> y aún no has guardado PNG ni video.{' '}
+          {t('confirm.bodyStart', { subject: displaySubject })}
+          <strong>{currentImageName || (isImageSubject ? t('confirm.fallbackImage') : t('confirm.fallbackTrack'))}</strong>
+          {t('confirm.bodyMid')}
           {isClear ? (
             isImageSubject ? (
-              <>Si quitas la foto volverás al lienzo vacío y se perderá este resultado.</>
+              <>{t('confirm.clearImageBody')}</>
             ) : (
-              <>Si quitas esta {subjectNoun} volverás al estado vacío y se perderá este resultado.</>
+              <>{t('confirm.clearOtherBody', { subject: displaySubject })}</>
             )
           ) : (
             <>
-              Si cargas <strong>{pending.label}</strong>, la {subjectNoun} anterior se reemplazará.
+              {t('confirm.replacePrefix')}
+              <strong>{pending.label}</strong>
+              {t('confirm.replaceSuffix', { subject: displaySubject })}
             </>
           )}
         </p>
@@ -177,7 +197,11 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
             disabled={isBusy}
             onClick={onSavePngAndContinue}
           >
-            {isClear ? (isImageSubject ? 'Guardar PNG y quitar foto' : 'Guardar PNG y quitar') : 'Guardar PNG y continuar'}
+            {isClear
+              ? isImageSubject
+                ? t('confirm.savePngClearImage')
+                : t('confirm.savePngClear')
+              : t('confirm.savePngContinue')}
           </button>
 
           <button
@@ -186,7 +210,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
             disabled={isBusy}
             onClick={onExportVideoInstead}
           >
-            Exportar {videoFormat.toUpperCase()} antes
+            {t('confirm.exportVideoFirst', { fmt: videoFormat.toUpperCase() })}
           </button>
 
           <div className="confirm-modal-secondary-row">
@@ -196,7 +220,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
               disabled={isBusy}
               onClick={onDiscardAndContinue}
             >
-              {isClear ? 'Quitar sin guardar' : 'Reemplazar sin guardar'}
+              {isClear ? t('confirm.discardClear') : t('confirm.discardReplace')}
             </button>
             <button
               type="button"
@@ -204,7 +228,7 @@ export const ConfirmReplaceModal: React.FC<ConfirmReplaceModalProps> = ({
               disabled={isBusy}
               onClick={onCancel}
             >
-              Cancelar
+              {t('confirm.cancel')}
             </button>
           </div>
         </div>

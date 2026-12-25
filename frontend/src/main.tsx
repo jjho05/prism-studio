@@ -6,6 +6,7 @@ import './styles/studio-common.css';
 import './studies/fourier/fourier.css';
 import './styles/studio3d.css';
 import { initPrismCore } from './shared/wasm/prismCore';
+import { I18nProvider } from './shared/i18nContext';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { App } from './App';
 
@@ -14,8 +15,10 @@ void initPrismCore();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AppErrorBoundary>
-      <App />
-    </AppErrorBoundary>
+    <I18nProvider>
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
+    </I18nProvider>
   </React.StrictMode>,
 );

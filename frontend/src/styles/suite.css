@@ -376,6 +376,10 @@ body,
   overflow: hidden;
 }
 
+.suite-lang-seg {
+  min-width: 122px;
+}
+
 .suite-theme-btn {
   border: none;
   background: var(--seg-cell-bg);

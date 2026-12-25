@@ -1,6 +1,7 @@
 import React from 'react';
 import { RestartIcon, STUDY_ACCENT_GRADIENT, STUDY_ICON_INK, StudyLogoIcon } from './brandIcons';
 import type { StudyId } from '../config/brand';
+import { useI18n } from './i18nContext';
 import type { SharedVideoFormat } from './videoExportCore';
 
 export type StudioRailTab = 'source' | 'motor' | 'scene' | 'export';
@@ -142,16 +143,26 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   extraExports,
   onExtraExport,
   footerDot = 'idle',
-  footerMeta = 'Sin archivo',
+  footerMeta,
   footerRight,
   footerCta,
   children,
 }) => {
+  const { t } = useI18n();
   const canExportTab = Boolean(onExportPng && onExportVideo);
   const videoEnabled = canExportVideo ?? hasSource;
+  const resolvedFooterMeta = footerMeta ?? t('inspector.defaultMeta');
+  const tabTitle = (tab: StudioRailTab) =>
+    tab === 'source'
+      ? t('inspector.tab.source.title')
+      : tab === 'motor'
+        ? t('inspector.tab.motor.title')
+        : tab === 'scene'
+          ? t('inspector.tab.scene.title')
+          : t('inspector.tab.export.title');
 
   return (
-    <aside className="sidebar macos-sidebar" aria-label={`Inspector de ${displayName}`}>
+    <aside className="sidebar macos-sidebar" aria-label={t('inspector.aria', { name: displayName })}>
       <header className="macos-toolbar">
         <div className="macos-brand-bar">
           <div className="macos-title-group">
@@ -169,7 +180,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
       </header>
 
       <div className="studio-inspector-body">
-        <nav className="studio-rail" aria-label="Secciones del inspector">
+        <nav className="studio-rail" aria-label={t('inspector.sectionsAria')}>
           {(['source', 'motor', 'scene', 'export'] as StudioRailTab[]).map((tab) => {
             if (tab === 'export' && !canExportTab) return null;
             const active = activeTab === tab;
@@ -178,9 +189,9 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                 key={tab}
                 type="button"
                 className={`studio-rail-btn ${active ? 'is-active' : ''}`}
-                aria-label={STUDIO_RAIL_META[tab].title}
+                aria-label={tabTitle(tab)}
                 aria-pressed={active}
-                title={STUDIO_RAIL_META[tab].title}
+                title={tabTitle(tab)}
                 onClick={() => onSelectTab(tab)}
               >
                 <RailIcon id={tab} />
@@ -197,8 +208,8 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                 type="button"
                 className="studio-rail-btn"
                 disabled={isBusy}
-                title="Restablecer ajustes del motor"
-                aria-label="Restablecer ajustes del motor"
+                title={t('inspector.resetTitle')}
+                aria-label={t('inspector.resetTitle')}
                 onClick={onReset}
               >
                 <RestartIcon size={14} />
@@ -209,7 +220,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
 
         <div className="studio-inspector-col">
           <div className="studio-domain-bar">
-            <span className="studio-domain-label">/ {STUDIO_RAIL_META[activeTab].title}</span>
+            <span className="studio-domain-label">/ {tabTitle(activeTab)}</span>
             {onReset && activeTab === 'motor' && (
               <button
                 type="button"
@@ -217,7 +228,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                 disabled={isBusy}
                 onClick={onReset}
               >
-                Reset
+                {t('inspector.resetBtn')}
               </button>
             )}
           </div>
@@ -226,8 +237,8 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
             {canExportTab && (
               <div className={`macos-section macos-section-last ${activeTab === 'export' ? '' : 'studio-tab-hidden'}`}>
                 <div className="studio-field-stack">
-                  <span className="studio-field-label">Formato de salida</span>
-                  <div className="studio-export-grid" role="group" aria-label="Formato de exportación">
+                  <span className="studio-field-label">{t('inspector.outputFormat')}</span>
+                  <div className="studio-export-grid" role="group" aria-label={t('inspector.exportFormatAria')}>
                     {EXPORT_TILES.map((tile) => {
                       const active = tile.id === 'png' ? false : videoFormat === tile.id;
                       return (
@@ -257,7 +268,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                   disabled={isBusy || !hasSource}
                   onClick={() => onExportPng?.()}
                 >
-                  Descargar captura PNG
+                  {t('inspector.downloadPng')}
                 </button>
                 {onExportGif && (
                   <button
@@ -266,12 +277,12 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                     disabled={isBusy || !hasSource}
                     onClick={() => onExportGif()}
                   >
-                    Exportar GIF animado (.gif)
+                    {t('inspector.exportGif')}
                   </button>
                 )}
                 {extraExports && extraExports.length > 0 && onExtraExport && (
                   <div className="studio-field-stack" style={{ marginTop: 6 }}>
-                    <span className="studio-field-label">Exportar como código</span>
+                    <span className="studio-field-label">{t('inspector.exportCode')}</span>
                     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, extraExports.length)}, 1fr)`, gap: 6 }}>
                       {extraExports.map((ex) => (
                         <button
@@ -295,8 +306,8 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                   onClick={() => onExportVideo?.()}
                 >
                   {exporting
-                    ? `Cancelar exportación (${exportProgress}%)`
-                    : `Exportar video ${videoFormat.toUpperCase()}`}
+                    ? t('inspector.cancelExport', { pct: exportProgress })
+                    : t('inspector.exportVideo', { fmt: videoFormat.toUpperCase() })}
                 </button>
               </div>
             )}
@@ -305,7 +316,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
             </div>
           </div>
 
-          {(footerCta || footerMeta) && (
+          {(footerCta || resolvedFooterMeta) && (
             <footer className="studio-sticky-footer">
               <div className="studio-footer-meta">
                 <span className="studio-footer-status">
@@ -315,7 +326,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                     }`}
                     aria-hidden="true"
                   />
-                  <span>{footerMeta}</span>
+                  <span>{resolvedFooterMeta}</span>
                 </span>
                 {footerRight && <span>{footerRight}</span>}
               </div>

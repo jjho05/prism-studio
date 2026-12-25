@@ -4,6 +4,7 @@ import { SuiteNavbar } from './components/SuiteNavbar';
 import type { RouteView, SharedSourcePayload, StudyId } from './config/brand';
 import { CloseIcon, syncBrowserBrandForRoute } from './shared/brandIcons';
 import { ConfirmReplaceModal } from './shared/ConfirmReplaceModal';
+import { useI18n } from './shared/i18nContext';
 import {
   loadInitialThemePref,
   persistThemePref,
@@ -73,6 +74,7 @@ interface PendingCrossHandoff {
 }
 
 export const App: React.FC = () => {
+  const { t } = useI18n();
   const [route, setRouteState] = useState<RouteView>(getInitialRoute);
   const [themePref, setThemePref] = useState<ThemePreference>(loadInitialThemePref);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(themePref));
@@ -136,7 +138,7 @@ export const App: React.FC = () => {
 
   const setRoute = useCallback((next: RouteView) => {
     if (activeBusyRef.current && next !== routeRef.current) {
-      setSuiteNotice('Espera a que termine la generación o exportación actual antes de cambiar de laboratorio.');
+      setSuiteNotice(t('app.busySwitch'));
       return;
     }
     if (next === routeRef.current) {
@@ -151,7 +153,7 @@ export const App: React.FC = () => {
     } catch {
       // ignore
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!suiteNotice) return;
@@ -165,7 +167,7 @@ export const App: React.FC = () => {
       const target: RouteView = VALID_ROUTES.has(h) ? h : 'hub';
       if (target === routeRef.current) return;
       if (activeBusyRef.current) {
-        setSuiteNotice('Espera a que termine la generación o exportación actual antes de cambiar de laboratorio.');
+        setSuiteNotice(t('app.busySwitch'));
         try {
           window.history.replaceState(null, '', buildRouteUrl(routeRef.current));
         } catch {
@@ -401,7 +403,7 @@ export const App: React.FC = () => {
   const openStudyWithOptionalImage = useCallback(
     (studyId: StudyId, payload: SharedSourcePayload | null) => {
       if (activeBusyRef.current) {
-        setSuiteNotice('Espera a que termine la operación actual antes de enviar o cambiar de laboratorio.');
+        setSuiteNotice(t('app.busySend'));
         return;
       }
       if (!payload) {
@@ -413,13 +415,13 @@ export const App: React.FC = () => {
       if (studyId === 'fourier' && fourierRef.current) {
         const snap = fourierRef.current.getSnapshot();
         if (snap.isGenerating || snap.isRecording) {
-          setSuiteNotice('Fourier Studio está ocupado en este momento.');
+          setSuiteNotice(t('app.studyBusy', { name: 'Fourier Studio' }));
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
           setPendingHandoff({
             targetStudy: 'fourier',
-            targetImageName: snap.imageName || 'Simulación Fourier',
+            targetImageName: snap.imageName || 'Fourier Studio',
             targetSubjectNoun: 'simulación',
             payload,
           });
@@ -428,13 +430,13 @@ export const App: React.FC = () => {
       } else if (studyId === 'pixelcut' && pixelcutRef.current) {
         const snap = pixelcutRef.current.getSnapshot();
         if (snap.exporting) {
-          setSuiteNotice('PixelCut 3D está exportando en este momento.');
+          setSuiteNotice(t('app.studyBusy', { name: 'PixelCut 3D' }));
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
           setPendingHandoff({
             targetStudy: 'pixelcut',
-            targetImageName: snap.imageName || 'Simulación 3D',
+            targetImageName: snap.imageName || 'PixelCut 3D',
             targetSubjectNoun: 'simulación 3D',
             payload,
           });
@@ -443,13 +445,13 @@ export const App: React.FC = () => {
       } else if (studyId === 'paintstroke' && paintRef.current) {
         const snap = paintRef.current.getSnapshot();
         if (snap.exporting) {
-          setSuiteNotice('PaintStroke 3D está exportando en este momento.');
+          setSuiteNotice(t('app.studyBusy', { name: 'PaintStroke 3D' }));
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
           setPendingHandoff({
             targetStudy: 'paintstroke',
-            targetImageName: snap.imageName || 'Pintura 3D',
+            targetImageName: snap.imageName || 'PaintStroke 3D',
             targetSubjectNoun: 'pintura 3D',
             payload,
           });
@@ -458,7 +460,7 @@ export const App: React.FC = () => {
       } else if (studyId === 'mural' && muralRef.current) {
         const snap = muralRef.current.getSnapshot();
         if (snap.exporting) {
-          setSuiteNotice('MacroMural 3D está exportando en este momento.');
+          setSuiteNotice(t('app.studyBusy', { name: 'MacroMural 3D' }));
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
@@ -474,7 +476,7 @@ export const App: React.FC = () => {
         const eng = extraRefs.current[studyId]!;
         const snap = eng.getSnapshot();
         if (snap.exporting || snap.isPreparing) {
-          setSuiteNotice(`${eng.def.displayName} está ocupado en este momento.`);
+          setSuiteNotice(t('app.studyBusy', { name: eng.def.displayName }));
           return;
         }
         if (snap.hasGenerated && !snap.hasExportedCurrent) {
@@ -490,7 +492,7 @@ export const App: React.FC = () => {
 
       executeStudyOpenWithImage(studyId, payload);
     },
-    [executeStudyOpenWithImage, setRoute],
+    [executeStudyOpenWithImage, setRoute, t],
   );
 
   const handleOpenFromHub = useCallback(
@@ -503,7 +505,7 @@ export const App: React.FC = () => {
   const handleSendCurrentImageTo = useCallback(
     (targetStudy: StudyId) => {
       if (activeBusyRef.current) {
-        setSuiteNotice('Espera a que termine la exportación o generación actual.');
+        setSuiteNotice(t('app.busyExport'));
         return;
       }
       let exported: SharedSourcePayload | null = null;
@@ -565,7 +567,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="drop-error-toast-close"
-            aria-label="Cerrar notificación"
+            aria-label={t('app.closeNotice')}
             onClick={() => setSuiteNotice(null)}
           >
             <CloseIcon size={13} />
@@ -625,7 +627,7 @@ export const App: React.FC = () => {
           pendingHandoff
             ? {
                 kind: 'replace',
-                label: pendingHandoff.payload.name || 'la nueva imagen',
+                label: pendingHandoff.payload.name || t('app.newImageLabel'),
                 execute: () => executeStudyOpenWithImage(pendingHandoff.targetStudy, pendingHandoff.payload),
               }
             : null
@@ -647,7 +649,7 @@ export const App: React.FC = () => {
           if (!pendingHandoff || handoffBusy) return;
           const cur = pendingHandoff;
           if (activeBusyRef.current && route !== cur.targetStudy) {
-            setSuiteNotice('Espera a que termine la operación actual antes de exportar y cambiar de laboratorio.');
+            setSuiteNotice(t('app.handoffBusy'));
             return;
           }
           setHandoffBusy(true);
@@ -658,13 +660,13 @@ export const App: React.FC = () => {
             }
             const ok = await exportTargetPng(cur.targetStudy);
             if (!ok) {
-              setSuiteNotice('No se pudo exportar la imagen PNG antes de continuar. Intenta de nuevo.');
+              setSuiteNotice(t('app.handoffPngFailed'));
               return;
             }
             setPendingHandoff(null);
             executeStudyOpenWithImage(cur.targetStudy, cur.payload);
           } catch (err) {
-            setSuiteNotice(err instanceof Error ? err.message : 'Error guardando PNG antes de cambiar.');
+            setSuiteNotice(err instanceof Error ? err.message : t('app.handoffPngError'));
           } finally {
             setHandoffBusy(false);
           }
@@ -680,7 +682,7 @@ export const App: React.FC = () => {
           setRoute(cur.targetStudy);
           requestAnimationFrame(() => requestAnimationFrame(() => {
             void exportTargetVideo(cur.targetStudy).catch((err) => {
-              setSuiteNotice(err instanceof Error ? err.message : 'Error exportando video.');
+              setSuiteNotice(err instanceof Error ? err.message : t('app.handoffVideoError'));
             });
           }));
         }}

@@ -30,6 +30,7 @@ const asciiExportMod = await loadBundledTs('src/studies/ascii/asciiExport.ts');
 const rubikMod = await loadBundledTs('src/studies/rubikmosaic/rubikMosaicLab.ts');
 const dominoMod = await loadBundledTs('src/studies/dominomosaic/dominoMosaicLab.ts');
 const wavMod = await loadBundledTs('src/studies/soundfunc/engine/wavEncoder.ts');
+const i18nMod = await loadBundledTs('src/shared/i18n.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -333,4 +334,18 @@ test('iniciar.py validate_youtube_url blocks SSRF/redirects and allows valid You
   ].join('\n');
   const out = execFileSync('python3', ['-c', script], { encoding: 'utf8' }).trim();
   assert.equal(out, 'OK');
+});
+
+test('i18n resolveLocale selects ES for Spanish, EN for everything else, and maintains full key parity', () => {
+  assert.equal(i18nMod.resolveLocale('auto', ['es-MX', 'en-US']), 'es');
+  assert.equal(i18nMod.resolveLocale('auto', ['es']), 'es');
+  assert.equal(i18nMod.resolveLocale('auto', ['en-GB', 'es-ES']), 'en');
+  assert.equal(i18nMod.resolveLocale('auto', ['fr-FR', 'de-DE']), 'en');
+  assert.equal(i18nMod.resolveLocale('auto', ['ja-JP']), 'en');
+  assert.equal(i18nMod.resolveLocale('auto', []), 'en');
+  assert.equal(i18nMod.resolveLocale('es', ['en-US']), 'es');
+  assert.equal(i18nMod.resolveLocale('en', ['es-MX']), 'en');
+  assert.deepEqual(i18nMod.getI18nCoverageIssues(), []);
+  assert.equal(i18nMod.translate('en', 'nav.studiesCount', { count: 12 }), 'Studios (12)');
+  assert.equal(i18nMod.translate('es', 'nav.studiesCount', { count: 12 }), 'Estudios (12)');
 });

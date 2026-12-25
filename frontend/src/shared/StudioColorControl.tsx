@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from './i18nContext';
 
 export interface StudioColorAutoRowProps {
   label: string;
@@ -22,6 +23,7 @@ export const StudioColorAutoRow: React.FC<StudioColorAutoRowProps> = ({
   disabled = false,
   onChange,
 }) => {
+  const { t } = useI18n();
   const isAuto = !value || value === 'auto';
   const normVal = isAuto ? '' : value.toLowerCase();
   const isCustom =
@@ -31,7 +33,7 @@ export const StudioColorAutoRow: React.FC<StudioColorAutoRowProps> = ({
     <div className="macos-color-block">
       <div className="macos-slider-head">
         <span>{label}</span>
-        <span className="macos-val-text">{isAuto ? 'Auto' : value.toUpperCase()}</span>
+        <span className="macos-val-text">{isAuto ? t('color.auto') : value.toUpperCase()}</span>
       </div>
       <div className="macos-swatch-bar">
         <button
@@ -40,7 +42,7 @@ export const StudioColorAutoRow: React.FC<StudioColorAutoRowProps> = ({
           className={`macos-btn macos-btn-xs ${isAuto ? 'is-active' : ''}`}
           onClick={() => onChange('auto')}
         >
-          Auto
+          {t('color.auto')}
         </button>
         {swatches?.map((hex) => (
           <button
@@ -57,14 +59,14 @@ export const StudioColorAutoRow: React.FC<StudioColorAutoRowProps> = ({
         <label
           className={`macos-custom-color ${isCustom ? 'is-selected' : ''}`}
           style={disabled ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
-          title={`Color personalizado de ${label.toLowerCase()}`}
+          title={t('color.customTitle', { label: label.toLowerCase() })}
         >
           {!isAuto && (
             <span className="macos-custom-color-dot" style={{ backgroundColor: value }} />
           )}
           <input
             type="color"
-            aria-label={`Color personalizado de ${label.toLowerCase()}`}
+            aria-label={t('color.customTitle', { label: label.toLowerCase() })}
             disabled={disabled}
             value={isAuto ? fallbackHex : value}
             onChange={(e) => onChange(e.target.value)}

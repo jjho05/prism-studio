@@ -7,6 +7,8 @@ import {
   type StudyId,
 } from '../config/brand';
 import { StudyLogoIcon } from '../shared/brandIcons';
+import { getLocalizedCategoryLabel, getLocalizedStudyMeta, type LocalePreference } from '../shared/i18n';
+import { useI18n } from '../shared/i18nContext';
 import type { ThemePreference } from '../shared/theme';
 
 interface SuiteNavbarProps {
@@ -28,6 +30,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
   themePref,
   onThemeChange,
 }) => {
+  const { locale, localePref, setLocalePref, t } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -84,7 +87,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
   };
 
   return (
-    <header className="suite-navbar" aria-label="Navegación principal de la suite">
+    <header className="suite-navbar" aria-label={t('nav.aria')}>
       <div className="suite-nav-left">
         <button
           type="button"
@@ -94,7 +97,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
             if (e.detail > 0) e.currentTarget.blur();
             onSelectRoute('hub');
           }}
-          title={activeRoute === 'hub' ? 'Menú principal de estudios' : 'Volver al menú principal'}
+          title={activeRoute === 'hub' ? t('nav.homeTitleActive') : t('nav.homeTitle')}
         >
           <span className="suite-logo-mark">
             <StudyLogoIcon id="hub" size={24} />
@@ -103,7 +106,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
         </button>
       </div>
 
-      {/* Grouped Scalable Studio Picker (handles 11+ labs cleanly on desktop & mobile) */}
+      {/* Grouped Scalable Studio Picker (handles 12 labs cleanly on desktop & mobile) */}
       <div className="suite-picker-wrap" ref={pickerWrapRef}>
         <div
           className="suite-picker-bar"
@@ -112,8 +115,8 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           <button
             type="button"
             className="suite-nav-arrow"
-            aria-label="Estudio anterior"
-            title="Estudio anterior"
+            aria-label={t('nav.prevStudy')}
+            title={t('nav.prevStudy')}
             disabled={activeStudyBusy}
             onClick={() => stepStudy(-1)}
           >
@@ -140,11 +143,11 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               <StudyLogoIcon id={currentStudy ? currentStudy.id : 'hub'} size={17} />
             </span>
             <span className="suite-picker-label">
-              <strong>{currentStudy ? currentStudy.name : `Estudios (${STUDY_CATALOG.length})`}</strong>
+              <strong>{currentStudy ? currentStudy.name : t('nav.studiesCount', { count: STUDY_CATALOG.length })}</strong>
               <span className="suite-picker-sub">
                 {currentStudy
-                  ? currentStudy.badge
-                  : 'Mosaicos · Arte · Math'}
+                  ? getLocalizedStudyMeta(currentStudy, locale).badge
+                  : t('nav.pickerSub')}
               </span>
             </span>
             <svg
@@ -166,8 +169,8 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           <button
             type="button"
             className="suite-nav-arrow"
-            aria-label="Siguiente estudio"
-            title="Siguiente estudio"
+            aria-label={t('nav.nextStudy')}
+            title={t('nav.nextStudy')}
             disabled={activeStudyBusy}
             onClick={() => stepStudy(1)}
           >
@@ -178,7 +181,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
         </div>
 
         {pickerOpen && (
-          <div className="suite-picker-popover" role="menu" aria-label="Todos los laboratorios">
+          <div className="suite-picker-popover" role="menu" aria-label={t('nav.allLabs')}>
             <div className="suite-picker-popover-head">
               <button
                 type="button"
@@ -190,9 +193,9 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                 }}
               >
                 <StudyLogoIcon id="hub" size={16} />
-                <span>Inicio · Galería ({STUDY_CATALOG.length} motores)</span>
+                <span>{t('nav.homeGallery', { count: STUDY_CATALOG.length })}</span>
               </button>
-              <span className="suite-picker-hint">ESC para cerrar</span>
+              <span className="suite-picker-hint">{t('nav.escToClose')}</span>
             </div>
 
             <div className="suite-picker-cols">
@@ -200,9 +203,10 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                 const items = STUDY_CATALOG.filter((s) => s.category === cat.id);
                 return (
                   <div key={cat.id} className="suite-picker-col" role="group" aria-labelledby={`picker-cat-${cat.id}`}>
-                    <div id={`picker-cat-${cat.id}`} className="suite-picker-cat-title">{cat.label}</div>
+                    <div id={`picker-cat-${cat.id}`} className="suite-picker-cat-title">{getLocalizedCategoryLabel(cat, locale)}</div>
                     {items.map((study) => {
                       const active = activeRoute === study.id;
+                      const meta = getLocalizedStudyMeta(study, locale);
                       return (
                         <button
                           key={study.id}
@@ -221,7 +225,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                           </span>
                           <span className="suite-picker-item-copy">
                             <strong>{study.name}</strong>
-                            <span>{study.badge}</span>
+                            <span>{meta.badge}</span>
                           </span>
                         </button>
                       );
@@ -241,7 +245,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
               ref={sendTriggerRef}
               type="button"
               className={`suite-send-btn ${sendOpen ? 'is-open' : ''}`}
-              aria-label="Enviar imagen actual a otro estudio"
+              aria-label={t('nav.sendImageAria')}
               aria-haspopup="menu"
               aria-expanded={sendOpen}
               disabled={activeStudyBusy}
@@ -249,16 +253,16 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                 setPickerOpen(false);
                 setSendOpen((v) => !v);
               }}
-              title="Enviar la imagen actual a otro estudio sin perder tu sesión"
+              title={t('nav.sendImageTitle')}
             >
-              <span>Enviar imagen</span>
+              <span>{t('nav.sendImage')}</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 17L17 7M17 7H8M17 7V16" />
               </svg>
             </button>
             {sendOpen && (
               <div className="suite-send-menu suite-send-menu-grid" role="menu">
-                <div className="suite-send-menu-head">Usar imagen en ({otherImageStudies.length})</div>
+                <div className="suite-send-menu-head">{t('nav.useImageIn', { count: otherImageStudies.length })}</div>
                 {otherImageStudies.map((target) => (
                   <button
                     key={target.id}
@@ -275,7 +279,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                     </span>
                     <div className="suite-send-item-txt">
                       <strong>{target.name}</strong>
-                      <span>{target.badge}</span>
+                      <span>{getLocalizedStudyMeta(target, locale).badge}</span>
                     </div>
                   </button>
                 ))}
@@ -284,7 +288,24 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
           </div>
         )}
 
-        <div className="suite-theme-seg" role="group" aria-label="Tema de apariencia">
+        <div className="suite-theme-seg suite-lang-seg" role="group" aria-label={t('nav.langGroupAria')}>
+          {(['auto', 'es', 'en'] as LocalePreference[]).map((pref) => (
+            <button
+              key={pref}
+              type="button"
+              aria-pressed={localePref === pref}
+              className={`suite-theme-btn ${localePref === pref ? 'is-active' : ''}`}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur();
+                setLocalePref(pref);
+              }}
+            >
+              {pref === 'auto' ? t('nav.langAuto') : pref === 'es' ? t('nav.langEs') : t('nav.langEn')}
+            </button>
+          ))}
+        </div>
+
+        <div className="suite-theme-seg" role="group" aria-label={t('nav.themeGroupAria')}>
           {(['auto', 'light', 'dark'] as ThemePreference[]).map((pref) => (
             <button
               key={pref}
@@ -296,7 +317,7 @@ export const SuiteNavbar: React.FC<SuiteNavbarProps> = ({
                 onThemeChange(pref);
               }}
             >
-              {pref === 'auto' ? 'Auto' : pref === 'light' ? 'Claro' : 'Oscuro'}
+              {pref === 'auto' ? t('nav.themeAuto') : pref === 'light' ? t('nav.themeLight') : t('nav.themeDark')}
             </button>
           ))}
         </div>

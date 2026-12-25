@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TrashIcon } from './brandIcons';
+import { useI18n } from './i18nContext';
 
 export interface SourcePresetOption {
   id: string;
@@ -50,6 +51,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
   onClearSource,
   children,
 }) => {
+  const { t } = useI18n();
   const [urlInput, setUrlInput] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -84,18 +86,18 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
   return (
     <section className="macos-section">
       <div className="macos-section-head">
-        <h2 className="macos-section-title">Imagen</h2>
+        <h2 className="macos-section-title">{t('source.title')}</h2>
         <div className="macos-head-right" ref={menuWrapRef}>
           <span className="macos-meta-label">
-            {hasImage ? imageDims || 'Cargada' : 'Sin archivo'}
+            {hasImage ? imageDims || t('source.loaded') : t('source.empty')}
           </span>
           <button
             type="button"
             className={`macos-icon-btn ${menuOpen ? 'is-active' : ''}`}
-            aria-label="Más opciones de entrada"
+            aria-label={t('source.moreAria')}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            title="Más opciones"
+            title={t('source.moreTitle')}
             disabled={isBusy}
             onClick={() => setMenuOpen((v) => !v)}
           >
@@ -113,7 +115,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
                 onPasteClipboard();
               }}
             >
-              <span>Pegar desde portapapeles</span>
+              <span>{t('source.pasteClipboard')}</span>
               <span className="macos-kbd">⌘V</span>
             </button>
             <button
@@ -126,7 +128,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
                 setShowUrlBar((v) => !v);
               }}
             >
-              <span>{showUrlBar ? 'Ocultar enlace URL' : 'Importar desde enlace URL…'}</span>
+              <span>{showUrlBar ? t('source.hideUrl') : t('source.importUrlMenu')}</span>
             </button>
             {hasImage && (
               <>
@@ -141,7 +143,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
                     onClearSource();
                   }}
                 >
-                  <span>Quitar imagen</span>
+                  <span>{t('source.removeImage')}</span>
                 </button>
               </>
             )}
@@ -167,7 +169,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
           className={`macos-dropzone ${isDragOver ? 'is-dragover' : ''}`}
           role="button"
           tabIndex={isBusy ? -1 : 0}
-          aria-label="Cargar imagen haciendo clic, arrastrando o pegando"
+          aria-label={t('source.dropAria')}
           onKeyDown={(e) => {
             if (isBusy) return;
             if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
@@ -186,8 +188,8 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             <circle cx="8.5" cy="9.5" r="1.5" />
             <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19" />
           </svg>
-          <p className="macos-dropzone-title">Arrastra una imagen o haz clic</p>
-          <p className="macos-dropzone-hint">PNG, JPG, WebP, SVG o pega con Cmd/Ctrl+V</p>
+          <p className="macos-dropzone-title">{t('source.dropTitle')}</p>
+          <p className="macos-dropzone-hint">{t('source.dropHint')}</p>
           <div className="macos-dropzone-btns">
             <button
               type="button"
@@ -195,23 +197,23 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
               disabled={isBusy}
               onClick={() => fileInputRef.current?.click()}
             >
-              Seleccionar…
+              {t('source.selectBtn')}
             </button>
             <button
               type="button"
               className="macos-btn"
               disabled={isBusy}
               onClick={onPasteClipboard}
-              title="Pegar imagen (Cmd/Ctrl+V)"
+              title={t('source.pasteTitle')}
             >
-              Pegar
+              {t('source.pasteBtn')}
             </button>
             <button
               type="button"
               className={`macos-btn ${showUrlBar ? 'is-accent' : ''}`}
               disabled={isBusy}
               onClick={() => setShowUrlBar((v) => !v)}
-              title="Cargar desde enlace URL"
+              title={t('source.urlTitle')}
             >
               URL
             </button>
@@ -227,7 +229,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             )}
             <div className="macos-file-text">
               <span className="macos-file-name" title={imageName}>
-                {imageName || 'Imagen activa'}
+                {imageName || t('source.activeImage')}
               </span>
               <span className="macos-file-sub" title={summaryMeta}>
                 {summaryMeta}
@@ -239,21 +241,21 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
               type="button"
               className="macos-btn macos-btn-xs"
               disabled={isBusy}
-              title="Reemplazar por otra imagen"
+              title={t('source.changeTitle')}
               onClick={() => fileInputRef.current?.click()}
             >
-              Cambiar
+              {t('source.changeBtn')}
             </button>
             <button
               type="button"
               className="macos-btn macos-btn-xs is-danger-ghost"
               disabled={isBusy}
-              title="Quitar imagen actual y volver al espacio vacío"
-              aria-label="Quitar imagen actual"
+              title={t('source.removeTitle')}
+              aria-label={t('source.removeAria')}
               onClick={onClearSource}
             >
               <TrashIcon size={11} />
-              <span>Quitar</span>
+              <span>{t('source.removeBtn')}</span>
             </button>
           </div>
         </div>
@@ -265,8 +267,8 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             id={urlInputId}
             type="url"
             className="macos-input"
-            aria-label="Enlace URL de imagen"
-            placeholder="https://ejemplo.com/imagen.png"
+            aria-label={t('source.urlInputAria')}
+            placeholder={t('source.urlPlaceholder')}
             value={urlInput}
             disabled={isBusy}
             onChange={(e) => setUrlInput(e.target.value)}
@@ -283,7 +285,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             disabled={isBusy || !urlInput.trim()}
             onClick={submitUrl}
           >
-            Importar
+            {t('source.importBtn')}
           </button>
         </div>
         {urlFeedback && (

@@ -1,6 +1,7 @@
 import React from 'react';
 import * as THREE from 'three';
 import { rangeFillStyle } from './brandIcons';
+import { useI18n } from './i18nContext';
 
 export interface CameraFramingPreset {
   fov: number;
@@ -40,19 +41,22 @@ interface StudioCameraZoomSliderProps {
 export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
   value,
   disabled = false,
-  label = 'Cámara 3D (zoom)',
-  ariaLabel = 'Zoom de cámara 3D (alejar o acercar)',
+  label,
+  ariaLabel,
   min = 0.65,
   max = 1.5,
   onChange,
 }) => {
+  const { t } = useI18n();
+  const resolvedLabel = label ?? t('camera.defaultLabel');
+  const resolvedAria = ariaLabel ?? t('camera.defaultAria');
   const safeZoom = Number.isFinite(value) ? value : 1.0;
   const isModified = Math.abs(safeZoom - 1.0) > 0.01;
 
   return (
     <div className="macos-slider-group">
       <div className="macos-slider-head">
-        <span>{label}</span>
+        <span>{resolvedLabel}</span>
         <span className="macos-val-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span>{safeZoom.toFixed(2)}×</span>
           {isModified && (
@@ -61,7 +65,7 @@ export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
               className="macos-btn macos-btn-xs"
               style={{ height: 24, padding: '0 7px', fontSize: 10 }}
               disabled={disabled}
-              title="Volver al encuadre base (1.00×)"
+              title={t('camera.resetTitle')}
               onClick={() => onChange(1.0)}
             >
               1.0×
@@ -78,7 +82,7 @@ export const StudioCameraZoomSlider: React.FC<StudioCameraZoomSliderProps> = ({
         step={0.01}
         disabled={disabled}
         value={safeZoom}
-        aria-label={ariaLabel}
+        aria-label={resolvedAria}
         onChange={(e) => onChange(parseFloat(e.target.value))}
       />
     </div>

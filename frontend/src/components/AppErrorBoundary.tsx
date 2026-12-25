@@ -1,4 +1,5 @@
 import React from 'react';
+import { loadInitialLocalePref, resolveLocale, translate } from '../shared/i18n';
 
 interface State {
   hasError: boolean;
@@ -14,7 +15,7 @@ export class AppErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
-      message: error?.message || 'Ocurrió un error inesperado en la interfaz.',
+      message: error?.message || '',
     };
   }
 
@@ -29,6 +30,7 @@ export class AppErrorBoundary extends React.Component<
 
   render(): React.ReactNode {
     if (!this.state.hasError) return this.props.children;
+    const loc = resolveLocale(loadInitialLocalePref());
     return (
       <div
         role="alert"
@@ -47,10 +49,10 @@ export class AppErrorBoundary extends React.Component<
         }}
       >
         <h1 style={{ fontSize: '20px', fontWeight: 700, margin: 0 }}>
-          Algo se rompió en la vista actual
+          {translate(loc, 'err.title')}
         </h1>
         <p style={{ maxWidth: '460px', fontSize: '13px', opacity: 0.78, margin: 0 }}>
-          {this.state.message}
+          {this.state.message || translate(loc, 'err.fallback')}
         </p>
         <button
           type="button"
@@ -67,7 +69,7 @@ export class AppErrorBoundary extends React.Component<
             cursor: 'pointer',
           }}
         >
-          Volver al inicio
+          {translate(loc, 'err.reload')}
         </button>
       </div>
     );
