@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   EyedropperIcon,
   MoveHandIcon,
@@ -44,7 +44,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const td = useCallback((s: string) => trMuralDyn(s, locale), [locale]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const telemetryRef = useRef<HTMLSpanElement | null>(null);
   const [showOriginPip, setShowOriginPip] = useState(true);
+
+  useLayoutEffect(() => {
+    return engine.subscribeProgress((p) => {
+      if (!telemetryRef.current) return;
+      telemetryRef.current.textContent = td(
+        !snapshot.hasImage
+          ? 'Esperando imagen'
+          : snapshot.activeViewTab === 'original'
+            ? 'Imagen original'
+            : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
+              ? `Vista previa 100% · ${p.houseCount > 0 ? `${p.houseCount} casas` : 'Cerro listo'}`
+              : `${p.phaseLabel} · ${p.houseCount > 0 ? `${p.houseCount} casas` : 'Cerro listo'}`,
+      );
+    });
+  }, [engine, snapshot.hasImage, snapshot.activeViewTab, snapshot.hasGenerated, td]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -171,17 +187,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
 
         <div className="stage-stats-row">
-          <span className="macos-stage-telemetry">
-            {td(
-              !snapshot.hasImage
-                ? 'Esperando imagen'
-                : snapshot.activeViewTab === 'original'
-                  ? 'Imagen original'
-                  : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
-                    ? `Vista previa 100% · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`
-                    : `${snapshot.phaseLabel} · ${snapshot.houseCount > 0 ? `${snapshot.houseCount} casas` : 'Cerro listo'}`,
-            )}
-          </span>
+          <span ref={telemetryRef} className="macos-stage-telemetry" />
         </div>
       </header>
 

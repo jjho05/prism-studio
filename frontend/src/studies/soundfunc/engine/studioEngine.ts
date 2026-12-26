@@ -5,6 +5,7 @@ import type {
   CompiledFormulaModel,
   EngineWorkMode,
   SoundFuncConfig,
+  SoundFuncProgressSnapshot,
   SoundFuncSnapshot,
   SoundScore,
   SourceKind,
@@ -121,6 +122,7 @@ export class SoundFuncStudioEngine {
   private lastTickMs = 0;
   private readonly audioCtrl = new LiveScoreAudioController();
   private readonly listeners = new Set<Listener>();
+  private readonly progressListeners = new Set<(progress: SoundFuncProgressSnapshot) => void>();
 
   constructor(initialConfig: SoundFuncConfig) {
     this.config = { ...initialConfig };
@@ -133,16 +135,15 @@ export class SoundFuncStudioEngine {
     };
   }
 
-  private emit(): void {
-    const snap = this.getSnapshot();
-    for (const fn of this.listeners) fn(snap);
+  subscribeProgress(fn: (progress: SoundFuncProgressSnapshot) => void): () => void {
+    this.progressListeners.add(fn);
+    fn(this.buildProgressSnapshot());
+    return () => {
+      this.progressListeners.delete(fn);
+    };
   }
 
-  getConfig(): SoundFuncConfig {
-    return { ...this.config };
-  }
-
-  getSnapshot(): SoundFuncSnapshot {
+  private buildProgressSnapshot(): SoundFuncProgressSnapshot {
     const dur = this.model ? this.model.getDurationSec() : 0;
     const curX = this.model ? this.model.timeToX(this.currentTime) : 0;
     const ev = this.model ? this.model.evalStateAt(curX) : null;
@@ -154,6 +155,35 @@ export class SoundFuncStudioEngine {
       ev && this.score && this.mode === 'score'
         ? (this.score.melodyMidi[ev.stepIndex] ?? null)
         : null;
+    return {
+      currentTime: this.currentTime,
+      duration: dur,
+      currentStep: ev?.stepIndex ?? 0,
+      activeMelodyMidi,
+      activeBassMidi,
+      bpm: this.score?.bpm ?? 0,
+      totalSteps: this.score?.totalSteps ?? 0,
+    };
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    for (const fn of this.listeners) fn(snap);
+    this.emitProgress();
+  }
+
+  private emitProgress(): void {
+    if (this.progressListeners.size === 0) return;
+    const progress = this.buildProgressSnapshot();
+    for (const fn of this.progressListeners) fn(progress);
+  }
+
+  getConfig(): SoundFuncConfig {
+    return { ...this.config };
+  }
+
+  getSnapshot(): SoundFuncSnapshot {
+    const progress = this.buildProgressSnapshot();
 
     return {
       hasTrack: Boolean(this.score && this.model),
@@ -161,19 +191,19 @@ export class SoundFuncStudioEngine {
       mode: this.mode,
       sourceKind: this.sourceKind,
       trackName: this.trackName,
-      bpm: this.score?.bpm ?? 0,
+      bpm: progress.bpm,
       halfSpanX: this.model?.halfSpanX ?? 8,
-      totalSteps: this.score?.totalSteps ?? 0,
+      totalSteps: progress.totalSteps,
       stepsPerBeat: this.score?.stepsPerBeat ?? this.config.stepsPerBeat,
-      currentStep: ev?.stepIndex ?? 0,
-      activeMelodyMidi,
-      activeBassMidi,
+      currentStep: progress.currentStep,
+      activeMelodyMidi: progress.activeMelodyMidi,
+      activeBassMidi: progress.activeBassMidi,
       scaleLabel: this.score?.scaleLabel ?? '',
       audioDurationTotalSec: this.audioDurationTotalSec,
       activeViewTab: this.activeViewTab,
       playing: this.playing,
-      currentTime: this.currentTime,
-      duration: dur,
+      currentTime: progress.currentTime,
+      duration: progress.duration,
       exporting: this.exporting,
       exportProgress: this.exportProgress,
       exportMessage: this.exportMessage,
@@ -1115,8 +1145,8 @@ export class SoundFuncStudioEngine {
     if (this.playing) {
       this.syncStreamAudioAtCurrentTime();
     }
-    this.emit();
     this.renderNow();
+    this.emitProgress();
   }
 
   toggleLoop(): void {
@@ -1225,7 +1255,7 @@ export class SoundFuncStudioEngine {
       }
 
       this.renderNow();
-      this.emit();
+      this.emitProgress();
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);

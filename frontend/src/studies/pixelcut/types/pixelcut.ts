@@ -134,6 +134,17 @@ export interface StudioSnapshot {
   exportMessage: string;
 }
 
+export interface PixelCutProgressSnapshot {
+  currentTime: number;
+  duration: number;
+  currentCuts: number;
+  totalCuts: number;
+  currentPixels: number;
+  currentCols: number;
+  currentRows: number;
+  phase: TimelinePhase;
+}
+
 export interface PresetItem {
   id: string;
   label: string;

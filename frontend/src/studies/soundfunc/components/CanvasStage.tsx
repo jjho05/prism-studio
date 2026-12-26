@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../../../shared/i18nContext';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
@@ -40,10 +40,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onStartFormulaPreset,
 }) => {
   const { locale } = useI18n();
-  const tx = (s: string) => trSoundFunc(s, locale);
-  const td = (s: string) => trSoundFuncDyn(s, locale);
+  const tx = useCallback((s: string) => trSoundFunc(s, locale), [locale]);
+  const td = useCallback((s: string) => trSoundFuncDyn(s, locale), [locale]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const telemetryRef = useRef<HTMLSpanElement | null>(null);
+
+  useLayoutEffect(() => {
+    return engine.subscribeProgress((p) => {
+      if (!telemetryRef.current) return;
+      const effBpm = (p.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '');
+      telemetryRef.current.textContent = snapshot.hasTrack
+        ? snapshot.mode === 'formula'
+          ? `${td(snapshot.trackName)} · ${p.duration.toFixed(1)}s · ${effBpm} BPM`
+          : `${effBpm} BPM · ${tx('Paso')} ${p.currentStep + 1}/${p.totalSteps} · ${formatMidiNoteName(p.activeMelodyMidi)}`
+        : tx('Esperando audio, fórmula o preset');
+    });
+  }, [engine, snapshot.hasTrack, snapshot.mode, snapshot.trackName, playbackSpeed, tx, td]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -139,13 +152,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
 
         <div className="stage-stats-row">
-          <span className="macos-stage-telemetry">
-            {snapshot.hasTrack
-              ? snapshot.mode === 'formula'
-                ? `${td(snapshot.trackName)} · ${snapshot.duration.toFixed(1)}s · ${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM`
-                : `${(snapshot.bpm * Math.max(0.25, playbackSpeed)).toFixed(1).replace(/\.0$/, '')} BPM · ${tx('Paso')} ${snapshot.currentStep + 1}/${snapshot.totalSteps} · ${formatMidiNoteName(snapshot.activeMelodyMidi)}`
-              : tx('Esperando audio, fórmula o preset')}
-          </span>
+          <span ref={telemetryRef} className="macos-stage-telemetry" />
         </div>
       </header>
 
@@ -181,7 +188,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           <PianoRollEditor
             engine={engine}
             score={snapshot.score}
-            currentStep={snapshot.currentStep}
             playing={snapshot.playing}
           />
         )}

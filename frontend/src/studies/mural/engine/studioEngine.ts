@@ -4,6 +4,7 @@ import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEnc
 import { triggerBlobDownload } from '../../../shared/videoExportCore';
 import type {
   CustomBgSeed,
+  MuralProgressSnapshot,
   MuralTimelinePlan,
   PreviewTool,
   StageTab,
@@ -79,6 +80,7 @@ export class MuralStudioEngine {
   };
 
   private listeners = new Set<(snap: StudioSnapshot) => void>();
+  private progressListeners = new Set<(progress: MuralProgressSnapshot) => void>();
 
   constructor(initialConfig: StudioConfig) {
     this.config = { ...initialConfig };
@@ -130,9 +132,40 @@ export class MuralStudioEngine {
     return this.scene3d;
   }
 
+  private computePhaseLabel(
+    pose: ReturnType<typeof evaluateMuralTimelineAt> | null,
+  ): string {
+    return !this.hasGenerated || !pose
+      ? 'Listo'
+      : pose.phase === 'reveal'
+        ? 'Mural completado'
+        : pose.phase === 'paint'
+          ? 'Pintando cerro'
+          : 'Buscando ángulo';
+  }
+
+  private buildProgressSnapshot(): MuralProgressSnapshot {
+    const pose = this.plan ? evaluateMuralTimelineAt(this.plan, this.currentTime) : null;
+    return {
+      currentTime: this.currentTime,
+      duration: this.plan?.totalDurationSec || 0,
+      alignPct: pose ? Math.round(pose.alignProgress * 100) : 0,
+      paintPct: pose ? Math.round(pose.paintProgress * 100) : 0,
+      phaseLabel: this.computePhaseLabel(pose),
+      houseCount: this.scene3d?.getHouseCount() || (this.plan?.houseCount ?? 0),
+    };
+  }
+
   private emit(): void {
     const snap = this.getSnapshot();
     this.listeners.forEach((fn) => fn(snap));
+    this.emitProgress();
+  }
+
+  private emitProgress(): void {
+    if (this.progressListeners.size === 0) return;
+    const progress = this.buildProgressSnapshot();
+    this.progressListeners.forEach((fn) => fn(progress));
   }
 
   public subscribe(listener: (snap: StudioSnapshot) => void): () => void {
@@ -143,20 +176,21 @@ export class MuralStudioEngine {
     };
   }
 
+  public subscribeProgress(listener: (progress: MuralProgressSnapshot) => void): () => void {
+    this.progressListeners.add(listener);
+    listener(this.buildProgressSnapshot());
+    return () => {
+      this.progressListeners.delete(listener);
+    };
+  }
+
   public getConfig(): StudioConfig {
     return { ...this.config };
   }
 
   public getSnapshot(): StudioSnapshot {
     const pose = this.plan ? evaluateMuralTimelineAt(this.plan, this.currentTime) : null;
-    const phaseLabel =
-      !this.hasGenerated || !pose
-        ? 'Listo'
-        : pose.phase === 'reveal'
-          ? 'Mural completado'
-          : pose.phase === 'paint'
-            ? 'Pintando cerro'
-            : 'Buscando ángulo';
+    const phaseLabel = this.computePhaseLabel(pose);
 
     return {
       hasImage: Boolean(this.rawSource && this.processed),
@@ -673,7 +707,7 @@ export class MuralStudioEngine {
     this.revealSoundPlayed = this.currentTime >= this.plan.holdStartSec;
     if (!this.playing) silenceLiveAudio();
     this.renderCurrentDisplay();
-    this.emit();
+    this.emitProgress();
   }
 
   public toggleLoop(): void {
@@ -1037,6 +1071,7 @@ export class MuralStudioEngine {
       }
     }
 
+    let ended = false;
     if (this.currentTime >= this.plan.totalDurationSec) {
       if (this.config.loopPlayback) {
         this.currentTime = 0;
@@ -1045,11 +1080,16 @@ export class MuralStudioEngine {
       } else {
         this.currentTime = this.plan.totalDurationSec;
         this.playing = false;
+        ended = true;
       }
     }
 
     this.renderCurrentDisplay();
-    this.emit();
+    if (ended) {
+      this.emit();
+    } else {
+      this.emitProgress();
+    }
   };
 
   private startLoop(): void {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { PlayIcon, PauseIcon } from '../../../shared/brandIcons';
 import { useI18n } from '../../../shared/i18nContext';
 import type { SoundFuncStudioEngine } from '../engine/studioEngine';
@@ -18,20 +18,46 @@ export function formatMidiNoteName(midi: number | null | undefined): string {
 interface PianoRollEditorProps {
   engine: SoundFuncStudioEngine;
   score: SoundScore;
-  currentStep: number;
   playing: boolean;
 }
 
 export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
   engine,
   score,
-  currentStep,
   playing,
 }) => {
   const { locale } = useI18n();
   const tx = (s: string) => trSoundFunc(s, locale);
   const td = (s: string) => trSoundFuncDyn(s, locale);
   const isEn = locale === 'en';
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    let prevStep = -1;
+    const clearStep = (step: number) => {
+      if (step < 0) return;
+      grid.querySelector(`[data-sf-step-head="${step}"]`)?.classList.remove('is-current');
+      grid.querySelectorAll(`[data-sf-step-cell="${step}"]`).forEach((el) => {
+        el.classList.remove('is-now');
+      });
+    };
+    const unsub = engine.subscribeProgress((p) => {
+      if (p.currentStep === prevStep) return;
+      clearStep(prevStep);
+      prevStep = p.currentStep;
+      if (prevStep < 0) return;
+      grid.querySelector(`[data-sf-step-head="${prevStep}"]`)?.classList.add('is-current');
+      grid.querySelectorAll(`[data-sf-step-cell="${prevStep}"]`).forEach((el) => {
+        el.classList.add('is-now');
+      });
+    });
+    return () => {
+      unsub();
+      clearStep(prevStep);
+    };
+  }, [engine, score]);
   const activeNotes = score.melodyMidi.filter((n): n is number => n !== null);
   let rawMin = 60;
   let rawMax = 76;
@@ -93,6 +119,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
 
       <div className="sf-pianoroll-scroll">
         <div
+          ref={gridRef}
           className="sf-pianoroll-grid"
           style={{ '--sf-steps': score.totalSteps } as React.CSSProperties}
         >
@@ -102,7 +129,8 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
             <button
               key={`h-${sIdx}`}
               type="button"
-              className={`sf-pr-step-head ${sIdx === currentStep ? 'is-current' : ''} ${sIdx % (score.stepsPerBeat * 4) === 0 ? 'is-bar' : ''}`}
+              data-sf-step-head={sIdx}
+              className={`sf-pr-step-head ${sIdx % (score.stepsPerBeat * 4) === 0 ? 'is-bar' : ''}`}
               title={isEn ? `Jump to step ${sIdx + 1}` : `Ir al paso ${sIdx + 1}`}
               onClick={() => {
                 const stepsPerSec = (score.bpm * score.stepsPerBeat) / 60;
@@ -125,12 +153,12 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
                 </div>
                 {score.melodyMidi.map((stepMidi, sIdx) => {
                   const isActive = stepMidi === midi;
-                  const isColNow = sIdx === currentStep;
                   return (
                     <button
                       key={`c-${midi}-${sIdx}`}
                       type="button"
-                      className={`sf-pr-cell ${isSharp ? 'is-sharp-row' : ''} ${isActive ? 'is-note-on' : ''} ${isColNow ? 'is-now' : ''} ${sIdx % score.stepsPerBeat === 0 ? 'is-beat' : ''}`}
+                      data-sf-step-cell={sIdx}
+                      className={`sf-pr-cell ${isSharp ? 'is-sharp-row' : ''} ${isActive ? 'is-note-on' : ''} ${sIdx % score.stepsPerBeat === 0 ? 'is-beat' : ''}`}
                       aria-label={isEn ? `Step ${sIdx + 1}, note ${label}` : `Paso ${sIdx + 1}, nota ${label}`}
                       aria-pressed={isActive}
                       onClick={() => engine.setMelodyStep(sIdx, isActive ? null : midi)}

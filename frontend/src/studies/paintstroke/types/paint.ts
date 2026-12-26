@@ -138,6 +138,16 @@ export interface StudioSnapshot {
   exportMessage: string;
 }
 
+export interface PaintProgressSnapshot {
+  currentTime: number;
+  duration: number;
+  currentStrokes: number;
+  totalStrokes: number;
+  currentStageName: string;
+  detailPct: number;
+  phase: TimelinePhase;
+}
+
 export interface PresetItem {
   id: string;
   label: string;

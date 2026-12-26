@@ -132,6 +132,16 @@ export interface CompiledFormulaModel {
   getDurationSec: () => number;
 }
 
+export interface SoundFuncProgressSnapshot {
+  currentTime: number;
+  duration: number;
+  currentStep: number;
+  activeMelodyMidi: number | null;
+  activeBassMidi: number | null;
+  bpm: number;
+  totalSteps: number;
+}
+
 export interface SoundFuncSnapshot {
   hasTrack: boolean;
   hasAudioBuffer: boolean;

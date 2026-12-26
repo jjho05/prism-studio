@@ -50,6 +50,9 @@ export class GenerativeLabEngine {
   private renderer: LabRendererHandle;
 
   private listeners = new Set<(snap: LabSnapshot) => void>();
+  private progressListeners = new Set<
+    (p: { currentTime: number; duration: number; phaseLabel: string }) => void
+  >();
   private displayCanvas: HTMLCanvasElement | null = null;
   private offscreenPreview: HTMLCanvasElement;
   private offscreenRender: HTMLCanvasElement;
@@ -151,18 +154,51 @@ export class GenerativeLabEngine {
     return () => this.listeners.delete(fn);
   }
 
-  private emit(): void {
-    const snap = this.getSnapshot();
-    this.listeners.forEach((fn) => fn(snap));
+  public subscribeProgress(
+    fn: (p: { currentTime: number; duration: number; phaseLabel: string }) => void,
+  ): () => void {
+    this.progressListeners.add(fn);
+    fn({
+      currentTime: this.currentTime,
+      duration: this.duration,
+      phaseLabel: this.computePhaseLabel(),
+    });
+    return () => this.progressListeners.delete(fn);
   }
 
-  public getSnapshot(): LabSnapshot {
-    const hasImage = Boolean(this.processed);
+  private computePhaseLabel(): string {
+    if (!this.processed) return 'Sin imagen';
+    if (this.isPreparing) return 'Procesando…';
+    if (this.activeViewTab === 'original') return 'Imagen original';
+    if (this.activeViewTab === 'preview') {
+      return this.renderer.getPhaseLabel(1, true, this.params);
+    }
     const total = this.duration;
     const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
     const activeTotal = Math.max(0.01, total - holdScaled);
     const prog = total > 0 ? Math.max(0, Math.min(1, this.currentTime / activeTotal)) : 0;
     const isReveal = total > 0 && this.currentTime >= activeTotal;
+    return this.renderer.getPhaseLabel(prog, isReveal, this.params);
+  }
+
+  private emitProgress(): void {
+    if (this.progressListeners.size === 0) return;
+    const payload = {
+      currentTime: this.currentTime,
+      duration: this.duration,
+      phaseLabel: this.computePhaseLabel(),
+    };
+    this.progressListeners.forEach((fn) => fn(payload));
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    this.listeners.forEach((fn) => fn(snap));
+    this.emitProgress();
+  }
+
+  public getSnapshot(): LabSnapshot {
+    const hasImage = Boolean(this.processed);
     return {
       hasImage,
       hasGenerated: this.hasGenerated,
@@ -181,15 +217,7 @@ export class GenerativeLabEngine {
       playing: this.playing,
       currentTime: this.currentTime,
       duration: this.duration,
-      phaseLabel: hasImage
-        ? this.isPreparing
-          ? 'Procesando…'
-          : this.activeViewTab === 'original'
-            ? 'Imagen original'
-            : this.activeViewTab === 'preview'
-              ? this.renderer.getPhaseLabel(1, true, this.params)
-              : this.renderer.getPhaseLabel(prog, isReveal, this.params)
-        : 'Sin imagen',
+      phaseLabel: this.computePhaseLabel(),
       exporting: this.exporting,
       exportProgress: this.exportProgress,
       exportMessage: this.exportMessage,
@@ -727,7 +755,7 @@ export class GenerativeLabEngine {
     const revealStart = Math.max(0.01, this.duration - holdScaled);
     this.revealChimePlayed = this.currentTime >= revealStart;
     this.renderCurrentDisplay();
-    this.emit();
+    this.emitProgress();
   }
 
   public toggleLoop(): void {
@@ -757,6 +785,7 @@ export class GenerativeLabEngine {
       const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
       const revealStart = Math.max(0.01, this.duration - holdScaled);
 
+      let stoppedThisTick = false;
       if (next >= this.duration) {
         if (this.config.loopPlayback) {
           this.currentTime = 0;
@@ -764,6 +793,7 @@ export class GenerativeLabEngine {
         } else {
           this.currentTime = this.duration;
           this.stopLoop();
+          stoppedThisTick = true;
         }
       } else {
         this.currentTime = next;
@@ -785,7 +815,11 @@ export class GenerativeLabEngine {
       }
 
       this.renderCurrentDisplay();
-      this.emit();
+      if (stoppedThisTick) {
+        this.emit();
+      } else {
+        this.emitProgress();
+      }
       if (this.playing) {
         this.rafId = requestAnimationFrame(tick);
       }
@@ -1175,6 +1209,7 @@ export class GenerativeLabEngine {
     this.pendingRebuildProcessed = false;
     this.stopLoop();
     this.listeners.clear();
+    this.progressListeners.clear();
     this.sourceCanvas = null;
     this.processed = null;
     this.compareSourcePreview = null;

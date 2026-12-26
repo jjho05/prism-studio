@@ -130,6 +130,15 @@ export interface StudioSnapshot {
   urlFeedbackError: boolean;
 }
 
+export interface MuralProgressSnapshot {
+  currentTime: number;
+  duration: number;
+  alignPct: number;
+  paintPct: number;
+  phaseLabel: string;
+  houseCount: number;
+}
+
 export interface PresetItem {
   id: string;
   label: string;

@@ -216,6 +216,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const stageColumnRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scrubRef = useRef<HTMLInputElement | null>(null);
+  const progressClockRef = useRef<HTMLSpanElement | null>(null);
+  const telemetryRef = useRef<HTMLSpanElement | null>(null);
 
   const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageColumnRef);
 
@@ -311,6 +314,26 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
       engine.suspend();
     };
   }, [engine]);
+
+  useEffect(() => {
+    return engine.subscribeProgress((p) => {
+      const maxDur = Math.max(0.1, p.duration);
+      const pct = p.duration > 0 ? Math.round((p.currentTime / p.duration) * 100) : 0;
+      if (scrubRef.current) {
+        scrubRef.current.max = String(maxDur);
+        scrubRef.current.value = String(p.currentTime);
+        const fill = rangeFillStyle(p.currentTime, 0, maxDur) as { '--range-pct'?: string };
+        scrubRef.current.style.setProperty('--range-pct', fill['--range-pct'] ?? '0.0%');
+      }
+      if (progressClockRef.current) {
+        progressClockRef.current.textContent = `${pct}% · ${formatTimeSec(p.currentTime)}/${formatTimeSec(p.duration)}`;
+      }
+      if (telemetryRef.current) {
+        telemetryRef.current.textContent =
+          p.phaseLabel === 'Sin imagen' ? tx('Esperando imagen') : td(p.phaseLabel);
+      }
+    });
+  }, [engine, locale, tx, td]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -481,8 +504,6 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     enabled: !isBusy && snapshot.hasGenerated && !pendingAction,
     onTogglePlay: () => engine.togglePlay(),
   });
-  const maxDur = Math.max(0.1, snapshot.duration);
-  const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
   const hasChanges = snapshot.hasGenerated && snapshot.needsRegenerate;
 
   const showEngineFeedback =
@@ -1177,9 +1198,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               </div>
 
               <div className="stage-stats-row">
-                <span className="macos-stage-telemetry">
-                  {snapshot.hasImage ? td(snapshot.phaseLabel) : tx('Esperando imagen')}
-                </span>
+                <span ref={telemetryRef} className="macos-stage-telemetry" />
                 {galleryControl && galleryCollapsed && (
                   <button
                     type="button"
@@ -1424,20 +1443,17 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
             <div className="scrub-wrap">
               <input
+                ref={scrubRef}
                 type="range"
                 className="macos-range"
-                style={rangeFillStyle(snapshot.currentTime, 0, maxDur)}
                 min={0}
-                max={maxDur}
                 step={0.02}
+                defaultValue={0}
                 disabled={isExporting || !snapshot.hasGenerated}
-                value={snapshot.currentTime}
                 aria-label={tx('Progreso de animación')}
                 onChange={(e) => engine.seek(parseFloat(e.target.value))}
               />
-              <span className="progress-mono">
-                {pct}% · {formatTimeSec(snapshot.currentTime)}/{formatTimeSec(snapshot.duration)}
-              </span>
+              <span ref={progressClockRef} className="progress-mono" />
             </div>
 
             <div className="transport-group">

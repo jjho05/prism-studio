@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   EyedropperIcon,
   MoveHandIcon,
@@ -40,11 +40,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onStartPreset,
 }) => {
   const { locale } = useI18n();
-  const tx = (s: string) => trPaintStroke(s, locale);
-  const td = (s: string) => trPaintStrokeDyn(s, locale);
+  const tx = useCallback((s: string) => trPaintStroke(s, locale), [locale]);
+  const td = useCallback((s: string) => trPaintStrokeDyn(s, locale), [locale]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const telemetryRef = useRef<HTMLSpanElement | null>(null);
   const [showOriginPip, setShowOriginPip] = useState(true);
+
+  useLayoutEffect(() => {
+    return engine.subscribeProgress((p) => {
+      if (!telemetryRef.current) return;
+      telemetryRef.current.textContent = !snapshot.hasImage
+        ? tx('Esperando imagen')
+        : snapshot.activeViewTab === 'original'
+          ? tx('Imagen original')
+          : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
+            ? td(`${snapshot.sourceAspectLabel} · Vista previa 100%`)
+            : `${td(p.currentStageName || 'Listo')} · ${tx('Trazos')} ${p.currentStrokes}/${p.totalStrokes}`;
+    });
+  }, [engine, snapshot.hasImage, snapshot.activeViewTab, snapshot.hasGenerated, snapshot.sourceAspectLabel, tx, td]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -171,15 +185,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
 
         <div className="stage-stats-row">
-          <span className="macos-stage-telemetry">
-            {!snapshot.hasImage
-              ? tx('Esperando imagen')
-              : snapshot.activeViewTab === 'original'
-                ? tx('Imagen original')
-                : snapshot.activeViewTab === 'preview' && !snapshot.hasGenerated
-                  ? td(`${snapshot.sourceAspectLabel} · Vista previa 100%`)
-                  : `${td(snapshot.currentStageName || 'Listo')} · ${tx('Trazos')} ${snapshot.currentStrokes}/${snapshot.totalStrokes}`}
-          </span>
+          <span ref={telemetryRef} className="macos-stage-telemetry" />
         </div>
       </header>
 

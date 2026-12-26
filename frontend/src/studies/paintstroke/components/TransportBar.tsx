@@ -1,11 +1,10 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import {
   formatTimeSec,
   FullscreenIcon,
   LoopIcon,
   PauseIcon,
   PlayIcon,
-  rangeFillStyle,
   RestartIcon,
   SkipEndIcon,
   SoundIcon,
@@ -41,8 +40,25 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const td = (s: string) => trPaintStrokeDyn(s, locale);
   const isBusy = snapshot.exporting;
   const noImage = !snapshot.hasImage;
-  const maxDur = Math.max(0.1, snapshot.duration);
-  const pct = snapshot.duration > 0 ? Math.round((snapshot.currentTime / snapshot.duration) * 100) : 0;
+  const scrubRef = useRef<HTMLInputElement | null>(null);
+  const progressLabelRef = useRef<HTMLSpanElement | null>(null);
+
+  useLayoutEffect(() => {
+    return engine.subscribeProgress((p) => {
+      const maxDur = Math.max(0.1, p.duration);
+      const fillPct = Math.max(0, Math.min(100, (p.currentTime / maxDur) * 100));
+      if (scrubRef.current) {
+        scrubRef.current.max = String(maxDur);
+        scrubRef.current.value = String(p.currentTime);
+        scrubRef.current.style.setProperty('--range-pct', `${fillPct.toFixed(1)}%`);
+      }
+      if (progressLabelRef.current) {
+        const pct = p.duration > 0 ? Math.round((p.currentTime / p.duration) * 100) : 0;
+        progressLabelRef.current.textContent =
+          `${pct}% · ${formatTimeSec(p.currentTime)}/${formatTimeSec(p.duration)}`;
+      }
+    });
+  }, [engine]);
 
   return (
     <>
@@ -117,19 +133,19 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
         <div className="scrub-wrap">
           <input
+            ref={scrubRef}
             type="range"
             className="macos-range"
-            style={rangeFillStyle(snapshot.currentTime, 0, maxDur)}
             min={0}
-            max={maxDur}
+            max={0.1}
             step={0.02}
+            defaultValue={0}
             disabled={isBusy || !snapshot.hasGenerated}
-            value={snapshot.currentTime}
             aria-label={tx('Progreso de pintura')}
-            onChange={(e) => engine.seek(parseFloat(e.target.value))}
+            onInput={(e) => engine.seek(parseFloat((e.target as HTMLInputElement).value))}
           />
-          <span className="progress-mono">
-            {pct}% · {formatTimeSec(snapshot.currentTime)}/{formatTimeSec(snapshot.duration)}
+          <span ref={progressLabelRef} className="progress-mono">
+            0% · 0:00.0/0:00.0
           </span>
         </div>
 

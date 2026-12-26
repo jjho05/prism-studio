@@ -1,4 +1,5 @@
 import type { ResolvedLocale } from '../../shared/i18n';
+import { COMMON_EN_MAP } from '../../shared/i18nCommon';
 
 /**
  * Pure zero-dependency ES -> EN lookup dictionary for Fourier Studio.
@@ -6,49 +7,31 @@ import type { ResolvedLocale } from '../../shared/i18n';
  * are handled by `trFourierDyn`.
  */
 export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
+  ...COMMON_EN_MAP,
   // Brand & shell chrome
   'FFT & Epiciclos': 'FFT & Epicycles',
-  'Sin imagen': 'No image',
   'Calculando…': 'Computing…',
   'Cambios pendientes': 'Changes pending',
-  'Simulación lista': 'Simulation ready',
-  'Listo para generar': 'Ready to generate',
   'Calculando epiciclos…': 'Computing epicycles…',
   'Actualizar simulación': 'Update simulation',
-  'Simulación al día · Recalcular': 'Up to date · Recalculate',
   'Generar simulación': 'Generate simulation',
 
   // Workspace drop overlay, toast & guard labels
   'Suelta tu imagen en Fourier Studio': 'Drop your image into Fourier Studio',
-  'PNG, JPG, WebP, SVG o imagen arrastrada del navegador':
-    'PNG, JPG, WebP, SVG, or an image dragged from the browser',
   'Cerrar notificación': 'Dismiss notification',
-  'la nueva imagen': 'the new image',
-  'el enlace nuevo': 'the new link',
-  'el enlace ingresado': 'the entered link',
-  'imagen del portapapeles': 'clipboard image',
-  'enlace del portapapeles': 'clipboard link',
-  'simulación': 'simulation',
 
   // Presets (presets.ts)
   'Curva π': 'π Curve',
-  'Gato': 'Cat',
   'Estrella': 'Star',
   'Corazón': 'Heart',
 
   // CanvasStage topbar, overlays, HUD & tooltips
   'Vistas de imagen': 'Image views',
-  'Original': 'Original',
-  'Vista previa': 'Preview',
   'Simulación': 'Simulation',
   'Primero pulsa Generar simulación': 'Click Generate simulation first',
   'Formato de video y lienzo': 'Video and canvas aspect ratio',
-  'Vertical (1080×1920)': 'Vertical (1080×1920)',
-  'Cuadrado (1080×1080)': 'Square (1080×1080)',
-  'Horizontal (1920×1080)': 'Landscape (1920×1080)',
   'Comparar lado a lado la imagen original contra la vista previa recortada':
     'Compare original image side by side with cropped preview',
-  'Comparando': 'Comparing',
   'Comparar': 'Compare',
   'Modos especiales de Fourier': 'Special Fourier modes',
   'Salir de Simulación π y volver a imagen manual':
@@ -62,8 +45,6 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   '← Volver a imagen': '← Back to image',
   '← Subir imagen': '← Upload image',
   'Ondas 1D · Fasores en vivo': '1D Waves · Live phasors',
-  'Imagen original': 'Original image',
-  'Esperando imagen': 'Waiting for image',
   'Espacio de trabajo Fourier': 'Fourier workspace',
   'Arrastra una imagen aquí, pégala con Cmd/Ctrl+V, selecciónala o prueba la curva π al instante.':
     'Drag an image here, paste with Cmd/Ctrl+V, browse for one, or try the π curve right away.',
@@ -71,18 +52,11 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Probar Simulación π': 'Try π Simulation',
   'Clic para quitar fondo · Arrastra para mover': 'Click to remove background · Drag to pan',
   'Deshacer': 'Undo',
-  'Limpiar': 'Clear',
   'Vista individual': 'Single view',
   'Comparar lado a lado': 'Compare side by side',
-  'Minimizar miniatura': 'Collapse thumbnail',
-  'Mostrar imagen original': 'Show original image',
   'Abrir vista previa y ajuste de fondo': 'Open preview and background removal',
-  'Controles de zoom del área de trabajo': 'Workspace zoom controls',
   'Centrar en pantalla': 'Reset view',
   'Centrar': 'Reset view',
-  'Alejar': 'Zoom out',
-  'Restablecer vista (100%)': 'Reset view (100%)',
-  'Acercar': 'Zoom in',
 
   // Sidebar: Waves 1D mode
   'Señal periódica': 'Periodic signal',
@@ -121,12 +95,9 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Relleno': 'Fill',
   'Foto HD': 'HD Photo',
   'Silueta': 'Silhouette',
-  'Auto': 'Auto',
   'Sin contorno': 'No outline',
-  'Imagen': 'Image',
   'Color del fondo': 'Background color',
   'Elegir cualquier color de fondo personalizado': 'Pick any custom background color',
-  'Color de fondo personalizado': 'Custom background color',
   'Automático (según tema)': 'Auto (match theme)',
   'Negro puro (#000000)': 'Pure black (#000000)',
   'Obsidiana (#0b0e14)': 'Obsidian (#0b0e14)',
@@ -183,53 +154,28 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Mostrar ecuación Σ(t)': 'Show Σ(t) equation',
   'Guía translúcida de imagen': 'Translucent image guide',
   'Título y marca en video': 'Video headline & watermark',
-  'General': 'General',
   'Fourier': 'Fourier',
-  '¿Qué es?': 'What is it?',
   'Título opcional arriba...': 'Optional top headline...',
   'Título superior del video': 'Top video headline',
   'Marca de agua opcional (@cuenta)': 'Optional watermark (@handle)',
   'Marca de agua opcional': 'Optional watermark',
-  'Pausa final (reveal)': 'Final hold (reveal)',
-  'Pausa final de revelación': 'Final reveal hold',
   'Timbre de audio': 'Audio timbre',
-  'Probar': 'Test',
   'Cristal armónico': 'Harmonic crystal',
   'Armónico suave': 'Soft harmonic',
   'Pulso digital': 'Digital pulse',
-  'Volumen': 'Volume',
-  'Volumen de audio': 'Audio volume',
 
   // TransportBar
   'Controles de reproducción y exportación': 'Playback and export controls',
-  'Pausar': 'Pause',
-  'Reproducir': 'Play',
   'Reiniciar animación': 'Restart animation',
   'Ir al final (100%)': 'Jump to end (100%)',
-  'Ir al final': 'Jump to end',
-  'Desactivar bucle': 'Disable loop',
-  'Activar bucle': 'Enable loop',
   'Reproducción en bucle activada (se repite al terminar)':
     'Loop playback enabled (repeats when finished)',
   'Reproducción en bucle desactivada (se detiene al final)':
     'Loop playback disabled (stops at end)',
-  'Bucle': 'Loop',
-  'Silenciar audio': 'Mute audio',
-  'Activar audio': 'Unmute audio',
   'Sonido activado': 'Sound on',
   'Sonido silenciado': 'Sound muted',
-  'Audio': 'Audio',
-  'Mudo': 'Muted',
-  'Progreso de animación': 'Animation progress',
-  'Exportar imagen PNG actual': 'Export current PNG image',
   'Exportar animación en GIF89a': 'Export animated GIF89a',
-  'Formato de video': 'Video format',
   'Clic para cancelar la exportación actual': 'Click to cancel the current export',
-  'Exportar': 'Export',
-  'Salir de pantalla completa (Esc)': 'Exit fullscreen (Esc)',
-  'Salir de pantalla completa': 'Exit fullscreen',
-  'Pantalla completa': 'Fullscreen',
-  'Salir': 'Exit',
 
   // Engine status, loading, preview & record button labels
   'Vista previa interactiva en el lienzo principal al cargar imagen.':
@@ -243,7 +189,6 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Generar MOV': 'Generate MOV',
   'Generar WEBM': 'Generate WEBM',
   'Detener': 'Stop',
-  'Preparando GIF…': 'Preparing GIF…',
 
   // Engine notices & export pipeline messages
   'Espera a que termine la operación actual.': 'Wait for the current operation to finish.',
@@ -251,7 +196,6 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
     'Wait for the current operation to finish before changing the image.',
   'Pega un enlace de imagen válido antes de cargar.':
     'Paste a valid image link before loading.',
-  'Ajustes restablecidos a los valores base.': 'Settings reset to default values.',
   'Cargando imagen desde enlace…': 'Loading image from link…',
   'No se pudo cargar el archivo.': 'Could not load file.',
   'No se pudo pegar la imagen.': 'Could not paste image.',
@@ -259,21 +203,14 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'No se detectaron contornos visibles con los ajustes actuales; ajusta el recorte o la tolerancia.':
     'No visible contours detected with the current settings; adjust cutout mode or tolerance.',
   'Error generando simulación.': 'Error generating simulation.',
-  'Carga una imagen antes de exportar PNG.': 'Load an image before exporting PNG.',
-  'No se pudo generar la imagen PNG.': 'Could not generate PNG image.',
-  'Imagen PNG guardada en Descargas.': 'PNG image saved to Downloads.',
   'La exportación de video está disponible en la pestaña Simulación; en Ondas usa PNG.':
     'Video export is available in the Simulation tab; use PNG in Waves mode.',
   'Carga una imagen y pulsa Generar Simulación antes de exportar el video.':
     'Load an image and click Generate simulation before exporting video.',
-  'Formato no soportado': 'Unsupported format',
-  'Exportación cancelada.': 'Export canceled.',
   'La exportación GIF está disponible en Simulación; en Ondas usa PNG.':
     'GIF export is available in Simulation mode; use PNG in Waves mode.',
   'Carga una imagen y pulsa Generar Simulación antes de exportar GIF.':
     'Load an image and click Generate simulation before exporting GIF.',
-  'Contexto 2D no disponible para GIF.': '2D context unavailable for GIF.',
-  'Error exportando GIF.': 'Error exporting GIF.',
   'Navegador sin soporte WebCodecs ni MediaRecorder.':
     'Browser supports neither WebCodecs nor MediaRecorder.',
   'Error en la grabación MediaRecorder del navegador.': 'Browser MediaRecorder error.',
@@ -296,32 +233,13 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
     'Could not create canvas for the Pi test curve.',
 
   // Shared videoExportCore / gifEncoder / dropHelper / useGlobalImageDrop messages
-  'Codificando pista de audio...': 'Encoding audio track...',
-  'Preparando grabación...': 'Preparing recording...',
-  'Cuantizando paleta y comprimiendo GIF…': 'Quantizing palette and compressing GIF…',
-  'GIF listo.': 'GIF ready.',
-  'No se recibió descripción AVC del codificador.':
-    'Did not receive AVC description from encoder.',
-  'Este navegador no soporta exportación de video MP4/WebM.':
-    'This browser does not support MP4/WebM video export.',
-  'Este navegador no soporta captureStream para exportar video.':
-    'This browser does not support captureStream for video export.',
-  'Datos inválidos para generar GIF.': 'Invalid data for GIF encoding.',
-  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
-  'Error codificando GIF.': 'Error encoding GIF.',
-  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
-  'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
-  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
   'No se pudo completar la carga de imagen.': 'Could not finish loading the image.',
   'No se pudo leer la imagen del portapapeles.': 'Could not read image from clipboard.',
   'El enlace pegado no es válido o fue bloqueado por seguridad.':
     'The pasted link is invalid or blocked for security.',
   'El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.':
     'Link blocked by CORS; download the image or paste it with Cmd/Ctrl+V.',
-  'No se pudo leer esa imagen.': 'Could not read that image.',
-  'Formato no compatible. Suelta una imagen PNG, JPG, WebP o SVG.':
-    'Unsupported format. Drop a PNG, JPG, WebP, or SVG image.',
   'Acceso al portapapeles restringido. Presiona Cmd/Ctrl + V directo sobre la ventana.':
     'Clipboard access restricted. Press Cmd/Ctrl+V directly on the window.',
   'El enlace del portapapeles no es una imagen segura o válida.':

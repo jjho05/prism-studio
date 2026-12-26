@@ -1,5 +1,6 @@
 import type {
   CustomBgSeed,
+  PixelCutProgressSnapshot,
   PreviewTool,
   StageTab,
   StudioConfig,
@@ -76,6 +77,7 @@ export class PixelCutStudioEngine {
   };
 
   private listeners = new Set<(snap: StudioSnapshot) => void>();
+  private progressListeners = new Set<(progress: PixelCutProgressSnapshot) => void>();
 
   constructor(initialConfig: StudioConfig) {
     this.config = { ...initialConfig };
@@ -751,7 +753,7 @@ export class PixelCutStudioEngine {
     this.currentTime = Math.max(0, Math.min(this.plan.totalDurationSec, timeSec));
     this.syncSoundTrackersToTime(this.currentTime);
     this.renderCurrentFrame();
-    this.emit();
+    this.emitProgress();
   }
 
   public toggleSound(): void {
@@ -1018,14 +1020,49 @@ export class PixelCutStudioEngine {
     };
   }
 
+  private buildProgressSnapshot(
+    evOverride?: ReturnType<typeof evaluateTimelineAt>,
+  ): PixelCutProgressSnapshot {
+    const hasTimeline = Boolean(this.rawSource && this.processed && this.hasGenerated);
+    const safeTime = hasTimeline ? this.currentTime : 0;
+    const ev =
+      evOverride !== undefined
+        ? evOverride
+        : evaluateTimelineAt(this.plan, safeTime, this.activeSlabWidth, this.activeSlabDepth);
+    const rawTotalCuts = this.plan.cuts.length > 0 ? this.plan.cuts[this.plan.cuts.length - 1].cutNumber : 0;
+    return {
+      currentTime: safeTime,
+      duration: hasTimeline ? this.plan.totalDurationSec : 0,
+      currentCuts: hasTimeline ? ev.currentCuts : 0,
+      totalCuts: hasTimeline ? rawTotalCuts : 0,
+      currentPixels: hasTimeline ? ev.totalPixels : 0,
+      currentCols: hasTimeline ? ev.cols : 0,
+      currentRows: hasTimeline ? ev.rows : 0,
+      phase: hasTimeline ? ev.phase : 'intro',
+    };
+  }
+
   public subscribe(fn: (snap: StudioSnapshot) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
+  public subscribeProgress(fn: (progress: PixelCutProgressSnapshot) => void): () => void {
+    this.progressListeners.add(fn);
+    fn(this.buildProgressSnapshot());
+    return () => this.progressListeners.delete(fn);
+  }
+
   private emit(): void {
     const snap = this.getSnapshot();
     this.listeners.forEach((fn) => fn(snap));
+    this.emitProgress();
+  }
+
+  private emitProgress(evOverride?: ReturnType<typeof evaluateTimelineAt>): void {
+    if (this.progressListeners.size === 0) return;
+    const progress = this.buildProgressSnapshot(evOverride);
+    this.progressListeners.forEach((fn) => fn(progress));
   }
 
   private startLoop(): void {
@@ -1041,6 +1078,7 @@ export class PixelCutStudioEngine {
 
       if (this.playing && !this.exporting && this.activeViewTab === 'simulation' && this.hasGenerated) {
         this.currentTime += dt;
+        let ended = false;
         if (this.currentTime >= this.plan.totalDurationSec) {
           if (this.config.loopPlayback) {
             this.currentTime = 0;
@@ -1049,6 +1087,7 @@ export class PixelCutStudioEngine {
           } else {
             this.currentTime = this.plan.totalDurationSec;
             this.playing = false;
+            ended = true;
           }
         }
 
@@ -1076,7 +1115,11 @@ export class PixelCutStudioEngine {
         }
 
         this.renderCurrentFrame();
-        this.emit();
+        if (ended) {
+          this.emit();
+        } else {
+          this.emitProgress(ev);
+        }
       }
 
       if (!this.disposed) {

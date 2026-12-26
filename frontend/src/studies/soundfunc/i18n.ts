@@ -1,4 +1,5 @@
 import type { ResolvedLocale } from '../../shared/i18n';
+import { COMMON_EN_MAP } from '../../shared/i18nCommon';
 
 /**
  * Pure zero-dependency ES -> EN lookup dictionary for SoundFunc.
@@ -7,6 +8,7 @@ import type { ResolvedLocale } from '../../shared/i18n';
  * are handled by `trSoundFuncDyn`.
  */
 export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
+  ...COMMON_EN_MAP,
   // Common UI chrome & inspector
   'Audio & Fórmulas': 'Audio & Formulas',
   'Audio y Fórmulas': 'Audio & Formulas',
@@ -79,9 +81,7 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Papel': 'Paper',
   'Oscuro': 'Dark',
   'Crema': 'Cream',
-  'Auto': 'Auto',
   'Fondo de gráfica': 'Graph background',
-  'Color de letras': 'Text color',
   'Color de acento': 'Accent color',
   'Cámara': 'Camera',
   'Centrado': 'Centered',
@@ -103,7 +103,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Chip 8-Bit': '8-Bit Chip',
   'Desmos Audio Trace': 'Desmos Audio Trace',
   'Escuchar muestra del timbre': 'Preview timbre sample',
-  'Probar': 'Test',
   'Batería math': 'Math drums',
   'Sin beat': 'No beat',
   'Groove': 'Groove',
@@ -111,7 +110,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Audio video': 'Source mix',
   'Synth': 'Synth',
   'Comparar': 'Blend',
-  'Original': 'Original',
   'Tempo (BPM)': 'Tempo (BPM)',
   'Tempo de reproducción en BPM': 'Playback tempo in BPM',
   'Valor exacto de BPM': 'Exact BPM value',
@@ -135,9 +133,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Doble de tempo': 'Double tempo',
 
   // CanvasStage
-  'Vertical (1080×1920)': 'Vertical (1080×1920)',
-  'Cuadrado (1080×1080)': 'Square (1080×1080)',
-  'Horizontal (1920×1080)': 'Landscape (1920×1080)',
   'Vistas de SoundFunc': 'SoundFunc views',
   'Gráfica y Fórmulas': 'Graph & Formulas',
   'Piano Roll': 'Piano Roll',
@@ -152,16 +147,11 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Probar Drop (Fórmula)': 'Try Drop (Formula)',
   'Subir Audio / MIDI…': 'Upload Audio / MIDI…',
   'Capturar pestaña': 'Capture Tab',
-  'Controles de zoom del área de trabajo': 'Workspace zoom controls',
   'Centrar en pantalla': 'Reset view',
   'Centrar': 'Reset',
-  'Alejar': 'Zoom out',
-  'Restablecer vista (100%)': 'Reset view (100%)',
-  'Acercar': 'Zoom in',
 
   // PianoRollEditor
   'Editor interactivo de notas': 'Interactive note editor',
-  'Pausar': 'Pause',
   'Escuchar': 'Listen',
   'Ver Gráfica': 'View Graph',
   'Nota': 'Note',
@@ -171,32 +161,13 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
 
   // TransportBar
   'Controles de reproducción y exportación': 'Playback and export controls',
-  'Reproducir': 'Play',
   'Reiniciar al principio': 'Restart from beginning',
-  'Reiniciar': 'Restart',
   'Ver gráfica completa al 100%': 'View full graph at 100%',
-  'Ir al final': 'Jump to end',
-  'Desactivar bucle': 'Disable loop',
-  'Activar bucle': 'Enable loop',
-  'Repetir en bucle': 'Loop playback',
-  'Bucle': 'Loop',
-  'Silenciar audio': 'Mute audio',
-  'Activar audio': 'Unmute audio',
-  'Activar/silenciar audio': 'Toggle audio mute',
-  'Audio': 'Audio',
-  'Mudo': 'Muted',
   'Progreso de las funciones': 'Function playback progress',
   'Descargar imagen PNG de este instante': 'Download PNG snapshot of this frame',
   'Exportar animación en GIF89a': 'Export animated GIF89a',
   'Descargar audio loop WAV 48 kHz sin silencio al final':
     'Download seamless 48 kHz WAV audio loop',
-  'Formato de video': 'Video format',
-  'Clic para cancelar la exportación': 'Click to cancel export',
-  'Exportar': 'Export',
-  'Salir de pantalla completa (Esc)': 'Exit fullscreen (Esc)',
-  'Salir de pantalla completa': 'Exit fullscreen',
-  'Pantalla completa': 'Fullscreen',
-  'Salir': 'Exit',
 
   // Presets & scale labels
   'Drop + Batería': 'Drop + Drums',
@@ -214,7 +185,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'la captura de pestaña': 'the tab capture',
 
   // Engine notices & status messages
-  'Ajustes restablecidos a los valores base.': 'Settings reset to default values.',
   'Procesando archivo MIDI...': 'Processing MIDI file...',
   'No se pudo leer el archivo MIDI.': 'Could not read the MIDI file.',
   'Web Audio API no disponible en este navegador.':
@@ -246,43 +216,17 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
     'Recording tab audio… click "Stop capture" when done (max 24s).',
   'Captura de pestaña cancelada.': 'Tab capture canceled.',
   'Error iniciando captura.': 'Error starting capture.',
-  'No se pudo generar la imagen PNG.': 'Could not generate PNG image.',
-  'Imagen PNG guardada en Descargas.': 'PNG image saved to Downloads.',
   'Renderizando loop de audio WAV (48 kHz)...': 'Rendering WAV audio loop (48 kHz)...',
   'Exportación WAV cancelada.': 'WAV export canceled.',
   'Audio WAV (48 kHz) descargado sin silencio en extremos.':
     'WAV audio (48 kHz) downloaded with seamless loop edges.',
   'Error generando archivo WAV.': 'Error generating WAV file.',
-  'Cancelando exportación...': 'Canceling export...',
-  'Preparando GIF…': 'Preparing GIF…',
-  'Contexto 2D no disponible para GIF.': '2D context unavailable for GIF.',
-  'Error exportando GIF.': 'Error exporting GIF.',
-  'Exportación cancelada.': 'Export canceled.',
-  'Iniciando exportación...': 'Starting export...',
-  'Exportación de video cancelada.': 'Video export canceled.',
-  'Error exportando video.': 'Error exporting video.',
 
   // videoExport / gifEncoder / videoExportCore / synthEngine / midiParser / mathParser
   'No se pudo crear el lienzo para exportar el video.':
     'Could not create the canvas for video export.',
   'Preparando renderizado matemático 1080p...': 'Preparing 1080p math rendering...',
-  'Datos inválidos para generar GIF.': 'Invalid data for GIF encoding.',
-  'Dimensiones de frame RGBA inválidas para GIF.': 'Invalid RGBA frame dimensions for GIF.',
-  'Error codificando GIF.': 'Error encoding GIF.',
-  'Error enviando cuadros al Worker GIF.': 'Error sending frames to GIF Worker.',
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
-  'No se pudo inicializar el canvas para GIF.': 'Could not initialize canvas for GIF.',
-  'Cuantizando paleta y comprimiendo GIF…': 'Quantizing palette and compressing GIF…',
-  'GIF listo.': 'GIF ready.',
-  'FPS inválido para exportar video.': 'Invalid FPS for video export.',
-  'No se recibió descripción AVC del codificador.':
-    'Did not receive AVC description from encoder.',
-  'Codificando pista de audio...': 'Encoding audio track...',
-  'Preparando grabación...': 'Preparing recording...',
-  'Este navegador no soporta exportación de video MP4/WebM.':
-    'This browser does not support MP4/WebM video export.',
-  'Este navegador no soporta captureStream para exportar video.':
-    'This browser does not support captureStream for video export.',
   'AudioBuffer no soportado en este entorno.': 'AudioBuffer is not supported in this environment.',
   'Archivo MIDI truncado.': 'Truncated MIDI file.',
   'El archivo no es un MIDI estándar válido (.mid).': 'File is not a valid standard MIDI (.mid).',
