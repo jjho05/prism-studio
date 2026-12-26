@@ -28,6 +28,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.1
           targets: wasm32-unknown-unknown
           components: clippy, rustfmt
 
@@ -49,9 +50,17 @@ jobs:
 
       - name: Verify Rust WASM builds cleanly and matches committed binary
         run: |
+          rustc --version
           cargo build --manifest-path prism-core/Cargo.toml --target wasm32-unknown-unknown --release
-          cmp -s prism-core/target/wasm32-unknown-unknown/release/prism_core.wasm frontend/src/shared/wasm/prism_core.wasm
-          python3 -c "import base64, pathlib, re, sys; src = pathlib.Path('frontend/src/shared/wasm/prismCoreBytes.ts').read_text(); m = re.search(r\"'([A-Za-z0-9+/=]+)'\", src); assert m, 'Missing base64 payload'; wasm = pathlib.Path('frontend/src/shared/wasm/prism_core.wasm').read_bytes(); sys.exit(0 if base64.b64decode(m.group(1)) == wasm else 1)"
+          BUILT=prism-core/target/wasm32-unknown-unknown/release/prism_core.wasm
+          COMMITTED=frontend/src/shared/wasm/prism_core.wasm
+          if ! cmp -s "$BUILT" "$COMMITTED"; then
+            echo "WASM mismatch between freshly built binary and committed binary:" >&2
+            sha256sum "$BUILT" "$COMMITTED" >&2
+            ls -l "$BUILT" "$COMMITTED" >&2
+            exit 1
+          fi
+          python3 -c "import base64, pathlib, re, sys; src = pathlib.Path('frontend/src/shared/wasm/prismCoreBytes.ts').read_text(); m = re.search(r\"'([A-Za-z0-9+/=]+)'\", src); assert m, 'Missing base64 payload'; wasm = pathlib.Path('frontend/src/shared/wasm/prism_core.wasm').read_bytes(); sys.exit(0 if base64.b64decode(m.group(1)) == wasm else 'prismCoreBytes.ts base64 payload does not match prism_core.wasm')"
 
       - name: Install frontend dependencies
         working-directory: frontend
