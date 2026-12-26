@@ -147,7 +147,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Probar Drop (Fórmula)': 'Try Drop (Formula)',
   'Subir Audio / MIDI…': 'Upload Audio / MIDI…',
   'Capturar pestaña': 'Capture Tab',
-  'Centrar en pantalla': 'Reset view',
   'Centrar': 'Reset',
 
   // PianoRollEditor
@@ -160,12 +159,10 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Subir 1 semitono': 'Raise 1 semitone',
 
   // TransportBar
-  'Controles de reproducción y exportación': 'Playback and export controls',
   'Reiniciar al principio': 'Restart from beginning',
   'Ver gráfica completa al 100%': 'View full graph at 100%',
   'Progreso de las funciones': 'Function playback progress',
   'Descargar imagen PNG de este instante': 'Download PNG snapshot of this frame',
-  'Exportar animación en GIF89a': 'Export animated GIF89a',
   'Descargar audio loop WAV 48 kHz sin silencio al final':
     'Download seamless 48 kHz WAV audio loop',
 

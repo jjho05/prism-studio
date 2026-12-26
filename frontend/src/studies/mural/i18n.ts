@@ -107,14 +107,11 @@ export const MURAL_EN_MAP: Readonly<Record<string, string>> = {
     'Paint any image across thousands of houses on a CDMX-style volcanic hillside with a live 3D preview. Drop an image, paste with Cmd/Ctrl+V, or try a sample.',
   'Seleccionar imagen…': 'Choose image…',
   'Centrar en pantalla': 'Fit to screen',
-  'Centrar': 'Reset view',
 
   // TransportBar
-  'Controles de reproducción y exportación': 'Playback and export controls',
   'Reiniciar recorrido': 'Restart animation',
   'Ir al ángulo exacto': 'Jump to exact angle',
   'Progreso del mural': 'Mural progress',
-  'Exportar animación en GIF89a': 'Export animated GIF89a',
 
   // Workspace overlay & toasts
   'Suelta tu imagen en MacroMural 3D': 'Drop your image into MacroMural 3D',

@@ -1,5 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useI18n } from '../../../shared/i18nContext';
+import { OriginPip } from '../../../shared/OriginPip';
+import {
+  computeWorkspaceGridStyle,
+  STAGE_ASPECT_OPTIONS,
+  StageZoomHud,
+} from '../../../shared/StageZoomHud';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { trFourier, trFourierDyn } from '../i18n';
@@ -23,12 +29,6 @@ interface CanvasStageProps {
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 6.0;
 
-const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
-  { id: '9:16', label: '9:16', title: 'Vertical (1080×1920)' },
-  { id: '1:1', label: '1:1', title: 'Cuadrado (1080×1080)' },
-  { id: '16:9', label: '16:9', title: 'Horizontal (1920×1080)' },
-];
-
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   snapshot,
   canvasBg,
@@ -48,7 +48,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const td = useCallback((s: string) => trFourierDyn(s, locale), [locale]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [showOriginPip, setShowOriginPip] = useState(true);
 
   useEffect(() => {
     onMountCanvas(canvasRef.current, hostRef.current);
@@ -94,12 +93,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     onClickCanvas: onCanvasClick,
   });
 
-  const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
-  const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
-    backgroundSize: `${gridSize}px ${gridSize}px`,
-    backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
-  } as React.CSSProperties;
+  const workspaceStyle = computeWorkspaceGridStyle(isLightWorkspace, zoom, pan);
 
   return (
     <div className="stage-main">
@@ -145,7 +139,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
 
           <div className="macos-seg" role="group" aria-label={tx('Formato de video y lienzo')}>
-            {ASPECT_OPTIONS.map((opt) => (
+            {STAGE_ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -350,75 +344,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         )}
 
         {showOriginCornerPip && (
-          <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
-            <div className="origin-pip-head">
-              <span className="origin-pip-label">{tx('Original')}</span>
-              <button
-                type="button"
-                className="origin-pip-toggle"
-                title={showOriginPip ? tx('Minimizar miniatura') : tx('Mostrar imagen original')}
-                aria-label={showOriginPip ? tx('Minimizar miniatura') : tx('Mostrar imagen original')}
-                onClick={() => setShowOriginPip((v) => !v)}
-              >
-                {showOriginPip ? '−' : '+'}
-              </button>
-            </div>
-            {showOriginPip && (
-              <button
-                type="button"
-                className="origin-pip-frame"
-                title={tx('Abrir vista previa y ajuste de fondo')}
-                aria-label={tx('Abrir vista previa y ajuste de fondo')}
-                onClick={() => onViewTabChange('mask')}
-              >
-                <img
-                  src={snapshot.sourceThumbUrl}
-                  alt={`${tx('Original')}: ${snapshot.imageName}`}
-                  draggable={false}
-                />
-              </button>
-            )}
-          </div>
+          <OriginPip
+            thumbUrl={snapshot.sourceThumbUrl}
+            alt={`${tx('Original')}: ${snapshot.imageName}`}
+            frameTitle={tx('Abrir vista previa y ajuste de fondo')}
+            onOpen={() => onViewTabChange('mask')}
+          />
         )}
 
-        <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
-          {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
-            <button
-              type="button"
-              className="zoom-hud-reset"
-              title={tx('Centrar en pantalla')}
-              onClick={resetViewport}
-            >
-              {tx('Centrar')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="zoom-hud-btn"
-            title={tx('Alejar')}
-            aria-label={tx('Alejar')}
-            onClick={() => stepZoom(1 / 1.25)}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="zoom-hud-readout"
-            title={tx('Restablecer vista (100%)')}
-            onClick={resetViewport}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            className="zoom-hud-btn"
-            title={tx('Acercar')}
-            aria-label={tx('Acercar')}
-            onClick={() => stepZoom(1.25)}
-          >
-            +
-          </button>
-        </div>
+        <StageZoomHud
+          zoom={zoom}
+          pan={pan}
+          stepFactor={1.25}
+          onReset={resetViewport}
+          onStepZoom={stepZoom}
+        />
       </div>
     </div>
   );

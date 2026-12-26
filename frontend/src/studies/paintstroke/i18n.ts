@@ -44,8 +44,6 @@ export const PAINTSTROKE_EN_MAP: Readonly<Record<string, string>> = {
 
   // CanvasStage origin PiP
   // CanvasStage zoom HUD
-  'Centrar en pantalla': 'Reset view',
-  'Centrar': 'Reset view',
 
   // Sidebar footer & CTAs
   'Cambios pendientes': 'Changes pending',
@@ -122,12 +120,10 @@ export const PAINTSTROKE_EN_MAP: Readonly<Record<string, string>> = {
   'Carboncillo Seco': 'Dry Charcoal',
 
   // TransportBar
-  'Controles de reproducción y exportación': 'Playback and export controls',
   'Reiniciar desde lienzo en blanco': 'Restart from blank canvas',
   'Ir al cuadro terminado': 'Jump to finished painting',
   'Activar/silenciar audio ASMR': 'Toggle ASMR audio',
   'Progreso de pintura': 'Painting progress',
-  'Exportar animación en GIF89a': 'Export animated GIF89a',
 
   // Painting stage names (painterEngine.ts & timelinePlanner.ts)
   'Lienzo en blanco': 'Blank canvas',

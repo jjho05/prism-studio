@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../../../shared/i18nContext';
+import {
+  computeWorkspaceGridStyle,
+  getStageInternalResolution,
+  STAGE_ASPECT_OPTIONS,
+  StageZoomHud,
+} from '../../../shared/StageZoomHud';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { FORMULA_PRESETS, SOUNDFUNC_PRESETS } from '../engine/presets';
@@ -16,18 +22,6 @@ interface CanvasStageProps {
   resolvedTheme?: ResolvedTheme;
   onStartPreset?: (id: string) => void;
   onStartFormulaPreset?: (id: string) => void;
-}
-
-const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
-  { id: '9:16', label: '9:16', title: 'Vertical (1080×1920)' },
-  { id: '1:1', label: '1:1', title: 'Cuadrado (1080×1080)' },
-  { id: '16:9', label: '16:9', title: 'Horizontal (1920×1080)' },
-];
-
-function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
-  if (aspect === '9:16') return { w: 1080, h: 1920 };
-  if (aspect === '1:1') return { w: 1080, h: 1080 };
-  return { w: 1920, h: 1080 };
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
@@ -68,7 +62,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [engine]);
 
   useEffect(() => {
-    const { w, h } = getInternalResolution(aspect);
+    const { w, h } = getStageInternalResolution(aspect);
     engine.resizeDisplayCanvas(w, h);
   }, [aspect, engine]);
 
@@ -98,12 +92,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     onClickCanvas: () => {},
   });
 
-  const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
-  const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
-    backgroundSize: `${gridSize}px ${gridSize}px`,
-    backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
-  } as React.CSSProperties;
+  const workspaceStyle = computeWorkspaceGridStyle(isLightWorkspace, zoom, pan);
 
   return (
     <div className="stage-main">
@@ -135,7 +124,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
 
           <div className="macos-seg" role="group" aria-label={tx('Formato del lienzo')}>
-            {ASPECT_OPTIONS.map((opt) => (
+            {STAGE_ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -244,44 +233,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         )}
 
         {!showEditor && (
-          <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
-            {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
-              <button
-                type="button"
-                className="zoom-hud-reset"
-                title={tx('Centrar en pantalla')}
-                onClick={resetViewport}
-              >
-                {tx('Centrar')}
-              </button>
-            )}
-            <button
-              type="button"
-              className="zoom-hud-btn"
-              onClick={() => stepZoom(1 / 1.15)}
-              title={tx('Alejar')}
-              aria-label={tx('Alejar')}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="zoom-hud-readout"
-              onClick={resetViewport}
-              title={tx('Restablecer vista (100%)')}
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              className="zoom-hud-btn"
-              onClick={() => stepZoom(1.15)}
-              title={tx('Acercar')}
-              aria-label={tx('Acercar')}
-            >
-              +
-            </button>
-          </div>
+          <StageZoomHud zoom={zoom} pan={pan} onReset={resetViewport} onStepZoom={stepZoom} />
         )}
       </div>
     </div>

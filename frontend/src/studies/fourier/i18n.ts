@@ -55,8 +55,6 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Vista individual': 'Single view',
   'Comparar lado a lado': 'Compare side by side',
   'Abrir vista previa y ajuste de fondo': 'Open preview and background removal',
-  'Centrar en pantalla': 'Reset view',
-  'Centrar': 'Reset view',
 
   // Sidebar: Waves 1D mode
   'Señal periódica': 'Periodic signal',
@@ -165,16 +163,12 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Pulso digital': 'Digital pulse',
 
   // TransportBar
-  'Controles de reproducción y exportación': 'Playback and export controls',
-  'Reiniciar animación': 'Restart animation',
-  'Ir al final (100%)': 'Jump to end (100%)',
   'Reproducción en bucle activada (se repite al terminar)':
     'Loop playback enabled (repeats when finished)',
   'Reproducción en bucle desactivada (se detiene al final)':
     'Loop playback disabled (stops at end)',
   'Sonido activado': 'Sound on',
   'Sonido silenciado': 'Sound muted',
-  'Exportar animación en GIF89a': 'Export animated GIF89a',
   'Clic para cancelar la exportación actual': 'Click to cancel the current export',
 
   // Engine status, loading, preview & record button labels

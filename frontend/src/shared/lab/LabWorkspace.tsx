@@ -3,19 +3,25 @@ import {
   CloseIcon,
   EyedropperIcon,
   formatTimeSec,
-  FullscreenIcon,
-  LoopIcon,
   MoveHandIcon,
-  PauseIcon,
   PlayIcon,
   rangeFillStyle,
-  RestartIcon,
-  SkipEndIcon,
-  SoundIcon,
 } from '../brandIcons';
 import { ConfirmReplaceModal } from '../ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../dropHelper';
 import type { SharedImageFitMode, SharedSlabAspectMode } from '../imageFraming';
+import { OriginPip } from '../OriginPip';
+import {
+  secondsTransportProgress,
+  SharedTransportBar,
+  type TransportProgressUpdate,
+} from '../SharedTransportBar';
+import {
+  computeWorkspaceGridStyle,
+  getStageInternalResolution,
+  STAGE_ASPECT_OPTIONS,
+  StageZoomHud,
+} from '../StageZoomHud';
 import { StudioColorAutoRow } from '../StudioColorControl';
 import {
   StudioAccordion,
@@ -29,7 +35,7 @@ import { useGuardedSourceAction } from '../useGuardedSourceAction';
 import { usePlaybackSpaceShortcut } from '../usePlaybackSpaceShortcut';
 import { useStageFullscreen } from '../useStageFullscreen';
 import { useStageViewportGestures } from '../useStageViewportGestures';
-import type { SharedCanvasAspect, SharedVideoFormat } from '../videoExportCore';
+import type { SharedVideoFormat } from '../videoExportCore';
 import { useI18n } from '../i18nContext';
 import type { GenerativeLabEngine } from './labEngine';
 import { trLabDynamic, trLabText } from './labI18n';
@@ -127,18 +133,6 @@ interface LabWorkspaceProps {
   resolvedTheme?: ResolvedTheme;
 }
 
-const ASPECT_OPTIONS: ReadonlyArray<{ id: SharedCanvasAspect; label: string; title: string }> = [
-  { id: '9:16', label: '9:16', title: 'Vertical (1080×1920)' },
-  { id: '1:1', label: '1:1', title: 'Cuadrado (1080×1080)' },
-  { id: '16:9', label: '16:9', title: 'Horizontal (1920×1080)' },
-];
-
-function getInternalResolution(aspect: SharedCanvasAspect): { w: number; h: number } {
-  if (aspect === '9:16') return { w: 1080, h: 1920 };
-  if (aspect === '1:1') return { w: 1080, h: 1080 };
-  return { w: 1920, h: 1080 };
-}
-
 export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   engine,
   resolvedTheme = 'dark',
@@ -151,7 +145,6 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const [params, setParams] = useState<Record<string, unknown>>(() => engine.getParams());
   const [snapshot, setSnapshot] = useState<LabSnapshot>(() => engine.getSnapshot());
   const [videoFormat, setVideoFormat] = useState<SharedVideoFormat>('mp4');
-  const [showOriginPip, setShowOriginPip] = useState(true);
 
   const [activeTab, setActiveTab] = useState<StudioRailTab>('source');
   const [openStyle, setOpenStyle] = useState(true);
@@ -216,8 +209,6 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   const stageColumnRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const scrubRef = useRef<HTMLInputElement | null>(null);
-  const progressClockRef = useRef<HTMLSpanElement | null>(null);
   const telemetryRef = useRef<HTMLSpanElement | null>(null);
 
   const { isFullscreen, toggleFullscreen } = useStageFullscreen(stageColumnRef);
@@ -315,25 +306,20 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     };
   }, [engine]);
 
+  const subscribeTransportProgress = useCallback(
+    (onUpdate: (u: TransportProgressUpdate) => void) =>
+      engine.subscribeProgress((p) => onUpdate(secondsTransportProgress(p.currentTime, p.duration))),
+    [engine],
+  );
+
   useEffect(() => {
     return engine.subscribeProgress((p) => {
-      const maxDur = Math.max(0.1, p.duration);
-      const pct = p.duration > 0 ? Math.round((p.currentTime / p.duration) * 100) : 0;
-      if (scrubRef.current) {
-        scrubRef.current.max = String(maxDur);
-        scrubRef.current.value = String(p.currentTime);
-        const fill = rangeFillStyle(p.currentTime, 0, maxDur) as { '--range-pct'?: string };
-        scrubRef.current.style.setProperty('--range-pct', fill['--range-pct'] ?? '0.0%');
-      }
-      if (progressClockRef.current) {
-        progressClockRef.current.textContent = `${pct}% · ${formatTimeSec(p.currentTime)}/${formatTimeSec(p.duration)}`;
-      }
       if (telemetryRef.current) {
         telemetryRef.current.textContent =
           p.phaseLabel === 'Sin imagen' ? tx('Esperando imagen') : td(p.phaseLabel);
       }
     });
-  }, [engine, locale, tx, td]);
+  }, [engine, tx, td]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -345,7 +331,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   }, [engine]);
 
   useEffect(() => {
-    const { w, h } = getInternalResolution(config.aspect);
+    const { w, h } = getStageInternalResolution(config.aspect);
     engine.resizeDisplayCanvas(w, h);
   }, [config.aspect, engine]);
 
@@ -489,12 +475,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         ? { w: 1, h: 1 }
         : { w: 9, h: 16 };
 
-  const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
-  const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWs ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
-    backgroundSize: `${gridSize}px ${gridSize}px`,
-    backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
-  } as React.CSSProperties;
+  const workspaceStyle = computeWorkspaceGridStyle(isLightWs, zoom, pan);
 
   const isExporting = snapshot.exporting;
   const isBusy = snapshot.exporting || snapshot.isPreparing;
@@ -1168,7 +1149,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
                 {!isDirectMode && (
                   <div className="macos-seg" role="group" aria-label={tx('Formato del video')}>
-                    {ASPECT_OPTIONS.map((opt) => (
+                    {STAGE_ASPECT_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
@@ -1317,202 +1298,54 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               )}
 
               {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
-                <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
-                  <div className="origin-pip-head">
-                    <span className="origin-pip-label">{tx('Original')}</span>
-                    <button
-                      type="button"
-                      className="origin-pip-toggle"
-                      aria-label={showOriginPip ? tx('Minimizar referencia original') : tx('Mostrar referencia original')}
-                      title={showOriginPip ? tx('Minimizar referencia') : tx('Mostrar referencia')}
-                      onClick={() => setShowOriginPip((v) => !v)}
-                    >
-                      {showOriginPip ? '−' : '+'}
-                    </button>
-                  </div>
-                  {showOriginPip && (
-                    <button
-                      type="button"
-                      className="origin-pip-frame"
-                      aria-label={tx('Ver imagen original en grande')}
-                      title={tx('Ver imagen original')}
-                      onClick={() => engine.setViewTab('original')}
-                    >
-                      <img src={snapshot.sourceThumbUrl} alt={tx('Referencia')} draggable={false} />
-                    </button>
-                  )}
-                </div>
+                <OriginPip
+                  thumbUrl={snapshot.sourceThumbUrl}
+                  collapseTitle={tx('Minimizar referencia')}
+                  collapseAriaLabel={tx('Minimizar referencia original')}
+                  expandTitle={tx('Mostrar referencia')}
+                  expandAriaLabel={tx('Mostrar referencia original')}
+                  frameTitle={tx('Ver imagen original')}
+                  frameAriaLabel={tx('Ver imagen original en grande')}
+                  onOpen={() => engine.setViewTab('original')}
+                />
               )}
 
-              <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
-                {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
-                  <button type="button" className="zoom-hud-reset" onClick={resetViewport}>
-                    {tx('Centrar')}
-                  </button>
-                )}
-                <button type="button" className="zoom-hud-btn" onClick={() => stepZoom(1 / 1.15)} aria-label={tx('Alejar')}>
-                  −
-                </button>
-                <button
-                  type="button"
-                  className="zoom-hud-readout"
-                  aria-label={td(`Restablecer zoom (${Math.round(zoom * 100)}%)`)}
-                  title={tx('Clic para restablecer vista (100%)')}
-                  onClick={resetViewport}
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className="zoom-hud-btn"
-                  onClick={() => stepZoom(1.15)}
-                  aria-label={tx('Acercar')}
-                >
-                  +
-                </button>
-              </div>
+              <StageZoomHud zoom={zoom} pan={pan} onReset={resetViewport} onStepZoom={stepZoom} />
             </div>
           </div>
 
-          {snapshot.exporting && (
-            <div className="export-progress-banner">
-              <span>{td(snapshot.exportMessage)}</span>
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${snapshot.exportProgress}%` }} />
-              </div>
-              <span className="progress-mono">{snapshot.exportProgress}%</span>
-            </div>
-          )}
-
-          <footer className="transport-bar" aria-label={tx('Controles de reproducción y exportación')}>
-            <div className="transport-group">
-              <button
-                type="button"
-                className="btn btn-icon-label btn-play-primary"
-                disabled={isBusy || !snapshot.hasGenerated}
-                aria-label={snapshot.playing ? tx('Pausar') : tx('Reproducir')}
-                title={snapshot.playing ? tx('Pausar') : tx('Reproducir')}
-                onClick={() => engine.togglePlay()}
-              >
-                {snapshot.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
-                <span>{snapshot.playing ? tx('Pausar') : tx('Reproducir')}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-icon-label"
-                disabled={isBusy || !snapshot.hasGenerated}
-                aria-label={tx('Reiniciar')}
-                onClick={() => engine.restart()}
-              >
-                <RestartIcon size={13} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-icon-label"
-                disabled={isBusy || !snapshot.hasGenerated}
-                aria-label={tx('Ir al final')}
-                onClick={() => engine.finishRevealNow()}
-              >
-                <SkipEndIcon size={13} />
-              </button>
-              <button
-                type="button"
-                aria-pressed={config.loopPlayback}
-                aria-label={config.loopPlayback ? tx('Desactivar bucle') : tx('Activar bucle')}
-                title={config.loopPlayback ? tx('Bucle activo') : tx('Activar bucle')}
-                className={`btn btn-icon-label btn-loop ${config.loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
-                disabled={isBusy}
-                onClick={() => engine.toggleLoop()}
-              >
-                <LoopIcon size={13} />
-                <span>{tx('Bucle')}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={config.soundEnabled}
-                aria-label={config.soundEnabled ? tx('Silenciar audio') : tx('Activar audio')}
-                title={config.soundEnabled ? tx('Audio activo') : tx('Audio silenciado')}
-                className={`btn btn-icon-label btn-sound ${config.soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
-                disabled={isBusy}
-                onClick={() => engine.toggleSound()}
-              >
-                <SoundIcon enabled={config.soundEnabled} size={13} />
-                <span>{config.soundEnabled ? tx('Audio') : tx('Mudo')}</span>
-              </button>
-            </div>
-
-            <div className="scrub-wrap">
-              <input
-                ref={scrubRef}
-                type="range"
-                className="macos-range"
-                min={0}
-                step={0.02}
-                defaultValue={0}
-                disabled={isExporting || !snapshot.hasGenerated}
-                aria-label={tx('Progreso de animación')}
-                onChange={(e) => engine.seek(parseFloat(e.target.value))}
-              />
-              <span ref={progressClockRef} className="progress-mono" />
-            </div>
-
-            <div className="transport-group">
-              <button
-                type="button"
-                className="btn"
-                disabled={isBusy || !snapshot.hasImage}
-                onClick={() => engine.exportPng()}
-              >
-                PNG
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={isBusy || !snapshot.hasImage}
-                title={tx('Exportar animación en GIF89a')}
-                onClick={() => void engine.startOrAbortGifExport()}
-              >
-                GIF
-              </button>
-              <select
-                className="select-input"
-                aria-label={tx('Formato de video')}
-                style={{ width: 'auto' }}
-                value={videoFormat}
-                disabled={isBusy || !snapshot.hasImage}
-                onChange={(e) => setVideoFormat(e.target.value as SharedVideoFormat)}
-              >
-                <option value="mp4">MP4</option>
-                <option value="mov">MOV</option>
-                <option value="webm">WebM</option>
-              </select>
-              <button
-                type="button"
-                className="btn btn-export-primary"
-                disabled={!snapshot.hasImage || (snapshot.isPreparing && !snapshot.exporting)}
-                title={snapshot.exporting ? tx('Clic para cancelar') : td(`Exportar ${videoFormat.toUpperCase()}`)}
-                onClick={() => void engine.startOrAbortVideoExport(videoFormat)}
-              >
-                <span className={`record-dot ${snapshot.exporting ? 'is-recording' : ''}`} aria-hidden="true" />
-                <span>
-                  {snapshot.exporting
-                    ? `${snapshot.exportProgress}%`
-                    : tx('Exportar')}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
-                aria-pressed={isFullscreen}
-                aria-label={isFullscreen ? tx('Salir de pantalla completa') : tx('Pantalla completa')}
-                title={isFullscreen ? tx('Salir de pantalla completa (Esc)') : tx('Pantalla completa')}
-                onClick={toggleFullscreen}
-              >
-                <FullscreenIcon active={isFullscreen} size={13} />
-                {isFullscreen && <span>{tx('Salir')}</span>}
-              </button>
-            </div>
-          </footer>
+          <SharedTransportBar
+            playing={snapshot.playing}
+            loopPlayback={config.loopPlayback}
+            soundEnabled={config.soundEnabled}
+            exporting={snapshot.exporting}
+            exportMessage={td(snapshot.exportMessage)}
+            exportProgress={snapshot.exportProgress}
+            videoFormat={videoFormat}
+            isFullscreen={isFullscreen}
+            disabledPlayback={isBusy || !snapshot.hasGenerated}
+            disabledSeek={isExporting || !snapshot.hasGenerated}
+            disabledLoopSound={isBusy}
+            disabledPng={isBusy || !snapshot.hasImage}
+            disabledGif={isBusy || !snapshot.hasImage}
+            disabledFormat={isBusy || !snapshot.hasImage}
+            disabledVideo={!snapshot.hasImage || (snapshot.isPreparing && !snapshot.exporting)}
+            loopTitle={config.loopPlayback ? tx('Bucle activo') : tx('Activar bucle')}
+            soundTitle={config.soundEnabled ? tx('Audio activo') : tx('Audio silenciado')}
+            videoTitle={snapshot.exporting ? tx('Clic para cancelar') : td(`Exportar ${videoFormat.toUpperCase()}`)}
+            subscribeProgress={subscribeTransportProgress}
+            onTogglePlay={() => engine.togglePlay()}
+            onRestart={() => engine.restart()}
+            onFinish={() => engine.finishRevealNow()}
+            onToggleLoop={() => engine.toggleLoop()}
+            onToggleSound={() => engine.toggleSound()}
+            onScrub={(t) => engine.seek(t)}
+            onExportPng={() => engine.exportPng()}
+            onExportGif={() => void engine.startOrAbortGifExport()}
+            onVideoFormatChange={(fmt) => setVideoFormat(fmt as SharedVideoFormat)}
+            onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
+            onToggleFullscreen={toggleFullscreen}
+          />
         </main>
 
         {/* Right-docked searchable visual gallery (Explore / Favorites / Recipes + live thumbnails) */}

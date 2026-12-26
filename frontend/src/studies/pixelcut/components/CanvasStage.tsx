@@ -1,10 +1,17 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   EyedropperIcon,
   MoveHandIcon,
   PlayIcon,
 } from '../../../shared/brandIcons';
 import { useI18n } from '../../../shared/i18nContext';
+import { OriginPip } from '../../../shared/OriginPip';
+import {
+  computeWorkspaceGridStyle,
+  getStageInternalResolution,
+  STAGE_ASPECT_OPTIONS,
+  StageZoomHud,
+} from '../../../shared/StageZoomHud';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { useStageViewportGestures } from '../../../shared/useStageViewportGestures';
 import { BUILTIN_PRESETS } from '../engine/presets';
@@ -20,18 +27,6 @@ interface CanvasStageProps {
   onStartPreset?: (id: string) => void;
 }
 
-const ASPECT_OPTIONS: ReadonlyArray<{ id: CanvasAspect; label: string; title: string }> = [
-  { id: '9:16', label: '9:16', title: 'Vertical (1080×1920)' },
-  { id: '1:1', label: '1:1', title: 'Cuadrado (1080×1080)' },
-  { id: '16:9', label: '16:9', title: 'Horizontal (1920×1080)' },
-];
-
-function getInternalResolution(aspect: CanvasAspect): { w: number; h: number } {
-  if (aspect === '9:16') return { w: 1080, h: 1920 };
-  if (aspect === '1:1') return { w: 1080, h: 1080 };
-  return { w: 1920, h: 1080 };
-}
-
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   engine,
   aspect,
@@ -45,7 +40,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const telemetryRef = useRef<HTMLSpanElement | null>(null);
-  const [showOriginPip, setShowOriginPip] = useState(true);
 
   useLayoutEffect(() => {
     return engine.subscribeProgress((p) => {
@@ -70,7 +64,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [engine]);
 
   useEffect(() => {
-    const { w, h } = getInternalResolution(aspect);
+    const { w, h } = getStageInternalResolution(aspect);
     engine.resizeDisplayCanvas(w, h);
   }, [aspect, engine]);
 
@@ -111,12 +105,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     onCustomDragEnd: () => engine.endImageOffsetDrag(),
   });
 
-  const gridSize = Math.max(14, Math.min(64, Math.round(26 * zoom)));
-  const workspaceStyle: React.CSSProperties = {
-    '--ws-dot': isLightWorkspace ? 'rgba(10, 10, 14, 0.055)' : 'rgba(255, 255, 255, 0.04)',
-    backgroundSize: `${gridSize}px ${gridSize}px`,
-    backgroundPosition: `calc(50% + ${pan.x.toFixed(1)}px) calc(50% + ${pan.y.toFixed(1)}px)`,
-  } as React.CSSProperties;
+  const workspaceStyle = computeWorkspaceGridStyle(isLightWorkspace, zoom, pan);
 
   return (
     <div className="stage-main">
@@ -156,7 +145,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
 
           <div className="macos-seg" role="group" aria-label={tx('Formato del lienzo')}>
-            {ASPECT_OPTIONS.map((opt) => (
+            {STAGE_ASPECT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -297,71 +286,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         )}
 
         {snapshot.activeViewTab === 'simulation' && snapshot.hasImage && snapshot.sourceThumbUrl && (
-          <div className={`workspace-origin-pip ${showOriginPip ? '' : 'is-collapsed'}`}>
-            <div className="origin-pip-head">
-              <span className="origin-pip-label">{tx('Original')}</span>
-              <button
-                type="button"
-                className="origin-pip-toggle"
-                title={tx(showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original')}
-                aria-label={tx(showOriginPip ? 'Minimizar miniatura' : 'Mostrar imagen original')}
-                onClick={() => setShowOriginPip((v) => !v)}
-              >
-                {showOriginPip ? '−' : '+'}
-              </button>
-            </div>
-            {showOriginPip && (
-              <button
-                type="button"
-                className="origin-pip-frame"
-                title={tx('Clic para editar encuadre o fondo en Vista previa')}
-                aria-label={tx('Editar encuadre o fondo en Vista previa')}
-                onClick={() => engine.setViewTab('preview')}
-              >
-                <img src={snapshot.sourceThumbUrl} alt={tx('Imagen adaptada')} draggable={false} />
-              </button>
-            )}
-          </div>
+          <OriginPip
+            thumbUrl={snapshot.sourceThumbUrl}
+            alt={tx('Imagen adaptada')}
+            onOpen={() => engine.setViewTab('preview')}
+          />
         )}
 
-        <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
-          {(Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2) && (
-            <button
-              type="button"
-              className="zoom-hud-reset"
-              title={tx('Centrar en pantalla')}
-              onClick={resetViewport}
-            >
-              {tx('Centrar')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="zoom-hud-btn"
-            onClick={() => stepZoom(1 / 1.15)}
-            title={tx('Alejar')}
-            aria-label={tx('Alejar')}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="zoom-hud-readout"
-            onClick={resetViewport}
-            title={tx('Restablecer vista (100%)')}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            className="zoom-hud-btn"
-            onClick={() => stepZoom(1.15)}
-            title={tx('Acercar')}
-            aria-label={tx('Acercar')}
-          >
-            +
-          </button>
-        </div>
+        <StageZoomHud zoom={zoom} pan={pan} onReset={resetViewport} onStepZoom={stepZoom} />
       </div>
     </div>
   );

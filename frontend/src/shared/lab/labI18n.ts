@@ -52,20 +52,6 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Herramientas de vista previa': 'Preview tools',
   'Animar': 'Animate',
   'Seleccionar imagen…': 'Choose image…',
-  'Minimizar referencia original': 'Collapse original reference',
-  'Mostrar referencia original': 'Show original reference',
-  'Minimizar referencia': 'Collapse reference',
-  'Mostrar referencia': 'Show reference',
-  'Ver imagen original en grande': 'View full original image',
-  'Ver imagen original': 'View original image',
-  'Centrar': 'Reset view',
-  'Clic para restablecer vista (100%)': 'Click to reset view (100%)',
-  'Controles de reproducción y exportación': 'Playback and export controls',
-  'Bucle activo': 'Loop on',
-  'Audio activo': 'Audio on',
-  'Audio silenciado': 'Audio muted',
-  'Exportar animación en GIF89a': 'Export animated GIF89a',
-  'Clic para cancelar': 'Click to cancel',
   'Estilos': 'Styles',
   'Aleatorio': 'Random',
   'Probar estilo aleatorio': 'Try a random style',
@@ -538,14 +524,6 @@ const FLUID_MODE_EN: Readonly<Record<string, string>> = {
   'Caos Pavel': 'Pavel chaos',
 };
 
-const SKETCH_TECH_EN: Readonly<Record<string, string>> = {
-  'Lápiz natural': 'Natural pencil',
-  'Achurado': 'Crosshatch',
-  'Flujo': 'Flow',
-  'Gestual': 'Gesture',
-  'Punteado': 'Stipple',
-};
-
 /**
  * Translates dynamic telemetry, summary metadata, export progress, and toast strings
  * produced at runtime by `labEngine`, the 7 declarative renderers, and media encoders.
@@ -582,7 +560,7 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
   m = text.match(/^(\d+×\d+) \(([\d,]+) dados\)$/);
   if (m) return `${m[1]} (${m[2]} dice)`;
   m = text.match(/^(Lápiz natural|Achurado|Flujo|Gestual|Punteado) · ([\d,]+) trazos$/);
-  if (m) return `${SKETCH_TECH_EN[m[1]] ?? m[1]} · ${m[2]} strokes`;
+  if (m) return `${COMMON_EN_MAP[m[1]] ?? m[1]} · ${m[2]} strokes`;
   m = text.match(/^(Ebru full|Licuado caótico|Caos Pavel) · (\d+s)$/);
   if (m) return `${FLUID_MODE_EN[m[1]] ?? m[1]} · ${m[2]}`;
 
