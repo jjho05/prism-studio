@@ -71,11 +71,6 @@ export async function exportFourierVideoOffline(params: {
   offLines.height = height;
   const offLinesCtx = offLines.getContext('2d')!;
 
-  const offReveal = document.createElement('canvas');
-  offReveal.width = width;
-  offReveal.height = height;
-  const offRevealCtx = offReveal.getContext('2d')!;
-
   const offComp = document.createElement('canvas');
   offComp.width = width;
   offComp.height = height;
@@ -107,7 +102,6 @@ export async function exportFourierVideoOffline(params: {
         offCursor,
         prog,
         offLinesCtx,
-        offRevealCtx,
         strokeW,
         config.bridgeStyle,
         config.canvasBg,

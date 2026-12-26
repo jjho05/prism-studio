@@ -639,7 +639,7 @@ export const App: React.FC = () => {
             ? {
                 kind: 'replace',
                 label: pendingHandoff.payload.name || t('app.newImageLabel'),
-                execute: () => executeStudyOpenWithImage(pendingHandoff.targetStudy, pendingHandoff.payload),
+                execute: () => {},
               }
             : null
         }
@@ -663,20 +663,29 @@ export const App: React.FC = () => {
             setSuiteNotice(t('app.handoffBusy'));
             return;
           }
+          const prevRoute = routeRef.current;
+          const needsMountedCanvas =
+            prevRoute !== cur.targetStudy &&
+            (cur.targetStudy === 'pixelcut' ||
+              cur.targetStudy === 'paintstroke' ||
+              cur.targetStudy === 'mural');
           setHandoffBusy(true);
           try {
-            if (route !== cur.targetStudy) {
-              setRoute(cur.targetStudy);
+            if (needsMountedCanvas) {
+              // Mount target WebGL canvas transiently without pushing history so exportPng() has displayCanvas
+              setRouteState(cur.targetStudy);
               await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
             }
             const ok = await exportTargetPng(cur.targetStudy);
             if (!ok) {
+              if (needsMountedCanvas) setRouteState(prevRoute);
               setSuiteNotice(t('app.handoffPngFailed'));
               return;
             }
             setPendingHandoff(null);
             executeStudyOpenWithImage(cur.targetStudy, cur.payload);
           } catch (err) {
+            if (needsMountedCanvas) setRouteState(prevRoute);
             setSuiteNotice(err instanceof Error ? err.message : t('app.handoffPngError'));
           } finally {
             setHandoffBusy(false);

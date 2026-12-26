@@ -19,6 +19,8 @@ const ALLOWED_LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const MAX_CONCURRENT_YT = 2;
 const MAX_JSON_BODY_BYTES = 65_536;
 const MAX_YT_INFO_STDOUT_BYTES = 8 * 1024 * 1024;
+const DEV_CSP =
+  "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https: http: ws: wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none';";
 
 let activeYtJobs = 0;
 
@@ -33,6 +35,13 @@ class ExecAbortedError extends Error {
   constructor() {
     super('aborted');
     this.name = 'ExecAbortedError';
+  }
+}
+
+class ExecTimeoutError extends Error {
+  constructor() {
+    super('timeout');
+    this.name = 'ExecTimeoutError';
   }
 }
 
@@ -70,12 +79,16 @@ function setApiSecurityHeaders(res: ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', DEV_CSP);
   res.setHeader('Cache-Control', 'no-store');
 }
 
 function extractCleanExecError(err: unknown, fallback: string): string {
+  if (err instanceof ExecTimeoutError) {
+    return 'Tiempo de espera agotado.';
+  }
   if (err instanceof ExecAbortedError) {
-    return 'Operación cancelada o tiempo de espera agotado.';
+    return 'Operación cancelada.';
   }
   if (err instanceof OutputLimitError) {
     return 'La respuesta del servicio excedió el límite permitido.';
@@ -95,10 +108,25 @@ function killProcessGroup(pid: number | undefined): void {
     if (process.platform !== 'win32') {
       process.kill(-pid, 'SIGKILL');
     } else {
-      process.kill(pid, 'SIGKILL');
+      const killer = spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      killer.on('error', () => {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // process already exited
+        }
+      });
+      killer.unref();
     }
   } catch {
-    // process group already exited
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // process group already exited
+    }
   }
 }
 
@@ -125,6 +153,9 @@ function runProcessWithGroupKill(
 
     let settled = false;
     let exited = false;
+    let terminating = false;
+    let pendingErr: Error | null = null;
+    let closeWaitTimer: ReturnType<typeof setTimeout> | null = null;
     let stdoutBytes = 0;
     const chunks: Buffer[] = [];
 
@@ -132,22 +163,41 @@ function runProcessWithGroupKill(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (closeWaitTimer) {
+        clearTimeout(closeWaitTimer);
+        closeWaitTimer = null;
+      }
       opts.signal?.removeEventListener('abort', onAbort);
       fn();
     };
 
     const terminate = (err: Error) => {
-      if (!exited) killProcessGroup(child.pid);
-      finish(() => reject(err));
+      if (terminating || settled) return;
+      terminating = true;
+      pendingErr = err;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+      if (child.stdout && !child.stdout.destroyed) {
+        child.stdout.destroy();
+      }
+      if (exited) {
+        finish(() => reject(err));
+        return;
+      }
+      killProcessGroup(child.pid);
+      closeWaitTimer = setTimeout(() => {
+        finish(() => reject(err));
+      }, 2000);
     };
 
     const onAbort = () => terminate(new ExecAbortedError());
-    const timer = setTimeout(() => terminate(new ExecAbortedError()), opts.timeoutMs);
+    const timer = setTimeout(() => terminate(new ExecTimeoutError()), opts.timeoutMs);
     opts.signal?.addEventListener('abort', onAbort, { once: true });
 
     if (opts.captureStdout && child.stdout) {
       const limit = opts.maxStdoutBytes ?? MAX_YT_INFO_STDOUT_BYTES;
       child.stdout.on('data', (chunk: Buffer) => {
+        if (terminating || settled) return;
         stdoutBytes += chunk.length;
         if (stdoutBytes > limit) {
           terminate(new OutputLimitError());
@@ -159,11 +209,15 @@ function runProcessWithGroupKill(
 
     child.once('error', () => {
       exited = true;
-      finish(() => reject(new Error('spawn_error')));
+      finish(() => reject(pendingErr ?? new Error('spawn_error')));
     });
 
     child.once('close', (code) => {
       exited = true;
+      if (pendingErr) {
+        finish(() => reject(pendingErr!));
+        return;
+      }
       finish(() => {
         if (code !== 0) {
           reject(new Error('nonzero_exit'));
@@ -211,7 +265,19 @@ function validateYoutubeUrl(rawUrl: string): string {
   if (!ALLOWED_YT_HOSTS.has(host)) {
     throw new BadRequestError('Solo se permiten enlaces válidos de YouTube o youtu.be.');
   }
-  if (parsed.pathname.toLowerCase().startsWith('/redirect')) {
+  let decodedPath = parsed.pathname;
+  for (let i = 0; i < 3; i++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(decodedPath);
+    } catch {
+      break;
+    }
+    if (next === decodedPath) break;
+    decodedPath = next;
+  }
+  const collapsedPath = decodedPath.replace(/\/+/g, '/').toLowerCase();
+  if (collapsedPath.startsWith('/redirect')) {
     throw new BadRequestError('No se permiten enlaces de redirección de YouTube.');
   }
   return parsed.href;
@@ -234,6 +300,10 @@ function parseLocalHostHeader(hostHdr: string): URL | null {
     parsed.hash
   ) {
     return null;
+  }
+  if (parsed.port) {
+    const portNum = Number(parsed.port);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
   }
   if (!ALLOWED_LOCAL_HOSTS.has(parsed.hostname.toLowerCase())) {
     return null;
@@ -372,6 +442,20 @@ function rootToAppHtmlPlugin(): Plugin {
             sendJson(res, 503, { ok: false, error: 'No se encontró yt-dlp en este equipo.' });
             return;
           }
+          let url: string;
+          try {
+            const body = await readJsonBody(req);
+            if (typeof body.url !== 'string') {
+              throw new BadRequestError('URL inválida.');
+            }
+            url = validateYoutubeUrl(body.url);
+          } catch (err) {
+            if (!res.writableEnded) {
+              const error = err instanceof BadRequestError ? err.message : 'Cuerpo JSON inválido.';
+              sendJson(res, 400, { ok: false, error });
+            }
+            return;
+          }
           const releaseSlot = tryAcquireYtSlot();
           if (!releaseSlot) {
             sendJson(res, 429, {
@@ -385,11 +469,6 @@ function rootToAppHtmlPlugin(): Plugin {
             if (!res.writableEnded) reqAbort.abort();
           });
           try {
-            const body = await readJsonBody(req);
-            if (typeof body.url !== 'string') {
-              throw new BadRequestError('URL inválida.');
-            }
-            const url = validateYoutubeUrl(body.url);
             const { stdout } = await runProcessWithGroupKill(
               ytDlp,
               [
@@ -412,19 +491,31 @@ function rootToAppHtmlPlugin(): Plugin {
                 signal: reqAbort.signal,
               },
             );
-            const info = JSON.parse(stdout) as Record<string, unknown>;
-            const rawDur = Number(info.duration ?? 0);
+            const infoRaw: unknown = JSON.parse(stdout);
+            if (!infoRaw || typeof infoRaw !== 'object' || Array.isArray(infoRaw)) {
+              throw new Error('invalid_metadata');
+            }
+            const info = infoRaw as Record<string, unknown>;
+            const rawDur =
+              typeof info.duration === 'number' || typeof info.duration === 'string'
+                ? Number(info.duration)
+                : 0;
             if (!res.writableEnded) {
               sendJson(res, 200, {
                 ok: true,
                 title: String(info.title || 'YouTube Audio'),
-                duration: Number.isFinite(rawDur) ? rawDur : 0,
+                duration: Number.isFinite(rawDur) && rawDur >= 0 ? rawDur : 0,
                 uploader: String(info.uploader || info.channel || ''),
               });
             }
           } catch (err) {
             if (!res.writableEnded) {
-              const status = err instanceof BadRequestError ? 400 : 422;
+              const status =
+                err instanceof BadRequestError
+                  ? 400
+                  : err instanceof ExecTimeoutError
+                    ? 504
+                    : 422;
               const error =
                 err instanceof BadRequestError
                   ? err.message
@@ -454,6 +545,32 @@ function rootToAppHtmlPlugin(): Plugin {
             });
             return;
           }
+          let url: string;
+          let startSec: number;
+          let durationSec: number;
+          try {
+            const body = await readJsonBody(req);
+            if (typeof body.url !== 'string') {
+              throw new BadRequestError('URL inválida.');
+            }
+            url = validateYoutubeUrl(body.url);
+            const rawStart = body.startSec === undefined ? 0 : body.startSec;
+            const rawDur = body.durationSec === undefined ? 16 : body.durationSec;
+            if (typeof rawStart !== 'number' || !Number.isFinite(rawStart)) {
+              throw new BadRequestError('startSec debe ser un número finito.');
+            }
+            if (typeof rawDur !== 'number' || !Number.isFinite(rawDur)) {
+              throw new BadRequestError('durationSec debe ser un número finito.');
+            }
+            startSec = Math.max(0, Math.min(36000, rawStart));
+            durationSec = Math.max(4, Math.min(35, rawDur));
+          } catch (err) {
+            if (!res.writableEnded) {
+              const error = err instanceof BadRequestError ? err.message : 'Cuerpo JSON inválido.';
+              sendJson(res, 400, { ok: false, error });
+            }
+            return;
+          }
           const releaseSlot = tryAcquireYtSlot();
           if (!releaseSlot) {
             sendJson(res, 429, {
@@ -475,21 +592,6 @@ function rootToAppHtmlPlugin(): Plugin {
             fs.rmSync(tmpDir, { recursive: true, force: true });
           };
           try {
-            const body = await readJsonBody(req);
-            if (typeof body.url !== 'string') {
-              throw new BadRequestError('URL inválida.');
-            }
-            const url = validateYoutubeUrl(body.url);
-            const rawStart = body.startSec === undefined ? 0 : body.startSec;
-            const rawDur = body.durationSec === undefined ? 16 : body.durationSec;
-            if (typeof rawStart !== 'number' || !Number.isFinite(rawStart)) {
-              throw new BadRequestError('startSec debe ser un número finito.');
-            }
-            if (typeof rawDur !== 'number' || !Number.isFinite(rawDur)) {
-              throw new BadRequestError('durationSec debe ser un número finito.');
-            }
-            const startSec = Math.max(0, Math.min(36000, rawStart));
-            const durationSec = Math.max(4, Math.min(35, rawDur));
             const sectionArg = `*${formatSectionTs(startSec)}-${formatSectionTs(startSec + durationSec)}`;
             const outTpl = path.join(tmpDir, 'src.%(ext)s');
 
@@ -523,13 +625,22 @@ function rootToAppHtmlPlugin(): Plugin {
 
             const files = fs
               .readdirSync(tmpDir)
-              .filter(
-                (f) =>
-                  f.startsWith('src.') &&
-                  !f.endsWith('.part') &&
-                  !f.endsWith('.ytdl') &&
-                  !f.includes('.temp.'),
-              )
+              .filter((f) => {
+                if (
+                  !f.startsWith('src.') ||
+                  f.endsWith('.part') ||
+                  f.endsWith('.ytdl') ||
+                  f.includes('.temp.')
+                ) {
+                  return false;
+                }
+                try {
+                  const full = path.join(tmpDir, f);
+                  return !fs.lstatSync(full).isSymbolicLink() && fs.statSync(full).isFile();
+                } catch {
+                  return false;
+                }
+              })
               .sort();
             if (files.length === 0) {
               if (!res.writableEnded) {
@@ -545,6 +656,8 @@ function rootToAppHtmlPlugin(): Plugin {
                 '-y',
                 '-v',
                 'error',
+                '-protocol_whitelist',
+                'file',
                 '-i',
                 path.join(tmpDir, files[0]),
                 '-t',
@@ -565,6 +678,10 @@ function rootToAppHtmlPlugin(): Plugin {
               return;
             }
 
+            if (fs.lstatSync(wavPath).isSymbolicLink() || !fs.statSync(wavPath).isFile()) {
+              sendJson(res, 500, { ok: false, error: 'Archivo de audio inválido.' });
+              return;
+            }
             const wavStat = fs.statSync(wavPath);
             res.statusCode = 200;
             setApiSecurityHeaders(res);
@@ -594,7 +711,12 @@ function rootToAppHtmlPlugin(): Plugin {
             stream.pipe(res);
           } catch (err) {
             if (!res.headersSent && !res.writableEnded) {
-              const status = err instanceof BadRequestError ? 400 : 422;
+              const status =
+                err instanceof BadRequestError
+                  ? 400
+                  : err instanceof ExecTimeoutError
+                    ? 504
+                    : 422;
               const error =
                 err instanceof BadRequestError
                   ? err.message
@@ -609,7 +731,16 @@ function rootToAppHtmlPlugin(): Plugin {
         }
 
         if (req.url === '/' || req.url?.startsWith('/?')) {
+          res.setHeader('Content-Security-Policy', DEV_CSP);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('X-Frame-Options', 'DENY');
+          res.setHeader('Referrer-Policy', 'no-referrer');
           req.url = '/app.html' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
+        } else if (reqPath === '/app.html' || reqPath === '/index.html') {
+          res.setHeader('Content-Security-Policy', DEV_CSP);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('X-Frame-Options', 'DENY');
+          res.setHeader('Referrer-Policy', 'no-referrer');
         }
         next();
       });
@@ -634,6 +765,14 @@ export default defineConfig({
     }),
   ],
   base: './',
+  server: {
+    headers: {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': DEV_CSP,
+    },
+  },
   build: {
     outDir: '..',
     emptyOutDir: false,

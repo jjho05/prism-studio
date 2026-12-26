@@ -96,6 +96,7 @@ export class GenerativeLabEngine {
   private dragAccumX = 0;
   private dragAccumY = 0;
   private dragActive = false;
+  private dragMoved = false;
 
   constructor(def: LabDefinition) {
     this.def = def;
@@ -309,13 +310,21 @@ export class GenerativeLabEngine {
   }
 
   public resizeDisplayCanvas(w: number, h: number): void {
-    if (this.displayCanvas) {
+    const needOff = this.offscreenRender.width !== w || this.offscreenRender.height !== h;
+    if (needOff) {
+      this.offscreenRender.width = w;
+      this.offscreenRender.height = h;
+    }
+    const needDisp = Boolean(
+      this.displayCanvas && (this.displayCanvas.width !== w || this.displayCanvas.height !== h),
+    );
+    if (needDisp && this.displayCanvas) {
       this.displayCanvas.width = w;
       this.displayCanvas.height = h;
     }
-    this.offscreenRender.width = w;
-    this.offscreenRender.height = h;
-    this.renderCurrentDisplay();
+    if (needOff || needDisp) {
+      this.renderCurrentDisplay();
+    }
   }
 
   private computeScaledDuration(): number {
@@ -549,7 +558,9 @@ export class GenerativeLabEngine {
 
     if (this.config.aspect !== prevAspect) {
       const res = getExportResolution(this.config.aspect);
-      this.resizeDisplayCanvas(res.width, res.height);
+      this.offscreenRender.width = res.width;
+      this.offscreenRender.height = res.height;
+      this.syncDisplayCanvasSize();
     }
 
     const nextFraming = [
@@ -571,6 +582,9 @@ export class GenerativeLabEngine {
       const ratio = this.currentTime / oldDur;
       this.duration = this.computeScaledDuration();
       this.currentTime = ratio * this.duration;
+      const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
+      const revealStart = Math.max(0.01, this.duration - holdScaled);
+      if (this.currentTime < revealStart) this.revealChimePlayed = false;
     }
 
     if (this.sourceCanvas && nextFraming !== prevFraming) {
@@ -599,6 +613,9 @@ export class GenerativeLabEngine {
     if (affectsDuration && this.sourceCanvas) {
       this.duration = this.computeScaledDuration();
       this.currentTime = Math.min(this.currentTime, this.duration);
+      const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
+      const revealStart = Math.max(0.01, this.duration - holdScaled);
+      if (this.currentTime < revealStart) this.revealChimePlayed = false;
     }
     const needsRebuild =
       this.sourceCanvas && keys.some((k) => this.def.rebuildKeys.includes(k));
@@ -688,6 +705,7 @@ export class GenerativeLabEngine {
   public nudgeImageOffsetFromDrag(dx: number, dy: number, rectW: number, rectH: number): void {
     if (!this.dragActive) {
       this.dragActive = true;
+      this.dragMoved = false;
       this.dragBaseX = this.config.imageOffsetX;
       this.dragBaseY = this.config.imageOffsetY;
       this.dragAccumX = 0;
@@ -698,6 +716,7 @@ export class GenerativeLabEngine {
     const ox = Math.max(-50, Math.min(50, Math.round(this.dragBaseX + (this.dragAccumX / rectW) * 140)));
     const oy = Math.max(-50, Math.min(50, Math.round(this.dragBaseY + (this.dragAccumY / rectH) * 140)));
     if (ox !== this.config.imageOffsetX || oy !== this.config.imageOffsetY) {
+      this.dragMoved = true;
       this.config.imageOffsetX = ox;
       this.config.imageOffsetY = oy;
       this.rebuildProcessedImage();
@@ -707,10 +726,12 @@ export class GenerativeLabEngine {
   }
 
   public endImageOffsetDrag(): void {
+    const moved = this.dragMoved;
     this.dragActive = false;
+    this.dragMoved = false;
     this.dragAccumX = 0;
     this.dragAccumY = 0;
-    if (this.sourceCanvas && this.activeViewTab === 'preview') {
+    if (moved && this.sourceCanvas && this.activeViewTab === 'preview') {
       void this.prepareRendererForCurrentState(false);
     }
   }
@@ -841,6 +862,7 @@ export class GenerativeLabEngine {
     timeSec: number,
     isPreview: boolean,
     suppressOverlay = false,
+    compareMode = false,
   ): void {
     const holdScaled = this.config.revealHoldSec / Math.max(0.25, this.config.animSpeed);
     const dur = Math.max(0.2, this.duration || this.computeScaledDuration());
@@ -852,6 +874,7 @@ export class GenerativeLabEngine {
       config: this.config,
       params: this.params,
       isPreview,
+      compareMode,
       resolvedTheme: this.resolvedTheme,
     });
     if (suppressOverlay || this.renderer.shouldSuppressOverlay?.(this.params)) return;
@@ -903,7 +926,7 @@ export class GenerativeLabEngine {
         const aspectRatio = w / Math.max(1, h);
         this.offscreenPreview.width = Math.min(720, w);
         this.offscreenPreview.height = Math.round(this.offscreenPreview.width / aspectRatio);
-        this.drawSceneWithOverlay(this.offscreenPreview, dur, true, true);
+        this.drawSceneWithOverlay(this.offscreenPreview, dur, true, true, true);
 
         const bg = this.resolvedTheme === 'light' ? '#ecebe6' : '#0c0d12';
         renderSideBySideCompare({
@@ -1078,9 +1101,9 @@ export class GenerativeLabEngine {
     return this.processed?.preparedCanvas ?? this.sourceCanvas;
   }
 
-  public exportExtra(id: string): boolean {
+  public exportExtra(id: string, lang?: 'es' | 'en'): boolean {
     if (!this.processed || this.exporting || this.isPreparing || !this.renderer.exportExtra) return false;
-    const result = this.renderer.exportExtra(id, this.params, this.config.sceneBgColor);
+    const result = this.renderer.exportExtra(id, this.params, this.config.sceneBgColor, lang);
     if (!result) {
       this.reportNotice('No se pudo exportar este formato.', true);
       return false;

@@ -13,37 +13,67 @@ use std::alloc::{alloc, dealloc, Layout};
 use std::mem::size_of;
 use std::slice;
 
-/// Validates non-null, alignment, and `isize::MAX` byte-size invariants before slicing.
+/// Checks that `addr..addr + byte_len` does not overflow `usize` and, on `wasm32`,
+/// lies within linear memory 0 (`core::arch::wasm32::memory_size(0) * 65536`).
+#[inline]
+fn fits_in_memory(addr: usize, byte_len: usize) -> bool {
+    let Some(end) = addr.checked_add(byte_len) else {
+        return false;
+    };
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mem_bytes = core::arch::wasm32::memory_size(0).saturating_mul(65_536);
+        if end > mem_bytes {
+            return false;
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = end;
+    }
+    true
+}
+
+/// Validates non-null, alignment, `isize::MAX` byte-size, and (on wasm32) linear-memory
+/// upper-bound invariants before slicing.
 ///
 /// # Safety
-/// Caller must ensure that if `Some` is returned, `ptr` points to `len` initialized,
-/// validly aliased elements of `T` for lifetime `'a`.
+/// Memory-bounds contract: this check rules out null/misaligned pointers, byte-length
+/// overflow, slices larger than `isize::MAX`, and out-of-bounds linear-memory ranges on
+/// `wasm32`. It cannot prove allocation provenance, initialization, or aliasing: the
+/// caller must guarantee that `ptr..ptr + len * size_of::<T>()` lies inside a live,
+/// initialized allocation returned by `wasm_alloc` with no conflicting mutable alias
+/// for lifetime `'a`.
 unsafe fn safe_slice_ref<'a, T>(ptr: *const T, len: usize) -> Option<&'a [T]> {
     if ptr.is_null() || !ptr.is_aligned() {
         return None;
     }
     let byte_len = len.checked_mul(size_of::<T>())?;
-    if byte_len > isize::MAX as usize {
+    if byte_len > isize::MAX as usize || !fits_in_memory(ptr as usize, byte_len) {
         return None;
     }
-    // SAFETY: pointer is non-null, aligned, byte size fits in isize, and caller guarantees validity.
+    // SAFETY: pointer is non-null, aligned, fits in isize and wasm32 linear memory, and caller guarantees validity.
     Some(unsafe { slice::from_raw_parts(ptr, len) })
 }
 
-/// Validates non-null, alignment, and `isize::MAX` byte-size invariants before mutable slicing.
+/// Validates non-null, alignment, `isize::MAX` byte-size, and (on wasm32) linear-memory
+/// upper-bound invariants before mutable slicing.
 ///
 /// # Safety
-/// Caller must ensure that if `Some` is returned, `ptr` points to `len` initialized,
-/// uniquely accessible elements of `T` for lifetime `'a`.
+/// Memory-bounds contract: this check rules out null/misaligned pointers, byte-length
+/// overflow, slices larger than `isize::MAX`, and out-of-bounds linear-memory ranges on
+/// `wasm32`. It cannot prove allocation provenance, initialization, or aliasing: the
+/// caller must guarantee that `ptr..ptr + len * size_of::<T>()` lies inside a live,
+/// initialized, uniquely borrowed allocation returned by `wasm_alloc` for lifetime `'a`.
 unsafe fn safe_slice_mut<'a, T>(ptr: *mut T, len: usize) -> Option<&'a mut [T]> {
     if ptr.is_null() || !ptr.is_aligned() {
         return None;
     }
     let byte_len = len.checked_mul(size_of::<T>())?;
-    if byte_len > isize::MAX as usize {
+    if byte_len > isize::MAX as usize || !fits_in_memory(ptr as usize, byte_len) {
         return None;
     }
-    // SAFETY: pointer is non-null, aligned, byte size fits in isize, and caller guarantees validity.
+    // SAFETY: pointer is non-null, aligned, fits in isize and wasm32 linear memory, and caller guarantees unique validity.
     Some(unsafe { slice::from_raw_parts_mut(ptr, len) })
 }
 

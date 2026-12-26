@@ -792,8 +792,10 @@ export class PixelCutStudioEngine {
       return false;
     }
     this.renderCurrentFrame();
+    const exportSourceSeq = this.sourceSeq;
     const fname = `pixelcut_${this.config.aspect.replace(':', 'x')}.png`;
     this.displayCanvas.toBlob((blob) => {
+      if (this.disposed || this.sourceSeq !== exportSourceSeq) return;
       if (!blob) {
         this.reportNotice('No se pudo generar la imagen PNG.', true);
         return;

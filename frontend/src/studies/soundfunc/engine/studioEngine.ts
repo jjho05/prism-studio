@@ -297,8 +297,11 @@ export class SoundFuncStudioEngine {
     }
   }
 
-  private scheduleFormulaAudioRebuild(): void {
+  private scheduleFormulaAudioRebuild(stopActiveStream = false): void {
     this.formulaAudioBuffer = null;
+    if (stopActiveStream && this.playing) {
+      this.audioCtrl.stopAll();
+    }
     if (this.formulaRebuildTimerId !== null) window.clearTimeout(this.formulaRebuildTimerId);
     this.formulaRebuildTimerId = window.setTimeout(() => {
       this.formulaRebuildTimerId = null;
@@ -322,6 +325,37 @@ export class SoundFuncStudioEngine {
 
     if (extractionChanged && (this.rawAudioBuffer || this.rawMidiBuffer)) {
       this.needsReanalyze = true;
+    }
+
+    const outputAffectingKeys: Array<keyof SoundFuncConfig> = [
+      'topTitle',
+      'showBpm',
+      'showFormulas',
+      'showWatermark',
+      'watermark',
+      'aspect',
+      'graphTheme',
+      'canvasBgColor',
+      'textColor',
+      'accentColor',
+      'cameraMode',
+      'cameraZoom',
+      'synthTimbre',
+      'audioMixMode',
+      'drumMode',
+      'soundEnabled',
+      'soundVol',
+      'originalVol',
+      'playbackSpeed',
+      'freeFormulaCode',
+      'freeFormulaDurationSec',
+    ];
+    if (
+      this.score &&
+      this.model &&
+      outputAffectingKeys.some((k) => patch[k] !== undefined && patch[k] !== prev[k])
+    ) {
+      this.hasExportedCurrent = false;
     }
 
     if (patch.drumMode !== undefined && patch.drumMode !== prev.drumMode && this.mode === 'score' && this.score) {
@@ -349,13 +383,13 @@ export class SoundFuncStudioEngine {
       }
     }
 
-    if (
-      this.mode === 'formula' &&
-      ((patch.synthTimbre !== undefined && patch.synthTimbre !== prev.synthTimbre) ||
-        (patch.soundVol !== undefined && patch.soundVol !== prev.soundVol) ||
-        (patch.playbackSpeed !== undefined && patch.playbackSpeed !== prev.playbackSpeed))
-    ) {
-      this.scheduleFormulaAudioRebuild();
+    const formulaTimbreOrSpeedChanged =
+      (patch.synthTimbre !== undefined && patch.synthTimbre !== prev.synthTimbre) ||
+      (patch.playbackSpeed !== undefined && patch.playbackSpeed !== prev.playbackSpeed);
+    const formulaVolChanged = patch.soundVol !== undefined && patch.soundVol !== prev.soundVol;
+
+    if (this.mode === 'formula' && (formulaTimbreOrSpeedChanged || formulaVolChanged)) {
+      this.scheduleFormulaAudioRebuild(formulaTimbreOrSpeedChanged);
     } else if (patch.playbackSpeed !== undefined && this.playing) {
       this.syncStreamAudioAtCurrentTime();
     }
@@ -459,6 +493,7 @@ export class SoundFuncStudioEngine {
   }
 
   loadFormulaPreset(id: string): void {
+    if (this.exporting) return;
     const preset = FORMULA_PRESETS.find((p) => p.id === id) || FORMULA_PRESETS[0];
     if (!preset) return;
     this.loadSeq++;
@@ -473,6 +508,7 @@ export class SoundFuncStudioEngine {
   }
 
   randomizeFormula(): void {
+    if (this.exporting) return;
     unlockSoundFuncLiveAudio();
     const code = generateRandomMathFormula();
     this.config = {
@@ -484,6 +520,7 @@ export class SoundFuncStudioEngine {
   }
 
   openScoreInFormulaEditor(): void {
+    if (this.exporting) return;
     if (!this.score) return;
     unlockSoundFuncLiveAudio();
     const code = scoreToEditableFormulaText(this.score);
@@ -1060,7 +1097,17 @@ export class SoundFuncStudioEngine {
   }
 
   setMelodyStep(stepIndex: number, midi: number | null): void {
-    if (this.mode !== 'score' || !this.score || stepIndex < 0 || stepIndex >= this.score.totalSteps) return;
+    if (
+      this.exporting ||
+      this.analyzing ||
+      this.ytLoading ||
+      this.mode !== 'score' ||
+      !this.score ||
+      stepIndex < 0 ||
+      stepIndex >= this.score.totalSteps
+    ) {
+      return;
+    }
     const nextMelody = [...this.score.melodyMidi];
     nextMelody[stepIndex] = midi;
     const valid = nextMelody.filter((n): n is number => n !== null);
@@ -1081,7 +1128,17 @@ export class SoundFuncStudioEngine {
   }
 
   shiftBassSpanMidi(spanIdx: number, deltaSemitones: number): void {
-    if (this.mode !== 'score' || !this.score || spanIdx < 0 || spanIdx >= this.score.bassSpans.length) return;
+    if (
+      this.exporting ||
+      this.analyzing ||
+      this.ytLoading ||
+      this.mode !== 'score' ||
+      !this.score ||
+      spanIdx < 0 ||
+      spanIdx >= this.score.bassSpans.length
+    ) {
+      return;
+    }
     const nextSpans = this.score.bassSpans.map((sp, i) =>
       i === spanIdx
         ? { ...sp, midi: Math.max(28, Math.min(58, sp.midi + deltaSemitones)) }
@@ -1105,7 +1162,7 @@ export class SoundFuncStudioEngine {
   }
 
   togglePlay(): void {
-    if (!this.model || this.exporting) return;
+    if (!this.model || this.exporting || this.analyzing || this.ytLoading) return;
     unlockSoundFuncLiveAudio();
     if (this.playing) {
       this.stopPlaybackLoop();
@@ -1121,7 +1178,7 @@ export class SoundFuncStudioEngine {
   }
 
   restart(): void {
-    if (!this.model || this.exporting) return;
+    if (!this.model || this.exporting || this.analyzing || this.ytLoading) return;
     unlockSoundFuncLiveAudio();
     this.currentTime = 0;
     this.audioCtrl.resetCursor();
@@ -1129,7 +1186,7 @@ export class SoundFuncStudioEngine {
   }
 
   finishRevealNow(): void {
-    if (!this.model || this.exporting) return;
+    if (!this.model || this.exporting || this.analyzing || this.ytLoading) return;
     this.stopPlaybackLoop();
     this.audioCtrl.stopAll();
     this.currentTime = this.model.getDurationSec();
@@ -1138,7 +1195,7 @@ export class SoundFuncStudioEngine {
   }
 
   seek(t: number): void {
-    if (!this.model || this.exporting) return;
+    if (!this.model || this.exporting || this.analyzing || this.ytLoading) return;
     const dur = this.model.getDurationSec();
     this.currentTime = Math.max(0, Math.min(dur, t));
     this.audioCtrl.resetCursor();
@@ -1301,18 +1358,23 @@ export class SoundFuncStudioEngine {
     const ctx = out.getContext('2d');
     if (!ctx) return false;
 
+    const modelAtStart = this.model;
+    const scoreAtStart = this.score;
     const snapTimeSec = this.currentTime;
     renderSoundFuncFrame({
       ctx,
       width: out.width,
       height: out.height,
-      model: this.model,
+      model: modelAtStart,
       config: this.config,
       currentTimeSec: snapTimeSec,
       resolvedAppTheme: this.resolvedTheme,
     });
 
     const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
+    if (this.disposed || this.model !== modelAtStart || this.score !== scoreAtStart) {
+      return false;
+    }
     if (!blob) {
       this.reportNotice('No se pudo generar la imagen PNG.', true);
       return false;

@@ -2,7 +2,7 @@
 
 pub fn detect_bpm_from_mono(mono: &[f32], fs: f32) -> f32 {
     let hop = 220usize;
-    if !fs.is_finite() || fs <= 0.0 || mono.len() < hop * 40 {
+    if !fs.is_finite() || fs <= 0.0 || fs > 1_000_000.0 || mono.len() < hop * 40 {
         return 110.0;
     }
     let frame_count = mono.len() / hop;
@@ -32,8 +32,12 @@ pub fn detect_bpm_from_mono(mono: &[f32], fs: f32) -> f32 {
 
     for bpm in 68..=168 {
         let bpm_f = bpm as f32;
-        let lag = ((60.0_f32 / bpm_f) * frames_per_sec).round() as usize;
-        if lag == 0 || lag + 8 >= env.len() {
+        let lag_f = (60.0_f32 / bpm_f) * frames_per_sec;
+        if !lag_f.is_finite() || lag_f <= 0.0 || lag_f >= env.len() as f32 {
+            continue;
+        }
+        let lag = lag_f.round() as usize;
+        if lag == 0 || lag.saturating_add(8) >= env.len() {
             continue;
         }
         let limit = env.len() - lag;
@@ -66,9 +70,14 @@ pub fn estimate_pitch_yin(
     threshold: f32,
 ) -> Option<[f32; 3]> {
     if win_size < 8
+        || !fs.is_finite()
         || fs <= 0.0
+        || fs > 1_000_000.0
+        || !min_hz.is_finite()
         || min_hz <= 0.0
+        || !max_hz.is_finite()
         || max_hz <= min_hz
+        || !threshold.is_finite()
         || start_idx.saturating_add(win_size.saturating_mul(2)) >= frame.len()
     {
         return None;
@@ -80,12 +89,17 @@ pub fn estimate_pitch_yin(
         energy += s * s;
     }
     let rms = (energy / (win_size as f32)).sqrt();
-    if rms < 0.008_f32 {
+    if !rms.is_finite() || rms < 0.008_f32 {
         return None;
     }
 
-    let min_tau = (fs / max_hz).floor().max(4.0) as usize;
-    let max_tau = ((fs / min_hz).ceil() as usize).min(win_size - 2);
+    let min_tau_f = (fs / max_hz).floor();
+    let max_tau_f = (fs / min_hz).ceil();
+    if !min_tau_f.is_finite() || !max_tau_f.is_finite() {
+        return None;
+    }
+    let min_tau = min_tau_f.clamp(4.0, (win_size - 2) as f32) as usize;
+    let max_tau = max_tau_f.clamp(0.0, (win_size - 2) as f32) as usize;
     if max_tau <= min_tau + 2 {
         return None;
     }
@@ -150,13 +164,16 @@ pub fn estimate_pitch_yin(
         let s1 = cmnd[chosen_tau];
         let s2 = cmnd[chosen_tau + 1];
         let denom = 2.0_f32 * (2.0_f32 * s1 - s2 - s0);
-        if denom.abs() > 1.0e-7_f32 {
-            refined_tau += (s2 - s0) / denom;
+        if denom.is_finite() && denom.abs() > 1.0e-7_f32 {
+            let shift = ((s2 - s0) / denom).clamp(-1.0_f32, 1.0_f32);
+            if shift.is_finite() {
+                refined_tau += shift;
+            }
         }
     }
 
     let hz = fs / refined_tau.max(1.0);
-    if hz < min_hz || hz > max_hz {
+    if !hz.is_finite() || hz < min_hz || hz > max_hz {
         return None;
     }
     Some([hz, (1.0 - cmnd[chosen_tau]).max(0.0), rms])

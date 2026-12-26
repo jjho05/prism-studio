@@ -329,7 +329,6 @@ export function strokeExtractionVectorsTo(
 function stampStageStepToTargets(
   stage: FourierStage,
   linesCtx: CanvasRenderingContext2D,
-  _revealCtx: CanvasRenderingContext2D,
   step: number,
   strokeWidth: number,
   bridgeStyle: BridgeStyle,
@@ -404,7 +403,6 @@ export function advanceCursorToTimeline(
   cursor: TimelineCursor,
   globalProg: number,
   linesCtx: CanvasRenderingContext2D,
-  revealCtx: CanvasRenderingContext2D,
   strokeW: number,
   bridgeStyle: BridgeStyle,
   canvasBg: string,
@@ -423,26 +421,18 @@ export function advanceCursorToTimeline(
     linesCtx.clearRect(0, 0, linesCtx.canvas.width, linesCtx.canvas.height);
     linesCtx.restore();
 
-    revealCtx.save();
-    revealCtx.setTransform(1, 0, 0, 1, 0, 0);
-    revealCtx.clearRect(0, 0, revealCtx.canvas.width, revealCtx.canvas.height);
-    revealCtx.restore();
-
     cursor.stageIndex = stageIndex;
     cursor.stepIndex = -1;
   }
   if (localStep > cursor.stepIndex) {
     linesCtx.save();
     linesCtx.setTransform(scale, 0, 0, scale, 0, 0);
-    revealCtx.save();
-    revealCtx.setTransform(scale, 0, 0, scale, 0, 0);
     try {
       for (let s = Math.max(1, cursor.stepIndex + 1); s <= localStep; s++) {
-        stampStageStepToTargets(stage, linesCtx, revealCtx, s, strokeW, bridgeStyle, canvasBg, logicalW, logicalH);
+        stampStageStepToTargets(stage, linesCtx, s, strokeW, bridgeStyle, canvasBg, logicalW, logicalH);
       }
     } finally {
       linesCtx.restore();
-      revealCtx.restore();
     }
     cursor.stepIndex = localStep;
   }

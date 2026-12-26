@@ -649,6 +649,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
           aspect,
           showProps,
           showPencil,
+          hasStrokes: targetCount > 0,
           pencilBarrelHex: effectivePal.barrelHex,
           pencilLeadHex: leadHex,
           tipNormX,
@@ -751,9 +752,6 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
   defaultSoundVol: 70,
   presets: SHARED_LAB_PRESETS,
   prepMaxSide: 460,
-  supportsCameraZoom: true,
-  cameraZoomMin: 0.65,
-  cameraZoomMax: 1.65,
   rebuildKeys: ['technique', 'detailLevel', 'hatchDensity', 'contrast'],
   defaultParams: {
     environment: 'sketchbook_spiral',

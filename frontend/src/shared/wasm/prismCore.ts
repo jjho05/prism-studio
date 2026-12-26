@@ -229,6 +229,10 @@ function safeGridCount(w: number, h: number): number | null {
   return n;
 }
 
+function isValidNailCoord(v: number, bound: number): boolean {
+  return Number.isInteger(v) && v >= 0 && v < bound;
+}
+
 export function wasmStringArtGreedy(opts: {
   residual: Float32Array;
   strideW: number;
@@ -245,22 +249,28 @@ export function wasmStringArtGreedy(opts: {
     opts.nails.length < 3 ||
     !isPosInt(opts.maxLines) ||
     !isPosInt(opts.strideW) ||
-    opts.residual.length < opts.strideW
+    opts.residual.length < opts.strideW ||
+    !Number.isFinite(opts.startNail) ||
+    !Number.isFinite(opts.subtractAmt) ||
+    opts.subtractAmt <= 0 ||
+    !Number.isInteger(opts.minDist) ||
+    opts.minDist < 0
   ) {
     return null;
   }
   const gridH = Math.floor(opts.residual.length / opts.strideW);
   if (gridH <= 0) return null;
   for (let i = 0; i < opts.nails.length; i++) {
-    const nx = opts.nails[i].x | 0;
-    const ny = opts.nails[i].y | 0;
-    if (nx < 0 || ny < 0 || nx >= opts.strideW || ny >= gridH) return null;
+    const nx = opts.nails[i].x;
+    const ny = opts.nails[i].y;
+    if (!isValidNailCoord(nx, opts.strideW) || !isValidNailCoord(ny, gridH)) return null;
   }
   const safeStart = ((Math.trunc(opts.startNail) % opts.nails.length) + opts.nails.length) % opts.nails.length;
 
-  const resBytes = opts.residual.length * 4;
-  const nailsBytes = opts.nails.length * 2 * 4;
-  const outBytes = opts.maxLines * 2 * 4;
+  const resBytes = safeMulBytes(opts.residual.length, 4);
+  const nailsBytes = safeMulBytes(opts.nails.length, 8);
+  const outBytes = safeMulBytes(opts.maxLines, 8);
+  if (resBytes === null || nailsBytes === null || outBytes === null) return null;
   const allocs: Array<[number, number, number]> = [];
   let trapped = false;
   try {
@@ -280,8 +290,8 @@ export function wasmStringArtGreedy(opts: {
     new Float32Array(wasm.memory.buffer, resPtr, opts.residual.length).set(opts.residual);
     const nailsView = new Int32Array(wasm.memory.buffer, nailsPtr, opts.nails.length * 2);
     for (let i = 0; i < opts.nails.length; i++) {
-      nailsView[i * 2] = opts.nails[i].x | 0;
-      nailsView[i * 2 + 1] = opts.nails[i].y | 0;
+      nailsView[i * 2] = opts.nails[i].x;
+      nailsView[i * 2 + 1] = opts.nails[i].y;
     }
 
     const emitted = wasm.stringart_solve_greedy(
@@ -331,7 +341,10 @@ export function wasmStringArtRgbGreedy(opts: {
     k === 0 ||
     k > 12 ||
     !isPosInt(opts.maxLines) ||
-    !isPosInt(opts.strideW)
+    !isPosInt(opts.strideW) ||
+    !Number.isFinite(opts.alphaStep) ||
+    !Number.isInteger(opts.minDist) ||
+    opts.minDist < 0
   ) {
     return null;
   }
@@ -339,16 +352,19 @@ export function wasmStringArtRgbGreedy(opts: {
   const gridH = Math.floor(pixelCount / opts.strideW);
   if (gridH <= 0 || gridH * opts.strideW !== pixelCount) return null;
   for (let i = 0; i < opts.nails.length; i++) {
-    const nx = opts.nails[i].x | 0;
-    const ny = opts.nails[i].y | 0;
-    if (nx < 0 || ny < 0 || nx >= opts.strideW || ny >= gridH) return null;
+    const nx = opts.nails[i].x;
+    const ny = opts.nails[i].y;
+    if (!isValidNailCoord(nx, opts.strideW) || !isValidNailCoord(ny, gridH)) return null;
   }
 
-  const tgtBytes = pixelCount * 3 * 4;
+  const tgtBytes = safeMulBytes(pixelCount, 12);
   const bgBytes = 3 * 4;
-  const nailsBytes = opts.nails.length * 2 * 4;
-  const palBytes = k * 3 * 4;
-  const outBytes = opts.maxLines * 3 * 4;
+  const nailsBytes = safeMulBytes(opts.nails.length, 8);
+  const palBytes = safeMulBytes(k, 12);
+  const outBytes = safeMulBytes(opts.maxLines, 12);
+  if (tgtBytes === null || nailsBytes === null || palBytes === null || outBytes === null) {
+    return null;
+  }
   const allocs: Array<[number, number, number]> = [];
   let trapped = false;
   try {
@@ -375,8 +391,8 @@ export function wasmStringArtRgbGreedy(opts: {
     bgView[2] = opts.bgRgb[2];
     const nailsView = new Int32Array(wasm.memory.buffer, nailsPtr, opts.nails.length * 2);
     for (let i = 0; i < opts.nails.length; i++) {
-      nailsView[i * 2] = opts.nails[i].x | 0;
-      nailsView[i * 2 + 1] = opts.nails[i].y | 0;
+      nailsView[i * 2] = opts.nails[i].x;
+      nailsView[i * 2 + 1] = opts.nails[i].y;
     }
     const palView = new Float32Array(wasm.memory.buffer, palPtr, k * 3);
     for (let i = 0; i < k; i++) {
@@ -421,14 +437,20 @@ export function wasmQuantizeRgbPalette(opts: {
   grainStrength: number;
 }): Uint8Array | null {
   const wasm = cachedExports;
-  if (!wasm || !isPosInt(opts.width) || !isPosInt(opts.height) || opts.palette.length === 0 || opts.palette.length > 256) {
+  if (
+    !wasm ||
+    opts.palette.length === 0 ||
+    opts.palette.length > 256 ||
+    !Number.isFinite(opts.grainStrength)
+  ) {
     return null;
   }
 
-  const n = opts.width * opts.height;
-  if (opts.rgb.length < n * 3) return null;
-  const rgbBytes = n * 3 * 4;
-  const palBytes = opts.palette.length * 3 * 4;
+  const n = safeGridCount(opts.width, opts.height);
+  if (n === null) return null;
+  const rgbBytes = safeMulBytes(n, 12);
+  const palBytes = safeMulBytes(opts.palette.length, 12);
+  if (rgbBytes === null || palBytes === null || opts.rgb.length < n * 3) return null;
   const outBytes = n;
   const allocs: Array<[number, number, number]> = [];
   let trapped = false;
@@ -481,14 +503,15 @@ export function wasmQuantizeScalarRamp(opts: {
   methodCode: 0 | 1 | 2 | 3;
 }): Uint8Array | null {
   const wasm = cachedExports;
-  if (!wasm || !isPosInt(opts.width) || !isPosInt(opts.height) || opts.levels.length === 0 || opts.levels.length > 256) {
+  if (!wasm || opts.levels.length === 0 || opts.levels.length > 256) {
     return null;
   }
 
-  const n = opts.width * opts.height;
-  if (opts.values.length < n) return null;
-  const valBytes = n * 4;
-  const lvBytes = opts.levels.length * 4;
+  const n = safeGridCount(opts.width, opts.height);
+  if (n === null || opts.values.length < n) return null;
+  const valBytes = safeMulBytes(n, 4);
+  const lvBytes = safeMulBytes(opts.levels.length, 4);
+  if (valBytes === null || lvBytes === null) return null;
   const outBytes = n;
   const allocs: Array<[number, number, number]> = [];
   let trapped = false;
@@ -566,7 +589,7 @@ export function wasmFftRadix2(re: Float64Array, im: Float64Array, inverse: boole
 export function wasmDetectBpm(mono: Float32Array, fs: number): number | null {
   const wasm = cachedExports;
   const bytes = safeMulBytes(mono.length, 4);
-  if (!wasm || bytes === null || !Number.isFinite(fs) || fs <= 0) return null;
+  if (!wasm || bytes === null || !Number.isFinite(fs) || fs <= 0 || fs > 1_000_000) return null;
 
   const allocs: Array<[number, number, number]> = [];
   let trapped = false;
@@ -598,9 +621,11 @@ export function wasmEstimatePitchYin(
     !wasm ||
     !isPosInt(frame.length) ||
     !Number.isFinite(startIdx) ||
+    startIdx < 0 ||
     !isPosInt(winSize) ||
     !Number.isFinite(fs) ||
     fs <= 0 ||
+    fs > 1_000_000 ||
     !Number.isFinite(minHz) ||
     !Number.isFinite(maxHz) ||
     !Number.isFinite(threshold)
@@ -608,7 +633,7 @@ export function wasmEstimatePitchYin(
     return null;
   }
 
-  const sliceStart = Math.max(0, Math.trunc(startIdx));
+  const sliceStart = Math.trunc(startIdx);
   const doubleWin = winSize * 2;
   const needed = doubleWin + 2;
   if (!Number.isSafeInteger(needed) || needed > MAX_WASM_BYTES) return null;
@@ -776,10 +801,10 @@ export function wasmPaintNearestNeighbor(
     if (!outPtr) return null;
     allocs.push([outPtr, fBytes, 4]);
 
-    new Float32Array(wasm.memory.buffer, nxPtr, n).set(nx);
-    new Float32Array(wasm.memory.buffer, nyPtr, n).set(ny);
-    new Float32Array(wasm.memory.buffer, x1Ptr, n).set(x1);
-    new Float32Array(wasm.memory.buffer, y1Ptr, n).set(y1);
+    new Float32Array(wasm.memory.buffer, nxPtr, n).set(nx.subarray(0, n));
+    new Float32Array(wasm.memory.buffer, nyPtr, n).set(ny.subarray(0, n));
+    new Float32Array(wasm.memory.buffer, x1Ptr, n).set(x1.subarray(0, n));
+    new Float32Array(wasm.memory.buffer, y1Ptr, n).set(y1.subarray(0, n));
 
     const emitted = wasm.paint_nn_order(nxPtr, nyPtr, x1Ptr, y1Ptr, n, startX, startY, outPtr);
     if (emitted === 0) return null;
@@ -925,9 +950,10 @@ export function wasmBoxBlurSeparable(
   radius: number,
 ): Float32Array | null {
   const wasm = cachedExports;
-  if (!wasm || !Number.isInteger(radius) || radius < 0) return null;
+  if (!wasm || !Number.isInteger(radius) || radius < 0 || radius > MAX_WASM_BYTES) return null;
   const n = safeGridCount(cols, rows);
   if (n === null || src.length < n) return null;
+  const clampedRadius = Math.min(radius, Math.max(cols, rows));
   const bytes = safeMulBytes(n, 4);
   if (bytes === null) return null;
   const allocs: Array<[number, number, number]> = [];
@@ -940,7 +966,7 @@ export function wasmBoxBlurSeparable(
     if (!oPtr) return null;
     allocs.push([oPtr, bytes, 4]);
     new Float32Array(wasm.memory.buffer, sPtr, n).set(src.subarray(0, n));
-    if (wasm.box_blur_sep(sPtr, cols, rows, radius, oPtr) !== 1) return null;
+    if (wasm.box_blur_sep(sPtr, cols, rows, clampedRadius, oPtr) !== 1) return null;
     return new Float32Array(wasm.memory.buffer, oPtr, n).slice();
   } catch (err) {
     trapped = handleWasmError(err);

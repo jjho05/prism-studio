@@ -106,7 +106,6 @@ export const MURAL_EN_MAP: Readonly<Record<string, string>> = {
   'Pinta cualquier imagen sobre miles de casas en una sierra volcánica estilo CDMX con vista previa 3D real. Arrastra una imagen, pégala con Cmd/Ctrl+V o prueba un ejemplo.':
     'Paint any image across thousands of houses on a CDMX-style volcanic hillside with a live 3D preview. Drop an image, paste with Cmd/Ctrl+V, or try a sample.',
   'Seleccionar imagen…': 'Choose image…',
-  'Centrar en pantalla': 'Fit to screen',
 
   // TransportBar
   'Reiniciar recorrido': 'Restart animation',
@@ -154,8 +153,6 @@ export const MURAL_EN_MAP: Readonly<Record<string, string>> = {
 
   // Shared GIF & video encoder messages
   'Error en el Worker de codificación GIF.': 'Error in the GIF encoder Worker.',
-  'Este navegador no soporta captureStream para exportar video.':
-    'This browser does not support captureStream for video export.',
 };
 
 export function trMural(text: string, locale: ResolvedLocale): string {

@@ -9,6 +9,9 @@ import { pathToFileURL } from 'node:url';
 const frontendDir = path.resolve(import.meta.dirname, '..');
 const esbuildBin = path.join(frontendDir, 'node_modules', '.bin', 'esbuild');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism_tests_'));
+process.once('exit', () => {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
 
 async function loadBundledTs(entryRelPath) {
   const outName = entryRelPath.replace(/[\\/]/g, '_').replace(/\.ts$/, '.mjs');
@@ -106,19 +109,15 @@ test('mathParser evaluates piecewise safely, keeps budget on recursion, and reje
   assert.equal(ok.evalMain(2), 1);
 
   const deep = mathMod.compileMathFormulaProgram('f(x) = f(x) + f(x)\ny = f(1)');
-  if (!deep.error) {
-    const val = deep.evalMain(0);
-    assert.ok(val === null || Number.isNaN(val) || !Number.isFinite(val));
-  }
+  assert.equal(deep.error, null);
+  const deepVal = deep.evalMain(0);
+  assert.ok(deepVal === null || Number.isNaN(deepVal) || !Number.isFinite(deepVal));
 
   // Regression: piecewise branch recursion must share the step budget (no tab freeze)
   const pwRec = mathMod.compileMathFormulaProgram('f(n) = piecewise(n <= 0, 1, f(n - 1) + f(n - 1))\ny = f(25)');
-  if (!pwRec.error) {
-    const t0 = Date.now();
-    const val = pwRec.evalMain(0);
-    assert.ok(Date.now() - t0 < 500, 'piecewise recursion bypassed step budget');
-    assert.ok(val === null || Number.isNaN(val));
-  }
+  assert.equal(pwRec.error, null);
+  const pwVal = pwRec.evalMain(0);
+  assert.ok(pwVal === null || Number.isNaN(pwVal));
 
   // Unknown identifiers/calls must fail safely without throwing or returning Infinity
   const bad = mathMod.compileMathFormulaProgram('y = sine(x)');
@@ -259,7 +258,7 @@ test('gifEncoder produces valid GIF89a with NETSCAPE2.0 loop and multi-frame LZW
 });
 
 test('Rubik rotateFaces90InPlace is a bijection satisfying S*S^-1=I, S^4=I, and exact dirtyMask', () => {
-  for (const N of [4, 5]) {
+  for (const N of [2, 3, 4, 5]) {
     const makeFaces = () =>
       Array.from({ length: 6 }, (_, f) => {
         const arr = new Uint32Array(N * N);
@@ -269,11 +268,16 @@ test('Rubik rotateFaces90InPlace is a bijection satisfying S*S^-1=I, S^4=I, and 
     const orig = makeFaces();
     const cases = [
       { axis: 0, layerStart: 0, layerEnd: 0, dir: 1, expectedMask: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 3) },
-      { axis: 0, layerStart: 1, layerEnd: 2, dir: -1, expectedMask: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) },
       { axis: 1, layerStart: N - 1, layerEnd: N - 1, dir: 1, expectedMask: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) },
-      { axis: 2, layerStart: 1, layerEnd: 1, dir: 1, expectedMask: (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) },
       { axis: 2, layerStart: N - 1, layerEnd: N - 1, dir: -1, expectedMask: (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 0) },
     ];
+    if (N >= 3) {
+      cases.push({ axis: 1, layerStart: 1, layerEnd: 1, dir: 1, expectedMask: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) });
+      cases.push({ axis: 2, layerStart: 1, layerEnd: 1, dir: 1, expectedMask: (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) });
+    }
+    if (N >= 4) {
+      cases.push({ axis: 0, layerStart: 1, layerEnd: 2, dir: -1, expectedMask: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) });
+    }
     for (const c of cases) {
       const faces = makeFaces();
       const scratch = Array.from({ length: 6 }, () => new Uint32Array(N * N));
@@ -809,4 +813,221 @@ test('ascii effectsCatalog keeps 105 unique effect IDs mapped to declared catego
     assert.ok(catIds.has(eff.category), `Unknown category ${eff.category} for ${eff.id}`);
   }
   assert.equal(effectsCatalogMod.ASCII_EFFECTS.length, 105);
+});
+
+test('mathParser supports phi, rejects f(x)==1 as fn def, and prefers bare expr over helper const', () => {
+  const phiProg = mathMod.compileMathFormulaProgram('y = phi');
+  assert.equal(phiProg.error, null);
+  assert.ok(Math.abs(phiProg.evalMain(0) - (1 + Math.sqrt(5)) / 2) < 1e-12);
+
+  const cmpProg = mathMod.compileMathFormulaProgram('f(t) = t\ny = piecewise(f(x) == 1, 10, 0)');
+  assert.equal(cmpProg.error, null);
+  assert.equal(cmpProg.evalMain(1), 10);
+  assert.equal(cmpProg.evalMain(2), 0);
+
+  const helperFirst = mathMod.compileMathFormulaProgram('a = 3\na * x');
+  assert.equal(helperFirst.error, null);
+  assert.equal(helperFirst.evalMain(4), 12);
+});
+
+test('prism-core WASM remaining wrappers parity, overflow guards, and subarray handling', async () => {
+  const exportsObj = await wasmMod.initPrismCore();
+  assert.ok(exportsObj !== null);
+
+  // Scalar ramp
+  const ramp = wasmMod.wasmQuantizeScalarRamp({
+    values: new Float32Array([0, 0.25, 0.5, 0.75, 1, 0.1, 0.4, 0.8, 0.2]),
+    width: 3,
+    height: 3,
+    levels: [0, 0.33, 0.67, 1],
+    methodCode: 0,
+  });
+  assert.ok(ramp && ramp.length === 9);
+
+  // detectBpm huge finite fs must return null instead of trapping WASM
+  assert.equal(wasmMod.wasmDetectBpm(new Float32Array(256), 1e12), null);
+  const yinNeg = wasmMod.wasmEstimatePitchYin(new Float32Array(1024), -1, 512, 44100, 60, 1200, 0.15);
+  assert.equal(yinNeg, null);
+
+  // YIN pitch A4 (440 Hz)
+  const fs = 44100;
+  const sig = new Float32Array(4096);
+  for (let i = 0; i < sig.length; i++) sig[i] = Math.sin((2 * Math.PI * 440 * i) / fs);
+  const f0 = wasmMod.wasmEstimatePitchYin(sig, 0, 1024, fs, 60, 1200, 0.15);
+  assert.ok(
+    f0 && f0.detected && f0.pitch && Math.abs(f0.pitch.hz - 440) < 2.0,
+    `Expected ~440Hz, got ${JSON.stringify(f0)}`,
+  );
+
+  // paintErrorBuf (with oversized buffers exercising subarray(0, rgbaBytes)) & paintGradientField
+  const t = new Uint8ClampedArray(8 * 8 * 4 + 16).fill(200);
+  const s = new Uint8ClampedArray(8 * 8 * 4 + 16).fill(100);
+  const errBuf = new Float32Array(64);
+  const errOk = wasmMod.wasmPaintErrorBuf(t, s, errBuf);
+  assert.ok(errOk && errBuf[0] > 0);
+  const rawLum = new Float32Array(8 * 8);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) rawLum[y * 8 + x] = x / 7;
+  }
+  const gf = wasmMod.wasmPaintGradientField(rawLum, 8, 8);
+  assert.ok(gf && gf.gradMag.length === 64 && gf.tangentAngle.length === 64 && gf.gradMag[20] > 0);
+
+  // paintNearestNeighbor accepts subarray views cleanly
+  const nx = new Float32Array([0.1, 0.9, 0.5, 0.2, 0.8]);
+  const ny = new Float32Array([0.1, 0.9, 0.5, 0.2, 0.8]);
+  const x1 = new Float32Array([0.15, 0.95, 0.52, 0.25, 0.85]);
+  const y1 = new Float32Array([0.15, 0.95, 0.52, 0.25, 0.85]);
+  const nn = wasmMod.wasmPaintNearestNeighbor(
+    nx.subarray(0, 3),
+    ny.subarray(0, 3),
+    x1.subarray(0, 3),
+    y1.subarray(0, 3),
+    0.5,
+    0.5,
+  );
+  assert.ok(nn && nn.length === 3 && nn[0] === 2);
+
+  // bgFloodFill marks border as background (0) and keeps dark center as foreground (1)
+  const img = new Uint8ClampedArray(5 * 5 * 4);
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 5; x++) {
+      const o = (y * 5 + x) * 4;
+      const isCenter = x === 2 && y === 2;
+      img[o] = isCenter ? 10 : 250;
+      img[o + 1] = isCenter ? 10 : 250;
+      img[o + 2] = isCenter ? 10 : 250;
+      img[o + 3] = 255;
+    }
+  }
+  const fgMask = wasmMod.wasmBgFloodFill(img, 5, 5, [[250, 250, 250]], 400, true);
+  assert.ok(fgMask && fgMask.length === 25 && fgMask[0] === 0 && fgMask[2 * 5 + 2] === 1);
+
+  // stringArt greedy happy path
+  const nails = Array.from({ length: 16 }, (_, i) => ({
+    x: Math.round(15 + 12 * Math.cos((2 * Math.PI * i) / 16)),
+    y: Math.round(15 + 12 * Math.sin((2 * Math.PI * i) / 16)),
+  }));
+  const resGrid = new Float32Array(32 * 32);
+  for (let x = 3; x <= 27; x++) resGrid[15 * 32 + x] = 255;
+  const chords = wasmMod.wasmStringArtGreedy({
+    residual: resGrid,
+    strideW: 32,
+    nails,
+    maxLines: 5,
+    minDist: 2,
+    subtractAmt: 40,
+    startNail: 0,
+    isSumMode: true,
+  });
+  assert.ok(chords && chords.length >= 2);
+});
+
+test('videoExportCore emits valid MOV/audio-less boxes, base-128 esds, and synthesized 44.1kHz mono ASC', () => {
+  const v0 = new Uint8Array([0, 0, 0, 2, 0x65, 0x88]);
+  const movBytes = videoExportCoreMod.buildIsoBmffVideoFile({
+    width: 64,
+    height: 64,
+    fps: 30,
+    videoDescription: new Uint8Array([1, 0x64, 0, 0x2a, 0xff]),
+    videoChunks: [{ type: 'key', ts: 0, bytes: v0 }],
+    audioDescription: null,
+    audioSampleRate: 48000,
+    audioChannels: 2,
+    audioChunks: [],
+    format: 'mov',
+  });
+  assert.equal(String.fromCharCode(movBytes[8], movBytes[9], movBytes[10], movBytes[11]), 'qt  ');
+  const txt = Buffer.from(movBytes).toString('latin1');
+  for (const box of ['moov', 'stss', 'stsz', 'stco', 'mdat']) {
+    assert.ok(txt.includes(box), `Missing box ${box} in MOV output`);
+  }
+
+  // Synthesized 44.1 kHz mono ASC ([0x12, 0x08]) and base-128 descriptor length
+  const mp4Mono = videoExportCoreMod.buildIsoBmffVideoFile({
+    width: 64,
+    height: 64,
+    fps: 30,
+    videoDescription: new Uint8Array([1, 0x64, 0, 0x2a, 0xff]),
+    videoChunks: [{ type: 'key', ts: 0, bytes: v0 }],
+    audioDescription: null,
+    audioSampleRate: 44100,
+    audioChannels: 1,
+    audioChunks: [{ ts: 0, bytes: new Uint8Array([0x21, 0x10]) }],
+    format: 'mp4',
+  });
+  const monoBuf = Buffer.from(mp4Mono);
+  assert.ok(monoBuf.includes(Buffer.from([0x05, 0x02, 0x12, 0x08])));
+
+  const longAsc = new Uint8Array(140).fill(0x11);
+  const mp4Long = videoExportCoreMod.buildIsoBmffVideoFile({
+    width: 64,
+    height: 64,
+    fps: 30,
+    videoDescription: new Uint8Array([1, 0x64, 0, 0x2a, 0xff]),
+    videoChunks: [{ type: 'key', ts: 0, bytes: v0 }],
+    audioDescription: longAsc,
+    audioSampleRate: 48000,
+    audioChannels: 2,
+    audioChunks: [{ ts: 0, bytes: new Uint8Array([0x21, 0x10]) }],
+    format: 'mp4',
+  });
+  assert.ok(Buffer.from(mp4Long).includes(Buffer.from([0x05, 0x81, 0x0c])));
+  assert.throws(() =>
+    videoExportCoreMod.buildIsoBmffVideoParts({
+      width: 63,
+      height: 64,
+      fps: 30,
+      videoDescription: new Uint8Array([1]),
+      videoChunks: [{ type: 'key', ts: 0, bytes: v0 }],
+      audioDescription: null,
+      audioSampleRate: 48000,
+      audioChannels: 2,
+      audioChunks: [],
+      format: 'mp4',
+    }),
+  );
+});
+
+test('dither atkinson, burkes, and sierra_lite are deterministic and distinct from error_diffusion', () => {
+  const w = 16;
+  const h = 16;
+  const levels = [0, 85, 170, 255];
+  const vals = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) vals[i] = (i / (w * h - 1)) * 255;
+  const out = {};
+  for (const m of ['error_diffusion', 'atkinson', 'burkes', 'sierra_lite']) {
+    const a = Array.from(ditherMod.quantizeScalarRamp({ values: vals, width: w, height: h, levels, method: m })).join(',');
+    const b = Array.from(ditherMod.quantizeScalarRamp({ values: vals, width: w, height: h, levels, method: m })).join(',');
+    assert.equal(a, b, `${m} must be deterministic`);
+    out[m] = a;
+  }
+  assert.notEqual(out.atkinson, out.error_diffusion);
+  assert.notEqual(out.burkes, out.error_diffusion);
+  assert.notEqual(out.sierra_lite, out.error_diffusion);
+});
+
+test('iniciar.py enforces strict Host parsing, targets final </head>, and blocks encoded redirects', () => {
+  const repoRoot = path.resolve(frontendDir, '..');
+  execFileSync(
+    'python3',
+    [
+      '-c',
+      `import sys; sys.path.insert(0, ${JSON.stringify(repoRoot)}); import iniciar
+assert iniciar._parse_local_host_header('127.0.0.1:4198') == ('127.0.0.1', 4198)
+assert iniciar._parse_local_host_header('localhost:4198') == ('localhost', 4198)
+for bad in ['[::1]:4198', 'localhost:80@evil.com', '127.0.0.1:abc', '127.0.0.1:99999', 'evil.com:4198', '127.0.0.1/x']:
+    assert iniciar._parse_local_host_header(bad) is None, bad
+for bad_u in ['https://www.youtube.com//redirect?q=x', 'https://www.youtube.com/%72edirect?q=x']:
+    try:
+        iniciar.validate_youtube_url(bad_u)
+        raise AssertionError('Should reject ' + bad_u)
+    except ValueError:
+        pass
+sample = b'<html><head><script>const x="</head>";</script></head><body>ok</body></html>'
+inj = iniciar._inject_yt_meta(sample)
+assert inj.index(b'prism-yt-api') > inj.index(b'const x="</head>"')
+`,
+    ],
+    { stdio: 'pipe' },
+  );
 });

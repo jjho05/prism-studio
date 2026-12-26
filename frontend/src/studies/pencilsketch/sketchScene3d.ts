@@ -744,13 +744,13 @@ export class SketchScene3DController {
       rSheet.castShadow = true;
       this.envGroup.add(rSheet);
 
-      // Crimson silk ribbon bookmark tucked cleanly inside the spine gutter (zero overlap on drawing!)
+      // Crimson silk ribbon bookmark centered inside the spine gutter (flush with page bottom, clear of curved pages)
       const ribbon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.085, 0.015, sh * 0.72),
+        new THREE.BoxGeometry(0.052, 0.012, sh * 0.90),
         new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.65 }),
       );
-      ribbon.position.set(-sw * 0.5 - 0.085, this.basePageY + 0.018, sh * 0.42);
-      ribbon.rotation.y = 0.03;
+      ribbon.position.set(-sw * 0.5 - 0.015, this.basePageY + 0.026, sh * 0.05);
+      ribbon.rotation.y = 0;
       ribbon.castShadow = true;
       this.envGroup.add(ribbon);
 
@@ -815,6 +815,7 @@ export class SketchScene3DController {
     aspect: number;
     showProps: boolean;
     showPencil: boolean;
+    hasStrokes: boolean;
     pencilBarrelHex: string;
     pencilLeadHex: string;
     tipNormX: number;
@@ -880,7 +881,7 @@ export class SketchScene3DController {
       this.scene.add(this.pencilGroup);
     }
 
-    const showLivePencil = opts.showPencil && !opts.isPreview && opts.rawP < 0.996;
+    const showLivePencil = opts.showPencil && !opts.isPreview && opts.rawP > 0 && opts.rawP < 0.996 && opts.hasStrokes;
     this.pencilGroup.visible = showLivePencil;
     const tipX = (opts.tipNormX - 0.5) * this.sheetW;
     const tipZ = (opts.tipNormY - 0.5) * this.sheetH;

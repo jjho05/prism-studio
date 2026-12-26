@@ -165,11 +165,12 @@ function createAsciiRenderer(): LabRendererHandle {
       hasSource = true;
       lastTickBucket = -1;
     },
-    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
+    renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview, compareMode }) => {
       if (!hasSource) {
         return { eyebrowText: 'MATRIX ASCII', headlineText: 'READY' };
       }
       const rp = readRenderParams(params);
+      if (compareMode) rp.directFrame = false;
       if (config.sceneBgColor && config.sceneBgColor !== 'auto') {
         rp.bgOverrideHex = config.sceneBgColor;
       }
@@ -212,7 +213,7 @@ function createAsciiRenderer(): LabRendererHandle {
     shouldSuppressOverlay: (params) => String(params.canvasMode || 'direct') !== 'reel',
     getDirectAspect: (params) =>
       hasSource && String(params.canvasMode || 'direct') !== 'reel' ? processor.getSourceAspect() : null,
-    exportExtra: (id, params, sceneBgColor) => {
+    exportExtra: (id, params, sceneBgColor, lang) => {
       if (!hasSource) return null;
       const rp = readRenderParams(params);
       if (sceneBgColor && sceneBgColor !== 'auto') {
@@ -236,7 +237,7 @@ function createAsciiRenderer(): LabRendererHandle {
       if (id === 'html') {
         return {
           filename: `matrixascii_${rp.effect}.html`,
-          content: buildAsciiHtmlDocument(grid, { ...base, colorMode: rp.colorMode }),
+          content: buildAsciiHtmlDocument(grid, { ...base, colorMode: rp.colorMode, lang }),
           mime: 'text/html;charset=utf-8',
         };
       }

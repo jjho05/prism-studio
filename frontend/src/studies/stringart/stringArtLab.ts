@@ -13,6 +13,7 @@ import { stringArtWorkerClient } from './stringArtWorker';
 function createStringArtRenderer(): LabRendererHandle {
   let plan: StringArtPlan | null = null;
   let lastPluckIdx = -1;
+  let prepareToken = 0;
 
   // Incremental offscreen cache so live 60fps animation runs in O(delta lines) instead of redrawing 3000 chords!
   const cacheCanvas = document.createElement('canvas');
@@ -111,7 +112,9 @@ function createStringArtRenderer(): LabRendererHandle {
         ? `Hilorama listo · ${plan?.chords.length ?? 0} cuerdas`
         : `Tejiendo ${Math.round(prog * 100)}%`,
     prepare: async (ctx, params) => {
-      plan = await solveStringArtAsync({
+      const token = ++prepareToken;
+      stringArtWorkerClient.cancelActive();
+      const nextPlan = await solveStringArtAsync({
         sourceCanvas: ctx.processed.preparedCanvas,
         nailCount: Number(params.nailCount ?? 280),
         lineCount: Number(params.lineCount ?? 4800),
@@ -121,6 +124,8 @@ function createStringArtRenderer(): LabRendererHandle {
         contrastBoost: Number(params.contrast ?? 1.28),
         threadOpacity: Number(params.threadOpacity ?? 0.24),
       });
+      if (token !== prepareToken) return;
+      plan = nextPlan;
       cachedPlanRef = null;
       cachedCount = -1;
       lastPluckIdx = -1;
@@ -264,6 +269,7 @@ function createStringArtRenderer(): LabRendererHandle {
         chordBaseHz: 293.66,
       }),
     dispose: () => {
+      prepareToken++;
       plan = null;
       cachedPlanRef = null;
       cacheCanvas.width = 0;

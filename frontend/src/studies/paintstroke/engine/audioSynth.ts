@@ -221,11 +221,19 @@ export function triggerLiveBrushSound(
 export function triggerLiveFinalChime(volumePct: number): void {
   try {
     const audio = ensureLiveAudio();
-    if (!audio || volumePct <= 0 || audio.ctx.state !== 'running') return;
-    audio.gain.gain.cancelScheduledValues(audio.ctx.currentTime);
-    audio.gain.gain.setValueAtTime(1, audio.ctx.currentTime);
-    const vol = Math.min(1, Math.max(0, volumePct / 100));
-    scheduleFinalChimeAt(audio.ctx, audio.master, audio.ctx.currentTime, vol);
+    if (!audio || volumePct <= 0) return;
+    const play = () => {
+      if (audio.ctx !== sharedCtx || audio.ctx.state !== 'running' || !sharedGain || !sharedSessionBus) return;
+      sharedGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+      sharedGain.gain.setValueAtTime(1, audio.ctx.currentTime);
+      const vol = Math.min(1, Math.max(0, volumePct / 100));
+      scheduleFinalChimeAt(audio.ctx, sharedSessionBus, audio.ctx.currentTime, vol);
+    };
+    if (audio.ctx.state === 'suspended') {
+      audio.ctx.resume().then(play).catch(() => {});
+    } else {
+      play();
+    }
   } catch {
     // ignore
   }

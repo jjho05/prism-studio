@@ -39,6 +39,8 @@ export interface StageZoomHudProps {
   onReset: () => void;
   onStepZoom: (factor: number) => void;
   stepFactor?: number;
+  minZoom?: number;
+  maxZoom?: number;
 }
 
 export const StageZoomHud: React.FC<StageZoomHudProps> = ({
@@ -47,14 +49,18 @@ export const StageZoomHud: React.FC<StageZoomHudProps> = ({
   onReset,
   onStepZoom,
   stepFactor = 1.15,
+  minZoom,
+  maxZoom,
 }) => {
   const { locale } = useI18n();
   const tx = (s: string) => lookupEn(COMMON_EN_MAP, s, locale);
   const pct = Math.round(zoom * 100);
   const isMoved = Math.abs(zoom - 1) > 0.01 || Math.hypot(pan.x, pan.y) > 2;
+  const atMinZoom = minZoom !== undefined && zoom <= minZoom + 1e-3;
+  const atMaxZoom = maxZoom !== undefined && zoom >= maxZoom - 1e-3;
 
   return (
-    <div className="workspace-zoom-hud" aria-label={tx('Controles de zoom del área de trabajo')}>
+    <div className="workspace-zoom-hud" role="group" aria-label={tx('Controles de zoom del área de trabajo')}>
       {isMoved && (
         <button
           type="button"
@@ -68,6 +74,7 @@ export const StageZoomHud: React.FC<StageZoomHudProps> = ({
       <button
         type="button"
         className="zoom-hud-btn"
+        disabled={atMinZoom}
         onClick={() => onStepZoom(1 / stepFactor)}
         title={tx('Alejar')}
         aria-label={tx('Alejar')}
@@ -86,6 +93,7 @@ export const StageZoomHud: React.FC<StageZoomHudProps> = ({
       <button
         type="button"
         className="zoom-hud-btn"
+        disabled={atMaxZoom}
         onClick={() => onStepZoom(stepFactor)}
         title={tx('Acercar')}
         aria-label={tx('Acercar')}

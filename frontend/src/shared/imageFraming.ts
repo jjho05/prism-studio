@@ -557,7 +557,10 @@ export function computeAutoCenterTransform(params: {
   const tmp = document.createElement('canvas');
   tmp.width = w;
   tmp.height = h;
-  const ctx = tmp.getContext('2d', { willReadFrequently: true })!;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    return { imageZoom: 1, imageOffsetX: 0, imageOffsetY: 0 };
+  }
   const padFrac = Math.max(0, Math.min(0.3, params.paddingPct / 100));
   const innerW = w * (1 - padFrac * 2);
   const innerH = h * (1 - padFrac * 2);
@@ -696,7 +699,21 @@ export function buildAdaptedSurfaceImage(params: {
   const origCanvas = document.createElement('canvas');
   origCanvas.width = w;
   origCanvas.height = h;
-  const origCtx = origCanvas.getContext('2d', { willReadFrequently: true })!;
+  const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+  if (!origCtx) {
+    return {
+      originalCanvas: origCanvas,
+      preparedCanvas: origCanvas,
+      fgMask: new Uint8Array(w * h),
+      width: w,
+      height: h,
+      worldWidth,
+      worldDepth,
+      sourceWidth: sw,
+      sourceHeight: sh,
+      thumbDataUrl: '',
+    };
+  }
   origCtx.clearRect(0, 0, w, h);
 
   const padFrac = Math.max(0, Math.min(0.3, params.imagePaddingPct / 100));
@@ -750,7 +767,21 @@ export function buildAdaptedSurfaceImage(params: {
   const prepCanvas = document.createElement('canvas');
   prepCanvas.width = w;
   prepCanvas.height = h;
-  const prepCtx = prepCanvas.getContext('2d', { willReadFrequently: true })!;
+  const prepCtx = prepCanvas.getContext('2d', { willReadFrequently: true });
+  if (!prepCtx) {
+    return {
+      originalCanvas: origCanvas,
+      preparedCanvas: origCanvas,
+      fgMask,
+      width: w,
+      height: h,
+      worldWidth,
+      worldDepth,
+      sourceWidth: sw,
+      sourceHeight: sh,
+      thumbDataUrl: '',
+    };
+  }
 
   if (params.blockBgStyle === 'blur') {
     prepCtx.fillStyle = params.bgFillColor;

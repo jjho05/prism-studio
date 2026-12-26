@@ -185,6 +185,7 @@ class StringArtWorkerClient {
   private worker: Worker | null = null;
   private workerUrl: string | null = null;
   private readyPromise: Promise<boolean> | null = null;
+  private resolveInit: ((ok: boolean) => void) | null = null;
   private disabled = false;
   private nextId = 1;
   private runToken = 0;
@@ -205,6 +206,7 @@ class StringArtWorkerClient {
     }
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = new Promise<boolean>((resolve) => {
+      this.resolveInit = resolve;
       try {
         const blob = new Blob([WORKER_SCRIPT], { type: 'text/javascript' });
         this.workerUrl = URL.createObjectURL(blob);
@@ -215,6 +217,7 @@ class StringArtWorkerClient {
         const finish = (ok: boolean) => {
           if (settled) return;
           settled = true;
+          this.resolveInit = null;
           if (!ok) this.disableAndClear();
           resolve(ok);
         };
@@ -258,6 +261,7 @@ class StringArtWorkerClient {
 
         worker.postMessage({ type: 'init', b64: PRISM_CORE_WASM_B64 });
       } catch {
+        this.resolveInit = null;
         this.disableAndClear();
         resolve(false);
       }
@@ -274,6 +278,11 @@ class StringArtWorkerClient {
 
   private teardown(cancelled: boolean): void {
     this.failAllPending(cancelled);
+    if (this.resolveInit) {
+      const resolve = this.resolveInit;
+      this.resolveInit = null;
+      resolve(false);
+    }
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -283,6 +292,11 @@ class StringArtWorkerClient {
       this.workerUrl = null;
     }
     this.readyPromise = null;
+  }
+
+  cancelActive(): void {
+    this.runToken++;
+    this.teardown(true);
   }
 
   private disableAndClear(): void {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { EyedropperIcon, MoveHandIcon, PlayIcon } from './brandIcons';
 import { COMMON_EN_MAP, lookupEn } from './i18nCommon';
 import { useI18n } from './i18nContext';
@@ -36,15 +36,30 @@ export const PreviewToolsPill: React.FC<PreviewToolsPillProps> = ({
 }) => {
   const { locale } = useI18n();
   const tx = (s: string) => lookupEn(COMMON_EN_MAP, s, locale);
+  const eyedropperBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moveBtnRef = useRef<HTMLButtonElement | null>(null);
+  const generateBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const restoreFocusAfterUnmount = () => {
+    const preferred =
+      previewTool === 'eyedropper' ? eyedropperBtnRef.current : moveBtnRef.current;
+    const fallback = generateBtnRef.current;
+    if (preferred && !preferred.disabled) {
+      preferred.focus();
+    } else if (fallback && !fallback.disabled) {
+      fallback.focus();
+    }
+  };
 
   return (
     <div
       className="mask-tools-pill macos-hud-pill"
-      role="toolbar"
-      aria-label={ariaLabel ?? (locale === 'en' ? 'Preview tools' : 'Herramientas de vista previa')}
+      role="group"
+      aria-label={ariaLabel ?? tx('Herramientas de vista previa')}
     >
-      <div className="macos-seg">
+      <div className="macos-seg" role="group" aria-label={ariaLabel ?? tx('Herramientas de vista previa')}>
         <button
+          ref={eyedropperBtnRef}
           type="button"
           disabled={disabled}
           aria-pressed={previewTool === 'eyedropper'}
@@ -56,6 +71,7 @@ export const PreviewToolsPill: React.FC<PreviewToolsPillProps> = ({
           <span>{tx('Borrar color')}</span>
         </button>
         <button
+          ref={moveBtnRef}
           type="button"
           disabled={disabled}
           aria-pressed={previewTool === 'move'}
@@ -69,16 +85,36 @@ export const PreviewToolsPill: React.FC<PreviewToolsPillProps> = ({
       </div>
       {customBgSeedCount > 0 && (
         <>
-          <button type="button" className="macos-btn macos-btn-xs" onClick={onUndoSeed}>
-            {locale === 'en' ? `Undo (${customBgSeedCount})` : `Deshacer (${customBgSeedCount})`}
+          <button
+            type="button"
+            className="macos-btn macos-btn-xs"
+            disabled={disabled}
+            onClick={() => {
+              if (customBgSeedCount === 1) {
+                restoreFocusAfterUnmount();
+              }
+              onUndoSeed();
+            }}
+          >
+            {`${tx('Deshacer')} (${customBgSeedCount})`}
           </button>
-          <button type="button" className="macos-btn macos-btn-xs" onClick={onClearSeeds}>
+          <button
+            type="button"
+            className="macos-btn macos-btn-xs"
+            disabled={disabled}
+            onClick={() => {
+              restoreFocusAfterUnmount();
+              onClearSeeds();
+            }}
+          >
             {tx('Limpiar')}
           </button>
         </>
       )}
       <button
+        ref={generateBtnRef}
         type="button"
+        disabled={disabled}
         className={`macos-btn macos-btn-xs ${ctaWarning ? 'is-warning' : 'is-accent'}`}
         onClick={onGenerate}
       >

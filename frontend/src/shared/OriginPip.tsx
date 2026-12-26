@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { COMMON_EN_MAP, lookupEn } from './i18nCommon';
 import { useI18n } from './i18nContext';
 
 export interface OriginPipProps {
   thumbUrl: string;
+  sourceKey?: string | number;
   alt?: string;
   frameTitle?: string;
   frameAriaLabel?: string;
@@ -16,6 +17,7 @@ export interface OriginPipProps {
 
 export const OriginPip: React.FC<OriginPipProps> = ({
   thumbUrl,
+  sourceKey,
   alt,
   frameTitle,
   frameAriaLabel,
@@ -29,6 +31,12 @@ export const OriginPip: React.FC<OriginPipProps> = ({
   const tx = (s: string) => lookupEn(COMMON_EN_MAP, s, locale);
   const [open, setOpen] = useState(true);
 
+  useEffect(() => {
+    if (sourceKey !== undefined) {
+      setOpen(true);
+    }
+  }, [sourceKey]);
+
   return (
     <div className={`workspace-origin-pip ${open ? '' : 'is-collapsed'}`}>
       <div className="origin-pip-head">
@@ -36,6 +44,7 @@ export const OriginPip: React.FC<OriginPipProps> = ({
         <button
           type="button"
           className="origin-pip-toggle"
+          aria-expanded={open}
           title={open ? (collapseTitle ?? tx('Minimizar miniatura')) : (expandTitle ?? tx('Mostrar imagen original'))}
           aria-label={
             open

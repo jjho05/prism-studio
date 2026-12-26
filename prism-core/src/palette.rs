@@ -1,12 +1,27 @@
 //! Deterministic farthest-point k-means++ palette extractor for RubikMosaic 3D.
 
+#[inline]
+fn sanitize_chan(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 255.0)
+    } else {
+        0.0
+    }
+}
+
 pub fn extract_adaptive_palette_kmeans(
     rgb: &[f32],
     pixel_count: usize,
     k: usize,
     out_rgb: &mut [f32],
 ) -> bool {
-    if k == 0 || pixel_count < k || rgb.len() < pixel_count * 3 || out_rgb.len() < k * 3 {
+    let Some(rgb_len) = pixel_count.checked_mul(3) else {
+        return false;
+    };
+    let Some(out_len) = k.checked_mul(3) else {
+        return false;
+    };
+    if k == 0 || pixel_count < k || rgb.len() < rgb_len || out_rgb.len() < out_len {
         return false;
     }
 
@@ -15,7 +30,11 @@ pub fn extract_adaptive_palette_kmeans(
     let mut i = 0usize;
     while i < pixel_count {
         let o = i * 3;
-        samples.push([rgb[o], rgb[o + 1], rgb[o + 2]]);
+        samples.push([
+            sanitize_chan(rgb[o]),
+            sanitize_chan(rgb[o + 1]),
+            sanitize_chan(rgb[o + 2]),
+        ]);
         i += stride;
     }
     if samples.len() < k {
@@ -101,9 +120,9 @@ pub fn extract_adaptive_palette_kmeans(
     }
 
     for (c, &[r, g, b]) in centroids.iter().enumerate() {
-        out_rgb[c * 3] = r.round().clamp(8.0, 248.0);
-        out_rgb[c * 3 + 1] = g.round().clamp(8.0, 248.0);
-        out_rgb[c * 3 + 2] = b.round().clamp(8.0, 248.0);
+        out_rgb[c * 3] = sanitize_chan(r).round().clamp(8.0, 248.0);
+        out_rgb[c * 3 + 1] = sanitize_chan(g).round().clamp(8.0, 248.0);
+        out_rgb[c * 3 + 2] = sanitize_chan(b).round().clamp(8.0, 248.0);
     }
     true
 }

@@ -65,7 +65,8 @@ export function usePlaybackSpaceShortcut(opts: {
       const target = (e.target instanceof HTMLElement ? e.target : document.activeElement) as HTMLElement | null;
       if (target) {
         if (isEditableElement(target)) return;
-        if (target.closest('[contenteditable="true"]')) return;
+        const ce = target.closest('[contenteditable]');
+        if (ce && (ce.getAttribute('contenteditable') || '').toLowerCase() !== 'false') return;
         if (isInteractiveKeyboardControl(target)) return;
       }
 

@@ -525,6 +525,8 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
   const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true })!;
   sCtx.drawImage(sourceCanvas, 0, 0, w, h);
   const imgData = sCtx.getImageData(0, 0, w, h).data;
+  sampleCanvas.width = 0;
+  sampleCanvas.height = 0;
 
   const rawLum = new Float32Array(n);
   const fgAlpha = new Float32Array(n);

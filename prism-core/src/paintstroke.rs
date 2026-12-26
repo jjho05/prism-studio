@@ -57,13 +57,16 @@ pub fn compute_gradient_field(
     out_mag: &mut [f32],
     out_tan: &mut [f32],
 ) -> bool {
-    let n = w.saturating_mul(h);
+    let Some(n) = w.checked_mul(h) else {
+        return false;
+    };
     if w < 3 || h < 3 || raw_lum.len() < n || out_mag.len() < n || out_tan.len() < n {
         return false;
     }
 
     let tmp = blur_3x3(&raw_lum[..n], w, h);
     let lum = blur_3x3(&tmp, w, h);
+    drop(tmp);
 
     let mut raw_mag = vec![0.0_f32; n];
     let mut tensor_diff = vec![0.0_f32; n];
@@ -85,11 +88,16 @@ pub fn compute_gradient_field(
             tensor_cross[idx] = -2.0 * gx * gy;
         }
     }
+    drop(lum);
 
     let smooth_diff = blur_3x3(&tensor_diff, w, h);
+    drop(tensor_diff);
     let smooth_cross = blur_3x3(&tensor_cross, w, h);
+    drop(tensor_cross);
     let grad_mag = blur_3x3(&raw_mag, w, h);
+    drop(raw_mag);
     out_mag[..n].copy_from_slice(&grad_mag);
+    drop(grad_mag);
 
     for y in 0..h {
         let yf = y as f32;
@@ -107,6 +115,15 @@ pub fn compute_gradient_field(
         }
     }
     true
+}
+
+#[inline]
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() {
+        v
+    } else {
+        fallback
+    }
 }
 
 pub fn order_nearest_neighbor(
@@ -132,18 +149,18 @@ pub fn order_nearest_neighbor(
     const GRID: usize = 24;
     let mut buckets: Vec<Vec<usize>> = (0..GRID * GRID).map(|_| Vec::new()).collect();
     for i in 0..n {
-        let bx = (nx[i] * (GRID as f32))
+        let bx = (finite_or(nx[i], 0.0) * (GRID as f32))
             .floor()
             .clamp(0.0, (GRID - 1) as f32) as usize;
-        let by = (ny[i] * (GRID as f32))
+        let by = (finite_or(ny[i], 0.0) * (GRID as f32))
             .floor()
             .clamp(0.0, (GRID - 1) as f32) as usize;
         buckets[by * GRID + bx].push(i);
     }
 
     let mut used = vec![0u8; n];
-    let mut cx = start_x;
-    let mut cy = start_y;
+    let mut cx = finite_or(start_x, 0.0);
+    let mut cy = finite_or(start_y, 0.0);
     let mut emitted = 0usize;
 
     for _ in 0..n {
@@ -174,11 +191,11 @@ pub fn order_nearest_neighbor(
                         if used[idx] != 0 {
                             continue;
                         }
-                        let dx = nx[idx] - cx;
-                        let dy = ny[idx] - cy;
+                        let dx = finite_or(nx[idx], 0.0) - cx;
+                        let dy = finite_or(ny[idx], 0.0) - cy;
                         let d = dx * dx + dy * dy;
-                        if d < best_dist {
-                            best_dist = d;
+                        if best_idx.is_none() || (d.is_finite() && d < best_dist) {
+                            best_dist = if d.is_finite() { d } else { f32::INFINITY };
                             best_idx = Some(idx);
                         }
                     }
@@ -192,8 +209,8 @@ pub fn order_nearest_neighbor(
         used[chosen] = 1;
         out_order[emitted] = chosen as i32;
         emitted += 1;
-        cx = x1[chosen];
-        cy = y1[chosen];
+        cx = finite_or(x1[chosen], cx);
+        cy = finite_or(y1[chosen], cy);
     }
 
     emitted

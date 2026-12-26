@@ -7,7 +7,8 @@
       name="description"
       content="Prism Studio: suite local de 12 motores generativos para convertir imágenes y audio en epiciclos de Fourier, bloques 3D, óleo, macromurales, hilorama, dados, cubos de Rubik N×N×N, dominó, ASCII, fluidos WebGL y bocetos PencilSketch 3D."
     />
-    <meta name="theme-color" content="#050507" />
+    <meta name="theme-color" content="#f3f3f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#050507" media="(prefers-color-scheme: dark)" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Prism Studio — 12 Motores Generativos Locales" />
     <meta
@@ -18,8 +19,8 @@
       (function () {
         try {
           var p = localStorage.getItem('prismStudioTheme') || localStorage.getItem('fourierStudioTheme') || 'auto';
-          var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-          document.documentElement.setAttribute('data-theme', p === 'light' || (p === 'auto' && light) ? 'light' : 'dark');
+          var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.setAttribute('data-theme', p === 'dark' || (p === 'auto' && dark) ? 'dark' : 'light');
         } catch (e) {}
       })();
     </script>

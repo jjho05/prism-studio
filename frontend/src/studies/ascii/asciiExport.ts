@@ -60,6 +60,8 @@ export function buildAsciiPlainText(
   return lines.join('\n');
 }
 
+const HTML_CLOSE_HEAD = ['</', 'head>'].join('');
+
 export function buildAsciiHtmlDocument(
   grid: AsciiTextGridSnapshot,
   opts: {
@@ -108,7 +110,7 @@ export function buildAsciiHtmlDocument(
   html,body{margin:0;height:100%;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;}
   pre{font:10px/1.05 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.06em;margin:16px;white-space:pre;}
 </style>
-</head>
+${HTML_CLOSE_HEAD}
 <body><pre>${rowsHtml.join('\n')}</pre></body>
 </html>`;
 }

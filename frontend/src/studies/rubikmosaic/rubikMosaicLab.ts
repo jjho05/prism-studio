@@ -501,9 +501,11 @@ function createRubikCubeRenderer(): LabRendererHandle {
     const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false;
-    // Enable mipmaps on WebGL2 so high-N cubes (128–256) never shimmer/moiré during rotation!
-    tex.generateMipmaps = true;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    // Enable mipmaps on WebGL2 or power-of-two dimensions so high-N cubes never shimmer/moiré!
+    const isPow2 = n > 0 && (n & (n - 1)) === 0;
+    const canMipmap = Boolean(renderer?.capabilities.isWebGL2) || isPow2;
+    tex.generateMipmaps = canMipmap;
+    tex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     tex.magFilter = THREE.NearestFilter;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -777,11 +779,10 @@ function createRubikCubeRenderer(): LabRendererHandle {
       cachedSolveStep = 0;
       lastClickMove = -1;
 
+      ensureScene(ctx.width, ctx.height);
       for (let f = 0; f < 6; f++) {
         faceTexs.push(makeFaceTexture(faces8[f], dim));
       }
-
-      ensureScene(ctx.width, ctx.height);
       rebuildCubeMeshes();
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {

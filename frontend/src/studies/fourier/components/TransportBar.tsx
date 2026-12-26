@@ -69,6 +69,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
       soundEnabled={soundEnabled}
       exporting={snapshot.isRecording}
       exportMessage={td(snapshot.recordText)}
+      exportProgress={parseInt(snapshot.recordText.match(/(\d+)\s*%/)?.[1] || '0', 10)}
       videoFormat={videoFormat}
       isFullscreen={isFullscreen}
       disabledPlayback={disabledPlayback}
@@ -96,7 +97,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           ? tx('Clic para cancelar la exportación actual')
           : td(`Exportar ${videoFormat.toUpperCase()}`)
       }
-      videoLabel={snapshot.isRecording ? td(snapshot.recordText) : tx('Exportar')}
       subscribeProgress={subscribeProgress}
       onTogglePlay={() => engine.togglePlayPause()}
       onRestart={() => engine.restartAnimation()}

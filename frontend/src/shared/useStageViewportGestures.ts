@@ -149,11 +149,14 @@ export function useStageViewportGestures(params: {
 
     const handleLostCapture = () => {
       if (dragRef.current.active) {
+        const shouldEndCustom = dragRef.current.mode === 'custom' && dragRef.current.moved;
         dragRef.current.active = false;
         dragRef.current.capturing = false;
         dragRef.current.pointerId = -1;
         setIsPanning(false);
-        onCustomDragEndRef.current?.();
+        if (shouldEndCustom) {
+          onCustomDragEndRef.current?.();
+        }
       }
     };
 
@@ -259,8 +262,8 @@ export function useStageViewportGestures(params: {
       }
     }
 
-    if (wasMode === 'custom') {
-      onCustomDragEnd?.();
+    if (wasMode === 'custom' && wasMoved) {
+      onCustomDragEndRef.current?.();
     }
 
     if (allowClick && !wasMoved && (e.button === 0 || e.pointerType !== 'mouse') && clickEnabled) {

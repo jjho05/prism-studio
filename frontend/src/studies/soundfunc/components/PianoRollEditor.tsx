@@ -19,12 +19,14 @@ interface PianoRollEditorProps {
   engine: SoundFuncStudioEngine;
   score: SoundScore;
   playing: boolean;
+  disabled?: boolean;
 }
 
 export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
   engine,
   score,
   playing,
+  disabled = false,
 }) => {
   const { locale } = useI18n();
   const tx = (s: string) => trSoundFunc(s, locale);
@@ -90,6 +92,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
           <button
             type="button"
             className="macos-btn macos-btn-xs is-accent"
+            disabled={disabled}
             onClick={() => engine.togglePlay()}
           >
             {playing ? <PauseIcon size={11} /> : <PlayIcon size={11} />}
@@ -98,6 +101,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
           <button
             type="button"
             className="macos-btn macos-btn-xs"
+            disabled={disabled}
             onClick={() => engine.setViewTab('simulation')}
           >
             {tx('Ver Gráfica')}
@@ -130,6 +134,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
               key={`h-${sIdx}`}
               type="button"
               data-sf-step-head={sIdx}
+              disabled={disabled}
               className={`sf-pr-step-head ${sIdx % (score.stepsPerBeat * 4) === 0 ? 'is-bar' : ''}`}
               title={isEn ? `Jump to step ${sIdx + 1}` : `Ir al paso ${sIdx + 1}`}
               onClick={() => {
@@ -158,6 +163,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
                       key={`c-${midi}-${sIdx}`}
                       type="button"
                       data-sf-step-cell={sIdx}
+                      disabled={disabled}
                       className={`sf-pr-cell ${isSharp ? 'is-sharp-row' : ''} ${isActive ? 'is-note-on' : ''} ${sIdx % score.stepsPerBeat === 0 ? 'is-beat' : ''}`}
                       aria-label={isEn ? `Step ${sIdx + 1}, note ${label}` : `Paso ${sIdx + 1}, nota ${label}`}
                       aria-pressed={isActive}
@@ -180,6 +186,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
               <button
                 type="button"
                 className="sf-bass-nudge"
+                disabled={disabled}
                 title={tx('Bajar 1 semitono')}
                 onClick={() => engine.shiftBassSpanMidi(i, -1)}
               >
@@ -191,6 +198,7 @@ export const PianoRollEditor: React.FC<PianoRollEditorProps> = ({
               <button
                 type="button"
                 className="sf-bass-nudge"
+                disabled={disabled}
                 title={tx('Subir 1 semitono')}
                 onClick={() => engine.shiftBassSpanMidi(i, 1)}
               >

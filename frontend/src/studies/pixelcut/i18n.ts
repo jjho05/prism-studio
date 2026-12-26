@@ -34,8 +34,6 @@ export const PIXELCUT_EN_MAP: Readonly<Record<string, string>> = {
     'Drag an image here, paste with Cmd/Ctrl+V, browse, or try a sample right away.',
   'Seleccionar imagen…': 'Select image…',
   'Imagen adaptada': 'Adapted image',
-  'Centrar en pantalla': 'Center on screen',
-  'Centrar': 'Center',
 
   // SidebarControls footer & CTA
   'Cambios pendientes': 'Pending changes',
@@ -99,12 +97,10 @@ export const PIXELCUT_EN_MAP: Readonly<Record<string, string>> = {
   'Cristal / Hielo': 'Crystal / Ice',
 
   // TransportBar
-  'Controles de reproducción y exportación': 'Playback & export controls',
   'Reiniciar desde 0 cortes': 'Restart from 0 cuts',
   'Ir al reveal final': 'Jump to final reveal',
   'Activar/silenciar audio ASMR': 'Mute/unmute ASMR audio',
   'Progreso de cortes': 'Cut progress',
-  'Exportar animación en GIF89a': 'Export GIF89a animation',
 
   // Workspace action labels & notices
   'Espera a que termine la exportación actual.': 'Wait until the current export finishes.',
@@ -134,8 +130,6 @@ export const PIXELCUT_EN_MAP: Readonly<Record<string, string>> = {
     'The pasted link is invalid or was blocked for security.',
   'El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.':
     'The link blocks CORS; download the photo or paste it with Cmd/Ctrl+V.',
-  'Formato no compatible. Suelta una imagen PNG, JPG, WebP o SVG.':
-    'Unsupported format. Drop a PNG, JPG, WebP, or SVG image.',
 };
 
 export function trPixelCut(text: string, locale: ResolvedLocale): string {

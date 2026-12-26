@@ -1650,6 +1650,16 @@ body,
   .suite-brand-btn::after {
     animation: none !important;
   }
+
+  .suite-navbar *,
+  .suite-navbar *::before,
+  .suite-navbar *::after,
+  .hub-landing *,
+  .hub-landing *::before,
+  .hub-landing *::after,
+  .drop-error-toast {
+    transition: none !important;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1934,15 +1944,29 @@ body,
   .hub-cards-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd) {
+  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) {
+    grid-column: auto;
+    display: flex;
+  }
+  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-topmeta {
+    grid-column: auto;
+  }
+  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-preview-wrap {
+    grid-row: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    height: auto;
+  }
+  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-body {
+    justify-content: flex-start;
+    padding: 18px 20px 16px;
+  }
+  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-footer {
+    padding: 0 20px 20px;
+  }
+  .hub-cards-grid .hub-intake-cell {
     grid-column: 1 / -1 !important;
     display: flex !important;
-  }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd) .hub-card-preview-wrap {
-    grid-row: auto !important;
-    border-right: none !important;
-    border-bottom: 1px solid var(--border-subtle) !important;
-    height: auto !important;
   }
   .hub-intake-cell-body {
     flex-direction: row !important;

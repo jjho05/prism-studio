@@ -256,6 +256,7 @@ export class MuralStudioEngine {
   }
 
   public attachDisplayCanvas(canvas: HTMLCanvasElement): void {
+    this.disposed = false;
     this.displayCanvas = canvas;
     window.addEventListener('pagehide', this.onPageHideBound);
     this.renderCurrentDisplay();
@@ -271,6 +272,7 @@ export class MuralStudioEngine {
   }
 
   public suspend(): void {
+    this.disposed = true;
     this.clearNoticeTimer();
     this.previewFinalCanvas = null;
     this.abortExportRequested = true;
@@ -364,6 +366,7 @@ export class MuralStudioEngine {
     if (this.exporting) return;
     const preset = BUILTIN_PRESETS.find((p) => p.id === id);
     if (!preset) return;
+    this.loadSeq++;
     // Built-in presets are transparent cutouts, so keep full silhouette uncropped
     this.config = { ...this.config, fitMode: 'contain' };
     const canvas = preset.createCanvas();
@@ -372,6 +375,7 @@ export class MuralStudioEngine {
 
   public importExternalCanvas(canvas: HTMLCanvasElement, name: string): void {
     if (this.exporting) return;
+    this.loadSeq++;
     this.applyNewSource(cloneSourceToCanvas(canvas), name, null);
   }
 
@@ -386,10 +390,10 @@ export class MuralStudioEngine {
         el.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
         el.src = url;
       });
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || this.exporting) return;
       this.applyNewSource(img, file.name, null);
     } catch (err) {
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || this.exporting) return;
       this.reportNotice((err as Error).message || 'Error al cargar imagen.', true);
     } finally {
       URL.revokeObjectURL(url);
@@ -417,11 +421,11 @@ export class MuralStudioEngine {
     try {
       const isData = /^data:image\//i.test(clean);
       const img = await tryLoad(clean, !isData);
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || this.exporting) return;
       const label = isData ? 'imagen_portapapeles.png' : clean.split('/').pop()?.split('?')[0] || 'imagen_url.png';
       this.applyNewSource(img, label, null);
     } catch {
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || this.exporting) return;
       this.reportNotice('URL bloqueada por CORS o inválida; descarga la foto o pégala con Cmd/Ctrl+V.', true);
     }
   }
@@ -577,7 +581,10 @@ export class MuralStudioEngine {
       this.processed.muralWorldW,
       this.processed.muralWorldH,
     );
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.renderCurrentDisplay();
     this.emit();
   }
@@ -591,7 +598,10 @@ export class MuralStudioEngine {
       this.processed.muralWorldW,
       this.processed.muralWorldH,
     );
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.renderCurrentDisplay();
     this.emit();
   }
@@ -605,7 +615,10 @@ export class MuralStudioEngine {
       this.processed.muralWorldW,
       this.processed.muralWorldH,
     );
-    if (this.hasGenerated) this.needsRegenerate = true;
+    if (this.hasGenerated) {
+      this.needsRegenerate = true;
+      this.hasExportedCurrent = false;
+    }
     this.renderCurrentDisplay();
     this.emit();
   }
@@ -763,8 +776,10 @@ export class MuralStudioEngine {
       this.compareOriginal = prevCompare;
       this.renderCurrentDisplay();
     }
+    const exportSourceSeq = this.sourceSeq;
     const fname = `macromural_${this.config.aspect.replace(':', 'x')}.png`;
     snapCanvas.toBlob((blob) => {
+      if (this.disposed || this.sourceSeq !== exportSourceSeq) return;
       if (!blob) {
         this.reportNotice('No se pudo generar la imagen PNG.', true);
         return;

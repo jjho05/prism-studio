@@ -496,11 +496,14 @@ export class AsciiEffectProcessor {
     }
 
     if (eff in CHARSETS) {
-      const custom = (p.customChars || '').trim();
+      const rawCustom = p.customChars || '';
       const preset = p.charSet && p.charSet !== 'auto'
         ? ASCII_CHARSET_PRESETS.find((cs) => cs.id === p.charSet)
         : null;
-      const glyphs = custom.length >= 2 ? custom : (preset && preset.chars.length >= 2 ? preset.chars : CHARSETS[eff]);
+      const glyphSource = rawCustom.trim().length >= 2
+        ? rawCustom
+        : (preset && preset.chars.length >= 2 ? preset.chars : CHARSETS[eff]);
+      const glyphs = Array.from(glyphSource);
       const fontSize = Math.max(7, Math.min(28, Math.min(cellW * 1.45, cellH * 1.08)));
       ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';

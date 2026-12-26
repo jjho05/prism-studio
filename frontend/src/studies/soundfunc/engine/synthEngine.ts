@@ -640,15 +640,20 @@ export class LiveScoreAudioController {
   previewSingleNote(midi: number, isBass: boolean, timbre: SynthTimbre, soundVol: number): void {
     const audio = ensureLiveCtx();
     if (!audio || soundVol <= 0) return;
+    const play = () => {
+      if (audio.ctx !== sharedCtx || audio.ctx.state !== 'running' || !sharedVoiceBus) return;
+      const vol = Math.max(0.15, Math.min(1, soundVol / 100));
+      const when = audio.ctx.currentTime + 0.01;
+      if (isBass) {
+        scheduleBassVoice(audio.ctx, sharedVoiceBus, midi, when, 0.48, timbre, vol);
+      } else {
+        scheduleMelodyVoice(audio.ctx, sharedVoiceBus, midi, when, 0.34, timbre, vol);
+      }
+    };
     if (audio.ctx.state === 'suspended') {
-      void audio.ctx.resume();
-    }
-    const vol = Math.max(0.15, Math.min(1, soundVol / 100));
-    const when = audio.ctx.currentTime + 0.01;
-    if (isBass) {
-      scheduleBassVoice(audio.ctx, audio.dest, midi, when, 0.48, timbre, vol);
+      audio.ctx.resume().then(play).catch(() => {});
     } else {
-      scheduleMelodyVoice(audio.ctx, audio.dest, midi, when, 0.34, timbre, vol);
+      play();
     }
   }
 

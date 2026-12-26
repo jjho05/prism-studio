@@ -18,6 +18,7 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
   const attemptSeqRef = useRef(0);
+  const wasNativeRef = useRef(false);
 
   const isFullscreen = isNativeFullscreen || isFallbackFullscreen;
 
@@ -25,8 +26,10 @@ export function useStageFullscreen(containerRef: RefObject<HTMLElement | null>) 
     const syncNative = () => {
       const activeEl = getActiveFullscreenEl();
       const matches = Boolean(containerRef.current && activeEl === containerRef.current);
+      const wasNative = wasNativeRef.current;
+      wasNativeRef.current = matches;
       setIsNativeFullscreen(matches);
-      if (!matches) {
+      if (matches || wasNative) {
         setIsFallbackFullscreen(false);
       }
     };

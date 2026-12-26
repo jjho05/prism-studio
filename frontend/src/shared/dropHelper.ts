@@ -39,7 +39,7 @@ export function unwrapClientImageUrl(rawUrl: string): string {
     if ((host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) && parsed.searchParams.has('uddg')) {
       return sanitizeCandidateUrl(parsed.searchParams.get('uddg') || '') ?? '';
     }
-    return trimmed;
+    return parsed.href;
   } catch {
     return '';
   }
@@ -77,7 +77,10 @@ export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const imgEl = doc.querySelector('img[src]') as HTMLImageElement | null;
     const src = imgEl?.getAttribute('src')?.trim();
-    if (src) return { url: unwrapClientImageUrl(src) };
+    if (src) {
+      const unwrapped = unwrapClientImageUrl(src);
+      if (unwrapped) return { url: unwrapped };
+    }
   }
 
   const uriList = dt.getData('text/uri-list');
@@ -86,12 +89,16 @@ export function extractDroppedImage(dt: DataTransfer | null): { file?: File; url
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l && !l.startsWith('#'));
-    if (line) return { url: unwrapClientImageUrl(line) };
+    if (line) {
+      const unwrapped = unwrapClientImageUrl(line);
+      if (unwrapped) return { url: unwrapped };
+    }
   }
 
   const plain = dt.getData('text/plain')?.trim();
   if (plain && (/^https?:\/\//i.test(plain) || /^data:image\//i.test(plain))) {
-    return { url: unwrapClientImageUrl(plain) };
+    const unwrapped = unwrapClientImageUrl(plain);
+    if (unwrapped) return { url: unwrapped };
   }
 
   return {};
@@ -102,6 +109,9 @@ export function cloneSourceToCanvas(source: HTMLCanvasElement | HTMLImageElement
     source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
   const rawH =
     source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  if (rawW <= 0 || rawH <= 0) {
+    throw new Error('La imagen no tiene dimensiones válidas.');
+  }
   const maxDim = Math.max(1, rawW, rawH);
   const scale = maxDim > MAX_SOURCE_DIM ? MAX_SOURCE_DIM / maxDim : 1;
   const c = document.createElement('canvas');

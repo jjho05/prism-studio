@@ -66,11 +66,55 @@ function mp4Concat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+const MAX_U32 = 0xffffffff;
+
+const AAC_SAMPLE_RATES = [
+  96000, 88200, 64000, 48000, 44100, 32000,
+  24000, 22050, 16000, 12000, 11025, 8000, 7350,
+];
+
+function encodeMpeg4DescLen(len: number): Uint8Array {
+  if (!Number.isInteger(len) || len < 0 || len > 0x0fffffff) {
+    throw new Error('Longitud de descriptor ESDS inválida.');
+  }
+  const bytes: number[] = [len & 0x7f];
+  let rem = len >>> 7;
+  while (rem > 0) {
+    bytes.push((rem & 0x7f) | 0x80);
+    rem >>>= 7;
+  }
+  bytes.reverse();
+  return new Uint8Array(bytes);
+}
+
+function buildAudioSpecificConfig(sampleRate: number, channels: number): Uint8Array {
+  const chanCfg = Math.min(15, Math.max(1, Math.round(channels)));
+  const freqIdx = AAC_SAMPLE_RATES.indexOf(Math.round(sampleRate));
+  if (freqIdx >= 0) {
+    return new Uint8Array([
+      (2 << 3) | (freqIdx >>> 1),
+      ((freqIdx & 1) << 7) | (chanCfg << 3),
+    ]);
+  }
+  const sr = Math.round(sampleRate) & 0xffffff;
+  return new Uint8Array([
+    0x17,
+    0x80 | ((sr >>> 17) & 0x7f),
+    (sr >>> 9) & 0xff,
+    (sr >>> 1) & 0xff,
+    ((sr & 1) << 7) | (chanCfg << 3),
+  ]);
+}
+
 function mp4Box(type: string, ...parts: Uint8Array[]): Uint8Array {
   let payloadLen = 0;
   for (let i = 0; i < parts.length; i++) payloadLen += parts[i].length;
-  const out = new Uint8Array(8 + payloadLen);
-  new DataView(out.buffer).setUint32(0, (8 + payloadLen) >>> 0, false);
+  const totalLen = 8 + payloadLen;
+  if (!Number.isSafeInteger(totalLen) || totalLen > MAX_U32) {
+    throw new Error('El contenedor MP4/MOV excede el límite de 4 GiB.');
+  }
+  const out = new Uint8Array(totalLen);
+  new DataView(out.buffer).setUint32(0, totalLen >>> 0, false);
   for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i) & 0xff;
   let off = 8;
   for (let i = 0; i < parts.length; i++) {
@@ -85,37 +129,44 @@ function mp4FullBox(type: string, ver: number, flags: number, ...parts: Uint8Arr
   return mp4Box(type, mp4U32(vf), ...parts);
 }
 
-function buildEsdsBox(audioSpecConfig: Uint8Array | null, avgBitrate = 128000, maxBitrate = 192000): Uint8Array {
-  const asc = audioSpecConfig && audioSpecConfig.length > 0 ? audioSpecConfig : new Uint8Array([0x11, 0x90]);
-  const dsi = new Uint8Array(2 + asc.length);
-  dsi[0] = 0x05;
-  dsi[1] = asc.length & 0x7f;
-  dsi.set(asc, 2);
+function buildEsdsBox(
+  audioSpecConfig: Uint8Array | null,
+  audioSampleRate: number,
+  audioChannels: number,
+  avgBitrate = 128000,
+  maxBitrate = 192000,
+): Uint8Array {
+  const asc =
+    audioSpecConfig && audioSpecConfig.length > 0
+      ? audioSpecConfig
+      : buildAudioSpecificConfig(audioSampleRate, audioChannels);
+  const dsi = mp4Concat(new Uint8Array([0x05]), encodeMpeg4DescLen(asc.length), asc);
 
-  const dcPayloadLen = 13 + dsi.length;
-  const dc = new Uint8Array(2 + dcPayloadLen);
-  const dcView = new DataView(dc.buffer);
-  dc[0] = 0x04;
-  dc[1] = dcPayloadLen & 0x7f;
-  dc[2] = 0x40;
-  dc[3] = 0x15;
-  dc[4] = 0x00;
-  dc[5] = 0x18;
-  dc[6] = 0x00;
-  dcView.setUint32(7, maxBitrate >>> 0, false);
-  dcView.setUint32(11, avgBitrate >>> 0, false);
-  dc.set(dsi, 15);
+  const dcFixed = new Uint8Array(13);
+  const dcView = new DataView(dcFixed.buffer);
+  dcFixed[0] = 0x40;
+  dcFixed[1] = 0x15;
+  dcFixed[2] = 0x00;
+  dcFixed[3] = 0x18;
+  dcFixed[4] = 0x00;
+  dcView.setUint32(5, maxBitrate >>> 0, false);
+  dcView.setUint32(9, avgBitrate >>> 0, false);
+  const dc = mp4Concat(
+    new Uint8Array([0x04]),
+    encodeMpeg4DescLen(dcFixed.length + dsi.length),
+    dcFixed,
+    dsi,
+  );
 
   const sl = new Uint8Array([0x06, 0x01, 0x02]);
-  const esPayloadLen = 3 + dc.length + sl.length;
-  const es = new Uint8Array(2 + esPayloadLen);
-  es[0] = 0x03;
-  es[1] = esPayloadLen & 0x7f;
-  es[2] = 0x00;
-  es[3] = 0x02;
-  es[4] = 0x00;
-  es.set(dc, 5);
-  es.set(sl, 5 + dc.length);
+  const esHeader = new Uint8Array([0x00, 0x02, 0x00]);
+  const es = mp4Concat(
+    new Uint8Array([0x03]),
+    encodeMpeg4DescLen(esHeader.length + dc.length + sl.length),
+    esHeader,
+    dc,
+    sl,
+  );
   return mp4FullBox('esds', 0, 0, es);
 }
 
@@ -151,7 +202,11 @@ function buildStco(relOffsets: Uint32Array, baseOffset: number): Uint8Array {
   const v = new DataView(arr.buffer);
   v.setUint32(0, relOffsets.length, false);
   for (let i = 0; i < relOffsets.length; i++) {
-    v.setUint32(4 + i * 4, (baseOffset + relOffsets[i]) >>> 0, false);
+    const absOff = baseOffset + relOffsets[i];
+    if (!Number.isSafeInteger(absOff) || absOff < 0 || absOff > MAX_U32) {
+      throw new Error('El offset de chunk excede el límite de 4 GiB de MP4/MOV clásico.');
+    }
+    v.setUint32(4 + i * 4, absOff >>> 0, false);
   }
   return mp4FullBox('stco', 0, 0, arr);
 }
@@ -186,6 +241,37 @@ export function buildIsoBmffVideoParts(params: {
     format,
   } = params;
 
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 65535 ||
+    height > 65535 ||
+    width % 2 !== 0 ||
+    height % 2 !== 0
+  ) {
+    throw new Error('Dimensiones inválidas para exportar video MP4/MOV (deben ser pares y positivas).');
+  }
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error('FPS inválido para exportar video MP4/MOV.');
+  }
+  if (videoChunks.length === 0) {
+    throw new Error('No hay cuadros de video codificados para empaquetar.');
+  }
+  const hasAudio = audioChunks.length > 0;
+  if (
+    hasAudio &&
+    (!Number.isFinite(audioSampleRate) ||
+      audioSampleRate <= 0 ||
+      audioSampleRate > 65535 ||
+      !Number.isInteger(audioChannels) ||
+      audioChannels <= 0 ||
+      audioChannels > 15)
+  ) {
+    throw new Error('Parámetros de audio inválidos para empaquetar MP4/MOV.');
+  }
+
   const isMov = format === 'mov';
   const ftyp = isMov
     ? mp4Box('ftyp', mp4Ascii('qt  '), mp4U32(0x20050300), mp4Ascii('qt  '))
@@ -199,6 +285,9 @@ export function buildIsoBmffVideoParts(params: {
 
   for (let i = 0; i < videoChunks.length; i++) {
     const ch = videoChunks[i];
+    if (ch.bytes.length > MAX_U32 || cursor + ch.bytes.length > MAX_U32) {
+      throw new Error('El video excede el límite de 4 GiB del contenedor MP4/MOV clásico.');
+    }
     videoRelOffsets[i] = cursor;
     videoSizes[i] = ch.bytes.length;
     if (ch.type === 'key') videoSyncIndices.push(i + 1);
@@ -206,12 +295,14 @@ export function buildIsoBmffVideoParts(params: {
     cursor += ch.bytes.length;
   }
 
-  const hasAudio = audioChunks.length > 0;
   const audioRelOffsets = hasAudio ? new Uint32Array(audioChunks.length) : null;
   const audioSizes = hasAudio ? new Uint32Array(audioChunks.length) : null;
   if (hasAudio && audioRelOffsets && audioSizes) {
     for (let i = 0; i < audioChunks.length; i++) {
       const ch = audioChunks[i];
+      if (ch.bytes.length > MAX_U32 || cursor + ch.bytes.length > MAX_U32) {
+        throw new Error('El video excede el límite de 4 GiB del contenedor MP4/MOV clásico.');
+      }
       audioRelOffsets[i] = cursor;
       audioSizes[i] = ch.bytes.length;
       mdatParts.push(ch.bytes);
@@ -370,7 +461,7 @@ export function buildIsoBmffVideoParts(params: {
       mp4U16(0),
       mp4U16(0),
       mp4U32((audioSampleRate << 16) >>> 0),
-      buildEsdsBox(audioDescription),
+      buildEsdsBox(audioDescription, audioSampleRate, audioChannels),
     );
     const aStsd = mp4FullBox('stsd', 0, 0, mp4U32(1), mp4a);
     const aStts = mp4FullBox('stts', 0, 0, mp4U32(1), mp4U32(audioChunks.length), mp4U32(1024));
@@ -389,8 +480,19 @@ export function buildIsoBmffVideoParts(params: {
 
   const moovMeasure = buildMoov(0);
   const exactDataOffset = ftyp.length + moovMeasure.length + 8;
+  const mdatSize = 8 + cursor;
+  if (
+    !Number.isSafeInteger(exactDataOffset) ||
+    exactDataOffset > MAX_U32 ||
+    !Number.isSafeInteger(mdatSize) ||
+    mdatSize > MAX_U32 ||
+    !Number.isSafeInteger(exactDataOffset + cursor) ||
+    exactDataOffset + cursor > MAX_U32
+  ) {
+    throw new Error('El video excede el límite de 4 GiB del contenedor MP4/MOV clásico.');
+  }
   const moovFinal = buildMoov(exactDataOffset);
-  const mdatHeader = mp4Concat(mp4U32(8 + cursor), mp4Ascii('mdat'));
+  const mdatHeader = mp4Concat(mp4U32(mdatSize), mp4Ascii('mdat'));
   return [ftyp, moovFinal, mdatHeader, ...mdatParts];
 }
 
@@ -504,11 +606,27 @@ export async function exportEncodedVideoPipeline(params: {
     bitrate = Math.round(Math.max(8_500_000, width * height * 5.2)),
   } = params;
 
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 65535 ||
+    height > 65535 ||
+    width % 2 !== 0 ||
+    height % 2 !== 0
+  ) {
+    throw new Error('Dimensiones inválidas para exportar video (deben ser pares y positivas).');
+  }
   const fps = params.fps ?? 30;
   if (!Number.isFinite(fps) || fps <= 0) {
     throw new Error('FPS inválido para exportar video.');
   }
-  const totalFrames = Math.max(1, baseTotalFrames);
+  if (!Number.isFinite(baseTotalFrames) || baseTotalFrames < 1) {
+    throw new Error('Número de cuadros inválido para exportar video.');
+  }
+  const totalFrames = Math.max(1, Math.round(baseTotalFrames));
+  const gop = Math.max(1, Math.round(fps * 2));
 
   const canTryWebCodecs =
     (format === 'mp4' || format === 'mov') &&
@@ -558,7 +676,7 @@ export async function exportEncodedVideoPipeline(params: {
             }
             if (shouldAbort()) throw new Error('Exportación cancelada.');
             if (vEncodeError) throw vEncodeError;
-            vEnc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
+            vEnc.encode(frame, { keyFrame: f % gop === 0 });
           } finally {
             frame.close();
           }
@@ -593,6 +711,9 @@ export async function exportEncodedVideoPipeline(params: {
             const audioBuf = await renderAudioBuffer();
             if (audioBuf && !shouldAbort()) {
               audioSampleRate = audioBuf.sampleRate;
+              if (!Number.isFinite(audioSampleRate) || audioSampleRate <= 0 || audioSampleRate > 65535) {
+                throw new Error('Frecuencia de muestreo de audio no soportada para MP4/MOV.');
+              }
               audioChannels = Math.min(2, Math.max(1, audioBuf.numberOfChannels));
               const acCfg: AudioEncoderConfig = {
                 codec: 'mp4a.40.2',
@@ -781,15 +902,51 @@ export async function exportEncodedVideoPipeline(params: {
     });
     recorder = activeRecorder;
     const chunks: BlobPart[] = [];
+    let recError: Error | null = null;
     activeRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunks.push(e.data);
     };
 
     const recDone = new Promise<Blob>((resolve, reject) => {
-      activeRecorder.onstop = () => resolve(new Blob(chunks, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
-      activeRecorder.onerror = () => reject(new Error(`Error grabando el stream ${labelFmt}.`));
+      activeRecorder.onstop = () => {
+        if (recError) {
+          reject(recError);
+          return;
+        }
+        resolve(new Blob(chunks, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
+      };
+      activeRecorder.onerror = (ev) => {
+        const detail = (ev as { error?: { message?: string } }).error?.message;
+        const err = new Error(detail ? `Error grabando el stream ${labelFmt}: ${detail}` : `Error grabando el stream ${labelFmt}.`);
+        recError = err;
+        reject(err);
+      };
     });
     donePromise = recDone;
+
+    const awaitRecDone = (timeoutMs: number): Promise<Blob> =>
+      new Promise<Blob>((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error(`Tiempo de espera agotado finalizando ${labelFmt}.`));
+        }, timeoutMs);
+        recDone.then(
+          (blob) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            resolve(blob);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            reject(err);
+          },
+        );
+      });
 
     // Draw frame 0 BEFORE starting recorder/audio so A/V start cleanly aligned
     renderFrame(0, 0);
@@ -799,9 +956,13 @@ export async function exportEncodedVideoPipeline(params: {
     const startMs = performance.now();
 
     for (let f = 1; f < totalFrames; f++) {
+      if (recError) throw recError;
+      if (activeRecorder.state === 'inactive') {
+        throw new Error(`La grabación ${labelFmt} se detuvo inesperadamente.`);
+      }
       if (shouldAbort()) {
-        if (activeRecorder.state !== 'inactive') activeRecorder.stop();
-        await recDone.catch(() => null);
+        activeRecorder.stop();
+        await awaitRecDone(5000).catch(() => null);
         throw new Error('Exportación cancelada.');
       }
       const t = f / fps;
@@ -814,8 +975,10 @@ export async function exportEncodedVideoPipeline(params: {
       await new Promise((r) => window.setTimeout(r, waitMs));
     }
 
+    await new Promise((r) => window.setTimeout(r, 16));
+    if (recError) throw recError;
     if (activeRecorder.state !== 'inactive') activeRecorder.stop();
-    const blob = await recDone;
+    const blob = await awaitRecDone(10000);
     onProgress(100, `¡Video ${labelFmt} listo!`);
     return {
       blob,

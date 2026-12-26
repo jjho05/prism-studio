@@ -170,7 +170,13 @@ pub fn solve_greedy_into(
     out_pairs: &mut [i32],
 ) -> usize {
     let n_count = nails_xy.len() / 2;
-    if n_count < 3 || stride_w == 0 || residual.is_empty() || max_lines == 0 {
+    if n_count < 3
+        || stride_w == 0
+        || residual.is_empty()
+        || max_lines == 0
+        || !subtract_amt.is_finite()
+        || subtract_amt <= 0.0
+    {
         return 0;
     }
     let max_out_pairs = out_pairs.len() / 2;
@@ -374,6 +380,9 @@ pub fn solve_rgb_greedy_into(
         }
     }
 
+    if !alpha_step.is_finite() {
+        return 0;
+    }
     let a_s = alpha_step.clamp(0.03, 0.45);
     let use_cache = pixel_count <= u16::MAX as usize && n_count <= 280;
     let (chord_meta, chord_pixels) = if use_cache {

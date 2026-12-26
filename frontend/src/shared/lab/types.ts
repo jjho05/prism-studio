@@ -117,6 +117,7 @@ export interface LabRendererHandle {
     config: LabBaseConfig;
     params: Record<string, unknown>;
     isPreview: boolean;
+    compareMode?: boolean;
     resolvedTheme: ResolvedTheme;
   }) => LabOverlayMeta;
   /** Optional live audio tick fired during real-time playback */
@@ -146,6 +147,7 @@ export interface LabRendererHandle {
     id: string,
     params: Record<string, unknown>,
     sceneBgColor?: string,
+    lang?: 'es' | 'en',
   ) => { filename: string; content: string; mime: string } | null;
   /** Dispose WebGL / GPU resources on suspend or unmount */
   dispose: () => void;
@@ -189,10 +191,6 @@ export interface LabDefinition {
   controls: ReadonlyArray<LabControlDef>;
   defaultParams: Record<string, unknown>;
   presets: ReadonlyArray<LabPresetItem>;
-  /** True if moving/adjusting camera zoom applies */
-  supportsCameraZoom?: boolean;
-  cameraZoomMin?: number;
-  cameraZoomMax?: number;
   /** Keys whose changes force a solver re-prepare before updating preview/simulation */
   rebuildKeys: ReadonlyArray<string>;
   /** Processing resolution for buildAdaptedSurfaceImage */

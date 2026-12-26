@@ -69,6 +69,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const frameAspect =
     aspect === '16:9' ? { w: 16, h: 9 } : aspect === '1:1' ? { w: 1, h: 1 } : { w: 9, h: 16 };
   const isLightWorkspace = resolvedTheme === 'light';
+  const isBusy = snapshot.exporting || snapshot.analyzing || snapshot.ytLoading;
   const showEditor = snapshot.activeViewTab === 'editor' && snapshot.hasTrack && snapshot.score !== null;
 
   const {
@@ -112,7 +113,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={snapshot.activeViewTab === tab.id}
-                  disabled={snapshot.exporting || !snapshot.hasTrack || editorLocked}
+                  disabled={isBusy || !snapshot.hasTrack || editorLocked}
                   title={editorLocked ? tx('Modo Fórmula Libre usa ecuaciones matemáticas directas') : undefined}
                   className={`macos-seg-btn ${snapshot.activeViewTab === tab.id ? 'is-active' : ''}`}
                   onClick={() => engine.setViewTab(tab.id)}
@@ -128,7 +129,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <button
                 key={opt.id}
                 type="button"
-                disabled={snapshot.exporting}
+                disabled={isBusy}
                 aria-pressed={aspect === opt.id}
                 title={tx(opt.title)}
                 className={`macos-seg-btn ${aspect === opt.id ? 'is-active' : ''}`}
@@ -178,6 +179,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             engine={engine}
             score={snapshot.score}
             playing={snapshot.playing}
+            disabled={isBusy}
           />
         )}
 

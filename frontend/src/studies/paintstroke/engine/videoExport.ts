@@ -31,11 +31,12 @@ export async function exportPaintStrokeVideo(params: {
 
   onProgress(2, 'Preparando caballete 3D en 1080p...');
   const exportScene = new PaintStrokeScene3D(width, height);
+  let exportPainter: IncrementalPaintRenderer | null = null;
   try {
     exportScene.setSize(width, height, config.aspect);
     exportScene.setRevealPhotoSource(sourceCanvas, config.paintStyle);
 
-    const exportPainter = new IncrementalPaintRenderer(
+    exportPainter = new IncrementalPaintRenderer(
       sourceCanvas.width,
       sourceCanvas.height,
       config.paintStyle,
@@ -61,7 +62,7 @@ export async function exportPaintStrokeVideo(params: {
       onProgress,
       renderFrame: (_frameIndex, t) => {
         const ev = evaluatePaintTimelineAt(plan, t, canvasWorldW, canvasWorldH);
-        const paintCanvas = exportPainter.renderAtState(
+        const paintCanvas = exportPainter!.renderAtState(
           plan.strokes,
           ev.completedCount,
           ev.activeStroke,
@@ -97,6 +98,7 @@ export async function exportPaintStrokeVideo(params: {
         renderBrushAudioTrackOffline(plan, config.soundPreset, config.soundVol, 48000),
     });
   } finally {
+    exportPainter?.clearSnapshots();
     exportScene.dispose();
   }
 }

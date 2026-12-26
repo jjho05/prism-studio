@@ -62,21 +62,25 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const onDocDown = (e: MouseEvent) => {
+    const onDocDown = (e: PointerEvent) => {
       if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     };
     const onDocKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
     };
-    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('pointerdown', onDocDown);
     document.addEventListener('keydown', onDocKey);
     return () => {
-      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('pointerdown', onDocDown);
       document.removeEventListener('keydown', onDocKey);
     };
   }, [menuOpen]);
@@ -96,6 +100,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             {hasImage ? imageDims || t('source.loaded') : t('source.empty')}
           </span>
           <button
+            ref={menuTriggerRef}
             type="button"
             className={`macos-icon-btn ${menuOpen ? 'is-active' : ''}`}
             aria-label={t('source.moreAria')}
@@ -205,6 +210,7 @@ export const StudioSourceSection: React.FC<StudioSourceSectionProps> = ({
             <button
               type="button"
               className={`macos-btn ${showUrlBar ? 'is-accent' : ''}`}
+              aria-expanded={showUrlBar}
               disabled={isBusy}
               onClick={() => setShowUrlBar((v) => !v)}
               title={t('source.urlTitle')}

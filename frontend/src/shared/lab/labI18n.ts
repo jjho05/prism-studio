@@ -50,6 +50,7 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Comparar': 'Compare',
   'Mostrar galería de estilos': 'Show style gallery',
   'Herramientas de vista previa': 'Preview tools',
+  'Arrastra la imagen para acomodarla dentro del encuadre': 'Drag the image to position it inside the frame',
   'Animar': 'Animate',
   'Seleccionar imagen…': 'Choose image…',
   'Estilos': 'Styles',
@@ -377,6 +378,13 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Matrix Phosphor (5)': 'Matrix Phosphor (5)',
 
   // MatrixASCII recipes
+  'Matrix Terminal': 'Matrix Terminal',
+  'Noir Braille': 'Noir Braille',
+  'Vaporwave': 'Vaporwave',
+  'Game Boy 4-bit': 'Game Boy 4-bit',
+  'Blueprint CAD': 'Blueprint CAD',
+  'Risograph Pop': 'Risograph Pop',
+  'Katakana Pulse': 'Katakana Pulse',
   'Block CRT · Lluvia': 'Block CRT · Rain',
   'Unicode 2×4 · Mono': 'Unicode 2×4 · Mono',
   'Synthwave · RGB Split': 'Synthwave · RGB Split',
@@ -614,9 +622,9 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
   m = text.match(/^Estilo aleatorio: (.+)$/);
   if (m) return `Random style: ${trLabText(m[1], 'en')}`;
   m = text.match(/^Receta "(.+)" aplicada\.$/);
-  if (m) return `Recipe "${trLabText(m[1], 'en')}" applied.`;
+  if (m) return `Recipe "${trLabDynamic(m[1], 'en')}" applied.`;
   m = text.match(/^"(.+)" guardada en Recetas\.$/);
-  if (m) return `"${m[1]}" saved to Recipes.`;
+  if (m) return `"${trLabDynamic(m[1], 'en')}" saved to Recipes.`;
   m = text.match(/^Receta #(\d+)$/);
   if (m) return `Recipe #${m[1]}`;
   m = text.match(/^(.+) · guardada$/);

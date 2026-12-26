@@ -12,7 +12,6 @@ import {
 } from '../SharedTransportBar';
 import {
   computeWorkspaceGridStyle,
-  getStageInternalResolution,
   STAGE_ASPECT_OPTIONS,
   StageZoomHud,
 } from '../StageZoomHud';
@@ -324,11 +323,6 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     };
   }, [engine]);
 
-  useEffect(() => {
-    const { w, h } = getStageInternalResolution(config.aspect);
-    engine.resizeDisplayCanvas(w, h);
-  }, [config.aspect, engine]);
-
   const {
     pendingAction,
     confirmBusy,
@@ -398,7 +392,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
         }),
       onError: (msg) => engine.reportNotice(msg, true),
     });
-  }, [engine, requestAction, snapshot.exporting]);
+  }, [engine, requestAction, snapshot.exporting, tx]);
 
   const handleResetParams = useCallback(() => {
     if (snapshot.exporting || snapshot.isPreparing) return;
@@ -707,7 +701,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
           onExportGif={() => void engine.startOrAbortGifExport()}
           onExportVideo={() => void engine.startOrAbortVideoExport(videoFormat)}
           extraExports={def.extraExports?.map((ex) => ({ ...ex, label: tx(ex.label) }))}
-          onExtraExport={(id) => engine.exportExtra(id)}
+          onExtraExport={(id) => engine.exportExtra(id, locale)}
           footerDot={!snapshot.hasImage ? 'idle' : hasChanges ? 'dirty' : 'ready'}
           footerMeta={
             !snapshot.hasImage
@@ -1214,6 +1208,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   disabled={snapshot.isPreparing}
                   ctaLabel={hasChanges ? tx('Actualizar') : tx('Animar')}
                   ctaWarning={hasChanges}
+                  eyedropperTitle={tx('Clic en el fondo para borrar colores')}
+                  moveTitle={tx('Arrastra la imagen para acomodarla dentro del encuadre')}
                   ariaLabel={tx('Herramientas de vista previa')}
                   onSelectTool={(tool) => engine.setPreviewTool(tool)}
                   onUndoSeed={() => engine.undoBgSeed()}

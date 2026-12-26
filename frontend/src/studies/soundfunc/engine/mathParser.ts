@@ -46,6 +46,7 @@ const KNOWN_CONSTANTS: Record<string, number> = {
   pi: Math.PI,
   tau: Math.PI * 2,
   e: Math.E,
+  phi: (1 + Math.sqrt(5)) / 2,
 };
 
 const BUILTIN_FUNCTIONS = new Set([
@@ -532,7 +533,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
 
   for (let idx = 0; idx < rawLines.length; idx++) {
     const line = rawLines[idx];
-    const fnMatch = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*=(.*)$/);
+    const fnMatch = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*=(?!=)(.*)$/);
     if (fnMatch) {
       userFuncs.add(fnMatch[1]);
       rawDefs.push({
@@ -575,7 +576,7 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
   const fnMap = new Map<string, ParsedStatement>();
   const varDefs: ParsedStatement[] = [];
 
-  const declaredVars = new Set<string>(['x', 't', 'pi', 'e', 'tau', 'phi', 'PI', 'E', 'TAU']);
+  const declaredVars = new Set<string>(['x', 'pi', 'e', 'tau', 'phi', 'PI', 'E', 'TAU']);
   for (const def of rawDefs) {
     if (!def.paramName) declaredVars.add(def.targetName);
   }
@@ -719,9 +720,13 @@ export function compileMathFormulaProgram(rawSource: string): CompiledMathProgra
   };
 
   // Determine evaluation order: helper definitions (non-y / non-y2) first, regardless of top-to-bottom order
-  const helperStmts = varDefs.filter((s) => s.targetName !== 'y' && s.targetName !== 'y2');
-  const yStmt = varDefs.find((s) => s.targetName === 'y') || varDefs[0] || null;
+  const yStmt =
+    varDefs.find((s) => s.targetName === 'y') ||
+    varDefs.find((s) => /^f\d+$/.test(s.targetName)) ||
+    varDefs.find((s) => s.targetName !== 'y2') ||
+    null;
   const y2Stmt = varDefs.find((s) => s.targetName === 'y2') || null;
+  const helperStmts = varDefs.filter((s) => s !== yStmt && s !== y2Stmt);
 
   const evalAllAtX = (
     x: number,

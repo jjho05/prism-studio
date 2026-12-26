@@ -11,9 +11,9 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-12-f97316?style=flat-square" alt="12 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~814%20kB-06b6d4?style=flat-square" alt="Build ~814 kB gzip" />
-  <img src="https://img.shields.io/badge/Rust%20WASM-40.1%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 40.1 kB gzip" />
-  <img src="https://img.shields.io/badge/Tests-25%20JS%20%2B%2013%20Rust-16a34a?style=flat-square" alt="25 JS + 13 Rust tests" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~820%20kB-06b6d4?style=flat-square" alt="Build ~820 kB gzip" />
+  <img src="https://img.shields.io/badge/Rust%20WASM-41.2%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 41.2 kB gzip" />
+  <img src="https://img.shields.io/badge/Tests-30%20JS%20%2B%2013%20Rust-16a34a?style=flat-square" alt="30 JS + 13 Rust tests" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -62,10 +62,10 @@
 | **03** | [Matemáticas compartidas de la suite](#matemáticas-compartidas-de-la-suite) | Mapa de disciplinas + 6 bloques base ([Luminancia](#1-luminancia-perceptual-y-transferencia-de-color) · [Redmean](#2-distancia-cromática-perceptual-redmean) · [Flood-fill](#3-recorte-automático-de-fondo-por-flood-fill-imageframingts) · [Dither](#4-los-11-algoritmos-de-cuantización-y-tramado-ditherts) · [Interpolación](#5-curvas-de-interpolación-y-ángulos-mínimos) · [Estabilidad](#6-estabilidad-numérica-y-guardas-matemáticas)) |
 | **04** | [Documentación por laboratorio](#documentación-por-laboratorio) | Arquitectura, capturas reales, diagramas, fórmulas y parámetros de los `12` motores |
 | **05** | [Complejidad computacional comparada](#complejidad-computacional-comparada) | Costo asintótico de preparación, render por cuadro y memoria dominante |
-| **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | 17 exports C-ABI embebidos, benchmarks ARM64, seguridad FFI y *fallback* automático a TS |
-| **07** | [Presupuesto del bundle, arquitectura 60 FPS y optimizaciones](#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones) | Desglose exacto de `index.html`, evolución `-9.1%`, flujo `subscribeProgress` sin re-renders y mejoras GPU/RAM |
-| **08** | [Internacionalización y componentes compartidos](#internacionalización-y-componentes-compartidos) | `Auto | ES | EN`, `COMMON_EN_MAP` (`162` claves) y primitivas/hooks reutilizados en los `12` labs |
-| **09** | [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) | Catálogo completo de `25` pruebas JS + `13` Rust y pipeline de GitHub Actions sin warnings |
+| **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | 17 funciones C-ABI (+ `memory`) embebidas, benchmarks ARM64, seguridad FFI y *fallback* automático a TS |
+| **07** | [Presupuesto del bundle, arquitectura 60 FPS y optimizaciones](#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones) | Desglose exacto de `index.html`, evolución `-9.1%` / estado post-auditoría v3, flujo `subscribeProgress` sin re-renders y mejoras GPU/RAM |
+| **08** | [Internacionalización y componentes compartidos](#internacionalización-y-componentes-compartidos) | `Auto | ES | EN`, `COMMON_EN_MAP` (`162`+ claves) y primitivas/hooks reutilizados en los `12` labs |
+| **09** | [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) | Catálogo completo de `30` pruebas JS + `13` Rust y pipeline de GitHub Actions con SHAs fijados |
 | **10** | [Cómo ejecutar](#cómo-ejecutar) | [Archivo portable](#opción-1--archivo-portable-indexhtml) · [Lanzador `iniciar.py`](#opción-2--lanzador-local-endurecido-con-soporte-youtube-iniciarpy) · [Desarrollo Vite](#opción-3--desarrollo-y-compilación-con-vite) |
 | **11** | [Referencia de la API local de YouTube](#referencia-de-la-api-local-de-youtube) | Endpoints `/api/yt-*`, límites y puente opcional `yt-dlp` + `ffmpeg` |
 | **12** | [Exportación, muxer ISO BMFF y compatibilidad](#exportación-muxer-iso-bmff-y-compatibilidad) | WebCodecs H.264/AAC zero-copy, `MediaRecorder`, `GIF89a`, `WAV 48 kHz` y `PNG` |
@@ -73,7 +73,7 @@
 | **14** | [Arquitectura](#arquitectura) | Diagrama Mermaid de módulos y árbol completo de directorios |
 | **15** | [Privacidad y seguridad auditada](#privacidad-y-seguridad-auditada) | Allowlist, defensas DNS-rebinding/CSRF, sandboxing y validación en cliente |
 | **16** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
-| **17** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit (`132` commits) |
+| **17** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit (`134` commits) |
 | **18** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
 | **19** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `12` motores |
 
@@ -98,12 +98,12 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.45 MB` sin comprimir / **`~814 kB` gzip-6**, `812 kB` gzip-9). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.47 MB` sin comprimir / **`~820 kB` gzip-6**, `818 kB` gzip-9). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~814 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~820 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
 | **Ecosistema** | 12 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
 | **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 11 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `GIF89a`, `PNG` | WebM sin sincronía o exportación de pago |
@@ -522,7 +522,7 @@ flowchart LR
   <img src="https://img.shields.io/badge/Entrada-Audio%20%7C%20MIDI%20%7C%20F%C3%B3rmula-1e293b?style=flat-square" alt="Audio MIDI Fórmula" />
   <img src="https://img.shields.io/badge/Algoritmo-YIN%20Pitch%20%2B%20AST-10b981?style=flat-square" alt="YIN + AST" />
   <img src="https://img.shields.io/badge/Rango-MIDI%2024%E2%80%93108-059669?style=flat-square" alt="MIDI 24-108" />
-  <img src="https://img.shields.io/badge/Funciones%20AST-27%20built--ins-047857?style=flat-square" alt="27 funciones AST" />
+  <img src="https://img.shields.io/badge/Funciones%20AST-28%20built--ins-047857?style=flat-square" alt="28 funciones AST" />
   <img src="https://img.shields.io/badge/Export-WAV%2048%20kHz-065f46?style=flat-square" alt="WAV 48 kHz" />
 </p>
 
@@ -586,7 +586,7 @@ $$
 #### Síntesis DSP Web Audio y Parser AST seguro
 
 - **Síntesis (`synthEngine.ts`)**: compresor maestro (`threshold = -12 dB`, `knee = 10`, `ratio = 4:1`, ganancia `0.95`), Kick senoidal con barrido `145 Hz → 42 Hz` en `0.14 s` y Snare híbrido (ruido HPF `1200 Hz` + cuerpo triangular `195 → 98 Hz`).
-- **Compilador / Parser AST (`mathParser.ts`)**: parser de **descenso recursivo** puro que construye un árbol sintáctico abstracto sin `eval` ni `new Function`, con tope de `8,000` evaluaciones contra bucles o expresiones patológicas. Incluye **27 funciones integradas**: `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan(a[,b])`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` + `piecewise`.
+- **Compilador / Parser AST (`mathParser.ts`)**: parser de **descenso recursivo** puro que construye un árbol sintáctico abstracto sin `eval` ni `new Function`, con tope de `8,000` evaluaciones contra bucles o expresiones patológicas. Incluye **28 funciones integradas** (+ `piecewise`): `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log`, `log2`, `log10`, `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`, `round`, `mod`, `min`, `max` (más las constantes `pi`, `e`, `tau` y `phi`).
 - **Presets reales**: 4 musicales (`Dreamy Synth`, `Cosmic Clockwork`, `Midnight Piano`, `Neon 8-Bit`) y 5 de Fórmula Libre (`Drop + Batería`, `tan(x³/20)`, `2sin·cos`, `Sub Láser`, `Escalera Fibonacci`). Exportación adicional a **WAV estéreo `48 kHz`**.
 
 ```mermaid
@@ -720,13 +720,7 @@ Permitir `R_min = -255` en `avg` introduce una fuerte **penalización por sobre-
 **3. Rasterización Bresenham y color adaptativo (*Roy Hachnochi*)**
 
 - **Bresenham + caché simétrico `u16`**: rasteriza cada cuerda `(a, b)` usando únicamente aritmética entera. Como `L_{a,b} = L_{b,a}` en el sentido no dirigido, `stringart.rs` precalcula y almacena en memoria únicamente el triángulo superior `a < b` empaquetado en `u16`, reduciendo a la mitad la memoria y eliminando recomputaciones en los `4,200` pasos.
-- **Modo `adaptive_color`**: cada píxel muestreado vota sobre un diccionario fijo de `24` hilos con un kernel gaussiano radial:
-
-$$
-w_c(\mathbf{x}) = \exp\!\left(-\frac{\|\mathbf{x} - \mathbf{c}\|_2}{128}\right)
-$$
-
-  El hilo negro queda anclado para rescatar ojos, cejas y silueta, y cada máscara de color se suaviza con un **filtro caja separable `5×5`** (`box_blur_sep` en Rust/WASM, `O(2 · r · W · H)` en lugar de `O(r² · W · H)`). Además, en `color_rgb` y `adaptive_color` se dispone del solver conjunto `source-over` en Rust/WASM (`stringart_solve_rgb_greedy`) con paleta adaptativa agrupada por tono HSV (*hue-binned*), distancia mínima entre clavos `minDist = 0.065 N` y duración extendida (`28 s` activos + pausa final).
+- **Modo `adaptive_color` (`algorithm.ts`)**: aplica `applyUnsharp(lum01, gridW, gridH, 0.72, 2)` y selecciona hasta **`4` tintas adaptativas por tono HSV** mediante `selectHsvAdaptivePalette(img, gridW, gridH, 4)` (*hue-binned*). El resultado alimenta el solver conjunto **`source-over` RGB** en Rust/WASM (`stringart_solve_rgb_greedy`, `alphaStep = 0.12`, distancia mínima entre clavos `minDist = 0.065 N` y duración extendida de `28 s` activos + pausa final). Si no hay suficiente croma para paleta adaptativa (`palette === null`), cae automáticamente a un **trío monocromo de 3 pasadas** (`#0a0c10`, `#3f4550`, `#8d8070`).
 
 **Parámetros reales**: `frame` (`rect_auto`, `circle`, `square`), `mode` (`black_on_white`, `white_on_black`, `adaptive_color`, `color_rgb`), `solverMode` (`avg`, `sum`), `nailCount` (`120–280`, paso `10`, def. `280`), `lineCount` (`800–6,800`, paso `100`, def. `4,800`), `contrast` (`0.80×–1.90×`, def. `1.25×`), `threadOpacity` (`12%–40%`, def. `22%`).
 
@@ -1235,7 +1229,7 @@ El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por 
 
 Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado a WebAssembly** ([`prism-core/`](./prism-core/)) sin `wasm-bindgen` ni `wasm-pack`: solo C-ABI `extern "C"` operando directo sobre memoria lineal de WASM (`wasm_alloc` / `wasm_dealloc`), `opt-level = 3`, `lto = true`, `panic = "abort"` y `strip = true`, con **fallback automático a TypeScript** si WebAssembly no está disponible.
 
-- **Tamaño del `.wasm`**: `99.4 kB` (`99,390 B`) sin comprimir / **`40.1 kB` gzip** (embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver mono y RGB conjunto en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
+- **Tamaño del `.wasm`**: `103.4 kB` (`103,375 B`) sin comprimir / **`41.2 kB` gzip** (`41,167 B`, embebido inline en base64 dentro de [`index.html`](./index.html), sin servidores ni headers COOP/COEP). `StringArt` ejecuta el solver mono y RGB conjunto en un **Web Worker inline (Blob)** para no bloquear el hilo principal.
 - **Portabilidad intacta**: funciona igual en **GitHub Pages**, `localhost` y `file://`.
 - **Cero sobreingeniería**: React, Three.js, shaders GLSL, Web Audio y WebCodecs permanecen en JS/navegador donde ya rinden al máximo; Rust acelera únicamente los cuellos de botella de CPU pura.
 
@@ -1253,7 +1247,7 @@ Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado 
 
 Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` y `PencilSketch 3D`), `rubik_kmeans` (k-means++ determinista `12` iteraciones) y `paint_nn_order` (`PaintStroke 3D` y `PencilSketch 3D`, grilla espacial `24×24`).
 
-#### Referencia completa de la frontera C-ABI (`17` exports, `0` imports)
+#### Referencia completa de la frontera C-ABI (`17` funciones exportadas + `memory`, `0` imports)
 
 | Símbolo exportado (`lib.rs`) | Módulo Rust | Estudios consumidores | Validación / guarda en frontera |
 | :--- | :--- | :--- | :--- |
@@ -1293,11 +1287,11 @@ cd frontend && npm run build
 
 | Componente inline | Tamaño (caracteres) | Cuota | Notas |
 | :--- | :---: | :---: | :--- |
-| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `1,992,713` | **`81.4%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
-| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.5%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
-| **Rust / WASM** *(`prism_core.wasm` en base64)* | `132,520` | **`5.4%`** | `99,390 B` crudos / `40.1 kB` gzip (`17` exports, `0` imports) |
-| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `112,188` | **`4.6%`** | **`22.8 kB` gzip-6** antes de inlining; tokens/reglas muertas podadas |
-| **Total [`index.html`](./index.html)** | **`2,448,999 B` UTF-8** | **`100%`** | **`814,321 B` (`~814 kB`) gzip-6** · `812,144 B` gzip-9 |
+| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `2,003,737` | **`81.2%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
+| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.4%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
+| **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`5.6%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
+| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `113,604` | **`4.6%`** | **`17.6 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
+| **Total [`index.html`](./index.html)** | **`2,466,919 B` UTF-8** | **`100%`** | **`819,789 B` (`~820 kB`) gzip-6** · `817,734 B` gzip-9 |
 
 ### Evolución del bloque de optimización (`36dd06c` → `c32c9fe`)
 
@@ -1364,19 +1358,19 @@ sequenceDiagram
 
 ## Suite de pruebas y CI reproducible
 
-### Pruebas unitarias en Node (`25/25`, `frontend/tests/core.test.mjs`)
+### Pruebas unitarias en Node (`30/30`, `frontend/tests/core.test.mjs`)
 
 Ejecutadas con `node:test` + `esbuild 0.25.12` (declarado explícitamente en `devDependencies`):
 
 | Dominio | Pruebas incluidas |
 | :--- | :--- |
-| **Seguridad y red** (`2`) | `unwrapClientImageUrl` (esquemas peligrosos/redirects) · `iniciar.py` `validate_youtube_url` (SSRF/redirects/allowlist) |
-| **Rust / WASM** (`2`) | Instanciación, guardas `NaN`/bounds y paridad JS · byte-sync `prism_core.wasm` ↔ `PRISM_CORE_WASM_B64` |
-| **Dither y color** (`2`) | `quantizeRgbPalette` + `11/11` `quantizeScalarRamp` · gradientes vacíos y distinción `bayer_2`/`bayer_8`/`ordered` |
-| **Matemáticas y AST** (`2`) | `mathParser` (`piecewise`, presupuesto recursión, rechazo desconocidos) · `atan2` y rechazo dentro de `cmpChain` |
-| **Export y media** (`5`) | `gifEncoder` (`NETSCAPE2.0` + LZW + rechazo buffer corto) · `wavEncoder` RIFF/PCM clipping · `videoExportCore` resoluciones/FPS inválidos · `buildIsoBmffVideoParts` aliasing zero-copy y paridad byte a byte |
-| **Simulaciones y planificadores** (`6`) | `Rubik` biyección `S·S⁻¹=I`, `S⁴=I` y `dirtyMask` · `Domino` contact clamp rígido · `pixelcut` `timelinePlanner` (`1 → 256`) · `mural` `timelinePlanner` (`combo`/`orbit`/`paint`) · `paintstroke` `timelinePlanner` (búsqueda binaria) · `ascii` `effectsCatalog` (`105` IDs únicos) |
-| **Export ASCII e i18n** (`6`) | `asciiExport` doble inversión/surrogates/`bgOverrideHex` · `buildAsciiHtmlDocument` `lang` (`en`/`es`) · `resolveLocale` y paridad de claves · `labI18n` (`7` labs + `105` efectos) · `5` módulos `i18n.ts` custom · claves/templates Wave 2 |
+| **Seguridad y red** (`3`) | `unwrapClientImageUrl` · `iniciar.py` `validate_youtube_url` · `iniciar.py` `_parse_local_host_header`, `</head>` final y redirects codificados |
+| **Rust / WASM** (`3`) | Instanciación, `NaN`/bounds y paridad JS · byte-sync `prism_core.wasm` ↔ `PRISM_CORE_WASM_B64` · parity happy-path de `8` wrappers adicionales + overflow `detect_bpm` |
+| **Dither y color** (`3`) | `quantizeRgbPalette` + `11/11` `quantizeScalarRamp` · `bayer_2`/`bayer_8`/`ordered` · `atkinson`/`burkes`/`sierra_lite` deterministas y distintos |
+| **Matemáticas y AST** (`3`) | `mathParser` (`piecewise`, presupuesto recursión) · `atan2` y `cmpChain` · `phi`, `f(x) == 1` y preferencia de expresión sobre constante auxiliar |
+| **Export y media** (`6`) | `gifEncoder` (`NETSCAPE2.0` + LZW + buffer corto) · `wavEncoder` RIFF/PCM · `videoExportCore` resoluciones/FPS · `buildIsoBmffVideoParts` zero-copy · `MOV`/sin-audio (`stss`/`stsz`/`stco`), ASC `44.1 kHz` mono y `esds` base-128 |
+| **Simulaciones y planificadores** (`6`) | `Rubik` biyección `S·S⁻¹=I`, `S⁴=I` (`N=2..5`, capa interior `axis=1`) · `Domino` contact clamp · `pixelcut` `timelinePlanner` (`1 → 256`) · `mural` `timelinePlanner` (`combo`/`orbit`/`paint`) · `paintstroke` `timelinePlanner` · `ascii` `effectsCatalog` (`105` IDs únicos) |
+| **Export ASCII e i18n** (`6`) | `asciiExport` doble inversión/surrogates/`bgOverrideHex` · `buildAsciiHtmlDocument` `lang` (`en`/`es`) · `resolveLocale` y paridad · `labI18n` (`7` labs + `105` efectos) · `5` módulos `i18n.ts` custom · claves/templates Wave 2 |
 
 ### Pruebas unitarias en Rust (`13/13`, `prism-core/src/`)
 
@@ -1392,17 +1386,17 @@ Ejecutadas con `node:test` + `esbuild 0.25.12` (declarado explícitamente en `de
 
 ### Pipeline de GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))
 
-Cada `push` o `pull_request` a `main` ejecuta en `ubuntu-latest` (`timeout-minutes: 20`, **`0` warnings** con Actions `node24` nativas: `actions/checkout@v7.0.1` y `actions/setup-node@v7.2.0`):
+Cada `push` o `pull_request` a `main` ejecuta en `ubuntu-latest` (`timeout-minutes: 20`, `node-version: 22` para build/tests, **`0` warnings** con Actions `node24` fijadas por **commit SHA inmutable**: `checkout@3d3c42e5...` / `v7.0.1`, `setup-node@8fccf151...` / `v7.2.0` y `dtolnay/rust-toolchain@e3de266d...`):
 
 | Paso | Comando / verificación | Garantía |
 | :---: | :--- | :--- |
 | **1** | `python3 -m py_compile iniciar.py` · `bash -n Abrir_PrismStudio.command prism-core/build.sh` | Sintaxis de lanzadores |
-| **2** | `cargo fmt --check` · `cargo clippy --all-targets -- -D warnings` · `clippy --target wasm32-unknown-unknown -- -D warnings` | Formato y cero warnings Rust nativo y WASM |
-| **3** | `cargo test --manifest-path prism-core/Cargo.toml` | `13/13` tests numéricos en Rust |
-| **4** | `rustc 1.100.1` release build + `cmp` + `sha256sum` + verificación base64 `prismCoreBytes.ts` | Binario WASM reproducible byte a byte con diagnósticos |
+| **2** | `cargo fmt --check` · `cargo clippy --locked --all-targets -- -D warnings` · `clippy --locked --target wasm32-unknown-unknown -- -D warnings` | Formato y cero warnings Rust nativo y WASM |
+| **3** | `cargo test --locked --manifest-path prism-core/Cargo.toml` | `13/13` tests numéricos en Rust |
+| **4** | `rustc 1.100.1` (`cargo build --locked`) + `cmp` + `sha256sum` + verificación base64 `prismCoreBytes.ts` | Binario WASM reproducible byte a byte con diagnósticos |
 | **5** | `npm ci` · `npm run build` (`tsc` browser + node + `vite build`) | Build estricto single-file |
 | **6** | `git diff --exit-code index.html` | El [`index.html`](./index.html) publicado coincide exactamente con el código fuente |
-| **7** | `npm test` (`node --test tests/core.test.mjs`) | `25/25` pruebas JS, i18n, planners, zero-copy MP4 y paridad WASM |
+| **7** | `npm test` (`node --test tests/core.test.mjs`) | `30/30` pruebas JS, i18n, planners, zero-copy MP4, `iniciar.py` y paridad WASM |
 
 ---
 
@@ -1432,7 +1426,7 @@ npm run typecheck   # tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json
 npm run build       # npm run typecheck && vite build → ../index.html (archivo único)
 ```
 
-**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: ver la tabla detallada en [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) (`py_compile`, `bash -n`, `cargo fmt`, `clippy` nativo y `wasm32`, `13` tests Rust, WASM reproducible con `rustc 1.100.1`, `npm ci`, `npm run build`, `git diff --exit-code index.html` y `25` pruebas JS).
+**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: ver la tabla detallada en [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) (`py_compile`, `bash -n`, `cargo fmt`, `clippy --locked` nativo y `wasm32`, `13` tests Rust, WASM reproducible con `rustc 1.100.1`, `npm ci`, `npm run build`, `git diff --exit-code index.html` y `30` pruebas JS).
 
 ---
 
@@ -1444,7 +1438,7 @@ Implementada simétricamente en [`iniciar.py`](./iniciar.py) y [`frontend/vite.c
 | :--- | :--- | :--- | :--- |
 | `GET /api/yt-status` | *(ninguno)* | `{"ok": true, "ytDlp": true, "ffmpeg": true}` | `403` Host/Origin inválido |
 | `POST /api/yt-info` | `{"url": "https://youtu.be/..."}` | `{"ok": true, "title": "...", "duration": 213.0, "uploader": "..."}` | `400` URL/JSON · `403` Origen · `415` Content-Type · `422` `yt-dlp` · `429` Concurrencia (`>2`) · `500` · `503` Sin `yt-dlp` · `504` Timeout (`30 s`) |
-| `POST /api/yt-audio` | `{"url": "https://youtu.be/...", "startSec": 0, "durationSec": 16}` | **`audio/wav`** estéreo `44,100 Hz` `pcm_s16le` (streaming directo) | `400` (`startSec ∈ [0,36000]`, `durationSec ∈ [4,35]`) · `403` · `415` · `422` · `429` · `500` · `503` · `504` (`75 s` / `35 s`) |
+| `POST /api/yt-audio` | `{"url": "https://youtu.be/...", "startSec": 0, "durationSec": 16}` | **`audio/wav`** estéreo `44,100 Hz` `pcm_s16le` (streaming directo) | `400` (no numérico/no finito; los finitos se recortan a `[0,36000]` y `[4,35]`) · `403` · `415` · `422` · `429` · `500` · `503` · `504` (`75 s` / `35 s`) |
 
 ```bash
 curl -sS http://127.0.0.1:4198/api/yt-status
@@ -1554,20 +1548,20 @@ flowchart TD
     Lab --> Extra["7 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch 3D)"]
     Base --> Shared["videoExportCore · gifEncoder · i18n/i18nCommon · SharedTransportBar · StageZoomHud · OriginPip · PreviewToolsPill · dither · imageFraming · dropHelper · threeDispose"]
     Extra --> Shared
-    Shared --> Wasm["prism-core (Rust/WASM · 17 exports · fallback TS · Blob Worker StringArt)"]
+    Shared --> Wasm["prism-core (Rust/WASM · 17 funciones + memory · fallback TS · Blob Worker StringArt)"]
     Base -->|"Solo localhost"| YT["iniciar.py / Vite Middleware (/api/yt-*)"]
 ```
 
 ```text
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
-├── .github/workflows/ci.yml    # CI node24 (checkout@v7.0.1, setup-node@v7.2.0, rustc 1.100.1, 0 warnings)
-├── index.html                  # Build portable único (~2.45 MB / ~814 kB gzip)
+├── .github/workflows/ci.yml    # CI node24 SHAs fijados (checkout@v7.0.1, setup-node@v7.2.0, node 22, rustc 1.100.1, --locked)
+├── index.html                  # Build portable único (~2.47 MB / ~820 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
 ├── Abrir_PrismStudio.command   # Lanzador macOS (prefiere iniciar.py; fallback a ./index.html)
 ├── README.md
 ├── docs/screenshots/           # 16 capturas reales (dark/light hero, grid, móvil y los 12 estudios)
-├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (99.4 kB / 40.1 kB gzip)
+├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (103.4 kB / 41.2 kB gzip)
 │   ├── Cargo.toml
 │   ├── build.sh                # cargo test (13 tests) + wasm32 release + prismCoreBytes.ts
 │   └── src/                    # lib.rs, stringart.rs, paintstroke.rs, filters.rs, palette.rs, dither.rs, fft.rs, audio.rs
@@ -1577,7 +1571,7 @@ prism-studio/
     ├── tsconfig.json           # Typecheck estricto de navegador
     ├── tsconfig.node.json      # Typecheck estricto de vite.config.ts
     ├── vite.config.ts          # vite-plugin-singlefile + middleware local /api/yt-* endurecido
-    ├── tests/core.test.mjs     # 25 pruebas unitarias, planners, zero-copy MP4, i18n y paridad WASM (node:test + esbuild)
+    ├── tests/core.test.mjs     # 30 pruebas unitarias, planners, zero-copy MP4, iniciar.py, i18n y paridad WASM (node:test + esbuild)
     └── src/
         ├── App.tsx             # Hash routing, sesiones vivas y handoff entre estudios
         ├── main.tsx
@@ -1619,7 +1613,8 @@ prism-studio/
 
 **Atajos**: `Espacio` reproducir / pausar · `Cmd / Ctrl + V` pegar imagen/enlace global · `Esc` cerrar menús, salir de pantalla completa o cancelar reemplazo · `Rueda` zoom anclado al cursor (respeta Piano Roll y scroll móvil) · `Doble clic` en slider procedural restablece valor por defecto · `Atrás / Adelante` historial real `#hash`.
 
-**Hitos recientes (`132` commits)**:
+**Hitos recientes (`134` commits)**:
+- **`Audit v3` (Olas 1–3)** · Fix crítico de inyección `</head>` en `iniciar.py` (`rsplit` + `${'</'}head>` en `asciiExport`), cancelación de export y bloqueos Piano Roll/`phi` en `SoundFunc`, caché GPU de keyframes + `dFdx`/`dFdy` en `FluidReveal`, `Compare` + `customChars` en `MatrixASCII`, race/init-hang en `StringArt`, listón `open_journal` en `PencilSketch`, `revealCanvas` muerto eliminado en `Fourier`, `clearSnapshots()` en `PaintStroke`, hardening `Host`/CSP/slots/`tmpDir`/`-protocol_whitelist file`, `esds` base-128 + guarda `< 4 GiB` en `videoExportCore`, `detect_bpm` overflow + 4 wrappers WASM + `memory_size` en `prism-core`, contraste WCAG AA en `.macos-menu-item:hover` y Piano Roll fullscreen móvil, A11y en primitivas compartidas, SHAs inmutables + `--locked` en CI y **`30/30`** tests JS.
 - **`c32c9fe`** · `PreviewToolsPill` unificada en `4` vistas, poda de exports muertos (`LabVideoFormatAlias`, `getPrismCore`, `isPrismCoreReady`), `esbuild 0.25.12` explícito, Actions `v7` (`node24`, `0` warnings) y `4` tests de `timelinePlanner`/`effectsCatalog` (**`25/25`**).
 - **`aaff722`** · `buildIsoBmffVideoParts()` zero-copy directo a `Blob`, `1× chaosWarp` en `FluidReveal` (antes `3×`/píxel) y batching de corridas horizontales + caché `lastFillStyle` en `MatrixASCII`.
 - **`12cdbf0`** · Poda CSS (`--accent-strong`, `.zoom-fs-btn`, tokens sin uso) y fusión de reglas duplicadas en `suite.css` y `studio-common.css` (`-79` LOC netas).
@@ -1652,7 +1647,7 @@ prism-studio/
 
 ## Stack técnico
 
-React `19` · TypeScript `5.8` (`strict: true`) · Rust `1.100.1` (`wasm32-unknown-unknown`, cero crates externos, build reproducible) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF zero-copy propio · `GIF89a` propio (`median-cut` + LZW) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `esbuild` `0.25.12` · `node:test` (`25` tests) · `cargo test` (`13` tests) · GitHub Actions CI (`checkout@v7.0.1`, `setup-node@v7.2.0`, `node24`) · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
+React `19` · TypeScript `5.8` (`strict: true`) · Rust `1.100.1` (`wasm32-unknown-unknown`, cero crates externos, build reproducible `--locked`) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF zero-copy propio · `GIF89a` propio (`median-cut` + LZW) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `esbuild` `0.25.12` · `node:test` (`30` tests) · `cargo test` (`13` tests) · GitHub Actions CI (`node 22`, Actions `node24` fijadas por SHA) · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
 
 ---
 

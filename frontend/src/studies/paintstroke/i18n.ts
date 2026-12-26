@@ -165,8 +165,6 @@ export const PAINTSTROKE_EN_MAP: Readonly<Record<string, string>> = {
     'The pasted link is invalid or was blocked for security reasons.',
   'El enlace bloquea CORS; descarga la foto o pégala con Cmd/Ctrl+V.':
     'That link blocks CORS; download the image or paste it with Cmd/Ctrl+V.',
-  'Formato no compatible. Suelta una imagen PNG, JPG, WebP o SVG.':
-    'Unsupported format. Drop a PNG, JPG, WebP, or SVG image.',
 };
 
 export function trPaintStroke(text: string, locale: ResolvedLocale): string {

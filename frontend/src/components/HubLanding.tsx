@@ -19,6 +19,7 @@ import {
   getLocalizedCategoryLabel,
   getLocalizedStudyMeta,
 } from '../shared/i18n';
+import { COMMON_EN_MAP, lookupEn } from '../shared/i18nCommon';
 import { useI18n } from '../shared/i18nContext';
 import type { ResolvedTheme } from '../shared/theme';
 import { useGlobalImageDrop } from '../shared/useGlobalImageDrop';
@@ -131,12 +132,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
     async (file: File) => {
       const url = URL.createObjectURL(file);
       try {
-        await loadSrcAsCanvas(url, file.name || 'imagen.png', false);
+        await loadSrcAsCanvas(url, file.name || (locale === 'en' ? 'image.png' : 'imagen.png'), false);
       } finally {
         URL.revokeObjectURL(url);
       }
     },
-    [loadSrcAsCanvas],
+    [loadSrcAsCanvas, locale],
   );
 
   const handleUrl = useCallback(
@@ -145,17 +146,18 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       if (!clean) {
         throw new Error(t('hub.errInvalidUrl'));
       }
+      const fallbackUrlName = locale === 'en' ? 'url_image.png' : 'imagen_url.png';
       if (clean.startsWith('data:image/')) {
-        await loadSrcAsCanvas(clean, 'imagen_url.png', false);
+        await loadSrcAsCanvas(clean, fallbackUrlName, false);
         setUrlVal('');
         setShowUrlBar(false);
         return;
       }
-      await loadSrcAsCanvas(clean, 'imagen_url.png', true);
+      await loadSrcAsCanvas(clean, fallbackUrlName, true);
       setUrlVal('');
       setShowUrlBar(false);
     },
-    [loadSrcAsCanvas, t],
+    [loadSrcAsCanvas, locale, t],
   );
 
   const { isDraggingOver, dropError, clearDropError, setDropError } = useGlobalImageDrop({
@@ -188,7 +190,9 @@ export const HubLanding: React.FC<HubLandingProps> = ({
   const handlePasteButton = useCallback(() => {
     void readClipboardImageOrUrl({
       onBlob: (blob, mimeType) => {
-        const f = new File([blob], 'pegado_portapapeles.png', { type: mimeType || 'image/png' });
+        const f = new File([blob], locale === 'en' ? 'clipboard_image.png' : 'pegado_portapapeles.png', {
+          type: mimeType || 'image/png',
+        });
         void handleFile(f).catch((err) => {
           setDropError(err instanceof Error ? err.message : t('hub.errPaste'));
         });
@@ -200,7 +204,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       },
       onError: (msg) => setDropError(msg),
     });
-  }, [handleFile, handleUrl, setDropError, t]);
+  }, [handleFile, handleUrl, locale, setDropError, t]);
 
   const scrollToStudies = () => {
     studiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -229,7 +233,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
       )}
       {dropError && (
         <div className="drop-error-toast" role="alert">
-          <span>{dropError}</span>
+          <span>{lookupEn(COMMON_EN_MAP, dropError, locale)}</span>
           <button
             type="button"
             className="drop-error-toast-close"
@@ -307,7 +311,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
 
           {/* Interactive 12-icon Launch Dock */}
-          <div className="hub-launch-dock-wrap" aria-label={t('hub.dockAria', { count: STUDY_CATALOG.length })}>
+          <div className="hub-launch-dock-wrap" role="group" aria-label={t('hub.dockAria', { count: STUDY_CATALOG.length })}>
             <div className="hub-launch-dock">
               {STUDY_CATALOG.map((study) => {
                 const activeSession = sessionActiveMap[study.id];
@@ -396,11 +400,10 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                 </button>
               )}
             </div>
-            <div className="hub-filter-bar" role="tablist" aria-label={t('hub.filterCatAria')}>
+            <div className="hub-filter-bar" role="group" aria-label={t('hub.filterCatAria')}>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeCategory === 'all'}
+                aria-pressed={activeCategory === 'all'}
                 className={`hub-filter-btn ${activeCategory === 'all' ? 'is-active' : ''}`}
                 onClick={() => setActiveCategory('all')}
               >
@@ -412,8 +415,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
                   <button
                     key={cat.id}
                     type="button"
-                    role="tab"
-                    aria-selected={activeCategory === cat.id}
+                    aria-pressed={activeCategory === cat.id}
                     className={`hub-filter-btn ${activeCategory === cat.id ? 'is-active' : ''}`}
                     onClick={() => setActiveCategory(cat.id)}
                   >
@@ -486,7 +488,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
                     <p className="hub-card-desc">{meta.description}</p>
 
-                    <div className="hub-cap-list" aria-label={t('hub.capsAria')}>
+                    <div className="hub-cap-list" role="group" aria-label={t('hub.capsAria')}>
                       {chips.map((chip) => (
                         <span key={chip.full} className="hub-cap-chip" title={chip.full}>
                           {chip.label}

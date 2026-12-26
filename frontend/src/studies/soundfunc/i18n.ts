@@ -147,7 +147,6 @@ export const SOUNDFUNC_EN_MAP: Readonly<Record<string, string>> = {
   'Probar Drop (Fórmula)': 'Try Drop (Formula)',
   'Subir Audio / MIDI…': 'Upload Audio / MIDI…',
   'Capturar pestaña': 'Capture Tab',
-  'Centrar': 'Reset',
 
   // PianoRollEditor
   'Editor interactivo de notas': 'Interactive note editor',

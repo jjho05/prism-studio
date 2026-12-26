@@ -65,8 +65,6 @@ export class FourierStudioEngine {
   private sharpCtx = this.sharpCanvas.getContext('2d')!;
   private linesCanvas = document.createElement('canvas');
   private linesCtx = this.linesCanvas.getContext('2d')!;
-  private revealCanvas = document.createElement('canvas');
-  private revealCtx = this.revealCanvas.getContext('2d')!;
   private compCanvas = document.createElement('canvas');
   private compCtx = this.compCanvas.getContext('2d')!;
 
@@ -159,9 +157,18 @@ export class FourierStudioEngine {
     return () => this.listeners.delete(fn);
   }
 
+  private getProgressTuple(): [number, number, number] {
+    const totalSec =
+      this.timelineStages.length > 0
+        ? computeTimelineSchedule(this.timelineStages, this.config.speed / 10).totalDurationSec
+        : 0;
+    return [this.animProgress, this.animProgress * totalSec, totalSec];
+  }
+
   subscribeProgress(fn: ProgressUiListener): () => void {
     this.progressListeners.add(fn);
-    fn(this.animProgress);
+    const [prog, curSec, totalSec] = this.getProgressTuple();
+    fn(prog, curSec, totalSec);
     return () => this.progressListeners.delete(fn);
   }
 
@@ -171,12 +178,8 @@ export class FourierStudioEngine {
   }
 
   private emitProgress(): void {
-    const totalSec =
-      this.timelineStages.length > 0
-        ? computeTimelineSchedule(this.timelineStages, this.config.speed / 10).totalDurationSec
-        : 0;
-    const curSec = this.animProgress * totalSec;
-    this.progressListeners.forEach((fn) => fn(this.animProgress, curSec, totalSec));
+    const [prog, curSec, totalSec] = this.getProgressTuple();
+    this.progressListeners.forEach((fn) => fn(prog, curSec, totalSec));
   }
 
   getConfig(): StudioConfig {
@@ -410,7 +413,7 @@ export class FourierStudioEngine {
     this.liveCanvas.width = bufW;
     this.liveCanvas.height = bufH;
 
-    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
       c.width = bufW;
       c.height = bufH;
       const cctx = c.getContext('2d');
@@ -543,7 +546,6 @@ export class FourierStudioEngine {
         this.liveCursor,
         this.animProgress,
         this.linesCtx,
-        this.revealCtx,
         strokeW,
         this.config.bridgeStyle,
         this.config.canvasBg,
@@ -897,7 +899,6 @@ export class FourierStudioEngine {
       this.liveCursor,
       targetProgress,
       this.linesCtx,
-      this.revealCtx,
       strokeW,
       this.config.bridgeStyle,
       this.config.canvasBg,
@@ -1196,7 +1197,7 @@ export class FourierStudioEngine {
     this.urlFeedback = '';
     this.urlFeedbackError = false;
     this.liveAudio.silence();
-    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
       const cctx = c.getContext('2d');
       if (cctx) {
         cctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1248,7 +1249,7 @@ export class FourierStudioEngine {
     this.urlFeedback = '';
     this.urlFeedbackError = false;
     this.liveAudio.silence();
-    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
       const cctx = c.getContext('2d');
       if (cctx) {
         cctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1267,10 +1268,10 @@ export class FourierStudioEngine {
     try {
       this.urlFeedback = '';
       const src = await loadImageFromFile(file);
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.applyLoadedSource(src);
     } catch (err) {
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.urlFeedback = err instanceof Error ? err.message : 'No se pudo cargar el archivo.';
       this.urlFeedbackError = true;
       this.emitSnapshot();
@@ -1283,10 +1284,10 @@ export class FourierStudioEngine {
     try {
       this.urlFeedback = '';
       const src = await loadImageFromClipboardBlob(blob);
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.applyLoadedSource(src);
     } catch (err) {
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.urlFeedback = err instanceof Error ? err.message : 'No se pudo pegar la imagen.';
       this.urlFeedbackError = true;
       this.emitSnapshot();
@@ -1307,13 +1308,13 @@ export class FourierStudioEngine {
       this.emitSnapshot();
 
       const src = await loadImageFromRemoteUrl(trimmed, this.backendHealth.available);
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.applyLoadedSource(src);
       this.urlFeedback = `Imagen cargada (${src.width}×${src.height}).`;
       this.urlFeedbackError = false;
       this.emitSnapshot();
     } catch (err) {
-      if (myLoad !== this.loadSeq) return;
+      if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.urlFeedback = err instanceof Error ? err.message : 'No se pudo cargar la URL.';
       this.urlFeedbackError = true;
       this.emitSnapshot();
@@ -1440,7 +1441,7 @@ export class FourierStudioEngine {
     this.loadingMessage = this.backendHealth.cNativeLoaded
       ? 'Optimizando ruta TSP y FFT 2D en núcleo C...'
       : 'Vectorizando y calculando FFT 2D en navegador...';
-    for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+    for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
       const cctx = c.getContext('2d');
       if (cctx) {
         cctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1478,7 +1479,7 @@ export class FourierStudioEngine {
       const offY = topPad + (availH - ext.ph * toScale) / 2;
       this.lastLayout = { pw: ext.pw, ph: ext.ph, toScale, offX, offY };
 
-      for (const c of [this.sharpCanvas, this.linesCanvas, this.revealCanvas, this.compCanvas]) {
+      for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
         const cctx = c.getContext('2d')!;
         cctx.setTransform(1, 0, 0, 1, 0, 0);
         cctx.clearRect(0, 0, c.width, c.height);
@@ -1662,7 +1663,7 @@ export class FourierStudioEngine {
     this.animProgress = 0;
     this.liveCursor = { stageIndex: -1, stepIndex: -1 };
     this.liveAudio.resetTrack(this.timelineStages.length > 0);
-    for (const c of [this.linesCanvas, this.revealCanvas]) {
+    for (const c of [this.linesCanvas]) {
       const cctx = c.getContext('2d')!;
       cctx.setTransform(1, 0, 0, 1, 0, 0);
       cctx.clearRect(0, 0, c.width, c.height);
@@ -1731,17 +1732,13 @@ export class FourierStudioEngine {
       const offLines = document.createElement('canvas');
       offLines.width = exportW;
       offLines.height = exportH;
-      const offReveal = document.createElement('canvas');
-      offReveal.width = exportW;
-      offReveal.height = exportH;
       const offComp = document.createElement('canvas');
       offComp.width = exportW;
       offComp.height = exportH;
       const sCtx = offSharp.getContext('2d');
       const lCtx = offLines.getContext('2d');
-      const rCtx = offReveal.getContext('2d');
       const cCtx = offComp.getContext('2d');
-      if (offCtx && sCtx && lCtx && rCtx && cCtx) {
+      if (offCtx && sCtx && lCtx && cCtx) {
         drawPosterLayerTo(sCtx, exportW, exportH, 1, this.cachedExtraction, this.lastLayout);
         const speed = this.config.speed / 10;
         const offCursor: TimelineCursor = { stageIndex: -1, stepIndex: -1 };
@@ -1750,7 +1747,6 @@ export class FourierStudioEngine {
           offCursor,
           this.animProgress,
           lCtx,
-          rCtx,
           this.config.strokeWidth / 10,
           this.config.bridgeStyle,
           this.config.canvasBg,
@@ -1978,11 +1974,6 @@ export class FourierStudioEngine {
       offLines.height = height;
       const offLinesCtx = offLines.getContext('2d')!;
 
-      const offReveal = document.createElement('canvas');
-      offReveal.width = width;
-      offReveal.height = height;
-      const offRevealCtx = offReveal.getContext('2d')!;
-
       const offComp = document.createElement('canvas');
       offComp.width = width;
       offComp.height = height;
@@ -2005,7 +1996,6 @@ export class FourierStudioEngine {
             offCursor,
             prog,
             offLinesCtx,
-            offRevealCtx,
             strokeW,
             this.config.bridgeStyle,
             this.config.canvasBg,

@@ -142,9 +142,26 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
   const tx = (s: string) => lookupEn(COMMON_EN_MAP, s, locale);
   const scrubRef = useRef<HTMLInputElement | null>(null);
   const progressLabelRef = useRef<HTMLSpanElement | null>(null);
+  const scrubMaxRef = useRef(scrubMax);
+  scrubMaxRef.current = scrubMax;
+  const initialProgressTextRef = useRef(initialProgressText);
+  initialProgressTextRef.current = initialProgressText;
 
   useLayoutEffect(() => {
+    if (scrubRef.current) {
+      scrubRef.current.max = String(Math.max(0.1, scrubMaxRef.current));
+      scrubRef.current.value = '0';
+      scrubRef.current.style.setProperty('--range-pct', '0.0%');
+      scrubRef.current.setAttribute('aria-valuetext', initialProgressTextRef.current);
+    }
+    if (progressLabelRef.current) {
+      progressLabelRef.current.textContent = initialProgressTextRef.current;
+    }
     return subscribeProgress((u) => {
+      const showClock = u.showClock !== false && u.totalSec !== undefined;
+      const text = showClock
+        ? `${u.pct}% · ${formatTimeSec(u.curSec ?? 0)}/${formatTimeSec(u.totalSec ?? 0)}`
+        : `${u.pct}%`;
       if (scrubRef.current) {
         scrubRef.current.max = String(Math.max(0.1, u.max));
         scrubRef.current.value = String(u.value);
@@ -152,12 +169,10 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
           '--range-pct',
           `${Math.max(0, Math.min(100, u.fillPct)).toFixed(1)}%`,
         );
+        scrubRef.current.setAttribute('aria-valuetext', text);
       }
       if (progressLabelRef.current) {
-        const showClock = u.showClock !== false && u.totalSec !== undefined;
-        progressLabelRef.current.textContent = showClock
-          ? `${u.pct}% · ${formatTimeSec(u.curSec ?? 0)}/${formatTimeSec(u.totalSec ?? 0)}`
-          : `${u.pct}%`;
+        progressLabelRef.current.textContent = text;
       }
     });
   }, [subscribeProgress]);
@@ -177,11 +192,17 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
   return (
     <>
       {exporting && (
-        <div className="export-progress-banner">
+        <div className="export-progress-banner" role="status" aria-live="polite">
           <span>{exportMessage}</span>
           {exportProgress !== undefined && (
             <>
-              <div className="progress-track">
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.max(0, Math.min(100, Math.round(exportProgress)))}
+              >
                 <div className="progress-fill" style={{ width: `${exportProgress}%` }} />
               </div>
               <span className="progress-mono">{exportProgress}%</span>
@@ -226,8 +247,8 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
           <button
             type="button"
             aria-pressed={loopPlayback}
-            aria-label={tx(loopPlayback ? 'Desactivar bucle' : 'Activar bucle')}
-            title={loopTitle ?? tx('Repetir en bucle')}
+            aria-label={tx('Bucle')}
+            title={loopTitle ?? tx(loopPlayback ? 'Desactivar bucle' : 'Activar bucle')}
             className={`btn btn-icon-label btn-loop ${loopPlayback ? 'is-loop-on' : 'is-loop-off'}`}
             disabled={disabledLoopSound ?? exporting}
             onClick={onToggleLoop}
@@ -238,8 +259,8 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
           <button
             type="button"
             aria-pressed={soundEnabled}
-            aria-label={tx(soundEnabled ? 'Silenciar audio' : 'Activar audio')}
-            title={soundTitle ?? tx('Activar/silenciar audio')}
+            aria-label={tx('Audio')}
+            title={soundTitle ?? tx(soundEnabled ? 'Silenciar audio' : 'Activar audio')}
             className={`btn btn-icon-label btn-sound ${soundEnabled ? 'is-sound-on' : 'is-sound-off'}`}
             disabled={disabledLoopSound ?? exporting}
             onClick={onToggleSound}
@@ -255,16 +276,13 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
             type="range"
             className="macos-range"
             min={0}
-            max={scrubMax}
             step={scrubStep}
             defaultValue={0}
             disabled={disabledSeek ?? disabledPlayback}
             aria-label={scrubAriaLabel ?? tx('Progreso de animación')}
             onInput={(e) => onScrub(parseFloat((e.target as HTMLInputElement).value))}
           />
-          <span ref={progressLabelRef} className="progress-mono">
-            {initialProgressText}
-          </span>
+          <span ref={progressLabelRef} className="progress-mono" />
         </div>
 
         <div className="transport-group">
@@ -304,6 +322,7 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
             className="btn btn-export-primary"
             disabled={disabledVideo}
             title={resolvedVideoTitle}
+            aria-label={exporting && exportProgress !== undefined ? resolvedVideoTitle : undefined}
             onClick={onExportVideo}
           >
             <span className={`record-dot ${exporting ? 'is-recording' : ''}`} aria-hidden="true" />
@@ -315,7 +334,7 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
               className={`btn btn-icon-label ${isFullscreen ? 'is-sound-on' : ''}`}
               aria-pressed={isFullscreen}
               title={tx(isFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa')}
-              aria-label={tx(isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa')}
+              aria-label={tx('Pantalla completa')}
               onClick={onToggleFullscreen}
             >
               <FullscreenIcon active={isFullscreen} size={13} />

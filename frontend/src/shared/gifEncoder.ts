@@ -33,6 +33,7 @@ export function encodeGifKernel(opts: {
   delayCs: number;
   loopCount: number;
   maxColors: number;
+  shouldAbort?: () => boolean;
   onProgress?: (pct: number) => void;
 }): Uint8Array {
   const width = opts.width;
@@ -41,9 +42,19 @@ export function encodeGifKernel(opts: {
   const delayCs = opts.delayCs;
   const loopCount = opts.loopCount;
   const maxColors = opts.maxColors;
+  const shouldAbort = opts.shouldAbort;
   const onProgress = opts.onProgress;
 
-  if (width <= 0 || height <= 0 || frames.length === 0) {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 65535 ||
+    height > 65535 ||
+    frames.length === 0 ||
+    !Number.isFinite(delayCs)
+  ) {
     throw new Error('Datos inválidos para generar GIF.');
   }
 
@@ -75,9 +86,9 @@ export function encodeGifKernel(opts: {
     return dr >= dg && dr >= db ? dr : dg >= db ? dg : db;
   }
 
-  function buildMedianCutPalette(samples: Uint8Array, colorsLimit: number): Uint8Array {
+  function buildMedianCutPalette(samples: Uint8Array, colorsLimit: number): { palette: Uint8Array; activeCount: number } {
     const count = Math.floor(samples.length / 3);
-    if (count === 0) return new Uint8Array([0, 0, 0, 255, 255, 255]);
+    if (count === 0) return { palette: new Uint8Array([0, 0, 0, 255, 255, 255]), activeCount: 2 };
 
     const boxes = [makeBox(samples)];
     while (boxes.length < colorsLimit) {
@@ -152,7 +163,8 @@ export function encodeGifKernel(opts: {
     let palSize = 2;
     while (palSize < boxes.length && palSize < 256) palSize <<= 1;
     const palette = new Uint8Array(palSize * 3);
-    for (let i = 0; i < boxes.length && i < palSize; i++) {
+    const activePalLen = Math.min(palSize, boxes.length);
+    for (let i = 0; i < activePalLen; i++) {
       const p = boxes[i].pixels;
       const m = Math.max(1, Math.floor(p.length / 3));
       let sr = 0;
@@ -167,7 +179,7 @@ export function encodeGifKernel(opts: {
       palette[i * 3 + 1] = Math.round(sg / m);
       palette[i * 3 + 2] = Math.round(sb / m);
     }
-    return palette;
+    return { palette: palette, activeCount: Math.max(1, activePalLen) };
   }
 
   function sampleFramesForPalette(maxSamples: number): Uint8Array {
@@ -191,8 +203,8 @@ export function encodeGifKernel(opts: {
     return new Uint8Array(out);
   }
 
-  function buildQuantizer(palette: Uint8Array) {
-    const n = Math.floor(palette.length / 3);
+  function buildQuantizer(palette: Uint8Array, activeCount: number) {
+    const n = Math.max(1, Math.min(Math.floor(palette.length / 3), activeCount));
     const cache = new Int16Array(32768).fill(-1);
     return function mapColor(r: number, g: number, b: number): number {
       const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
@@ -348,13 +360,14 @@ export function encodeGifKernel(opts: {
   }
 
   const samples = sampleFramesForPalette(20000);
-  const palette = buildMedianCutPalette(samples, Math.max(2, Math.min(256, maxColors)));
+  const palInfo = buildMedianCutPalette(samples, Math.max(2, Math.min(256, maxColors)));
+  const palette = palInfo.palette;
   const palColors = Math.floor(palette.length / 3);
   let colorBits = 1;
   while (1 << colorBits < palColors && colorBits < 8) colorBits++;
   const minCodeSize = Math.max(2, colorBits);
 
-  const mapPixel = buildQuantizer(palette);
+  const mapPixel = buildQuantizer(palette, palInfo.activeCount);
   const out = createWriter();
 
   out.writeAscii('GIF89a');
@@ -381,6 +394,9 @@ export function encodeGifKernel(opts: {
   const safeDelay = Math.max(2, Math.min(65535, Math.round(delayCs)));
 
   for (let f = 0; f < frames.length; f++) {
+    if (shouldAbort && shouldAbort()) {
+      throw new Error('Exportación cancelada.');
+    }
     const rgba = frames[f];
     if (!rgba) continue;
     if (rgba.length < pxCount * 4) {
@@ -601,6 +617,22 @@ export async function exportAnimatedGifPipeline(opts: {
   onProgress?: (pct: number, msg: string) => void;
 }): Promise<Blob> {
   const { width, height, totalFrames, durationSec, canvas, renderFrame, shouldAbort, onProgress } = opts;
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 65535 ||
+    height > 65535
+  ) {
+    throw new Error('Dimensiones inválidas para generar GIF.');
+  }
+  if (!Number.isInteger(totalFrames) || totalFrames < 1) {
+    throw new Error('Número de cuadros inválido para generar GIF.');
+  }
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    throw new Error('Duración inválida para generar GIF.');
+  }
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('No se pudo inicializar el canvas para GIF.');
 
@@ -632,8 +664,9 @@ export async function exportAnimatedGifPipeline(opts: {
     shouldAbort,
     onProgress: (p) => onProgress?.(64 + Math.round(p * 0.36), `Comprimiendo GIF ${p}%…`),
   });
+  if (shouldAbort?.()) throw new Error('Exportación cancelada.');
   onProgress?.(100, 'GIF listo.');
-  return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+  return new Blob([bytes as Uint8Array<ArrayBuffer>], {
     type: 'image/gif',
   });
 }

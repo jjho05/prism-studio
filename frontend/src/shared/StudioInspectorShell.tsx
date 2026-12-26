@@ -6,8 +6,7 @@ import type { SharedVideoFormat } from './videoExportCore';
 
 export type StudioRailTab = 'source' | 'motor' | 'scene' | 'export';
 
-const EXPORT_TILES: ReadonlyArray<{ id: 'png' | SharedVideoFormat; title: string; ext: string }> = [
-  { id: 'png', title: 'PNG', ext: '.png · HD' },
+const VIDEO_EXPORT_TILES: ReadonlyArray<{ id: SharedVideoFormat; title: string; ext: string }> = [
   { id: 'mp4', title: 'MP4', ext: '.mp4 · 1080p' },
   { id: 'mov', title: 'MOV', ext: '.mov · Apple' },
   { id: 'webm', title: 'WebM', ext: '.webm · Web' },
@@ -231,23 +230,22 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
               <div className={`macos-section macos-section-last ${activeTab === 'export' ? '' : 'studio-tab-hidden'}`}>
                 <div className="studio-field-stack">
                   <span className="studio-field-label">{t('inspector.outputFormat')}</span>
-                  <div className="studio-export-grid" role="group" aria-label={t('inspector.exportFormatAria')}>
-                    {EXPORT_TILES.map((tile) => {
-                      const active = tile.id === 'png' ? false : videoFormat === tile.id;
+                  <div
+                    className="studio-export-grid"
+                    style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+                    role="group"
+                    aria-label={t('inspector.exportFormatAria')}
+                  >
+                    {VIDEO_EXPORT_TILES.map((tile) => {
+                      const active = videoFormat === tile.id;
                       return (
                         <button
                           key={tile.id}
                           type="button"
                           className={`studio-export-tile ${active ? 'is-active' : ''}`}
-                          aria-pressed={tile.id === 'png' ? undefined : active}
+                          aria-pressed={active}
                           disabled={isBusy || !hasSource}
-                          onClick={() => {
-                            if (tile.id === 'png') {
-                              onExportPng?.();
-                            } else {
-                              onChangeVideoFormat?.(tile.id);
-                            }
-                          }}
+                          onClick={() => onChangeVideoFormat?.(tile.id)}
                         >
                           <strong>{tile.title}</strong>
                           <span>{tile.ext}</span>

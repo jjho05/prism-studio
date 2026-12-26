@@ -32,7 +32,7 @@ const SPLAT_FRAG = `
 `;
 
 const CLEAR_FRAG = `
-  precision mediump float;
+  precision highp float;
   varying vec2 vUv;
   uniform sampler2D uTexture;
   uniform float uValue;
@@ -363,18 +363,31 @@ const DISPLAY_FRAG = `
 
     // Chromatic glass dispersion during strong flow
     vec2 disp = (warped - baseUv) * 0.018 * chaos;
+    vec3 centerPhoto = texture2D(uPhoto, mirrorUv(warped)).rgb;
     vec3 photoFluid;
     photoFluid.r = texture2D(uPhoto, mirrorUv(warped + disp)).r;
-    photoFluid.g = texture2D(uPhoto, mirrorUv(warped)).g;
+    photoFluid.g = centerPhoto.g;
     photoFluid.b = texture2D(uPhoto, mirrorUv(warped - disp)).b;
 
-    if (uShading > 0.5 && chaos > 0.02) {
-      float lC = dot(photoFluid, vec3(0.299, 0.587, 0.114));
-      float lX = dot(texture2D(uPhoto, mirrorUv(warped + vec2(0.0045, 0.0))).rgb, vec3(0.299, 0.587, 0.114));
-      float lY = dot(texture2D(uPhoto, mirrorUv(warped + vec2(0.0, 0.0045))).rgb, vec3(0.299, 0.587, 0.114));
-      vec3 nS = normalize(vec3((lX - lC) * 4.5, (lY - lC) * 4.5, 0.55));
-      float rim = clamp(dot(nS, normalize(vec3(0.4, 0.6, 0.9))), 0.78, 1.18);
-      float gloss = pow(max(0.0, dot(nS, normalize(vec3(0.3, 0.5, 1.0)))), 22.0) * 0.28 * chaos;
+    // Sample undispersed luminance gradients outside conditional flow for safe derivatives
+    float lC = dot(centerPhoto, vec3(0.299, 0.587, 0.114));
+    #if __VERSION__ >= 300 || defined(GL_OES_standard_derivatives)
+      float dLx = dFdx(lC);
+      float dLy = dFdy(lC);
+    #endif
+
+    if (uShading > 0.5) {
+      float shadeMix = smoothstep(0.02, 0.14, chaos);
+      #if __VERSION__ >= 300 || defined(GL_OES_standard_derivatives)
+        vec3 nS = normalize(vec3(dLx * 14.0, dLy * 14.0, 0.55));
+      #else
+        // Screen-independent micro-relief fallback without re-evaluating chaosWarp 3x
+        vec2 gradDir = warped - baseUv;
+        vec3 nS = normalize(vec3(gradDir.x * 2.2, gradDir.y * 2.2, 0.55));
+      #endif
+      float rimRaw = clamp(dot(nS, normalize(vec3(0.4, 0.6, 0.9))), 0.78, 1.18);
+      float rim = mix(1.0, rimRaw, shadeMix);
+      float gloss = pow(max(0.0, dot(nS, normalize(vec3(0.3, 0.5, 1.0)))), 22.0) * 0.28 * chaos * shadeMix;
       photoFluid = photoFluid * rim + vec3(gloss);
     }
 
@@ -472,10 +485,23 @@ interface StrokeState {
   life: number;
 }
 
+interface FluidSnapshot {
+  valid: boolean;
+  stepIdx: number;
+  simClock: number;
+  strokeSeed: number;
+  strokes: StrokeState[];
+  vel: THREE.WebGLRenderTarget;
+  dye: THREE.WebGLRenderTarget;
+  press: THREE.WebGLRenderTarget;
+}
+
 function createFluidRenderer(): LabRendererHandle {
   const SIM_RES = 128;
   const DYE_RES = 512;
   const BLOOM_LEVELS = 3;
+  const FIXED_DT = 1 / 30;
+  const MAX_SNAPSHOTS = 8;
 
   let renderer: THREE.WebGLRenderer | null = null;
   let quadScene: THREE.Scene | null = null;
@@ -490,6 +516,9 @@ function createFluidRenderer(): LabRendererHandle {
   let bloomMips: THREE.WebGLRenderTarget[] = [];
   let sunMaskFbo: THREE.WebGLRenderTarget | null = null;
   let sunFbo: THREE.WebGLRenderTarget | null = null;
+  let dummyTex: THREE.DataTexture | null = null;
+  let fboType: THREE.TextureDataType = THREE.HalfFloatType;
+  let snapshots: FluidSnapshot[] = [];
 
   let splatMat: THREE.ShaderMaterial | null = null;
   let clearMat: THREE.ShaderMaterial | null = null;
@@ -511,7 +540,9 @@ function createFluidRenderer(): LabRendererHandle {
   let photoSampleW = 64;
   let photoSampleH = 64;
   let simClock = 0;
-  let lastRenderTime = -1;
+  let simStepsDone = 0;
+  let cachedWarmupKey = '';
+  let cachedSimKey = '';
   let lastSwooshBucket = -1;
   let strokeSeed = 1;
   let hasFloatFbo = true;
@@ -598,7 +629,7 @@ function createFluidRenderer(): LabRendererHandle {
       // On GPUs lacking float/half-float FBOs, skip broken clamped Navier-Stokes feedback
       // (preserve deterministic procedural warp modes without collapsing velocity/pressure to [0,1]).
       hasFloatFbo = canHalfFloat;
-      const fboType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+      fboType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
       const rtOpts: THREE.RenderTargetOptions = {
         type: fboType,
         format: THREE.RGBAFormat,
@@ -608,19 +639,33 @@ function createFluidRenderer(): LabRendererHandle {
         stencilBuffer: false,
       };
 
-      velFbo = createDoubleFbo(SIM_RES, SIM_RES, fboType);
-      pressFbo = createDoubleFbo(SIM_RES, SIM_RES, fboType);
-      dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, fboType);
-      curlFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
-      divFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
-      sunMaskFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
-      sunFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
+      if (hasFloatFbo) {
+        velFbo = createDoubleFbo(SIM_RES, SIM_RES, fboType);
+        pressFbo = createDoubleFbo(SIM_RES, SIM_RES, fboType);
+        dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, fboType);
+        curlFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
+        divFbo = new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts);
+        sunMaskFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
+        sunFbo = new THREE.WebGLRenderTarget(192, 192, rtOpts);
 
-      bloomMips = [];
-      let bw = 128;
-      for (let i = 0; i < BLOOM_LEVELS; i++) {
-        bloomMips.push(new THREE.WebGLRenderTarget(bw, bw, rtOpts));
-        bw = Math.max(8, bw >> 1);
+        bloomMips = [];
+        let bw = 128;
+        for (let i = 0; i < BLOOM_LEVELS; i++) {
+          bloomMips.push(new THREE.WebGLRenderTarget(bw, bw, rtOpts));
+          bw = Math.max(8, bw >> 1);
+        }
+      } else {
+        // Avoid allocating full-res NS/bloom/sunrays FBOs on GPUs lacking float/half-float FBOs
+        dummyTex = new THREE.DataTexture(
+          new Uint8Array([0, 0, 0, 255]),
+          1,
+          1,
+          THREE.RGBAFormat,
+          THREE.UnsignedByteType,
+        );
+        dummyTex.minFilter = THREE.NearestFilter;
+        dummyTex.magFilter = THREE.NearestFilter;
+        dummyTex.needsUpdate = true;
       }
 
       quadScene = new THREE.Scene();
@@ -761,7 +806,11 @@ function createFluidRenderer(): LabRendererHandle {
   };
 
   const clearFbos = () => {
-    if (!renderer) return;
+    if (!renderer || !hasFloatFbo) {
+      simClock = 0;
+      simStepsDone = 0;
+      return;
+    }
     renderer.setClearColor(0x000000, 1);
     const targets = [
       velFbo?.read, velFbo?.write, dyeFbo?.read, dyeFbo?.write,
@@ -775,6 +824,96 @@ function createFluidRenderer(): LabRendererHandle {
     }
     renderer.setRenderTarget(null);
     simClock = 0;
+    simStepsDone = 0;
+  };
+
+  const copyFbo = (srcTex: THREE.Texture, dst: THREE.WebGLRenderTarget) => {
+    if (!clearMat) return;
+    clearMat.uniforms.uTexture.value = srcTex;
+    clearMat.uniforms.uValue.value = 1.0;
+    blit(clearMat, dst);
+  };
+
+  const disposeSnapshots = () => {
+    for (const s of snapshots) {
+      s.vel.dispose();
+      s.dye.dispose();
+      s.press.dispose();
+    }
+    snapshots = [];
+  };
+
+  const invalidateSnapshots = (keepSlot0 = false) => {
+    for (let i = keepSlot0 ? 1 : 0; i < snapshots.length; i++) {
+      if (snapshots[i]) snapshots[i].valid = false;
+    }
+  };
+
+  const saveSnapshot = (slotIdx: number, stepIdx: number) => {
+    if (!hasFloatFbo || !velFbo || !dyeFbo || !pressFbo || !clearMat) return;
+    if (slotIdx < 0 || slotIdx >= MAX_SNAPSHOTS) return;
+    let slot = snapshots[slotIdx];
+    if (!slot) {
+      const rtOpts: THREE.RenderTargetOptions = {
+        type: fboType,
+        format: THREE.RGBAFormat,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+        stencilBuffer: false,
+      };
+      slot = {
+        valid: false,
+        stepIdx: 0,
+        simClock: 0,
+        strokeSeed: 1,
+        strokes: [],
+        vel: new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts),
+        dye: new THREE.WebGLRenderTarget(DYE_RES, DYE_RES, rtOpts),
+        press: new THREE.WebGLRenderTarget(SIM_RES, SIM_RES, rtOpts),
+      };
+      snapshots[slotIdx] = slot;
+    }
+    copyFbo(velFbo.read.texture, slot.vel);
+    copyFbo(dyeFbo.read.texture, slot.dye);
+    copyFbo(pressFbo.read.texture, slot.press);
+    slot.valid = true;
+    slot.stepIdx = stepIdx;
+    slot.simClock = simClock;
+    slot.strokeSeed = strokeSeed;
+    slot.strokes = strokes.map((st) => ({ ...st }));
+  };
+
+  const restoreSnapshot = (slot: FluidSnapshot) => {
+    if (!hasFloatFbo || !velFbo || !dyeFbo || !pressFbo || !clearMat) return;
+    copyFbo(slot.vel.texture, velFbo.read);
+    copyFbo(slot.dye.texture, dyeFbo.read);
+    copyFbo(slot.press.texture, pressFbo.read);
+    simStepsDone = slot.stepIdx;
+    simClock = slot.simClock;
+    strokeSeed = slot.strokeSeed;
+    strokes = slot.strokes.map((st) => ({ ...st }));
+  };
+
+  const resetToWarmup = (aspect: number, colorTheme: FluidColorTheme, curlVal: number) => {
+    clearFbos();
+    resetStrokes(3.14);
+    if (hasFloatFbo) {
+      multipleSplats(10, aspect, colorTheme, 1.7);
+      for (let i = 0; i < 20; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
+    }
+    simStepsDone = 0;
+    cachedWarmupKey = `${aspect.toFixed(4)}|${colorTheme}|${curlVal.toFixed(3)}`;
+    cachedSimKey = '';
+    invalidateSnapshots(false);
+    if (hasFloatFbo) saveSnapshot(0, 0);
+  };
+
+  const computeEnergy = (stepIdx: number, activeDur: number): number => {
+    const tStep = (stepIdx + 1) * FIXED_DT;
+    const pStep = Math.min(1, tStep / activeDur);
+    const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
+    return 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
   };
 
   const stepFluid = (
@@ -946,15 +1085,11 @@ function createFluidRenderer(): LabRendererHandle {
       sc.width = 0;
       sc.height = 0;
 
-      clearFbos();
-      resetStrokes(3.14);
       const aspect = ctx.width / Math.max(1, ctx.height);
       const colorTheme = (params.colorTheme as FluidColorTheme) || 'pavel_hsv';
       const curlVal = Number(params.vorticity ?? 40);
-      // Warm up with Pavel-style random splat bursts and preserve frame 0 state (lastRenderTime = 0)
-      multipleSplats(10, aspect, colorTheme, 1.7);
-      for (let i = 0; i < 20; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
-      lastRenderTime = 0;
+      // Warm up with Pavel-style random splat bursts and snapshot step 0 deterministically
+      resetToWarmup(aspect, colorTheme, curlVal);
       lastSwooshBucket = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
@@ -981,48 +1116,75 @@ function createFluidRenderer(): LabRendererHandle {
       // Keep Navier-Stokes jets roaring actively through ~70% before settling cleanly
 
       if (!isPreview && hasFloatFbo) {
-        const delta = timeSec - lastRenderTime;
-        if (lastRenderTime < 0 || timeSec < lastRenderTime - 0.01 || delta > 2.0) {
-          // Rewind, fresh start, or large forward seek: rebuild deterministically across full 0..timeSec
-          clearFbos();
-          resetStrokes(3.14);
-          multipleSplats(10, aspect, colorTheme, 1.7);
-          const warmupSteps = 20;
-          for (let i = 0; i < warmupSteps; i++) stepFluid(0.02, aspect, curlVal, colorTheme, 1.0);
-          const nSteps = timeSec <= 0 ? 0 : Math.min(120, Math.max(1, Math.ceil(timeSec / (1 / 30))));
-          const simDt = nSteps > 0 ? Math.min(0.04, Math.max(1 / 60, timeSec / nSteps)) : 0;
-          for (let i = 0; i < nSteps; i++) {
-            const tStep = ((i + 1) / nSteps) * timeSec;
-            const pStep = Math.min(1, tStep / activeDur);
-            const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
-            const en = 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
-            stepFluid(simDt, aspect, curlVal, colorTheme, en);
+        const warmupKey = `${aspect.toFixed(4)}|${colorTheme}|${curlVal.toFixed(3)}`;
+        const simKey = `${warmupKey}|${activeDur.toFixed(3)}`;
+        if (warmupKey !== cachedWarmupKey) {
+          resetToWarmup(aspect, colorTheme, curlVal);
+          cachedSimKey = simKey;
+        } else if (simKey !== cachedSimKey) {
+          invalidateSnapshots(true);
+          if (snapshots[0]?.valid && simStepsDone > 0) {
+            restoreSnapshot(snapshots[0]);
+          } else if (simStepsDone > 0) {
+            resetToWarmup(aspect, colorTheme, curlVal);
           }
-          simClock = Math.max(simClock, timeSec);
-        } else if (delta > 1e-4) {
-          // Forward playback or GIF export jump: deterministic CFL-safe sub-stepping with interpolated energy
-          const maxStep = 0.0334;
-          const nSub = Math.min(60, Math.max(1, Math.ceil(delta / maxStep)));
-          const subDt = Math.min(maxStep, delta / nSub);
-          for (let i = 0; i < nSub; i++) {
-            const tStep = lastRenderTime + ((i + 1) / nSub) * delta;
-            const pStep = Math.min(1, tStep / activeDur);
-            const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
-            const en = 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
-            stepFluid(subDt, aspect, curlVal, colorTheme, en);
+          cachedSimKey = simKey;
+        }
+
+        const targetSteps = Math.max(0, Math.round(Math.min(timeSec, durationSec) / FIXED_DT));
+        const snapIntervalSteps = Math.max(
+          120,
+          Math.ceil((Math.max(activeDur, 1) / FIXED_DT) / (MAX_SNAPSHOTS - 1)),
+        );
+
+        if (targetSteps < simStepsDone) {
+          let best: FluidSnapshot | null = null;
+          for (const s of snapshots) {
+            if (s?.valid && s.stepIdx <= targetSteps && (!best || s.stepIdx > best.stepIdx)) {
+              best = s;
+            }
+          }
+          if (best) restoreSnapshot(best);
+          else resetToWarmup(aspect, colorTheme, curlVal);
+        } else if (targetSteps > simStepsDone) {
+          let bestAhead: FluidSnapshot | null = null;
+          for (const s of snapshots) {
+            if (
+              s?.valid &&
+              s.stepIdx > simStepsDone &&
+              s.stepIdx <= targetSteps &&
+              (!bestAhead || s.stepIdx > bestAhead.stepIdx)
+            ) {
+              bestAhead = s;
+            }
+          }
+          if (bestAhead) restoreSnapshot(bestAhead);
+        }
+
+        while (simStepsDone < targetSteps) {
+          stepFluid(FIXED_DT, aspect, curlVal, colorTheme, computeEnergy(simStepsDone, activeDur));
+          simStepsDone++;
+          if (simStepsDone % snapIntervalSteps === 0) {
+            const slotIdx = Math.floor(simStepsDone / snapIntervalSteps);
+            if (slotIdx > 0 && slotIdx < MAX_SNAPSHOTS) {
+              saveSnapshot(slotIdx, simStepsDone);
+            }
           }
         }
-        lastRenderTime = timeSec;
       }
 
       if (hasFloatFbo) updatePost(bloom, sunrays);
 
-      if (dispMat && dyeFbo && velFbo && bloomMips.length > 0 && sunFbo) {
-        dispMat.uniforms.uDye.value = dyeFbo.read.texture;
-        dispMat.uniforms.uVelocity.value = velFbo.read.texture;
+      if (dispMat) {
+        const fallbackTex = dummyTex ?? photoTex;
+        dispMat.uniforms.uDye.value = hasFloatFbo && dyeFbo ? dyeFbo.read.texture : fallbackTex;
+        dispMat.uniforms.uVelocity.value = hasFloatFbo && velFbo ? velFbo.read.texture : fallbackTex;
         dispMat.uniforms.uPhoto.value = photoTex;
-        dispMat.uniforms.uBloom.value = bloomMips[Math.min(2, bloomMips.length - 1)].texture;
-        dispMat.uniforms.uSunrays.value = sunFbo.texture;
+        dispMat.uniforms.uBloom.value =
+          hasFloatFbo && bloomMips.length > 0
+            ? bloomMips[Math.min(2, bloomMips.length - 1)].texture
+            : fallbackTex;
+        dispMat.uniforms.uSunrays.value = hasFloatFbo && sunFbo ? sunFbo.texture : fallbackTex;
         dispMat.uniforms.uMode.value = hasFloatFbo ? modeNum : Math.max(1, modeNum);
         dispMat.uniforms.uReveal.value = rawP;
         dispMat.uniforms.uSwirlAmp.value = swirlAmp;
@@ -1076,6 +1238,7 @@ function createFluidRenderer(): LabRendererHandle {
         chordBaseHz: 246.94,
       }),
     dispose: () => {
+      disposeSnapshots();
       velFbo?.dispose();
       dyeFbo?.dispose();
       pressFbo?.dispose();
@@ -1085,6 +1248,8 @@ function createFluidRenderer(): LabRendererHandle {
       sunFbo?.dispose();
       for (const m of bloomMips) m.dispose();
       bloomMips = [];
+      dummyTex?.dispose();
+      dummyTex = null;
       photoTex?.dispose();
       splatMat?.dispose(); splatMat = null;
       clearMat?.dispose(); clearMat = null;
@@ -1117,7 +1282,9 @@ function createFluidRenderer(): LabRendererHandle {
       photoTex = null;
       photoSampleData = null;
       simClock = 0;
-      lastRenderTime = -1;
+      simStepsDone = 0;
+      cachedWarmupKey = '';
+      cachedSimKey = '';
       lastSwooshBucket = -1;
       strokeSeed = 1;
       strokes = [];
