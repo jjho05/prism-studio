@@ -1,7 +1,6 @@
 import { cloneSourceToCanvas } from '../../../shared/dropHelper';
 import type {
   ArmSnapshot,
-  BackendHealth,
   CanvasAspect,
   CustomBgSeed,
   ExtractionResult,
@@ -77,15 +76,6 @@ export class FourierStudioEngine {
   private listeners = new Set<SnapshotListener>();
   private progressListeners = new Set<ProgressUiListener>();
 
-  private backendHealth: BackendHealth = {
-    available: false,
-    checking: false,
-    mode: 'browser_only',
-    version: '3.0.0',
-    cNativeLoaded: false,
-    cNativeLib: '',
-  };
-
   private onPageHideBound = () => {
     this.isPlaying = false;
     this.liveAudio.silence();
@@ -132,7 +122,7 @@ export class FourierStudioEngine {
   private rafId = 0;
   private lastFrameTime = performance.now();
 
-  private computeSource: 'c_native' | 'js_fallback' = 'js_fallback';
+  private computeSource: 'js_fallback' = 'js_fallback';
   private maskSource: 'heuristic' = 'heuristic';
   private computeMs = 0;
   private parsevalEnergyPct = 0;
@@ -220,7 +210,6 @@ export class FourierStudioEngine {
       recordText: this.recordText,
       urlFeedback: this.urlFeedback,
       urlFeedbackError: this.urlFeedbackError,
-      backendHealth: this.backendHealth,
     };
   }
 
@@ -1307,7 +1296,7 @@ export class FourierStudioEngine {
       this.urlFeedbackError = false;
       this.emitSnapshot();
 
-      const src = await loadImageFromRemoteUrl(trimmed, this.backendHealth.available);
+      const src = await loadImageFromRemoteUrl(trimmed);
       if (myLoad !== this.loadSeq || this.isGenerating || this.isRecording) return;
       this.applyLoadedSource(src);
       this.urlFeedback = `Imagen cargada (${src.width}×${src.height}).`;
@@ -1438,9 +1427,7 @@ export class FourierStudioEngine {
     }
     const myGen = ++this.generateSeq;
     this.isGenerating = true;
-    this.loadingMessage = this.backendHealth.cNativeLoaded
-      ? 'Optimizando ruta TSP y FFT 2D en núcleo C...'
-      : 'Vectorizando y calculando FFT 2D en navegador...';
+    this.loadingMessage = 'Vectorizando y calculando FFT 2D en navegador...';
     for (const c of [this.sharpCanvas, this.linesCanvas, this.compCanvas]) {
       const cctx = c.getContext('2d');
       if (cctx) {
@@ -1500,7 +1487,6 @@ export class FourierStudioEngine {
         canvasBg: this.config.canvasBg,
         fillAlpha: this.config.fillAlpha / 100,
         filledShapes: ext.filledShapes,
-        useNativeCBackend: this.backendHealth.cNativeLoaded,
       });
 
       if (myGen !== this.generateSeq) return;
@@ -1562,7 +1548,7 @@ export class FourierStudioEngine {
         ext.filledShapes.length > 0
           ? `${ext.filledShapes.length} formas + ${ext.polylines.length} detalles`
           : `${ext.polylines.length} trazos`;
-      const engineTxt = built.computeSource === 'c_native' ? `C ${built.computeMs.toFixed(1)}ms` : `JS ${built.computeMs.toFixed(0)}ms`;
+      const engineTxt = `JS ${built.computeMs.toFixed(0)}ms`;
       this.statsInfo = `${vecTxt} · ${modeTxt}${stageTxt} · ${totalAcFreqs.toLocaleString()} epiciclos (${finalFid.toFixed(1)}%) · ${engineTxt}`;
 
       this.resetAnimation(true);

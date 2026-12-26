@@ -69,7 +69,10 @@ export const TransportBar: React.FC<TransportBarProps> = ({
       soundEnabled={soundEnabled}
       exporting={snapshot.isRecording}
       exportMessage={td(snapshot.recordText)}
-      exportProgress={parseInt(snapshot.recordText.match(/(\d+)\s*%/)?.[1] || '0', 10)}
+      exportProgress={(() => {
+        const m = snapshot.recordText.match(/(\d+)\s*%/);
+        return m ? parseInt(m[1], 10) : undefined;
+      })()}
       videoFormat={videoFormat}
       isFullscreen={isFullscreen}
       disabledPlayback={disabledPlayback}

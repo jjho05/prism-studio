@@ -160,7 +160,7 @@ export interface BuiltFourierPipeline {
   finalArms: ArmSnapshot[];
   spectrumStats: SpectrumStats | null;
   cycleSteps: number;
-  computeSource: 'c_native' | 'js_fallback';
+  computeSource: 'js_fallback';
   computeMs: number;
   tspReductionPct: number;
 }
@@ -210,57 +210,6 @@ export interface StudioConfig {
   waveShowComponents: boolean;
 }
 
-export interface BackendHealth {
-  available: boolean;
-  checking: boolean;
-  mode: 'hybrid' | 'browser_only';
-  version: string;
-  cNativeLoaded: boolean;
-  cNativeLib: string;
-  error?: string;
-}
-
-export interface UrlFetchResponse {
-  resolvedUrl: string;
-  mimeType: string;
-  dataUrl: string;
-  filename: string;
-  byteLength: number;
-}
-
-export interface TspTaskPayload {
-  starts: number[][];
-  ends: number[][];
-  maxPasses?: number;
-}
-
-export interface TspTaskResult {
-  order: number[];
-  reverse: boolean[];
-  rawDist: number;
-  optDist: number;
-  elapsedMs: number;
-}
-
-export interface FftTaskPayload {
-  points: number[][];
-  keepRatio?: number;
-}
-
-export interface FftTaskResult {
-  epicycles: { k: number; re: number; im: number; amp: number; phase: number }[];
-  totalEnergy: number;
-  keptEnergy: number;
-  elapsedMs: number;
-}
-
-export interface BatchComputeResponse {
-  tspResults: TspTaskResult[];
-  fftResults: FftTaskResult[];
-  totalTspMs: number;
-  totalFftMs: number;
-}
-
 export interface StudioStatusSnapshot {
   sourceSeq: number;
   activePresetId: string | null;
@@ -285,7 +234,7 @@ export interface StudioStatusSnapshot {
   parsevalEnergyPct: number;
   spectrumStats: SpectrumStats | null;
   highlightAcCount: number;
-  computeSource: 'c_native' | 'js_fallback';
+  computeSource: 'js_fallback';
   maskSource: 'heuristic';
   computeMs: number;
   statsInfo: string;
@@ -294,5 +243,4 @@ export interface StudioStatusSnapshot {
   recordText: string;
   urlFeedback: string;
   urlFeedbackError: boolean;
-  backendHealth: BackendHealth;
 }

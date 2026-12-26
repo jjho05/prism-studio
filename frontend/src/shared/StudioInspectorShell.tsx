@@ -126,7 +126,7 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
   hasSource = false,
   canExportVideo,
   exporting = false,
-  exportProgress = 0,
+  exportProgress,
   videoFormat = 'mp4',
   onChangeVideoFormat,
   onExportPng,
@@ -298,7 +298,9 @@ export const StudioInspectorShell: React.FC<StudioInspectorShellProps> = ({
                   onClick={() => onExportVideo?.()}
                 >
                   {exporting
-                    ? t('inspector.cancelExport', { pct: exportProgress })
+                    ? exportProgress !== undefined
+                      ? t('inspector.cancelExport', { pct: exportProgress })
+                      : t('inspector.cancelExportNoPct')
                     : t('inspector.exportVideo', { fmt: videoFormat.toUpperCase() })}
                 </button>
               </div>

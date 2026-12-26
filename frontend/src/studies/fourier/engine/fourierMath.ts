@@ -16,7 +16,6 @@ import type {
   TraceMode,
   VertexMeta,
 } from '../types/fourier';
-import { batchComputeViaBackend } from './apiBridge';
 
 export const SINGLE_CYCLE_STEPS = 4096;
 export const MULTI_CYCLE_STEPS = 1024;
@@ -662,7 +661,6 @@ export interface ComputeStagesOptions {
   canvasBg: string;
   fillAlpha?: number;
   filledShapes?: FilledShape[];
-  useNativeCBackend?: boolean;
 }
 
 interface ShapeMetaSummary {
@@ -1044,7 +1042,6 @@ interface PreparedFourierArmSetup {
   detailSegs: InternalSegment[];
   isSingle: boolean;
   denseSingle: boolean;
-  useNativeCBackend: boolean;
 }
 
 function buildFourierShapeUnitsAndDetailSegs(
@@ -1062,7 +1059,6 @@ function buildFourierShapeUnitsAndDetailSegs(
     canvasBg,
     fillAlpha = 0.95,
     filledShapes = [],
-    useNativeCBackend = false,
   } = options;
 
   const isSingle = traceMode === 'single';
@@ -1159,7 +1155,6 @@ function buildFourierShapeUnitsAndDetailSegs(
     detailSegs,
     isSingle,
     denseSingle,
-    useNativeCBackend,
   };
 }
 
@@ -1353,7 +1348,7 @@ function assembleFourierStageData(
  */
 export function buildFourierPreviewStage(
   polylines: ReadonlyArray<PolylineSegment>,
-  options: Omit<ComputeStagesOptions, 'revealMode' | 'toScale' | 'offX' | 'offY' | 'useNativeCBackend'>,
+  options: Omit<ComputeStagesOptions, 'revealMode' | 'toScale' | 'offX' | 'offY'>,
 ): FourierStage | null {
   if (polylines.length === 0 && (!options.filledShapes || options.filledShapes.length === 0)) {
     return null;
@@ -1364,7 +1359,6 @@ export function buildFourierPreviewStage(
     toScale: 1,
     offX: 0,
     offY: 0,
-    useNativeCBackend: false,
   };
   const setup = buildFourierShapeUnitsAndDetailSegs(polylines, fullOpts);
   let buckets: InternalSegment[][];
@@ -1425,7 +1419,6 @@ export async function computeFourierStagesAndSpectrumHybrid(
     harmonicsRatio,
     revealMode,
     filledShapes = [],
-    useNativeCBackend = false,
   } = options;
 
   const isSingle = traceMode === 'single';
@@ -1443,45 +1436,17 @@ export async function computeFourierStagesAndSpectrumHybrid(
 
   const setup = buildFourierShapeUnitsAndDetailSegs(polylines, options);
   const tComputeStart = performance.now();
-  let computeSource: 'c_native' | 'js_fallback' = 'js_fallback';
-  let backendMs = 0;
+  const computeSource = 'js_fallback' as const;
   let tspReductionPct = 0;
 
   let buckets: InternalSegment[][];
   if (isSingle) {
     let detailTour: InternalSegment[] = [];
     if (setup.detailSegs.length > 0) {
-      let tspDoneByC = false;
-
-      if (useNativeCBackend && setup.detailSegs.length >= 2) {
-        try {
-          const sortedForC = setup.detailSegs.slice().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
-          const starts = sortedForC.map((s) => [s.pts[0].x, s.pts[0].y]);
-          const ends = sortedForC.map((s) => [s.pts[s.pts.length - 1].x, s.pts[s.pts.length - 1].y]);
-          const resp = await batchComputeViaBackend([{ starts, ends, maxPasses: 40 }], []);
-          const res = resp.tspResults[0];
-          if (res && res.order.length === sortedForC.length) {
-            detailTour = res.order.map((origIdx, outPos) => {
-              const seg = sortedForC[origIdx];
-              if (res.reverse[outPos]) seg.pts.reverse();
-              return seg;
-            });
-            tspReductionPct = res.rawDist > 1e-6 ? ((res.rawDist - res.optDist) / res.rawDist) * 100 : 0;
-            backendMs += resp.totalTspMs;
-            computeSource = 'c_native';
-            tspDoneByC = true;
-          }
-        } catch (err) {
-          console.warn('TSP C backend fallback a JS:', err);
-        }
-      }
-
-      if (!tspDoneByC) {
-        const localTsp = orderSegmentsWithTsp2OptLocal(setup.detailSegs);
-        detailTour = localTsp.tour;
-        tspReductionPct =
-          localTsp.rawDist > 1e-6 ? ((localTsp.rawDist - localTsp.optDist) / localTsp.rawDist) * 100 : 0;
-      }
+      const localTsp = orderSegmentsWithTsp2OptLocal(setup.detailSegs);
+      detailTour = localTsp.tour;
+      tspReductionPct =
+        localTsp.rawDist > 1e-6 ? ((localTsp.rawDist - localTsp.optDist) / localTsp.rawDist) * 100 : 0;
     }
     buckets = [stitchShapeUnitsAndDetailTour(setup.shapeUnits, detailTour)];
   } else {
@@ -1506,37 +1471,7 @@ export async function computeFourierStagesAndSpectrumHybrid(
     };
   }
 
-  let fftList: Fft2DComputed[] | null = null;
-  if (useNativeCBackend) {
-    try {
-      const fftTasks = preparedArms.map((pa) => ({
-        points: pa.sampled.map((pt) => [pt.x, pt.y]),
-        keepRatio: 1.0,
-      }));
-      const batchResp = await batchComputeViaBackend([], fftTasks);
-      if (batchResp.fftResults.length === preparedArms.length) {
-        fftList = batchResp.fftResults.map((fr) => {
-          const mappedTerms: EpicycleTerm[] = fr.epicycles.map((e) => ({
-            k: e.k,
-            freq: e.k,
-            re: e.re,
-            im: e.im,
-            amp: e.amp,
-            phase: e.phase,
-          }));
-          return buildFftResultFromTerms(mappedTerms, cycleSteps, harmonicsRatio);
-        });
-        backendMs += batchResp.totalFftMs;
-        computeSource = 'c_native';
-      }
-    } catch (err) {
-      console.warn('FFT C backend fallback a JS:', err);
-    }
-  }
-
-  if (!fftList) {
-    fftList = preparedArms.map((pa) => computeFFT2DLocal(pa.sampled, harmonicsRatio));
-  }
+  const fftList = preparedArms.map((pa) => computeFFT2DLocal(pa.sampled, harmonicsRatio));
 
   const {
     armResults,
@@ -1741,7 +1676,7 @@ export async function computeFourierStagesAndSpectrumHybrid(
     };
   });
 
-  const computeMs = computeSource === 'c_native' ? backendMs : performance.now() - tComputeStart;
+  const computeMs = performance.now() - tComputeStart;
   return {
     stages,
     finalArms,

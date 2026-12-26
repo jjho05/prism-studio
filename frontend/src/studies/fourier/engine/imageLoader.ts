@@ -1,6 +1,5 @@
 import { unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { LoadedImageSource } from '../types/fourier';
-import { fetchImageViaBackend } from './apiBridge';
 
 const LOGICAL_STAGE_W = 1080;
 const MAX_READABLE_DIM = 4096;
@@ -136,10 +135,7 @@ export async function loadImageFromClipboardBlob(blob: Blob): Promise<LoadedImag
   }
 }
 
-export async function loadImageFromRemoteUrl(
-  rawUrl: string,
-  backendAvailable: boolean,
-): Promise<LoadedImageSource> {
+export async function loadImageFromRemoteUrl(rawUrl: string): Promise<LoadedImageSource> {
   const cleaned = unwrapClientImageUrl(rawUrl);
   if (!cleaned) {
     throw new Error('Ingresa una URL válida de imagen.');
@@ -162,25 +158,7 @@ export async function loadImageFromRemoteUrl(
     throw new Error('El enlace debe iniciar con http://, https:// o ser data:image/.');
   }
 
-  // 1) In Hybrid Mode, try the CORS-free Python backend proxy first (resolves redirects + og:image)
-  if (backendAvailable) {
-    const proxied = await fetchImageViaBackend(cleaned);
-    if (!/^data:image\//i.test(proxied.dataUrl)) {
-      throw new Error('El servidor devolvió un formato de imagen inválido.');
-    }
-    const img = await loadImageElement(proxied.dataUrl);
-    const canvas = verifyReadablePixels(img, proxied.filename || 'imagen');
-    return {
-      canvas,
-      name: proxied.filename || 'imagen_url.png',
-      width: canvas.width,
-      height: canvas.height,
-      originType: 'url',
-      sourceUrl: proxied.resolvedUrl,
-    };
-  }
-
-  // 2) Fallback in Browser-Only mode: try direct CORS Image load, then fetch()
+  // Client-side only: try direct CORS Image load, then fetch()
   try {
     const img = await loadImageElement(cleaned, 'anonymous');
     const canvas = verifyReadablePixels(img, 'imagen remota');

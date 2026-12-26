@@ -125,6 +125,7 @@ const ES_MESSAGES = {
   'inspector.exportGif': 'Exportar GIF animado (.gif)',
   'inspector.exportCode': 'Exportar como código',
   'inspector.cancelExport': 'Cancelar exportación ({pct}%)',
+  'inspector.cancelExportNoPct': 'Cancelar exportación…',
   'inspector.exportVideo': 'Exportar video {fmt}',
   'inspector.defaultMeta': 'Sin archivo',
 
@@ -324,6 +325,7 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   'inspector.exportGif': 'Export animated GIF (.gif)',
   'inspector.exportCode': 'Export as code',
   'inspector.cancelExport': 'Cancel export ({pct}%)',
+  'inspector.cancelExportNoPct': 'Cancel export…',
   'inspector.exportVideo': 'Export {fmt} video',
   'inspector.defaultMeta': 'No file',
 

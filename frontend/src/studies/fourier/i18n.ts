@@ -175,8 +175,6 @@ export const FOURIER_EN_MAP: Readonly<Record<string, string>> = {
   'Vista previa interactiva en el lienzo principal al cargar imagen.':
     'Interactive preview appears on the main canvas when an image is loaded.',
   'Vectorizando y calculando FFT 2D...': 'Vectorizing and computing 2D FFT...',
-  'Optimizando ruta TSP y FFT 2D en núcleo C...':
-    'Optimizing TSP route and 2D FFT in C core...',
   'Vectorizando y calculando FFT 2D en navegador...':
     'Vectorizing and computing 2D FFT in browser...',
   'Generar MP4': 'Generate MP4',
