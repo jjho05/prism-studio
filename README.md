@@ -11,8 +11,9 @@
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
   <img src="https://img.shields.io/badge/Motores-12-f97316?style=flat-square" alt="12 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~815%20kB-06b6d4?style=flat-square" alt="Build ~815 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~814%20kB-06b6d4?style=flat-square" alt="Build ~814 kB gzip" />
   <img src="https://img.shields.io/badge/Rust%20WASM-40.1%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 40.1 kB gzip" />
+  <img src="https://img.shields.io/badge/Tests-25%20JS%20%2B%2013%20Rust-16a34a?style=flat-square" alt="25 JS + 13 Rust tests" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
   <img src="https://img.shields.io/badge/Export-WebCodecs%20MP4%2FMOV-ec4899?style=flat-square" alt="WebCodecs MP4 y MOV" />
   <img src="https://img.shields.io/badge/Muxer-ISO%20BMFF%20Propio-8b5cf6?style=flat-square" alt="Muxer ISO BMFF propio" />
@@ -26,6 +27,9 @@
   <a href="#documentación-por-laboratorio">Los 12 laboratorios</a> ·
   <a href="#complejidad-computacional-comparada">Complejidad</a> ·
   <a href="#núcleo-rust--webassembly-prism-core">Rust/WASM</a> ·
+  <a href="#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones">Bundle &amp; 60 FPS</a> ·
+  <a href="#internacionalización-y-componentes-compartidos">i18n &amp; UI</a> ·
+  <a href="#suite-de-pruebas-y-ci-reproducible">Tests &amp; CI</a> ·
   <a href="#cómo-ejecutar">Ejecutar</a> ·
   <a href="#referencia-de-la-api-local-de-youtube">API YouTube</a> ·
   <a href="#exportación-muxer-iso-bmff-y-compatibilidad">ISO BMFF &amp; Export</a> ·
@@ -55,20 +59,23 @@
 | :---: | :--- | :--- |
 | **01** | [¿Qué es Prism Studio?](#qué-es-prism-studio) | Visión general y comparativa frente a generadores web convencionales |
 | **02** | [Arquitectura visual del Hub](#arquitectura-visual-del-hub) | Launch Dock, cuadrícula `3×4`, filtros, barra `Entrada rápida` y vista móvil |
-| **03** | [Matemáticas compartidas de la suite](#matemáticas-compartidas-de-la-suite) | Mapa de disciplinas + 5 bloques base ([Luminancia](#1-luminancia-perceptual-y-transferencia-de-color) · [Redmean](#2-distancia-cromática-perceptual-redmean) · [Flood-fill](#3-recorte-automático-de-fondo-por-flood-fill-imageframingts) · [Dither](#4-los-11-algoritmos-de-cuantización-y-tramado-ditherts) · [Interpolación](#5-curvas-de-interpolación-y-ángulos-mínimos)) |
+| **03** | [Matemáticas compartidas de la suite](#matemáticas-compartidas-de-la-suite) | Mapa de disciplinas + 6 bloques base ([Luminancia](#1-luminancia-perceptual-y-transferencia-de-color) · [Redmean](#2-distancia-cromática-perceptual-redmean) · [Flood-fill](#3-recorte-automático-de-fondo-por-flood-fill-imageframingts) · [Dither](#4-los-11-algoritmos-de-cuantización-y-tramado-ditherts) · [Interpolación](#5-curvas-de-interpolación-y-ángulos-mínimos) · [Estabilidad](#6-estabilidad-numérica-y-guardas-matemáticas)) |
 | **04** | [Documentación por laboratorio](#documentación-por-laboratorio) | Arquitectura, capturas reales, diagramas, fórmulas y parámetros de los `12` motores |
 | **05** | [Complejidad computacional comparada](#complejidad-computacional-comparada) | Costo asintótico de preparación, render por cuadro y memoria dominante |
-| **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | Kernels C-ABI embebidos, benchmarks ARM64 y *fallback* automático a TS |
-| **07** | [Cómo ejecutar](#cómo-ejecutar) | [Archivo portable](#opción-1--archivo-portable-indexhtml) · [Lanzador `iniciar.py`](#opción-2--lanzador-local-endurecido-con-soporte-youtube-iniciarpy) · [Desarrollo Vite](#opción-3--desarrollo-y-compilación-con-vite) |
-| **08** | [Referencia de la API local de YouTube](#referencia-de-la-api-local-de-youtube) | Endpoints `/api/yt-*`, límites y puente opcional `yt-dlp` + `ffmpeg` |
-| **09** | [Exportación, muxer ISO BMFF y compatibilidad](#exportación-muxer-iso-bmff-y-compatibilidad) | WebCodecs H.264/AAC, `MediaRecorder`, `GIF89a`, `WAV 48 kHz` y `PNG` |
-| **10** | [Cómo añadir un 13º laboratorio](#cómo-añadir-un-13º-laboratorio) | Contrato `LabDefinition`, plantilla mínima y registro en la suite |
-| **11** | [Arquitectura](#arquitectura) | Diagrama Mermaid de módulos y árbol completo de directorios |
-| **12** | [Privacidad y seguridad auditada](#privacidad-y-seguridad-auditada) | Allowlist, defensas DNS-rebinding/CSRF, sandboxing y validación en cliente |
-| **13** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
-| **14** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit |
-| **15** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
-| **16** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `12` motores |
+| **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | 17 exports C-ABI embebidos, benchmarks ARM64, seguridad FFI y *fallback* automático a TS |
+| **07** | [Presupuesto del bundle, arquitectura 60 FPS y optimizaciones](#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones) | Desglose exacto de `index.html`, evolución `-9.1%`, flujo `subscribeProgress` sin re-renders y mejoras GPU/RAM |
+| **08** | [Internacionalización y componentes compartidos](#internacionalización-y-componentes-compartidos) | `Auto | ES | EN`, `COMMON_EN_MAP` (`162` claves) y primitivas/hooks reutilizados en los `12` labs |
+| **09** | [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) | Catálogo completo de `25` pruebas JS + `13` Rust y pipeline de GitHub Actions sin warnings |
+| **10** | [Cómo ejecutar](#cómo-ejecutar) | [Archivo portable](#opción-1--archivo-portable-indexhtml) · [Lanzador `iniciar.py`](#opción-2--lanzador-local-endurecido-con-soporte-youtube-iniciarpy) · [Desarrollo Vite](#opción-3--desarrollo-y-compilación-con-vite) |
+| **11** | [Referencia de la API local de YouTube](#referencia-de-la-api-local-de-youtube) | Endpoints `/api/yt-*`, límites y puente opcional `yt-dlp` + `ffmpeg` |
+| **12** | [Exportación, muxer ISO BMFF y compatibilidad](#exportación-muxer-iso-bmff-y-compatibilidad) | WebCodecs H.264/AAC zero-copy, `MediaRecorder`, `GIF89a`, `WAV 48 kHz` y `PNG` |
+| **13** | [Cómo añadir un 13º laboratorio](#cómo-añadir-un-13º-laboratorio) | Contrato `LabDefinition`, plantilla mínima y registro en la suite |
+| **14** | [Arquitectura](#arquitectura) | Diagrama Mermaid de módulos y árbol completo de directorios |
+| **15** | [Privacidad y seguridad auditada](#privacidad-y-seguridad-auditada) | Allowlist, defensas DNS-rebinding/CSRF, sandboxing y validación en cliente |
+| **16** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
+| **17** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit (`132` commits) |
+| **18** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
+| **19** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `12` motores |
 
 ### Directorio de laboratorios (`01`–`12`)
 
@@ -91,12 +98,12 @@
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.45 MB` sin comprimir / **`~815 kB` gzip**). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **12 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.45 MB` sin comprimir / **`~814 kB` gzip-6**, `812 kB` gzip-9). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~815 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~814 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
 | **Ecosistema** | 12 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
 | **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 11 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `GIF89a`, `PNG` | WebM sin sincronía o exportación de pago |
@@ -256,6 +263,16 @@ $$
 $$
 \Delta\theta = \big((\theta_b - \theta_a + \pi) \bmod 2\pi\big) - \pi, \qquad \theta(t) = \theta_a + s(t)\,\Delta\theta
 $$
+
+### 6. Estabilidad numérica y guardas matemáticas
+
+- **Materia**: Análisis Numérico en punto flotante (IEEE 754), Álgebra de Permutaciones y Seguridad de Intérpretes.
+- **Tema específico**: Saneamiento de valores no finitos, presupuestos de recursión en AST, invariantes de grupo en `S_n` y restricciones de contacto rígido.
+
+1. **Saneamiento IEEE 754 en kernels numéricos** ([`prism-core/src/filters.rs`](./prism-core/src/filters.rs), [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts)): los buffers de entrada pasan por `sanitize_finite` antes de convoluciones (`box_blur_sep`, `unsharp_3x3`) y los wrappers JS validan `Number.isFinite(...)`, dimensiones estrictas y potencias de 2 antes de reservar memoria lineal WASM, evitando que un `NaN` contamine toda una fila/imagen o dispare un *trap* en `panic = "abort"`.
+2. **Evaluación acotada de fórmulas en `SoundFunc`** ([`mathParser.ts`](./frontend/src/studies/soundfunc/engine/mathParser.ts)): el analizador descendente recursivo admite `atan2`, funciones por tramos (`piecewise`) y cadenas comparativas (`cmpChain`), pero preserva identificadores declarados (`declaredVars`) frente a la inserción de multiplicación implícita, bloquea llamadas desconocidas y corta la evaluación con un presupuesto máximo de **`8,000` operaciones** por muestra (cero `eval` ni `new Function`).
+3. **Invariantes algebraicas en `RubikCube 3D`**: cada giro discreto de `90°` de cara/capa en `rotateFaces90InPlace` está verificado como biyección exacta sobre el espacio de stickers, cumpliendo las identidades de grupo $S \cdot S^{-1} = I$ y $S^4 = I$, además de marcar de forma exacta la máscara `dirtyMask` para subir a GPU solo las `DataTexture` modificadas.
+4. **Invariante de no interpenetración en `DominoMosaic 3D`**: la cadena física aplica sujeción de contacto cuerpo rígido (`contact clamp`) sobre las fichas iniciadoras para impedir que una ficha inclinada atraviese la cara de su vecina durante el colapso.
 
 ---
 
@@ -1236,6 +1253,29 @@ Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado 
 
 Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` y `PencilSketch 3D`), `rubik_kmeans` (k-means++ determinista `12` iteraciones) y `paint_nn_order` (`PaintStroke 3D` y `PencilSketch 3D`, grilla espacial `24×24`).
 
+#### Referencia completa de la frontera C-ABI (`17` exports, `0` imports)
+
+| Símbolo exportado (`lib.rs`) | Módulo Rust | Estudios consumidores | Validación / guarda en frontera |
+| :--- | :--- | :--- | :--- |
+| `wasm_alloc` / `wasm_dealloc` | `lib.rs` | [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts) | Alineación válida, `checked_mul`, liberación en `finally` (`freeAll`) |
+| `stringart_solve_greedy` | `stringart.rs` | `StringArt` (Blob Worker) | `safe_slice_ref`/`safe_slice_mut`, retorno `0` si `emitted <= 0` |
+| `stringart_solve_rgb_greedy` | `stringart.rs` | `StringArt` RGB (Blob Worker) | Múltiples carretes con paridad de índices `u16` |
+| `dither_quantize_rgb` | `dither.rs` | `DiceMosaic`, `RubikCube`, `MatrixASCII` | Rango de paleta `[1, 256]`, chequeo de longitud `w·h·3` |
+| `dither_quantize_ramp` | `dither.rs` | `DiceMosaic`, `MatrixASCII` | `11` métodos de cuantización escalar |
+| `fft_radix2` | `fft.rs` | `Fourier Studio` | Exige `N` potencia de 2 (verificado antes de reservar) |
+| `detect_bpm` | `audio.rs` | `SoundFunc` | Autocorrelación de envolvente sobre mono `f32` |
+| `yin_detect_pitch` | `audio.rs` | `SoundFunc` | Estimador CMND con umbral aperiódico |
+| `paint_error_buf` | `paintstroke.rs` | `PaintStroke 3D` | Distancia residual RGBA con `safe_slice_*` |
+| `paint_gradient_field` | `paintstroke.rs` | `PaintStroke 3D`, `PencilSketch 3D` | Doble gaussiano + Sobel + tensor de estructura `2×2` |
+| `paint_nn_order` | `paintstroke.rs` | `PaintStroke 3D`, `PencilSketch 3D` | Orden vecino más cercano sobre grilla `24×24` |
+| `bilateral_smooth` | `filters.rs` | `PencilSketch 3D`, preprocesado | Guarda `NaN`/`Infinity` en `smooth_strength` → `null` |
+| `bg_flood_fill` | `filters.rs` | `imageFraming.ts` (todos los labs visuales) | BFS con `safe_slice_mut`, cero diferencias frente a TS |
+| `unsharp_3x3` | `filters.rs` | `DiceMosaic`, `StringArt`, `PencilSketch 3D` | `sanitize_finite` en coeficientes y bordes |
+| `box_blur_sep` | `filters.rs` | `DiceMosaic`, `StringArt`, `PencilSketch 3D` | Pasadas separables `H`/`V` con `sanitize_finite` |
+| `rubik_kmeans` | `palette.rs` | `RubikCube 3D` | Inicialización determinista k-means++ (`k > 0`, `12` iters) |
+
+**Seguridad ante fallos y reproducibilidad**: [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts) envuelve cada invocación con `handleWasmError`: si una instancia `panic = "abort"` llegase a lanzar `WebAssembly.RuntimeError`, el módulo se desactiva de forma permanente en esa sesión y todas las llamadas futuras caen sin errores visibles a la implementación TypeScript. El CI fija **`rustc 1.100.1`** para producir un binario `prism_core.wasm` **idéntico byte a byte** entre macOS ARM64 y Ubuntu `x86_64` (el binario no contiene rutas locales `/Users/...`, solo `/rustc/<commit>` y `dlmalloc.rs`).
+
 **Conteo de lenguajes (`.gitattributes`)**: [`index.html`](./index.html), `prismCoreBytes.ts` y `prism_core.wasm` están marcados como `linguist-generated=true` en [`.gitattributes`](./.gitattributes) para que las estadísticas del repositorio reflejen el código fuente real (TypeScript, CSS, Rust, Python, HTML y Shell) en lugar de quedar ocultas por el bundle compilado.
 
 **Compilar y probar `prism-core`** (requiere `rustup target add wasm32-unknown-unknown`):
@@ -1244,6 +1284,125 @@ Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` 
 ./prism-core/build.sh    # corre cargo test (13 tests), compila wasm32 release y regenera prismCoreBytes.ts
 cd frontend && npm run build
 ```
+
+---
+
+## Presupuesto del bundle, arquitectura 60 FPS y optimizaciones
+
+### Desglose real de [`index.html`](./index.html)
+
+| Componente inline | Tamaño (caracteres) | Cuota | Notas |
+| :--- | :---: | :---: | :--- |
+| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `1,992,713` | **`81.4%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
+| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.5%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
+| **Rust / WASM** *(`prism_core.wasm` en base64)* | `132,520` | **`5.4%`** | `99,390 B` crudos / `40.1 kB` gzip (`17` exports, `0` imports) |
+| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `112,188` | **`4.6%`** | **`22.8 kB` gzip-6** antes de inlining; tokens/reglas muertas podadas |
+| **Total [`index.html`](./index.html)** | **`2,448,999 B` UTF-8** | **`100%`** | **`814,321 B` (`~814 kB`) gzip-6** · `812,144 B` gzip-9 |
+
+### Evolución del bloque de optimización (`36dd06c` → `c32c9fe`)
+
+| Commit | Cambio principal | Raw (`index.html`) | Gzip-6 | Impacto adicional |
+| :--- | :--- | :---: | :---: | :--- |
+| *Base (`7301823`)* | Estado previo al bloque | `2,582.88 kB` | `896.05 kB` | — |
+| **`36dd06c`** | Poda `woff2`, `COMMON_EN_MAP` (`-561` duplicados), `subscribeProgress` a 60 FPS | `2,475.99 kB` | `820.83 kB` | **-106.9 kB raw / -75.2 kB gz (`-8.4%`)** |
+| **`9957d8b`** | `rustc 1.100.1` fijado en CI + `sha256sum` en mismatch WASM | `2,475.99 kB` | `820.83 kB` | Paridad reproducible ARM64 ↔ `x86_64` |
+| **`2eeee8c`** | `SharedTransportBar`, `StageZoomHud` y `OriginPip` unificados (`-35` i18n) | `2,452.84 kB` | `814.67 kB` | **`-707` LOC netas** |
+| **`12cdbf0`** | Poda CSS muerto (`--accent-strong`, `.zoom-fs-btn`) y fusión de duplicados | `2,450.89 kB` | `814.32 kB` | **`-79` LOC netas** |
+| **`aaff722`** | Mux MP4/MOV zero-copy, `1× chaosWarp` en Fluid, batching ASCII | `2,451.02 kB` | `814.58 kB` | **~50% menos pico RAM al exportar MP4**, shader 3× más ligero |
+| **`c32c9fe`** | `PreviewToolsPill`, poda de exports muertos, `esbuild`, Actions `v7` y 4 tests | **`2,449.00 kB`** | **`814.32 kB`** | **-133.9 kB raw / -81.7 kB gz (`-9.1%`)** · `0` warnings CI |
+
+### Aislamiento de progreso a 60 FPS (cero re-renders de React)
+
+Durante reproducción o arrastre de la línea de tiempo (*scrubbing*), los motores **no** llaman `setState`. En su lugar emiten a través de `subscribeProgress`, y [`SharedTransportBar.tsx`](./frontend/src/shared/SharedTransportBar.tsx), la telemetría del header y el cursor del `PianoRollEditor` actualizan directamente los nodos DOM vía `ref` y `classList`:
+
+```mermaid
+sequenceDiagram
+    participant RAF as Motor (requestAnimationFrame / seek)
+    participant Sub as subscribeProgress(cb)
+    participant TB as SharedTransportBar (DOM refs)
+    participant PR as PianoRollEditor (data-sf-step-*)
+    participant React as Árbol React (Sidebar / Gallery / Hub)
+    RAF->>Sub: emitProgress(t, duration, telemetría)
+    Sub->>TB: ref.value / --range-pct / textContent
+    Sub->>PR: classList.toggle('is-current' / 'is-now')
+    Note over React: 0 re-renders durante play o scrub continuo
+```
+
+### Optimizaciones clave de runtime y memoria
+
+- **Muxer ISO BMFF zero-copy** ([`videoExportCore.ts`](./frontend/src/shared/videoExportCore.ts)): `buildIsoBmffVideoParts()` devuelve `[ftyp, moovFinal, mdatHeader, ...mdatParts]` y entrega los segmentos directamente a `new Blob(parts, { type })`, evitando duplicar el video completo (50–150 MB) en un `Uint8Array` contiguo adicional; `mp4Box()` escribe cabecera + payload en una sola reserva.
+- **Shader `FluidReveal` 3× más ligero** ([`fluidLab.ts`](./frontend/src/studies/fluid/fluidLab.ts)): en `DISPLAY_FRAG`, el relieve especular (`uShading > 0.5 && chaos > 0.02`) ahora muestrea `uPhoto` en `warped + (0.0045, 0)` y `warped + (0, 0.0045)` en vez de re-ejecutar `chaosWarp()` (`9` pasadas de curl + `5` vórtices) **3 veces por píxel** a `1080×1920`.
+- **Batching de corridas horizontales en `MatrixASCII`** ([`effectsRenderer.ts`](./frontend/src/studies/ascii/effectsRenderer.ts)): durante `rain_lock`, `decrypt`, `pixel_wave`, `diag_tr` y `spiral_lock`, las celdas desbloqueadas contiguas de cada fila se copian con una sola llamada `drawImage` (`runStartX..runEndX`), reduciendo miles de blits individuales a ~`1` por fila junto con caché `lastFillStyle` y strings de color precalculados fuera del ciclo.
+
+---
+
+## Internacionalización y componentes compartidos
+
+### Pipeline bilingüe `Auto | ES | EN` cero-dependencias
+
+- **Detección automática** ([`i18n.ts`](./frontend/src/shared/i18n.ts), [`i18nContext.tsx`](./frontend/src/shared/i18nContext.tsx)): `resolveLocale()` selecciona español (`'es'`) cuando el idioma del navegador empieza por `es*` e inglés (`'en'`) para cualquier otro código, con conmutación en caliente desde la barra superior (sin recargar la página ni perder sesiones vivas).
+- **Overlays de canvas universales**: los títulos y estados dibujados sobre los videos/exports (`CANVAS_STAGE_EN`, `Fourier`, `SoundFunc`, `DiceMosaic`, `RubikCube`, `DominoMosaic`, `MatrixASCII`, `FluidReveal`, `PencilSketch`) se mantienen en inglés universal para facilitar compartir clips internacionalmente.
+- **Deduplicación centralizada** ([`i18nCommon.ts`](./frontend/src/shared/i18nCommon.ts)): **`COMMON_EN_MAP`** agrupa **`162` claves exactas compartidas** + helper `lookupEn()`. Cada diccionario (`labI18n.ts` y los `5` `studies/*/i18n.ts`) hace spread `...COMMON_EN_MAP` primero y conserva únicamente claves propias o *overrides* intencionales (**`596` entradas duplicadas eliminadas**: `561` en `36dd06c` + `35` en `2eeee8c`).
+
+### Primitivas de UI y hooks unificados (`frontend/src/shared/`)
+
+| Módulo | Rol en la suite (`12` labs) |
+| :--- | :--- |
+| [`StudioInspectorShell.tsx`](./frontend/src/shared/StudioInspectorShell.tsx) | Panel lateral izquierdo de `348 px`, riel vertical de iconos, acordeones y CTA fijo inferior |
+| [`StudioSourceSection.tsx`](./frontend/src/shared/StudioSourceSection.tsx) | Carga de archivo, drag & drop, pegado global, selector URL, presets y encuadre |
+| [`SharedTransportBar.tsx`](./frontend/src/shared/SharedTransportBar.tsx) | Barra de transporte y banner de exportación con progreso 60 FPS vía `ref`, `extraExportSlot` (`WAV` en SoundFunc) y escala normalizada (`0..2000` en Fourier) |
+| [`StageZoomHud.tsx`](./frontend/src/shared/StageZoomHud.tsx) | Controles `−`, `%`, `+`, `Reset view` + helpers `STAGE_ASPECT_OPTIONS`, `getStageInternalResolution` y `computeWorkspaceGridStyle` |
+| [`OriginPip.tsx`](./frontend/src/shared/OriginPip.tsx) | Miniatura flotante de referencia original con estado colapsable propio |
+| [`PreviewToolsPill.tsx`](./frontend/src/shared/PreviewToolsPill.tsx) | Pill flotante unificada (`Erase color | Move image | Undo/Clear | CTA`) en `LabWorkspace`, `PixelCut`, `MacroMural` y `PaintStroke` |
+| [`ConfirmReplaceModal.tsx`](./frontend/src/shared/ConfirmReplaceModal.tsx) | Diálogo de confirmación accesible al reemplazar insumos activos |
+| `useStageViewportGestures.ts` | Zoom anclado al cursor, paneo táctil/ratón, doble clic reset y herramienta gotero/arrastre |
+| `useStageFullscreen.ts` | Pantalla completa con fallback CSS (`is-stage-fullscreen`) y cierre con `Esc` |
+| `usePlaybackSpaceShortcut.ts` | Atajo global `Espacio` que respeta inputs, modales y botones enfocados |
+| `useGlobalImageDrop.ts` / `useGuardedSourceAction.ts` | Drop/paste global con validación `dropHelper.ts` y protección contra sobrescritura accidental |
+
+---
+
+## Suite de pruebas y CI reproducible
+
+### Pruebas unitarias en Node (`25/25`, `frontend/tests/core.test.mjs`)
+
+Ejecutadas con `node:test` + `esbuild 0.25.12` (declarado explícitamente en `devDependencies`):
+
+| Dominio | Pruebas incluidas |
+| :--- | :--- |
+| **Seguridad y red** (`2`) | `unwrapClientImageUrl` (esquemas peligrosos/redirects) · `iniciar.py` `validate_youtube_url` (SSRF/redirects/allowlist) |
+| **Rust / WASM** (`2`) | Instanciación, guardas `NaN`/bounds y paridad JS · byte-sync `prism_core.wasm` ↔ `PRISM_CORE_WASM_B64` |
+| **Dither y color** (`2`) | `quantizeRgbPalette` + `11/11` `quantizeScalarRamp` · gradientes vacíos y distinción `bayer_2`/`bayer_8`/`ordered` |
+| **Matemáticas y AST** (`2`) | `mathParser` (`piecewise`, presupuesto recursión, rechazo desconocidos) · `atan2` y rechazo dentro de `cmpChain` |
+| **Export y media** (`5`) | `gifEncoder` (`NETSCAPE2.0` + LZW + rechazo buffer corto) · `wavEncoder` RIFF/PCM clipping · `videoExportCore` resoluciones/FPS inválidos · `buildIsoBmffVideoParts` aliasing zero-copy y paridad byte a byte |
+| **Simulaciones y planificadores** (`6`) | `Rubik` biyección `S·S⁻¹=I`, `S⁴=I` y `dirtyMask` · `Domino` contact clamp rígido · `pixelcut` `timelinePlanner` (`1 → 256`) · `mural` `timelinePlanner` (`combo`/`orbit`/`paint`) · `paintstroke` `timelinePlanner` (búsqueda binaria) · `ascii` `effectsCatalog` (`105` IDs únicos) |
+| **Export ASCII e i18n** (`6`) | `asciiExport` doble inversión/surrogates/`bgOverrideHex` · `buildAsciiHtmlDocument` `lang` (`en`/`es`) · `resolveLocale` y paridad de claves · `labI18n` (`7` labs + `105` efectos) · `5` módulos `i18n.ts` custom · claves/templates Wave 2 |
+
+### Pruebas unitarias en Rust (`13/13`, `prism-core/src/`)
+
+| Archivo | Tests |
+| :--- | :--- |
+| `stringart.rs` | `greedy_finds_dark_chord_and_reduces_residual` · `rgb_greedy_picks_cobalt_thread_for_blue_band` |
+| `palette.rs` | `kmeans_recovers_distinct_primary_colors` |
+| `dither.rs` | `rgb_closest_picks_exact_colors` · `ramp_fs_produces_mixed_levels_for_midgray` |
+| `paintstroke.rs` | `gradient_field_detects_vertical_edge` · `nn_order_visits_all_strokes_starting_closest` |
+| `filters.rs` | `bilateral_preserves_masked_background_and_smooths_fg` · `bg_flood_fill_removes_border_keeps_center` · `box_blur_preserves_constant_field` · `box_blur_and_unsharp_sanitize_non_finite_values` |
+| `fft.rs` | `forward_then_inverse_recovers_signal` |
+| `audio.rs` | `yin_detects_a4_440hz` |
+
+### Pipeline de GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))
+
+Cada `push` o `pull_request` a `main` ejecuta en `ubuntu-latest` (`timeout-minutes: 20`, **`0` warnings** con Actions `node24` nativas: `actions/checkout@v7.0.1` y `actions/setup-node@v7.2.0`):
+
+| Paso | Comando / verificación | Garantía |
+| :---: | :--- | :--- |
+| **1** | `python3 -m py_compile iniciar.py` · `bash -n Abrir_PrismStudio.command prism-core/build.sh` | Sintaxis de lanzadores |
+| **2** | `cargo fmt --check` · `cargo clippy --all-targets -- -D warnings` · `clippy --target wasm32-unknown-unknown -- -D warnings` | Formato y cero warnings Rust nativo y WASM |
+| **3** | `cargo test --manifest-path prism-core/Cargo.toml` | `13/13` tests numéricos en Rust |
+| **4** | `rustc 1.100.1` release build + `cmp` + `sha256sum` + verificación base64 `prismCoreBytes.ts` | Binario WASM reproducible byte a byte con diagnósticos |
+| **5** | `npm ci` · `npm run build` (`tsc` browser + node + `vite build`) | Build estricto single-file |
+| **6** | `git diff --exit-code index.html` | El [`index.html`](./index.html) publicado coincide exactamente con el código fuente |
+| **7** | `npm test` (`node --test tests/core.test.mjs`) | `25/25` pruebas JS, i18n, planners, zero-copy MP4 y paridad WASM |
 
 ---
 
@@ -1273,7 +1432,7 @@ npm run typecheck   # tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json
 npm run build       # npm run typecheck && vite build → ../index.html (archivo único)
 ```
 
-**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: cada `push` o `pull_request` a `main` ejecuta `py_compile iniciar.py`, `bash -n` sobre los scripts `.command`/`.sh`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `--target wasm32-unknown-unknown -- -D warnings`, `cargo test` (`13` tests), verificación byte a byte de `prism_core.wasm` + `prismCoreBytes.ts`, `npm ci`, `npm run build` + `git diff --exit-code index.html` y `npm test` (`node --test tests/core.test.mjs`, `20` pruebas de `dropHelper`, `dither` 11/11 + Bayer/vacío, `mathParser` `atan2`/recursión/`cmpChain`, `asciiExport` `lang`, `gifEncoder` + paridad Blob Worker, biyección y `dirtyMask` de Rubik, restricción rígida de Domino, cabecera/clipping WAV PCM, `videoExportCore` resoluciones/FPS, validación SSRF de `iniciar.py`, byte-sync WASM y cobertura completa de i18n).
+**Integración continua ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))**: ver la tabla detallada en [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) (`py_compile`, `bash -n`, `cargo fmt`, `clippy` nativo y `wasm32`, `13` tests Rust, WASM reproducible con `rustc 1.100.1`, `npm ci`, `npm run build`, `git diff --exit-code index.html` y `25` pruebas JS).
 
 ---
 
@@ -1295,7 +1454,7 @@ curl -sS http://127.0.0.1:4198/api/yt-status
 
 ## Exportación, muxer ISO BMFF y compatibilidad
 
-[`videoExportCore.ts`](./frontend/src/shared/videoExportCore.ts) incluye un **muxer binario ISO BMFF propio** (sin `ffmpeg.wasm` de `30 MB`) que ensambla los átomos MP4 (`isom`/`avc1`) y MOV QuickTime (`qt  `) directamente en `Uint8Array`, con `vidTimescale = 90,000 Hz` y `vidStep = round(90000 / fps)`:
+[`videoExportCore.ts`](./frontend/src/shared/videoExportCore.ts) incluye un **muxer binario ISO BMFF propio** (sin `ffmpeg.wasm` de `30 MB`) que ensambla los átomos MP4 (`isom`/`avc1`) y MOV QuickTime (`qt  `) mediante **`buildIsoBmffVideoParts()`** — devolviendo `[ftyp, moovFinal, mdatHeader, ...mdatParts]` directo a `new Blob(parts, { type })` sin duplicar el video completo en RAM (y manteniendo `buildIsoBmffVideoFile()` como wrapper `Uint8Array`), con `vidTimescale = 90,000 Hz` y `vidStep = round(90000 / fps)`:
 
 ```mermaid
 flowchart TD
@@ -1393,17 +1552,17 @@ flowchart TD
     App --> Base["5 Motores Base (Fourier · PixelCut · PaintStroke · MacroMural · SoundFunc)"]
     App --> Lab["LabWorkspace + labEngine.ts"]
     Lab --> Extra["7 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch 3D)"]
-    Base --> Shared["videoExportCore · gifEncoder · i18n · dither · imageFraming · dropHelper · threeDispose · ConfirmReplaceModal"]
+    Base --> Shared["videoExportCore · gifEncoder · i18n/i18nCommon · SharedTransportBar · StageZoomHud · OriginPip · PreviewToolsPill · dither · imageFraming · dropHelper · threeDispose"]
     Extra --> Shared
-    Shared --> Wasm["prism-core (Rust/WASM · fallback TS · Blob Worker StringArt)"]
+    Shared --> Wasm["prism-core (Rust/WASM · 17 exports · fallback TS · Blob Worker StringArt)"]
     Base -->|"Solo localhost"| YT["iniciar.py / Vite Middleware (/api/yt-*)"]
 ```
 
 ```text
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
-├── .github/workflows/ci.yml    # CI: fmt, clippy (native+wasm), cargo test, WASM sync, build, index check, npm test
-├── index.html                  # Build portable único (~2.45 MB / ~815 kB gzip)
+├── .github/workflows/ci.yml    # CI node24 (checkout@v7.0.1, setup-node@v7.2.0, rustc 1.100.1, 0 warnings)
+├── index.html                  # Build portable único (~2.45 MB / ~814 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
 ├── Abrir_PrismStudio.command   # Lanzador macOS (prefiere iniciar.py; fallback a ./index.html)
 ├── README.md
@@ -1414,17 +1573,17 @@ prism-studio/
 │   └── src/                    # lib.rs, stringart.rs, paintstroke.rs, filters.rs, palette.rs, dither.rs, fft.rs, audio.rs
 └── frontend/
     ├── app.html                # HTML fuente, pre-paint de tema y favicon SVG
-    ├── package.json            # React 19, TypeScript 5.8, Three.js 0.174, Vite 6.3, @fontsource
+    ├── package.json            # React 19, TypeScript 5.8, Three.js 0.174, Vite 6.3, esbuild 0.25.12, @fontsource
     ├── tsconfig.json           # Typecheck estricto de navegador
     ├── tsconfig.node.json      # Typecheck estricto de vite.config.ts
     ├── vite.config.ts          # vite-plugin-singlefile + middleware local /api/yt-* endurecido
-    ├── tests/core.test.mjs     # 25 pruebas unitarias, i18n y paridad WASM (node:test + esbuild)
+    ├── tests/core.test.mjs     # 25 pruebas unitarias, planners, zero-copy MP4, i18n y paridad WASM (node:test + esbuild)
     └── src/
         ├── App.tsx             # Hash routing, sesiones vivas y handoff entre estudios
         ├── main.tsx
         ├── config/brand.ts     # Marca (STUDIO_BRAND) y catálogo (STUDY_CATALOG)
         ├── components/         # AppErrorBoundary, HubLanding, SuiteNavbar, StudyCardPreview, PrismAmbientCanvas
-        ├── shared/             # i18n, i18nContext, Inspector, ConfirmReplaceModal, gifEncoder, exportCore, dropHelper, threeDispose
+        ├── shared/             # i18n, i18nCommon, Inspector, SharedTransportBar, StageZoomHud, OriginPip, PreviewToolsPill, gifEncoder, exportCore, dropHelper, threeDispose
         │   ├── wasm/           # prismCore.ts (C-ABI + failover TS), prismCoreBytes.ts, prism_core.wasm
         │   └── lab/            # LabWorkspace, labEngine.ts, labI18n.ts, dither, audioUtils, sharedPresets, types
         ├── styles/             # fonts.css (woff2-only), suite.css, studio-common.css, studio3d.css
@@ -1460,7 +1619,14 @@ prism-studio/
 
 **Atajos**: `Espacio` reproducir / pausar · `Cmd / Ctrl + V` pegar imagen/enlace global · `Esc` cerrar menús, salir de pantalla completa o cancelar reemplazo · `Rueda` zoom anclado al cursor (respeta Piano Roll y scroll móvil) · `Doble clic` en slider procedural restablece valor por defecto · `Atrás / Adelante` historial real `#hash`.
 
-**Hitos recientes (`125+` commits)**:
+**Hitos recientes (`132` commits)**:
+- **`c32c9fe`** · `PreviewToolsPill` unificada en `4` vistas, poda de exports muertos (`LabVideoFormatAlias`, `getPrismCore`, `isPrismCoreReady`), `esbuild 0.25.12` explícito, Actions `v7` (`node24`, `0` warnings) y `4` tests de `timelinePlanner`/`effectsCatalog` (**`25/25`**).
+- **`aaff722`** · `buildIsoBmffVideoParts()` zero-copy directo a `Blob`, `1× chaosWarp` en `FluidReveal` (antes `3×`/píxel) y batching de corridas horizontales + caché `lastFillStyle` en `MatrixASCII`.
+- **`12cdbf0`** · Poda CSS (`--accent-strong`, `.zoom-fs-btn`, tokens sin uso) y fusión de reglas duplicadas en `suite.css` y `studio-common.css` (`-79` LOC netas).
+- **`2eeee8c`** · Unificación de `SharedTransportBar`, `StageZoomHud` y `OriginPip` en los **12 estudios** (`-707` LOC netas) + `-35` claves i18n duplicadas.
+- **`9957d8b`** · CI fijado en **`rustc 1.100.1`** para paridad WASM byte a byte macOS ARM64 ↔ Ubuntu `x86_64` con diagnósticos `sha256sum`.
+- **`36dd06c`** · Poda de pesos `woff2` redundantes, extracción de `COMMON_EN_MAP` (`-561` duplicados) y progreso a 60 FPS por refs DOM (`-106.9 kB` raw / `-75.2 kB` gzip).
+- **`7301823`** · Auditoría v2 Ola 3: paridad de seguridad `vite.config.ts` ↔ `iniciar.py` (`killpg`, `8 MB` cap, `[::1]`, headers), hardening `safe_slice_*` / `sanitize_finite` en `prism-core`, fix `declaredVars` en `mathParser` y `20/20` tests.
 - **`35936d0` / `e279939`** · Auditoría v2 Olas 1 y 2: seek/rewind completo en `FluidReveal`, recuperación `webglcontextrestored` y `cornerAo` en `MacroMural`, primer Play con sonido en `SoundFunc`, throttling offline en `PixelCut`, 4 aristas traseras en `DiceMosaic`, `dither` y `exportExtra` en `MatrixASCII`, `stringArtWorker` sin leaks ni fallbacks post-unmount, `onended` en Web Audio, paridad i18n/A11y y fixes responsive (`<= 960px` / `390px` / `1021–1199px`).
 - **`48198b9` → `de85ea5`** · Sistema i18n **ES/EN** cero-dependencias con selector `Auto | ES | EN` en los **12 estudios** (`es*` → español, resto → inglés) y unificación de todos los overlays de canvas/video a inglés universal.
 - **`78f9098` / `8bd1bc6`** · `GIF89a` en **Blob Web Worker** zero-copy, `prism-core` limpio bajo `cargo clippy -- -D warnings`, `tsconfig.node.json`, `Reset`/`revealHold` en los 5 estudios custom y capturas frescas.
@@ -1486,7 +1652,7 @@ prism-studio/
 
 ## Stack técnico
 
-React `19` · TypeScript `5.8` (`strict: true`) · Rust (`wasm32-unknown-unknown`, cero crates externos) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF propio · `GIF89a` propio (`median-cut` + LZW) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `node:test` · GitHub Actions CI · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
+React `19` · TypeScript `5.8` (`strict: true`) · Rust `1.100.1` (`wasm32-unknown-unknown`, cero crates externos, build reproducible) · Three.js `0.174` (WebGL2, `InstancedMesh`, `PMREM`, `PCFSoftShadowMap`, SDF & Navier-Stokes shaders) · Web Audio API · `OfflineAudioContext` (`48 kHz` WAV) · WebCodecs (`VideoEncoder` / `AudioEncoder`) + muxer ISO BMFF zero-copy propio · `GIF89a` propio (`median-cut` + LZW) · `MediaRecorder` · Vite `6.3` · `vite-plugin-singlefile` `2.2` · `esbuild` `0.25.12` · `node:test` (`25` tests) · `cargo test` (`13` tests) · GitHub Actions CI (`checkout@v7.0.1`, `setup-node@v7.2.0`, `node24`) · `@fontsource/inter` & `@fontsource/jetbrains-mono` (`woff2`) · Python `3` stdlib + `yt-dlp` + `ffmpeg`.
 
 ---
 
@@ -1510,44 +1676,46 @@ Las siguientes publicaciones científicas, especificaciones técnicas y proyecto
 9. **Floyd, R. W., & Steinberg, L. (1976).** *An adaptive algorithm for spatial grey scale.* Proceedings of the Society for Information Display (SID), 17(2), 75–77. — Difusión de error clásica compartida en `dither.ts` / `dither.rs`.
 10. **Bayer, B. E. (1973).** *An optimum method for two-level rendition of continuous-tone pictures.* IEEE International Conference on Communications (ICC '73), pp. 26.11–26.15. — Matrices recursivas de tramado ordenado `2ⁿ×2ⁿ` en `DiceMosaic 3D`, `RubikCube 3D` y `MatrixASCII`.
 11. **Atkinson, B. (década de 1980).** *Atkinson dithering algorithm.* Apple Computer (nota técnica clásica de Macintosh). — Variante de alto contraste que difunde `6/8` del error hacia `6` vecinos (`dither.ts` / `dither.rs`).
+12. **Tomasi, C., & Manduchi, R. (1998).** *Bilateral Filtering for Gray and Color Images.* Proceedings of the Sixth International Conference on Computer Vision (ICCV '98), IEEE, pp. 839–846. — Fundamento de `bilateral_smooth` (`prism-core/src/filters.rs`) que suaviza ruido preservando bordes de luminancia/color.
 
 ### Simulación física, fluidos en GPU y geometría analítica
 
-12. **Chorin, A. J. (1968).** *Numerical solution of the Navier-Stokes equations.* Mathematics of Computation, 22(104), 745–762. — Método de pasos fraccionados (proyección velocidad–presión) y ecuación elíptica de Poisson en `FluidReveal`.
-13. **Stam, J. (1999).** *Stable Fluids.* Proceedings of the 26th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH '99), pp. 121–128. DOI: [10.1145/311535.311548](https://doi.org/10.1145/311535.311548) — Advección semi-lagrangiana incondicionalmente estable.
-14. **Fedkiw, R., Stam, J., & Jensen, H. W. (2001).** *Visual Simulation of Smoke.* Proceedings of SIGGRAPH '01, ACM. — Confinamiento de vorticidad para preservar energía en remolinos pequeños (`FluidReveal`).
-15. **Stam, J. (2003).** *Real-Time Fluid Dynamics for Games.* Proceedings of the Game Developers Conference (GDC '03). — Formulación euleriana compacta para tiempo real en rejilla discreta.
-16. **Harris, M. J. (2004).** *Fast Fluid Dynamics Simulation on the GPU.* En R. Fernando (Ed.), *GPU Gems* (Vol. 1, cap. 38), Addison-Wesley. — Implementación mediante *fragment shaders* y *framebuffers* `ping-pong` (Jacobi, divergencia, sustracción de gradiente).
-17. **Quilez, I. (s. f.).** *2D Distance Functions.* Artículos técnicos de referencia en gráficos en tiempo real. — Campos de distancia con signo (**SDF**) para el *shader* analítico de dados y biseles en `DiceMosaic 3D`.
+13. **Chorin, A. J. (1968).** *Numerical solution of the Navier-Stokes equations.* Mathematics of Computation, 22(104), 745–762. — Método de pasos fraccionados (proyección velocidad–presión) y ecuación elíptica de Poisson en `FluidReveal`.
+14. **Stam, J. (1999).** *Stable Fluids.* Proceedings of the 26th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH '99), pp. 121–128. DOI: [10.1145/311535.311548](https://doi.org/10.1145/311535.311548) — Advección semi-lagrangiana incondicionalmente estable.
+15. **Fedkiw, R., Stam, J., & Jensen, H. W. (2001).** *Visual Simulation of Smoke.* Proceedings of SIGGRAPH '01, ACM. — Confinamiento de vorticidad para preservar energía en remolinos pequeños (`FluidReveal`).
+16. **Stam, J. (2003).** *Real-Time Fluid Dynamics for Games.* Proceedings of the Game Developers Conference (GDC '03). — Formulación euleriana compacta para tiempo real en rejilla discreta.
+17. **Harris, M. J. (2004).** *Fast Fluid Dynamics Simulation on the GPU.* En R. Fernando (Ed.), *GPU Gems* (Vol. 1, cap. 38), Addison-Wesley. — Implementación mediante *fragment shaders* y *framebuffers* `ping-pong` (Jacobi, divergencia, sustracción de gradiente).
+18. **Quilez, I. (s. f.).** *2D Distance Functions.* Artículos técnicos de referencia en gráficos en tiempo real. — Campos de distancia con signo (**SDF**) para el *shader* analítico de dados y biseles en `DiceMosaic 3D`.
 
 ### Aprendizaje automático, cuantización y compresión
 
-18. **Arthur, D., & Vassilvitskii, S. (2007).** *k-means++: The Advantages of Careful Seeding.* Proceedings of the 18th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA '07), pp. 1027–1035. — Inicialización de centroides alejados aplicada en forma determinista en `rubik_kmeans` (`RubikCube 3D`).
-19. **Heckbert, P. S. (1982).** *Color image quantization for frame buffer display.* ACM SIGGRAPH Computer Graphics, 16(3), 297–307. DOI: [10.1145/965145.801294](https://doi.org/10.1145/965145.801294) — Algoritmo *median-cut* de `256` colores empleado por el codificador local `GIF89a` (`gifEncoder.ts`).
-20. **Welch, T. A. (1984).** *A Technique for High-Performance Data Compression.* IEEE Computer, 17(6), 8–19. — Compresión de diccionario dinámico **LZW** implementada en `gifEncoder.ts`.
+19. **Arthur, D., & Vassilvitskii, S. (2007).** *k-means++: The Advantages of Careful Seeding.* Proceedings of the 18th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA '07), pp. 1027–1035. — Inicialización de centroides alejados aplicada en forma determinista en `rubik_kmeans` (`RubikCube 3D`).
+20. **Heckbert, P. S. (1982).** *Color image quantization for frame buffer display.* ACM SIGGRAPH Computer Graphics, 16(3), 297–307. DOI: [10.1145/965145.801294](https://doi.org/10.1145/965145.801294) — Algoritmo *median-cut* de `256` colores empleado por el codificador local `GIF89a` (`gifEncoder.ts`).
+21. **Welch, T. A. (1984).** *A Technique for High-Performance Data Compression.* IEEE Computer, 17(6), 8–19. — Compresión de diccionario dinámico **LZW** implementada en `gifEncoder.ts`.
 
 ### Estándares técnicos, formatos y proyectos de referencia
 
-21. **ITU-R BT.601 & ITU-R BT.709.** *Studio encoding parameters of digital television* (`BT.601`) y *Parameter values for the HDTV standards* (`BT.709`). — Coeficientes convexos de luminancia perceptual (`Rec. 601` y `Rec. 709`).
-22. **IEC 61966-2-1.** *Multimedia systems and equipment — Colour measurement and management — Part 2-1: Colour management — Default RGB colour space — sRGB.* — Curva de transferencia electro-óptica linealización ↔ sRGB.
-23. **ISO/IEC 14496-12.** *Information technology — Coding of audio-visual objects — Part 12: ISO Base Media File Format (ISOBMFF).* — Estructura de cajas `ftyp`, `moov`, `trak`, `stbl` y `mdat` del muxer MP4/MOV propio (`videoExportCore.ts`).
-24. **CompuServe Incorporated (1990).** *Graphics Interchange Format, Version 89a (GIF89a).* — Especificación del contenedor animado y bloque de extensión de bucle `NETSCAPE2.0`.
-25. **W3C Media Working Group.** *WebCodecs API Specification* — Interfaz nativa del navegador para `VideoEncoder` / `AudioEncoder` en exportación acelerada H.264/AAC.
-26. **Vrellis, P. (2016).** *A New Way to Knit* (algoritmo de retratos continuos en bastidor circular) y referencias abiertas **`PavelDoGreat/WebGL-Fluid-Simulation`** (referente visual y de *post-processing* de `FluidReveal`).
+22. **ITU-R BT.601 & ITU-R BT.709.** *Studio encoding parameters of digital television* (`BT.601`) y *Parameter values for the HDTV standards* (`BT.709`). — Coeficientes convexos de luminancia perceptual (`Rec. 601` y `Rec. 709`).
+23. **IEC 61966-2-1.** *Multimedia systems and equipment — Colour measurement and management — Part 2-1: Colour management — Default RGB colour space — sRGB.* — Curva de transferencia electro-óptica linealización ↔ sRGB.
+24. **ISO/IEC 14496-12 (y 14496-10 / 14496-3).** *ISO Base Media File Format (ISOBMFF)*, codificación *AVC / H.264* y *AAC-LC*. — Estructura de cajas `ftyp`, `moov`, `trak`, `stbl`, `avcC`, `esds` y `mdat` del muxer MP4/MOV zero-copy (`videoExportCore.ts`).
+25. **CompuServe Incorporated (1990).** *Graphics Interchange Format, Version 89a (GIF89a).* — Especificación del contenedor animado y bloque de extensión de bucle `NETSCAPE2.0`.
+26. **W3C Media Working Group.** *WebCodecs API Specification* — Interfaz nativa del navegador para `VideoEncoder` / `AudioEncoder` en exportación acelerada H.264/AAC.
+27. **W3C WebAssembly Working Group.** *WebAssembly Core Specification, Version 2.0.* — Semántica de memoria lineal, tipos numéricos y ejecución aislada usada por `prism-core`.
+28. **Vrellis, P. (2016).** *A New Way to Knit* (algoritmo de retratos continuos en bastidor circular) y referencias abiertas **`PavelDoGreat/WebGL-Fluid-Simulation`** (referente visual y de *post-processing* de `FluidReveal`).
 
 ### Mapa rápido de fuentes por laboratorio
 
 | Estudio / Módulo | Referencias clave |
 | :--- | :--- |
-| **Matemáticas compartidas & Export** | `[9]`, `[10]`, `[11]`, `[19]`, `[20]`, `[21]`, `[22]`, `[23]`, `[24]`, `[25]` |
-| **01 · Fourier Studio** | `[1]` |
-| **03 · PaintStroke 3D** | `[4]`, `[5]`, `[6]` |
-| **04 · SoundFunc** | `[2]` |
-| **06 · StringArt** | `[3]`, `[8]`, `[26]` |
-| **07 · DiceMosaic 3D** | `[9]`, `[10]`, `[11]`, `[17]`, `[21]`, `[22]` |
-| **08 · RubikCube 3D** | `[9]`, `[10]`, `[18]`, `[21]` |
-| **10 · MatrixASCII** | `[4]`, `[9]`, `[10]`, `[11]`, `[21]` |
-| **11 · FluidReveal** | `[12]`, `[13]`, `[14]`, `[15]`, `[16]`, `[26]` |
-| **12 · PencilSketch 3D** | `[4]`, `[6]`, `[7]`, `[21]` |
+| **Matemáticas compartidas & Export** | `[9]`, `[10]`, `[11]`, `[12]`, `[20]`, `[21]`, `[22]`, `[23]`, `[24]`, `[25]`, `[26]`, `[27]` |
+| **01 · Fourier Studio** | `[1]`, `[27]` |
+| **03 · PaintStroke 3D** | `[4]`, `[5]`, `[6]`, `[27]` |
+| **04 · SoundFunc** | `[2]`, `[27]` |
+| **06 · StringArt** | `[3]`, `[8]`, `[27]`, `[28]` |
+| **07 · DiceMosaic 3D** | `[9]`, `[10]`, `[11]`, `[18]`, `[22]`, `[23]` |
+| **08 · RubikCube 3D** | `[9]`, `[10]`, `[19]`, `[22]` |
+| **10 · MatrixASCII** | `[4]`, `[9]`, `[10]`, `[11]`, `[22]` |
+| **11 · FluidReveal** | `[13]`, `[14]`, `[15]`, `[16]`, `[17]`, `[28]` |
+| **12 · PencilSketch 3D** | `[4]`, `[6]`, `[7]`, `[12]`, `[22]` |
 
 > **Nota sobre créditos de imágenes de prueba**: todas las capturas en [`docs/screenshots/`](./docs/screenshots/) usan exclusivamente fotografías y obras de dominio público (Wikimedia Commons, NASA / Apollo 17 y JWST / ESA / CSA / STScI).
