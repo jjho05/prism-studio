@@ -370,14 +370,8 @@ const DISPLAY_FRAG = `
 
     if (uShading > 0.5 && chaos > 0.02) {
       float lC = dot(photoFluid, vec3(0.299, 0.587, 0.114));
-      vec2 wX = uMode > 1.5
-        ? ebruFullWarp(baseUv + vec2(0.006, 0.0), chaos, uTime, uSwirlAmp)
-        : chaosWarp(baseUv + vec2(0.006, 0.0), chaos, uTime, uSwirlAmp);
-      vec2 wY = uMode > 1.5
-        ? ebruFullWarp(baseUv + vec2(0.0, 0.006), chaos, uTime, uSwirlAmp)
-        : chaosWarp(baseUv + vec2(0.0, 0.006), chaos, uTime, uSwirlAmp);
-      float lX = dot(texture2D(uPhoto, mirrorUv(wX)).rgb, vec3(0.299, 0.587, 0.114));
-      float lY = dot(texture2D(uPhoto, mirrorUv(wY)).rgb, vec3(0.299, 0.587, 0.114));
+      float lX = dot(texture2D(uPhoto, mirrorUv(warped + vec2(0.0045, 0.0))).rgb, vec3(0.299, 0.587, 0.114));
+      float lY = dot(texture2D(uPhoto, mirrorUv(warped + vec2(0.0, 0.0045))).rgb, vec3(0.299, 0.587, 0.114));
       vec3 nS = normalize(vec3((lX - lC) * 4.5, (lY - lC) * 4.5, 0.55));
       float rim = clamp(dot(nS, normalize(vec3(0.4, 0.6, 0.9))), 0.78, 1.18);
       float gloss = pow(max(0.0, dot(nS, normalize(vec3(0.3, 0.5, 1.0)))), 22.0) * 0.28 * chaos;

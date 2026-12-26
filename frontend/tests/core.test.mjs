@@ -642,3 +642,41 @@ test('labI18n and soundfunc i18n Wave 2 keys and dynamic templates translate cle
     'Error in the GIF encoder Worker.',
   );
 });
+
+test('videoExportCore buildIsoBmffVideoParts aliases chunks without copying and matches buildIsoBmffVideoFile', () => {
+  const vChunk0 = new Uint8Array([0, 0, 0, 2, 0x65, 0x88]);
+  const vChunk1 = new Uint8Array([0, 0, 0, 2, 0x41, 0x9a]);
+  const aChunk0 = new Uint8Array([0x21, 0x10, 0x05, 0x20]);
+  const params = {
+    width: 64,
+    height: 64,
+    fps: 30,
+    videoDescription: new Uint8Array([1, 0x64, 0, 0x2a, 0xff]),
+    videoChunks: [
+      { type: 'key', ts: 0, bytes: vChunk0 },
+      { type: 'delta', ts: 33333, bytes: vChunk1 },
+    ],
+    audioDescription: new Uint8Array([0x11, 0x90]),
+    audioSampleRate: 48000,
+    audioChannels: 2,
+    audioChunks: [{ ts: 0, bytes: aChunk0 }],
+    format: 'mp4',
+  };
+  const parts = videoExportCoreMod.buildIsoBmffVideoParts(params);
+  assert.equal(parts.length, 6);
+  assert.equal(parts[3], vChunk0);
+  assert.equal(parts[4], vChunk1);
+  assert.equal(parts[5], aChunk0);
+
+  const flatFromParts = new Uint8Array(parts.reduce((acc, p) => acc + p.length, 0));
+  let off = 0;
+  for (const p of parts) {
+    flatFromParts.set(p, off);
+    off += p.length;
+  }
+  const flatFile = videoExportCoreMod.buildIsoBmffVideoFile(params);
+  assert.deepEqual(Array.from(flatFromParts), Array.from(flatFile));
+  assert.equal(String.fromCharCode(flatFile[4], flatFile[5], flatFile[6], flatFile[7]), 'ftyp');
+  const mdatPos = parts[0].length + parts[1].length;
+  assert.equal(String.fromCharCode(flatFile[mdatPos + 4], flatFile[mdatPos + 5], flatFile[mdatPos + 6], flatFile[mdatPos + 7]), 'mdat');
+});

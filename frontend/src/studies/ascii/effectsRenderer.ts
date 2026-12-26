@@ -505,6 +505,7 @@ export class AsciiEffectProcessor {
       ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      let lastFillStyle = '';
       for (let r = 0; r < rows; r++) {
         const cy = (r + 0.5) * cellH;
         for (let c = 0; c < cols; c++) {
@@ -518,14 +519,20 @@ export class AsciiEffectProcessor {
             ctx.strokeStyle = `rgba(${rr},${gg},${bb},0.42)`;
             ctx.lineWidth = 0.8;
             ctx.stroke();
+            lastFillStyle = '';
           } else if (eff === 'ascii_studio') {
             ctx.fillStyle = `rgba(${rr},${gg},${bb},${(l * 0.24).toFixed(2)})`;
             ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
+            lastFillStyle = '';
           }
           const gi = Math.max(0, Math.min(glyphs.length - 1, Math.round(l * (glyphs.length - 1))));
           const ch = glyphs[gi];
           if (ch === ' ') continue;
-          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          const nextFill = `rgb(${rr},${gg},${bb})`;
+          if (nextFill !== lastFillStyle) {
+            ctx.fillStyle = nextFill;
+            lastFillStyle = nextFill;
+          }
           ctx.fillText(ch, cx, cy);
         }
       }
@@ -1959,6 +1966,12 @@ export class AsciiEffectProcessor {
       const ch = ih / this.rows;
       const frameTick = Math.floor(timeSec * 12);
       const rainGlyphs = '01アイウエオ#%*+-=';
+      const headCol = pal.head;
+      const midCol = `${pal.glow}bb`;
+      const lowCol = `${pal.glow}55`;
+      const faintCol = `${pal.glow}38`;
+      const trailWindow = mode === 'rain_lock' ? 0.14 : 0.065;
+      let lastFillStyle = '';
       fCtx.font = `700 ${Math.max(7, ch * 0.9).toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
       fCtx.textAlign = 'center';
       fCtx.textBaseline = 'middle';
@@ -1969,6 +1982,18 @@ export class AsciiEffectProcessor {
         const chPx = y1 - y0;
         if (chPx <= 0) continue;
         const rowNorm = r / Math.max(1, this.rows - 1);
+        const rowCenterY = y0 + chPx * 0.5;
+        let runStartX = -1;
+        let runEndX = -1;
+
+        const flushLockedRun = () => {
+          if (runStartX >= 0 && runEndX > runStartX) {
+            const rw = runEndX - runStartX;
+            fCtx.drawImage(this.bakedEffectCanvas, runStartX, y0, rw, chPx, runStartX, y0, rw, chPx);
+          }
+          runStartX = -1;
+          runEndX = -1;
+        };
 
         for (let c = 0; c < this.cols; c++) {
           const x0 = Math.round(c * cw);
@@ -2010,18 +2035,30 @@ export class AsciiEffectProcessor {
 
           if (rawP >= threshold) {
             lockedCount++;
-            fCtx.drawImage(this.bakedEffectCanvas, x0, y0, cwPx, chPx, x0, y0, cwPx, chPx);
-          } else if (isTrail) {
-            const glowFrac = 1 - headDist / (mode === 'rain_lock' ? 0.14 : 0.065);
+            if (runStartX < 0) runStartX = x0;
+            runEndX = x1;
+            continue;
+          }
+          flushLockedRun();
+          if (isTrail) {
+            const glowFrac = 1 - headDist / trailWindow;
             const gch = rainGlyphs[(c * 19 + r * 29 + frameTick * 3) % rainGlyphs.length];
-            fCtx.fillStyle = glowFrac > 0.7 ? pal.head : `${pal.glow}${glowFrac > 0.35 ? 'bb' : '55'}`;
-            fCtx.fillText(gch, x0 + cwPx * 0.5, y0 + chPx * 0.5);
+            const nextFill = glowFrac > 0.7 ? headCol : glowFrac > 0.35 ? midCol : lowCol;
+            if (nextFill !== lastFillStyle) {
+              fCtx.fillStyle = nextFill;
+              lastFillStyle = nextFill;
+            }
+            fCtx.fillText(gch, x0 + cwPx * 0.5, rowCenterY);
           } else if ((c * 13 + r * 7 + frameTick) % 11 === 0) {
             const gch = rainGlyphs[(c * 17 + r * 23 + frameTick * 2) % rainGlyphs.length];
-            fCtx.fillStyle = `${pal.glow}38`;
-            fCtx.fillText(gch, x0 + cwPx * 0.5, y0 + chPx * 0.5);
+            if (faintCol !== lastFillStyle) {
+              fCtx.fillStyle = faintCol;
+              lastFillStyle = faintCol;
+            }
+            fCtx.fillText(gch, x0 + cwPx * 0.5, rowCenterY);
           }
         }
+        flushLockedRun();
       }
     }
 

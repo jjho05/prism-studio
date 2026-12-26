@@ -67,8 +67,17 @@ function mp4Concat(...parts: Uint8Array[]): Uint8Array {
 }
 
 function mp4Box(type: string, ...parts: Uint8Array[]): Uint8Array {
-  const payload = mp4Concat(...parts);
-  return mp4Concat(mp4U32(8 + payload.length), mp4Ascii(type), payload);
+  let payloadLen = 0;
+  for (let i = 0; i < parts.length; i++) payloadLen += parts[i].length;
+  const out = new Uint8Array(8 + payloadLen);
+  new DataView(out.buffer).setUint32(0, (8 + payloadLen) >>> 0, false);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i) & 0xff;
+  let off = 8;
+  for (let i = 0; i < parts.length; i++) {
+    out.set(parts[i], off);
+    off += parts[i].length;
+  }
+  return out;
 }
 
 function mp4FullBox(type: string, ver: number, flags: number, ...parts: Uint8Array[]): Uint8Array {
@@ -147,7 +156,12 @@ function buildStco(relOffsets: Uint32Array, baseOffset: number): Uint8Array {
   return mp4FullBox('stco', 0, 0, arr);
 }
 
-export function buildIsoBmffVideoFile(params: {
+/**
+ * Builds the ISO BMFF (MP4 / QuickTime MOV) segments without allocating a second
+ * contiguous buffer covering the entire media payload (`mdat`). Pass the returned
+ * array directly to `new Blob(parts, { type })` to halve peak export RAM.
+ */
+export function buildIsoBmffVideoParts(params: {
   width: number;
   height: number;
   fps: number;
@@ -158,7 +172,7 @@ export function buildIsoBmffVideoFile(params: {
   audioChannels: number;
   audioChunks: EncodedAudioChunkItem[];
   format: 'mp4' | 'mov';
-}): Uint8Array {
+}): Uint8Array[] {
   const {
     width,
     height,
@@ -377,7 +391,22 @@ export function buildIsoBmffVideoFile(params: {
   const exactDataOffset = ftyp.length + moovMeasure.length + 8;
   const moovFinal = buildMoov(exactDataOffset);
   const mdatHeader = mp4Concat(mp4U32(8 + cursor), mp4Ascii('mdat'));
-  return mp4Concat(ftyp, moovFinal, mdatHeader, ...mdatParts);
+  return [ftyp, moovFinal, mdatHeader, ...mdatParts];
+}
+
+export function buildIsoBmffVideoFile(params: {
+  width: number;
+  height: number;
+  fps: number;
+  videoDescription: Uint8Array;
+  videoChunks: EncodedVideoChunkItem[];
+  audioDescription: Uint8Array | null;
+  audioSampleRate: number;
+  audioChannels: number;
+  audioChunks: EncodedAudioChunkItem[];
+  format: 'mp4' | 'mov';
+}): Uint8Array {
+  return mp4Concat(...buildIsoBmffVideoParts(params));
 }
 
 export async function findSupportedAvcConfig(
@@ -636,7 +665,7 @@ export async function exportEncodedVideoPipeline(params: {
 
         if (shouldAbort()) throw new Error('Exportación cancelada.');
         onProgress(95, `Empaquetando ${format.toUpperCase()}...`);
-        const mp4Bytes = buildIsoBmffVideoFile({
+        const mp4Parts = buildIsoBmffVideoParts({
           width,
           height,
           fps,
@@ -650,7 +679,7 @@ export async function exportEncodedVideoPipeline(params: {
         });
         onProgress(100, `¡Video ${format.toUpperCase()} listo!`);
         return {
-          blob: new Blob([mp4Bytes as Uint8Array<ArrayBuffer>], {
+          blob: new Blob(mp4Parts as Uint8Array<ArrayBuffer>[], {
             type: format === 'mov' ? 'video/quicktime' : 'video/mp4',
           }),
           filename: `${filenamePrefix}.${format}`,
