@@ -1,11 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import {
-  EyedropperIcon,
-  MoveHandIcon,
-  PlayIcon,
-} from '../../../shared/brandIcons';
 import { useI18n } from '../../../shared/i18nContext';
 import { OriginPip } from '../../../shared/OriginPip';
+import { PreviewToolsPill } from '../../../shared/PreviewToolsPill';
 import {
   computeWorkspaceGridStyle,
   getStageInternalResolution,
@@ -199,46 +195,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         onDoubleClick={handleDoubleClick}
       >
         {snapshot.hasImage && isPreview && (
-          <div className="mask-tools-pill macos-hud-pill">
-            <div className="macos-seg">
-              <button
-                type="button"
-                className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
-                onClick={() => engine.setPreviewTool('eyedropper')}
-                title={tx('Clic en el fondo para borrar colores')}
-              >
-                <EyedropperIcon size={12} />
-                <span>{tx('Borrar color')}</span>
-              </button>
-              <button
-                type="button"
-                className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
-                onClick={() => engine.setPreviewTool('move')}
-                title={tx('Arrastra la imagen para acomodarla dentro del lienzo')}
-              >
-                <MoveHandIcon size={12} />
-                <span>{tx('Mover imagen')}</span>
-              </button>
-            </div>
-            {snapshot.customBgSeedCount > 0 && (
-              <>
-                <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.undoBgSeed()}>
-                  {td(`Deshacer (${snapshot.customBgSeedCount})`)}
-                </button>
-                <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
-                  {tx('Limpiar')}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className={`macos-btn macos-btn-xs ${snapshot.hasGenerated && snapshot.needsRegenerate ? 'is-warning' : 'is-accent'}`}
-              onClick={() => engine.generateSimulation()}
-            >
-              <PlayIcon size={11} />
-              <span>{tx(snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar pintura' : 'Pintar 3D')}</span>
-            </button>
-          </div>
+          <PreviewToolsPill
+            previewTool={snapshot.previewTool}
+            customBgSeedCount={snapshot.customBgSeedCount}
+            eyedropperTitle={tx('Clic en el fondo para borrar colores')}
+            moveTitle={tx('Arrastra la imagen para acomodarla dentro del lienzo')}
+            ctaLabel={tx(snapshot.hasGenerated && snapshot.needsRegenerate ? 'Actualizar pintura' : 'Pintar 3D')}
+            ctaWarning={snapshot.hasGenerated && snapshot.needsRegenerate}
+            onSelectTool={(tool) => engine.setPreviewTool(tool)}
+            onUndoSeed={() => engine.undoBgSeed()}
+            onClearSeeds={() => engine.clearBgSeeds()}
+            onGenerate={() => engine.generateSimulation()}
+          />
         )}
 
         <div

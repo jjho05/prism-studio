@@ -1,16 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CloseIcon,
-  EyedropperIcon,
-  formatTimeSec,
-  MoveHandIcon,
-  PlayIcon,
-  rangeFillStyle,
-} from '../brandIcons';
+import { CloseIcon, formatTimeSec, rangeFillStyle } from '../brandIcons';
 import { ConfirmReplaceModal } from '../ConfirmReplaceModal';
 import { readClipboardImageOrUrl } from '../dropHelper';
 import type { SharedImageFitMode, SharedSlabAspectMode } from '../imageFraming';
 import { OriginPip } from '../OriginPip';
+import { PreviewToolsPill } from '../PreviewToolsPill';
 import {
   secondsTransportProgress,
   SharedTransportBar,
@@ -1214,48 +1208,18 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               onDoubleClick={handleDoubleClick}
             >
               {snapshot.hasImage && isPreview && (
-                <div className="mask-tools-pill macos-hud-pill" role="toolbar" aria-label={tx('Herramientas de vista previa')}>
-                  <div className="macos-seg">
-                    <button
-                      type="button"
-                      disabled={snapshot.isPreparing}
-                      aria-pressed={snapshot.previewTool === 'eyedropper'}
-                      className={`macos-seg-btn ${snapshot.previewTool === 'eyedropper' ? 'is-active' : ''}`}
-                      onClick={() => engine.setPreviewTool('eyedropper')}
-                    >
-                      <EyedropperIcon size={12} />
-                      <span>{tx('Borrar color')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={snapshot.isPreparing}
-                      aria-pressed={snapshot.previewTool === 'move'}
-                      className={`macos-seg-btn ${snapshot.previewTool === 'move' ? 'is-active' : ''}`}
-                      onClick={() => engine.setPreviewTool('move')}
-                    >
-                      <MoveHandIcon size={12} />
-                      <span>{tx('Mover imagen')}</span>
-                    </button>
-                  </div>
-                  {snapshot.customBgSeedCount > 0 && (
-                    <>
-                      <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.undoBgSeed()}>
-                        {td(`Deshacer (${snapshot.customBgSeedCount})`)}
-                      </button>
-                      <button type="button" className="macos-btn macos-btn-xs" onClick={() => engine.clearBgSeeds()}>
-                        {tx('Limpiar')}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className={`macos-btn macos-btn-xs ${hasChanges ? 'is-warning' : 'is-accent'}`}
-                    onClick={() => engine.generateSimulation()}
-                  >
-                    <PlayIcon size={11} />
-                    <span>{hasChanges ? tx('Actualizar') : tx('Animar')}</span>
-                  </button>
-                </div>
+                <PreviewToolsPill
+                  previewTool={snapshot.previewTool}
+                  customBgSeedCount={snapshot.customBgSeedCount}
+                  disabled={snapshot.isPreparing}
+                  ctaLabel={hasChanges ? tx('Actualizar') : tx('Animar')}
+                  ctaWarning={hasChanges}
+                  ariaLabel={tx('Herramientas de vista previa')}
+                  onSelectTool={(tool) => engine.setPreviewTool(tool)}
+                  onUndoSeed={() => engine.undoBgSeed()}
+                  onClearSeeds={() => engine.clearBgSeeds()}
+                  onGenerate={() => engine.generateSimulation()}
+                />
               )}
 
               <div

@@ -181,14 +181,6 @@ export function initPrismCore(): Promise<PrismWasmExports | null> {
   return initPromise;
 }
 
-export function getPrismCore(): PrismWasmExports | null {
-  return cachedExports;
-}
-
-export function isPrismCoreReady(): boolean {
-  return cachedExports !== null;
-}
-
 const MAX_WASM_BYTES = 0x7fffffff;
 
 function handleWasmError(err: unknown): boolean {

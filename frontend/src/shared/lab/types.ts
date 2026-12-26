@@ -7,7 +7,7 @@ import type {
   SharedSlabAspectMode,
 } from '../imageFraming';
 import type { ResolvedTheme } from '../theme';
-import type { SharedCanvasAspect, SharedVideoFormat } from '../videoExportCore';
+import type { SharedCanvasAspect } from '../videoExportCore';
 
 export type LabStageTab = 'original' | 'preview' | 'simulation';
 export type LabPreviewTool = 'eyedropper' | 'move';
@@ -245,5 +245,3 @@ export interface LabSnapshot {
   sourceSeq: number;
   directAspect: number | null;
 }
-
-export type LabVideoFormatAlias = SharedVideoFormat;

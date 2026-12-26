@@ -43,6 +43,9 @@ const paintstrokeI18nMod = await loadBundledTs('src/studies/paintstroke/i18n.ts'
 const pixelcutI18nMod = await loadBundledTs('src/studies/pixelcut/i18n.ts');
 const muralI18nMod = await loadBundledTs('src/studies/mural/i18n.ts');
 const soundfuncI18nMod = await loadBundledTs('src/studies/soundfunc/i18n.ts');
+const pixelcutPlannerMod = await loadBundledTs('src/studies/pixelcut/engine/timelinePlanner.ts');
+const muralPlannerMod = await loadBundledTs('src/studies/mural/engine/timelinePlanner.ts');
+const paintstrokePlannerMod = await loadBundledTs('src/studies/paintstroke/engine/timelinePlanner.ts');
 
 test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -679,4 +682,131 @@ test('videoExportCore buildIsoBmffVideoParts aliases chunks without copying and 
   assert.equal(String.fromCharCode(flatFile[4], flatFile[5], flatFile[6], flatFile[7]), 'ftyp');
   const mdatPos = parts[0].length + parts[1].length;
   assert.equal(String.fromCharCode(flatFile[mdatPos + 4], flatFile[mdatPos + 5], flatFile[mdatPos + 6], flatFile[mdatPos + 7]), 'mdat');
+});
+
+test('pixelcut timelinePlanner doubles cleanly and evaluates intro/slicing/pause/reveal', () => {
+  const plan = pixelcutPlannerMod.buildTimelinePlan(256, 1.0, 0.8, 3.0);
+  assert.equal(plan.finalCols * plan.finalRows, 256);
+  assert.ok(plan.cuts.length > 0 && plan.pauses.length > 0);
+  assert.ok(plan.totalDurationSec > plan.introHoldSec + 3.0);
+
+  for (let i = 1; i < plan.cuts.length; i++) {
+    assert.ok(plan.cuts[i].startTime >= plan.cuts[i - 1].endTime - 1e-6);
+    assert.equal(plan.cuts[i].cutNumber, plan.cuts[i - 1].cutNumber + 1);
+  }
+
+  const intro = pixelcutPlannerMod.evaluateTimelineAt(plan, 0.1);
+  assert.equal(intro.phase, 'intro');
+  assert.equal(intro.totalPixels, 1);
+
+  const midCut = plan.cuts[0];
+  const slicing = pixelcutPlannerMod.evaluateTimelineAt(plan, (midCut.startTime + midCut.endTime) * 0.5);
+  assert.equal(slicing.phase, 'slicing');
+  assert.ok(slicing.activeCut !== null);
+
+  const endPause = plan.pauses[0];
+  const paused = pixelcutPlannerMod.evaluateTimelineAt(plan, (endPause.startTime + endPause.endTime) * 0.5);
+  assert.equal(paused.phase, 'pause');
+
+  const revealed = pixelcutPlannerMod.evaluateTimelineAt(plan, plan.totalDurationSec);
+  assert.equal(revealed.phase, 'reveal');
+  assert.equal(revealed.revealProgress, 1);
+  assert.equal(revealed.totalPixels, 256);
+});
+
+test('mural timelinePlanner aligns camera and completes paint across all 3 modes', () => {
+  for (const muralMode of ['combo', 'orbit', 'paint']) {
+    const plan = muralPlannerMod.buildMuralTimeline(
+      { muralMode, orbitSide: 'left', animSpeed: 1.0, revealHoldSec: 4.0 },
+      12000,
+    );
+    assert.ok(plan.totalDurationSec > plan.holdStartSec);
+    assert.ok(plan.paintPulseTimes.length > 0);
+
+    const startPose = muralPlannerMod.evaluateMuralTimelineAt(plan, 0);
+    if (muralMode === 'orbit') {
+      assert.equal(startPose.paintProgress, 1);
+    } else {
+      assert.equal(startPose.paintProgress, 0);
+    }
+
+    const endPose = muralPlannerMod.evaluateMuralTimelineAt(plan, plan.totalDurationSec);
+    assert.equal(endPose.phase, 'reveal');
+    assert.equal(endPose.alignProgress, 1);
+    assert.equal(endPose.paintProgress, 1);
+    assert.ok(Math.abs(endPose.yawOffsetRad) < 1e-9);
+    assert.ok(Math.abs(endPose.pitchOffsetRad) < 1e-9);
+  }
+});
+
+test('paintstroke timelinePlanner handles intro, binary-search active stroke, pause, and final hold', () => {
+  const plan = {
+    introHoldSec: 0.6,
+    finalHoldSec: 2.0,
+    totalDurationSec: 4.2,
+    strokes: [
+      {
+        startTime: 0.6,
+        endTime: 1.2,
+        x0: 0.1,
+        y0: 0.2,
+        cx: 0.3,
+        cy: 0.25,
+        x1: 0.5,
+        y1: 0.3,
+        rgb: [220, 80, 40],
+        stageName: 'Base',
+        detailPct: 50,
+      },
+      {
+        startTime: 1.6,
+        endTime: 2.2,
+        x0: 0.5,
+        y0: 0.3,
+        cx: 0.7,
+        cy: 0.5,
+        x1: 0.8,
+        y1: 0.7,
+        rgb: [40, 120, 220],
+        stageName: 'Detail',
+        detailPct: 100,
+      },
+    ],
+    pauses: [
+      {
+        startTime: 1.2,
+        endTime: 1.6,
+        strokesCompleted: 1,
+        stageName: 'Base',
+        detailPct: 50,
+      },
+    ],
+  };
+
+  assert.equal(paintstrokePlannerMod.evaluatePaintTimelineAt(plan, 0.2, 3, 4).phase, 'intro');
+  const active = paintstrokePlannerMod.evaluatePaintTimelineAt(plan, 0.9, 3, 4);
+  assert.equal(active.phase, 'painting');
+  assert.equal(active.completedCount, 0);
+  assert.ok(active.activeStroke !== null);
+  assert.equal(active.brushPose.touchingCanvas, true);
+
+  const pause = paintstrokePlannerMod.evaluatePaintTimelineAt(plan, 1.4, 3, 4);
+  assert.equal(pause.phase, 'pause');
+  assert.equal(pause.completedCount, 1);
+
+  const done = paintstrokePlannerMod.evaluatePaintTimelineAt(plan, 4.2, 3, 4);
+  assert.equal(done.phase, 'reveal');
+  assert.equal(done.completedCount, 2);
+  assert.equal(done.revealProgress, 1);
+});
+
+test('ascii effectsCatalog keeps 105 unique effect IDs mapped to declared categories', () => {
+  const catIds = new Set(effectsCatalogMod.ASCII_CATEGORIES.map((c) => c.id));
+  const seen = new Set();
+  for (const eff of effectsCatalogMod.ASCII_EFFECTS) {
+    assert.ok(!seen.has(eff.id), `Duplicate effect ID: ${eff.id}`);
+    seen.add(eff.id);
+    assert.ok(catIds.has(eff.category), `Unknown category ${eff.category} for ${eff.id}`);
+  }
+  assert.equal(effectsCatalogMod.ASCII_EFFECTS.length, 105);
 });

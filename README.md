@@ -1418,7 +1418,7 @@ prism-studio/
     ├── tsconfig.json           # Typecheck estricto de navegador
     ├── tsconfig.node.json      # Typecheck estricto de vite.config.ts
     ├── vite.config.ts          # vite-plugin-singlefile + middleware local /api/yt-* endurecido
-    ├── tests/core.test.mjs     # 21 pruebas unitarias, i18n y paridad WASM (node:test + esbuild)
+    ├── tests/core.test.mjs     # 25 pruebas unitarias, i18n y paridad WASM (node:test + esbuild)
     └── src/
         ├── App.tsx             # Hash routing, sesiones vivas y handoff entre estudios
         ├── main.tsx
