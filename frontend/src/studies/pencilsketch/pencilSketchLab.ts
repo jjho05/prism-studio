@@ -23,6 +23,22 @@ import {
 
 let cachedNoiseBuf: AudioBuffer | null = null;
 let cachedNoiseSr = 0;
+const masterCompMap = new WeakMap<BaseAudioContext, DynamicsCompressorNode>();
+
+function getMasterOutput(ctx: BaseAudioContext): AudioNode {
+  let comp = masterCompMap.get(ctx);
+  if (!comp) {
+    comp = ctx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-4, 0);
+    comp.knee.setValueAtTime(6, 0);
+    comp.ratio.setValueAtTime(4, 0);
+    comp.attack.setValueAtTime(0.003, 0);
+    comp.release.setValueAtTime(0.08, 0);
+    comp.connect(ctx.destination);
+    masterCompMap.set(ctx, comp);
+  }
+  return comp;
+}
 
 function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   if (cachedNoiseBuf && cachedNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
@@ -59,18 +75,18 @@ interface GraphiteStageProfile {
 }
 
 /**
- * Balanced dual-band graphite friction across all 4 stages so HB guide lines
- * read clearly from t=0 (~-36 dBFS RMS at vol=70, continuous overlapping grains).
+ * Calibrated dual-band graphite friction across all 4 stages (+8.1 dB lift, scale = 2.55):
+ * ~-28.0 to -26.5 dBFS RMS at vol=70; peak 0.582 at vol=100 (zero clipping, guarded by compressor).
  */
 function getGraphiteStageProfile(rawP: number, vol: number): GraphiteStageProfile {
   if (rawP < 0.22) {
     return {
       bodyHz: 2150,
       bodyQ: 1.35,
-      bodyGain: vol * 0.34,
+      bodyGain: vol * 0.867,
       gritHz: 3800,
       gritQ: 1.9,
-      gritGain: vol * 0.14,
+      gritGain: vol * 0.357,
       durSec: 0.118,
     };
   }
@@ -78,10 +94,10 @@ function getGraphiteStageProfile(rawP: number, vol: number): GraphiteStageProfil
     return {
       bodyHz: 1750,
       bodyQ: 1.25,
-      bodyGain: vol * 0.36,
+      bodyGain: vol * 0.918,
       gritHz: 3100,
       gritQ: 1.8,
-      gritGain: vol * 0.11,
+      gritGain: vol * 0.281,
       durSec: 0.125,
     };
   }
@@ -89,20 +105,20 @@ function getGraphiteStageProfile(rawP: number, vol: number): GraphiteStageProfil
     return {
       bodyHz: 1420,
       bodyQ: 1.15,
-      bodyGain: vol * 0.38,
+      bodyGain: vol * 0.969,
       gritHz: 2600,
       gritQ: 1.7,
-      gritGain: vol * 0.09,
+      gritGain: vol * 0.230,
       durSec: 0.130,
     };
   }
   return {
     bodyHz: 980,
     bodyQ: 0.95,
-    bodyGain: vol * 0.30,
+    bodyGain: vol * 0.765,
     gritHz: 1950,
     gritQ: 1.4,
-    gritGain: vol * 0.06,
+    gritGain: vol * 0.153,
     durSec: 0.165,
   };
 }
@@ -151,7 +167,7 @@ function scheduleGraphiteGrain(
   src.connect(gritFilt);
   gritFilt.connect(gritGain);
   gritGain.connect(env);
-  env.connect(ctx.destination);
+  env.connect(getMasterOutput(ctx));
 
   if (ctx instanceof AudioContext) {
     src.onended = () => {
@@ -200,6 +216,7 @@ async function renderOfflineGraphiteAudio(opts: {
   if (vol <= 0.005) return null;
 
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const masterOut = getMasterOutput(ctx);
   const activeDur = Math.max(0.4, total - Math.max(0.4, opts.holdSec));
   const noiseBuf = getNoiseBuffer(ctx);
 
@@ -207,7 +224,9 @@ async function renderOfflineGraphiteAudio(opts: {
   const stepSec = 1 / 11.5;
   for (let t = 0.0; t < activeDur - 0.05; t += stepSec) {
     const p = t / activeDur;
-    const profile = getGraphiteStageProfile(p, vol);
+    // Gentle organic hand-breathing amplitude envelope in [0.78..1.05]
+    const breath = 0.915 + 0.085 * Math.sin(t * 1.15) + 0.05 * Math.sin(t * 2.93 + 0.7);
+    const profile = getGraphiteStageProfile(p, Math.min(1.05, vol * breath));
     const maxDur = Math.max(0.02, total - t - 0.01);
     const off = (idx * 0.17) % Math.max(0.1, noiseBuf.duration - profile.durSec - 0.02);
     const jitter = 0.92 + ((idx * 193) % 17) * 0.01;
@@ -227,7 +246,7 @@ async function renderOfflineGraphiteAudio(opts: {
     env.gain.linearRampToValueAtTime(vol * 0.05, start + 0.025);
     env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.95));
     osc.connect(env);
-    env.connect(ctx.destination);
+    env.connect(masterOut);
     osc.start(start);
     osc.stop(Math.min(total, start + 1.0));
   });
@@ -266,9 +285,80 @@ function strokeStyleFor(
   return rgbStr(baseLead, s.alpha);
 }
 
+function sliceStrokePtsByFrac(
+  pts: Float32Array,
+  frac: number,
+): { subPts: Float32Array; tipX: number; tipY: number; dirX: number; dirY: number } {
+  const count = pts.length / 2;
+  if (count < 2) {
+    return { subPts: pts, tipX: pts[0] ?? 0.5, tipY: pts[1] ?? 0.5, dirX: 0, dirY: 0 };
+  }
+  const f = Math.max(0, Math.min(1, frac));
+  if (f >= 0.9999) {
+    const x1 = pts[pts.length - 2];
+    const y1 = pts[pts.length - 1];
+    const x0 = pts[pts.length - 4];
+    const y0 = pts[pts.length - 3];
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    return { subPts: pts, tipX: x1, tipY: y1, dirX: (x1 - x0) / len, dirY: (y1 - y0) / len };
+  }
+
+  let total = 0;
+  for (let i = 1; i < count; i++) {
+    total += Math.hypot(pts[i * 2] - pts[(i - 1) * 2], pts[i * 2 + 1] - pts[(i - 1) * 2 + 1]);
+  }
+  if (total <= 1e-6 || f <= 0.0001) {
+    const x0 = pts[0];
+    const y0 = pts[1];
+    const x1 = pts[2];
+    const y1 = pts[3];
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    return {
+      subPts: new Float32Array([x0, y0]),
+      tipX: x0,
+      tipY: y0,
+      dirX: (x1 - x0) / len,
+      dirY: (y1 - y0) / len,
+    };
+  }
+
+  const target = total * f;
+  let acc = 0;
+  const out: number[] = [pts[0], pts[1]];
+  for (let i = 1; i < count; i++) {
+    const x0 = pts[(i - 1) * 2];
+    const y0 = pts[(i - 1) * 2 + 1];
+    const x1 = pts[i * 2];
+    const y1 = pts[i * 2 + 1];
+    const segLen = Math.hypot(x1 - x0, y1 - y0);
+    if (acc + segLen >= target) {
+      const t = segLen > 1e-6 ? (target - acc) / segLen : 0;
+      const ix = x0 + (x1 - x0) * t;
+      const iy = y0 + (y1 - y0) * t;
+      out.push(ix, iy);
+      const len = segLen || 1;
+      return {
+        subPts: Float32Array.from(out),
+        tipX: ix,
+        tipY: iy,
+        dirX: (x1 - x0) / len,
+        dirY: (y1 - y0) / len,
+      };
+    }
+    out.push(x1, y1);
+    acc += segLen;
+  }
+  const lx = pts[pts.length - 2];
+  const ly = pts[pts.length - 1];
+  const px = pts[pts.length - 4];
+  const py = pts[pts.length - 3];
+  const l = Math.hypot(lx - px, ly - py) || 1;
+  return { subPts: Float32Array.from(out), tipX: lx, tipY: ly, dirX: (lx - px) / l, dirY: (ly - py) / l };
+}
+
 /**
- * Draws a stroke onto the sheet canvas. Contours (kind 0 & 4) taper smoothly from
- * fine entry -> bold hand-pressured body -> fine exit for unmistakable hand-inked character!
+ * Draws a stroke onto the sheet canvas. Contours (kind 0 & 4) AND shading strokes
+ * (kind 1, 2, 3, 6) taper smoothly from fine entry -> pressured body -> fine exit!
  */
 function paintStrokeOnCtx(
   ctx: CanvasRenderingContext2D,
@@ -280,9 +370,11 @@ function paintStrokeOnCtx(
   showHighlights: boolean,
   leadOverride?: [number, number, number],
   deepOverride?: [number, number, number],
+  maxFrac = 1,
 ): void {
   if (s.kind === 5 && !showHighlights) return;
-  const pts = s.pts;
+  if (maxFrac <= 0.002) return;
+  const pts = maxFrac < 0.9999 ? sliceStrokePtsByFrac(s.pts, maxFrac).subPts : s.pts;
   const count = pts.length / 2;
   if (count < 2) return;
 
@@ -297,9 +389,31 @@ function paintStrokeOnCtx(
       const i0 = Math.floor(seg * step);
       const i1 = seg === segs - 1 ? count - 1 : Math.floor((seg + 1) * step);
       if (i1 <= i0) continue;
-      const uMid = (seg + 0.5) / segs;
+      const uMid = ((seg + 0.5) / segs) * maxFrac;
       const pressure = 0.58 + 0.62 * Math.sin(uMid * Math.PI);
       ctx.lineWidth = Math.max(0.85, peakW * pressure);
+      ctx.beginPath();
+      ctx.moveTo(pts[i0 * 2] * drawW, pts[i0 * 2 + 1] * drawH);
+      for (let i = i0 + 1; i <= i1; i++) {
+        ctx.lineTo(pts[i * 2] * drawW, pts[i * 2 + 1] * drawH);
+      }
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // Subtle feathered entry/exit pressure taper on hatching & ghost under-lines
+  if ((s.kind === 1 || s.kind === 2 || s.kind === 3 || s.kind === 6) && count >= 3) {
+    const segs = Math.min(3, count - 1);
+    const step = (count - 1) / segs;
+    const peakW = Math.max(0.55, baseLineW * s.weight);
+    for (let seg = 0; seg < segs; seg++) {
+      const i0 = Math.floor(seg * step);
+      const i1 = seg === segs - 1 ? count - 1 : Math.floor((seg + 1) * step);
+      if (i1 <= i0) continue;
+      const uMid = ((seg + 0.5) / segs) * maxFrac;
+      const pressure = 0.72 + 0.42 * Math.sin(uMid * Math.PI);
+      ctx.lineWidth = Math.max(0.50, peakW * pressure);
       ctx.beginPath();
       ctx.moveTo(pts[i0 * 2] * drawW, pts[i0 * 2 + 1] * drawH);
       for (let i = i0 + 1; i <= i1; i++) {
@@ -392,9 +506,50 @@ function drawFlatPencilCursor(
   ctx.restore();
 }
 
+interface PlanTiming {
+  /** Cumulative weighted path cost (stroke length + travel lift) [length = strokes + 1] */
+  cumCost: Float64Array;
+  /** Gap distance from previous stroke end to stroke[i] start */
+  gapDist: Float32Array;
+  /** Fraction [0..0.45] of stroke[i]'s time budget spent traveling in a lifted arc */
+  travelRatio: Float32Array;
+}
+
+function buildPlanTiming(curPlan: SketchPlan): PlanTiming {
+  const n = curPlan.strokes.length;
+  const cumCost = new Float64Array(n + 1);
+  const gapDist = new Float32Array(n);
+  const travelRatio = new Float32Array(n);
+  let prevX = curPlan.focalX;
+  let prevY = curPlan.focalY;
+  for (let i = 0; i < n; i++) {
+    const pts = curPlan.strokes[i].pts;
+    let sLen = 0;
+    for (let k = 2; k < pts.length; k += 2) {
+      sLen += Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]);
+    }
+    const drawCost = Math.max(0.004, sLen);
+    const sx = pts[0];
+    const sy = pts[1];
+    const isStageStart =
+      i === 0 || i === curPlan.stage1End || i === curPlan.stage2End || i === curPlan.stage3End;
+    const gap = isStageStart ? 0 : Math.hypot(sx - prevX, sy - prevY);
+    gapDist[i] = gap;
+    const travelCost = gap > 0.015 ? gap * 0.35 : 0;
+    const totalCost = drawCost + travelCost;
+    travelRatio[i] = travelCost > 0 ? Math.min(0.45, travelCost / totalCost) : 0;
+    cumCost[i + 1] = cumCost[i] + totalCost;
+    prevX = pts[pts.length - 2];
+    prevY = pts[pts.length - 1];
+  }
+  return { cumCost, gapDist, travelRatio };
+}
+
 function createPencilSketchRenderer(): LabRendererHandle {
   let plan: SketchPlan | null = null;
+  let planTiming: PlanTiming | null = null;
   let lastAudioBucket = -1;
+  let activePenContactGain = 1.0;
   let scene3d: SketchScene3DController | null = null;
 
   // Offscreen high-res drawing texture fed to both 3D sheet mesh AND flat 2D mode
@@ -408,52 +563,105 @@ function createPencilSketchRenderer(): LabRendererHandle {
   let cachedSheetW = 0;
   let cachedSheetH = 0;
   let cachedMedium: PencilMedium = 'graphite_cream';
-  let cachedGrain = 55;
+  let cachedGrain = 40;
   let cachedHighlights = true;
   let cachedBgKey = 'auto';
   let cachedEnv = 'sketchbook_spiral';
   let cachedCount = -1;
   let lastToneAlpha = -1;
+  let lastPartialIdx = -1;
+  let lastDrawFrac = -1;
+
+  // Smooth damped pencil tip & velocity state
+  let smoothTipX = 0.5;
+  let smoothTipY = 0.5;
+  let smoothLift = 0;
+  let smoothVelX = 0;
+  let smoothVelY = 0;
+  let tipInitialized = false;
+  let lastTimeSec = -1;
 
   const ensureScene3D = () => {
     if (!scene3d) scene3d = new SketchScene3DController();
     return scene3d;
   };
 
-  const evaluateProgress = (rawP: number, curPlan: SketchPlan) => {
+  const evaluateProgress = (rawP: number, curPlan: SketchPlan, timing: PlanTiming) => {
     const s1 = curPlan.stage1End;
     const s2 = curPlan.stage2End;
     const s3 = curPlan.stage3End;
     const total = curPlan.strokes.length;
 
-    let targetCount = 0;
+    let lo = 0;
+    let hi = s1;
+    let u = 0;
     let toneProgress = 0;
     let stageCode: 1 | 2 | 3 | 4 = 1;
 
     if (rawP < 0.22) {
-      const u = Math.pow(Math.max(0, rawP / 0.22), 0.76);
-      targetCount = Math.round(u * s1);
+      u = Math.max(0, rawP / 0.22);
+      lo = 0;
+      hi = s1;
       toneProgress = 0;
       stageCode = 1;
     } else if (rawP < 0.48) {
-      const u = (rawP - 0.22) / 0.26;
-      targetCount = s1 + Math.round(u * (s2 - s1));
+      u = (rawP - 0.22) / 0.26;
+      lo = s1;
+      hi = s2;
       toneProgress = u * 0.14;
       stageCode = 2;
     } else if (rawP < 0.84) {
-      const u = (rawP - 0.48) / 0.36;
-      targetCount = s2 + Math.round(u * (s3 - s2));
+      u = (rawP - 0.48) / 0.36;
+      lo = s2;
+      hi = s3;
       toneProgress = 0.14 + u * 0.36;
       stageCode = 3;
     } else {
-      const u = Math.min(1, (rawP - 0.84) / 0.16);
-      const eased = u * u * (3 - 2 * u);
-      targetCount = s3 + Math.round(eased * (total - s3));
+      const rawU = Math.min(1, (rawP - 0.84) / 0.16);
+      const eased = rawU * rawU * (3 - 2 * rawU);
+      u = eased;
+      lo = s3;
+      hi = total;
       toneProgress = 0.50 + eased * 0.50;
       stageCode = 4;
     }
+
+    if (hi <= lo || total === 0) {
+      return {
+        fullCount: Math.max(0, Math.min(total, hi)),
+        strokeFrac: 0,
+        toneProgress: Math.max(0, Math.min(1, toneProgress)),
+        stageCode,
+      };
+    }
+
+    if (u >= 0.9999) {
+      return {
+        fullCount: hi,
+        strokeFrac: 0,
+        toneProgress: Math.max(0, Math.min(1, toneProgress)),
+        stageCode,
+      };
+    }
+
+    const cLo = timing.cumCost[lo];
+    const cHi = timing.cumCost[hi];
+    const targetCost = cLo + u * (cHi - cLo);
+
+    // Binary search for largest index in [lo, hi-1] with cumCost[idx] <= targetCost
+    let a = lo;
+    let b = hi - 1;
+    while (a < b) {
+      const mid = (a + b + 1) >> 1;
+      if (timing.cumCost[mid] <= targetCost) a = mid;
+      else b = mid - 1;
+    }
+    const denom = Math.max(1e-6, timing.cumCost[a + 1] - timing.cumCost[a]);
+    const strokeFrac = Math.max(0, Math.min(1, (targetCost - timing.cumCost[a]) / denom));
+
     return {
-      targetCount: Math.max(0, Math.min(total, targetCount)),
+      fullCount: a,
+      strokeFrac,
       toneProgress: Math.max(0, Math.min(1, toneProgress)),
       stageCode,
     };
@@ -461,7 +669,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) => {
-      const active = Math.max(12, Math.min(90, Number(params.activeDuration ?? 45)));
+      const active = Math.max(12, Math.min(180, Number(params.activeDuration ?? 45)));
       return active + holdSec;
     },
     getSummaryMeta: (params) => {
@@ -492,15 +700,21 @@ function createPencilSketchRenderer(): LabRendererHandle {
         contrast: Number(params.contrast ?? 1.24),
         maxSide: 420,
       });
+      planTiming = buildPlanTiming(plan);
       cachedPlanRef = null;
       cachedCount = -1;
       lastToneAlpha = -1;
+      lastPartialIdx = -1;
+      lastDrawFrac = -1;
       lastAudioBucket = -1;
+      activePenContactGain = 1.0;
+      tipInitialized = false;
+      lastTimeSec = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const w = canvas.width;
       const h = canvas.height;
-      if (!plan) {
+      if (!plan || !planTiming) {
         return { eyebrowText: 'PENCILSKETCH 3D', headlineText: 'READY' };
       }
 
@@ -511,7 +725,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
       const cameraMode = ((params.cameraMode as SketchCameraMode) || 'artist_macro') as SketchCameraMode;
       const cameraZoom = Math.max(0.6, Math.min(1.8, Number(params.cameraZoom ?? 1.0)));
       const showProps = Boolean(params.showProps ?? true);
-      const grainPct = Math.max(0, Math.min(100, Number(params.paperGrain ?? 42)));
+      const grainPct = Math.max(0, Math.min(100, Number(params.paperGrain ?? 40)));
       const blendPct = Math.max(0, Math.min(100, Number(params.blendStrength ?? 26)));
       const showPencil = Boolean(params.showPencil ?? true);
       const showHighlights = Boolean(params.showHighlights ?? true);
@@ -535,7 +749,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
           : { ...basePal, isDarkPaper: effectiveDarkPaper, paperHex };
 
       const aspect = plan.gridW / Math.max(1, plan.gridH);
-      const maxTex = isFlat ? Math.max(w, h) : 1152;
+      const maxTex = isFlat ? Math.max(w, h) : 1408;
       let texW = maxTex;
       let texH = Math.round(texW / aspect);
       if (texH > maxTex) {
@@ -545,7 +759,21 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.4, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const { targetCount, toneProgress, stageCode } = evaluateProgress(rawP, plan);
+      const { fullCount, strokeFrac, toneProgress, stageCode } = evaluateProgress(rawP, plan, planTiming);
+      const targetCount = fullCount;
+
+      // Split strokeFrac into lifted gap travel arc [0..tRatio] and continuous paper draw [tRatio..1]
+      const hasActiveStroke = !isPreview && rawP < 0.999 && fullCount < plan.strokes.length;
+      const tRatio = hasActiveStroke ? planTiming.travelRatio[fullCount] : 0;
+      const isTraveling = hasActiveStroke && tRatio > 0 && strokeFrac < tRatio;
+      const travelU = isTraveling ? strokeFrac / tRatio : 1;
+      const drawFrac = hasActiveStroke
+        ? isTraveling
+          ? 0
+          : tRatio < 0.999
+            ? (strokeFrac - tRatio) / (1 - tRatio)
+            : strokeFrac
+        : 0;
 
       const rebuildAll =
         cachedPlanRef !== plan ||
@@ -606,10 +834,13 @@ function createPencilSketchRenderer(): LabRendererHandle {
         cachedEnv = env;
         cachedCount = 0;
         lastToneAlpha = -1;
+        lastPartialIdx = -1;
+        lastDrawFrac = -1;
+        tipInitialized = false;
         drawingDirty = true;
       }
 
-      // Incremental stroke render: O(delta strokes) per frame!
+      // Incremental stroke render: O(delta completed strokes) into strokeCanvas!
       const sCtx = strokeCanvas.getContext('2d')!;
       const baseLineW = Math.max(1.1, Math.min(texW, texH) / 470);
       if (targetCount > cachedCount) {
@@ -627,6 +858,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
             showHighlights,
             leadOverride,
             deepOverride,
+            1,
           );
         }
         sCtx.restore();
@@ -641,6 +873,15 @@ function createPencilSketchRenderer(): LabRendererHandle {
       if (Math.abs(toneAlpha - lastToneAlpha) > 0.004) {
         drawingDirty = true;
         lastToneAlpha = toneAlpha;
+      }
+
+      const partialIdx = hasActiveStroke && drawFrac > 0.002 ? fullCount : -1;
+      const partialChanged =
+        partialIdx !== lastPartialIdx || (partialIdx >= 0 && Math.abs(drawFrac - lastDrawFrac) > 0.002);
+      if (partialChanged) {
+        drawingDirty = true;
+        lastPartialIdx = partialIdx;
+        lastDrawFrac = partialIdx >= 0 ? drawFrac : -1;
       }
 
       if (drawingDirty) {
@@ -658,6 +899,26 @@ function createPencilSketchRenderer(): LabRendererHandle {
 
         cCtx.drawImage(strokeCanvas, 0, 0);
 
+        // Paint active partial stroke onto compositeSheetCanvas cleanly (never baked into strokeCanvas)
+        if (partialIdx >= 0 && partialIdx < plan.strokes.length) {
+          cCtx.save();
+          cCtx.lineCap = 'round';
+          cCtx.lineJoin = 'round';
+          paintStrokeOnCtx(
+            cCtx,
+            plan.strokes[partialIdx],
+            texW,
+            texH,
+            baseLineW,
+            effectivePal,
+            showHighlights,
+            leadOverride,
+            deepOverride,
+            drawFrac,
+          );
+          cCtx.restore();
+        }
+
         if (grainPct > 0) {
           cCtx.save();
           cCtx.globalAlpha = Math.min(0.14, (grainPct / 100) * 0.12);
@@ -667,19 +928,111 @@ function createPencilSketchRenderer(): LabRendererHandle {
         }
       }
 
-      // Active pencil tip tracking
-      let tipNormX = 0.5;
-      let tipNormY = 0.5;
+      // Compute exact raw pencil tip, travel arc lift, velocity direction, and active palette swatch
+      let rawTipX = plan.focalX;
+      let rawTipY = plan.focalY;
+      let rawVelX = 0;
+      let rawVelY = 0;
+      let gapLift = 0;
+      let activePaletteIdx = 0;
+      let activeBarrelHex = effectivePal.barrelHex;
       let leadRgb: [number, number, number] = leadOverride ?? effectivePal.leadRgb;
-      if (targetCount > 0) {
-        const lastIdx = Math.min(plan.strokes.length - 1, targetCount - 1);
+
+      if (hasActiveStroke) {
+        const curStroke = plan.strokes[fullCount];
+        activePaletteIdx = curStroke.paletteIdx;
+        if (effectivePal.usesColor) {
+          if (curStroke.kind === 5) {
+            activeBarrelHex = '#f5f5f4';
+            leadRgb = effectivePal.highlightRgb;
+          } else {
+            activeBarrelHex = plan.paletteHex[activePaletteIdx] ?? effectivePal.barrelHex;
+            if (curStroke.kind === 0 || curStroke.kind === 4 || curStroke.kind === 6) {
+              leadRgb = [
+                Math.round(curStroke.r * 0.30 + 18),
+                Math.round(curStroke.g * 0.30 + 18),
+                Math.round(curStroke.b * 0.30 + 22),
+              ];
+            } else {
+              leadRgb = [curStroke.r, curStroke.g, curStroke.b];
+            }
+          }
+        } else if (curStroke.kind === 5) {
+          leadRgb = effectivePal.highlightRgb;
+        }
+
+        if (isTraveling && fullCount > 0) {
+          const prevStroke = plan.strokes[fullCount - 1];
+          const px0 = prevStroke.pts[prevStroke.pts.length - 2];
+          const py0 = prevStroke.pts[prevStroke.pts.length - 1];
+          const sx = curStroke.pts[0];
+          const sy = curStroke.pts[1];
+          const uEase = travelU * travelU * (3 - 2 * travelU);
+          rawTipX = px0 + (sx - px0) * uEase;
+          rawTipY = py0 + (sy - py0) * uEase;
+          const dLen = Math.hypot(sx - px0, sy - py0) || 1;
+          rawVelX = ((sx - px0) / dLen) * 0.7;
+          rawVelY = ((sy - py0) / dLen) * 0.7;
+          const gap = planTiming.gapDist[fullCount];
+          gapLift = Math.sin(travelU * Math.PI) * Math.min(1, gap * 3.5);
+        } else {
+          const sampled = sliceStrokePtsByFrac(curStroke.pts, drawFrac);
+          rawTipX = sampled.tipX;
+          rawTipY = sampled.tipY;
+          rawVelX = sampled.dirX;
+          rawVelY = sampled.dirY;
+        }
+      } else if (fullCount > 0) {
+        const lastIdx = Math.min(plan.strokes.length - 1, fullCount - 1);
         const lastStroke = plan.strokes[lastIdx];
         const pts = lastStroke.pts;
-        tipNormX = pts[pts.length - 2];
-        tipNormY = pts[pts.length - 1];
+        rawTipX = pts[pts.length - 2];
+        rawTipY = pts[pts.length - 1];
+        activePaletteIdx = lastStroke.paletteIdx;
+        if (effectivePal.usesColor && lastStroke.kind !== 5) {
+          activeBarrelHex = plan.paletteHex[activePaletteIdx] ?? effectivePal.barrelHex;
+        }
         if (lastStroke.kind === 5) leadRgb = effectivePal.highlightRgb;
       }
-      const lift = rawP > 0.94 ? (rawP - 0.94) / 0.056 : 0;
+
+      const endLift = rawP > 0.94 ? (rawP - 0.94) / 0.056 : 0;
+      const rawLift = Math.min(1, Math.max(gapLift, endLift));
+
+      // Exponentially damp tip, lift & velocity; snap instantly on rebuild or scrub seek
+      const isSeek =
+        !tipInitialized ||
+        lastTimeSec < 0 ||
+        timeSec < lastTimeSec ||
+        Math.abs(timeSec - lastTimeSec) > 0.35;
+      if (isSeek) {
+        smoothTipX = rawTipX;
+        smoothTipY = rawTipY;
+        smoothLift = rawLift;
+        smoothVelX = rawVelX;
+        smoothVelY = rawVelY;
+        tipInitialized = true;
+      } else {
+        const dt = Math.max(0.001, Math.min(0.1, timeSec - lastTimeSec));
+        const kPos = 1 - Math.exp(-dt * (isTraveling ? 22 : 34));
+        const kLift = 1 - Math.exp(-dt * 22);
+        const kVel = 1 - Math.exp(-dt * 12);
+        smoothTipX += (rawTipX - smoothTipX) * kPos;
+        smoothTipY += (rawTipY - smoothTipY) * kPos;
+        smoothLift += (rawLift - smoothLift) * kLift;
+        smoothVelX += (rawVelX - smoothVelX) * kVel;
+        smoothVelY += (rawVelY - smoothVelY) * kVel;
+      }
+      lastTimeSec = timeSec;
+
+      // Attenuate live graphite audio during lifted pen-up leaps
+      activePenContactGain =
+        smoothLift > 0.45
+          ? 0.18
+          : smoothLift > 0.15
+            ? 1.0 - ((smoothLift - 0.15) / 0.30) * 0.82
+            : 1.0;
+
+      const speedNorm = hasActiveStroke ? Math.min(1, Math.hypot(smoothVelX, smoothVelY)) : 0;
       const leadHex = `#${leadRgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 
       if (isFlat) {
@@ -699,16 +1052,20 @@ function createPencilSketchRenderer(): LabRendererHandle {
           const ox = (w - dw) * 0.5;
           const oy = (h - dh) * 0.5;
           ctx.drawImage(compositeSheetCanvas, ox, oy, dw, dh);
-          if (showPencil && !isPreview && rawP < 0.996 && targetCount > 0) {
-            const wobble = Math.sin(timeSec * 14.5) * 0.032 + Math.cos(timeSec * 6.3) * 0.022;
+          if (showPencil && !isPreview && rawP < 0.996 && (fullCount > 0 || hasActiveStroke)) {
+            const penDown = Math.max(0, 1 - smoothLift * 1.45);
+            const wobble =
+              (Math.sin(timeSec * 14.5) * 0.016 + Math.cos(timeSec * 6.3) * 0.010) *
+              penDown *
+              speedNorm;
             drawFlatPencilCursor(
               ctx,
-              ox + tipNormX * dw,
-              oy + tipNormY * dh,
+              ox + smoothTipX * dw,
+              oy + smoothTipY * dh,
               Math.min(dw, dh),
-              effectivePal.barrelHex,
+              activeBarrelHex,
               leadHex,
-              lift,
+              smoothLift,
               wobble,
             );
           }
@@ -729,18 +1086,25 @@ function createPencilSketchRenderer(): LabRendererHandle {
           aspect,
           showProps,
           showPencil,
-          hasStrokes: targetCount > 0,
-          pencilBarrelHex: effectivePal.barrelHex,
+          hasStrokes: fullCount > 0 || hasActiveStroke,
+          usesColor: effectivePal.usesColor,
+          paletteHexes: effectivePal.usesColor ? plan.paletteHex : [],
+          activePaletteIdx: effectivePal.usesColor ? activePaletteIdx : -1,
+          pencilBarrelHex: activeBarrelHex,
           pencilLeadHex: leadHex,
-          tipNormX,
-          tipNormY,
-          pencilLift: lift,
+          tipNormX: smoothTipX,
+          tipNormY: smoothTipY,
+          pencilLift: smoothLift,
+          velX: smoothVelX,
+          velY: smoothVelY,
+          speedNorm,
           rawP,
           timeSec,
           isPreview,
         });
       }
 
+      const displayCount = fullCount + (partialIdx >= 0 ? 1 : 0);
       const isReveal = rawP >= 0.999;
       const stageHeadline = isReveal
         ? 'SKETCH COMPLETE'
@@ -753,7 +1117,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
               : 'BLEND & HIGHLIGHTS';
 
       return {
-        eyebrowText: `${targetCount.toLocaleString('en-US')} STROKES · ${Math.round(rawP * 100)}%`,
+        eyebrowText: `${displayCount.toLocaleString('en-US')} STROKES · ${Math.round(rawP * 100)}%`,
         headlineText: stageHeadline,
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
@@ -767,7 +1131,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
       if (rawP >= 0.995) return;
       const bucket = Math.floor(curTime * 11.5);
       if (bucket !== lastAudioBucket) {
-        if (playGraphiteScratch(rawP, soundVol)) {
+        if (playGraphiteScratch(rawP, soundVol * activePenContactGain)) {
           lastAudioBucket = bucket;
         }
       }
@@ -779,7 +1143,11 @@ function createPencilSketchRenderer(): LabRendererHandle {
       scene3d?.dispose();
       scene3d = null;
       plan = null;
+      planTiming = null;
       cachedPlanRef = null;
+      activePenContactGain = 1.0;
+      tipInitialized = false;
+      lastTimeSec = -1;
       if (paperAssets?.canvas) {
         paperAssets.canvas.width = 0;
         paperAssets.canvas.height = 0;
@@ -923,7 +1291,7 @@ export const PENCIL_SKETCH_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración del dibujo',
       min: 12,
-      max: 90,
+      max: 180,
       step: 1,
       format: (v) => `${Math.round(v)} s`,
     },

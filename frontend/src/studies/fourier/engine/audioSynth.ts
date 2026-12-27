@@ -15,10 +15,10 @@ interface SoundPresetProfile {
 
 const SOUND_PRESET_PROFILES: Record<SoundPreset, SoundPresetProfile> = {
   tiktok_crystal: {
-    droneFilterBase: 280,
-    droneFilterSpan: 860,
-    droneBaseGain: 0.065,
-    droneActGain: 0.055,
+    droneFilterBase: 195,
+    droneFilterSpan: 170,
+    droneBaseGain: 0.022,
+    droneActGain: 0.018,
     tickFreqScale: 1.0,
     tickGainScale: 0.95,
     tickDurScale: 1.0,
@@ -26,10 +26,10 @@ const SOUND_PRESET_PROFILES: Record<SoundPreset, SoundPresetProfile> = {
     previewNotes: [523.25, 659.25, 783.99, 1046.5],
   },
   soft_harmonic: {
-    droneFilterBase: 210,
-    droneFilterSpan: 520,
-    droneBaseGain: 0.055,
-    droneActGain: 0.042,
+    droneFilterBase: 175,
+    droneFilterSpan: 130,
+    droneBaseGain: 0.018,
+    droneActGain: 0.014,
     tickFreqScale: 0.78,
     tickGainScale: 0.85,
     tickDurScale: 1.35,
@@ -37,10 +37,10 @@ const SOUND_PRESET_PROFILES: Record<SoundPreset, SoundPresetProfile> = {
     previewNotes: [392.0, 493.88, 587.33, 783.99],
   },
   digital_pulse: {
-    droneFilterBase: 380,
-    droneFilterSpan: 1280,
-    droneBaseGain: 0.072,
-    droneActGain: 0.068,
+    droneFilterBase: 220,
+    droneFilterSpan: 220,
+    droneBaseGain: 0.020,
+    droneActGain: 0.018,
     tickFreqScale: 1.25,
     tickGainScale: 1.05,
     tickDurScale: 0.76,
@@ -48,6 +48,48 @@ const SOUND_PRESET_PROFILES: Record<SoundPreset, SoundPresetProfile> = {
     previewNotes: [587.33, 783.99, 987.77, 1318.51],
   },
 };
+
+const contextPinkBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function getOrCreatePinkNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const existing = contextPinkBuffers.get(ctx);
+  if (existing) return existing;
+  const len = Math.floor(ctx.sampleRate * 2.4);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  const fadeSamples = Math.min(1800, Math.floor(len * 0.05));
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let b3 = 0;
+  let b4 = 0;
+  let b5 = 0;
+  let b6 = 0;
+  let peak = 0.001;
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    const sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+    b6 = white * 0.115926;
+    ch[i] = sample;
+    const a = Math.abs(sample);
+    if (a > peak) peak = a;
+  }
+  const norm = 0.82 / peak;
+  for (let i = 0; i < len; i++) ch[i] *= norm;
+  for (let i = 0; i < fadeSamples; i++) {
+    const w = i / fadeSamples;
+    const tailIdx = len - fadeSamples + i;
+    ch[tailIdx] = ch[tailIdx] * (1 - w) + ch[i] * w;
+  }
+  contextPinkBuffers.set(ctx, buf);
+  return buf;
+}
 
 function getSoundPresetProfile(preset: SoundPreset = 'tiktok_crystal'): SoundPresetProfile {
   return SOUND_PRESET_PROFILES[preset] ?? SOUND_PRESET_PROFILES.tiktok_crystal;
@@ -280,6 +322,10 @@ export class LiveFourierAudioController {
     droneGain: GainNode;
     oscA: OscillatorNode;
     oscB: OscillatorNode;
+    oscSubGain: GainNode;
+    paperSrc: AudioBufferSourceNode;
+    paperFilter: BiquadFilterNode;
+    paperGain: GainNode;
   } | null = null;
   private lastSlot = -1;
   private lastStageIdx = -1;
@@ -321,30 +367,55 @@ export class LiveFourierAudioController {
         }
       }
 
+      // Gentle warm filtered pad (soft pure sine fifth, no harsh resonant triangle buzz)
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 340;
-      filter.Q.value = 2.4;
+      filter.frequency.value = 210;
+      filter.Q.value = 0.7;
 
       const droneGain = this.ctx.createGain();
       droneGain.gain.value = 0.0;
 
       const oscA = this.ctx.createOscillator();
       oscA.type = 'sine';
-      oscA.frequency.value = 110;
+      oscA.frequency.value = 130.81; // C3 warm root
       const oscB = this.ctx.createOscillator();
-      oscB.type = 'triangle';
-      oscB.frequency.value = 164.81;
+      oscB.type = 'sine';
+      oscB.frequency.value = 196.0; // G3 gentle fifth
       const oscSubGain = this.ctx.createGain();
-      oscSubGain.gain.value = 0.35;
+      oscSubGain.gain.value = 0.28;
 
       oscA.connect(filter);
       oscB.connect(oscSubGain).connect(filter);
       filter.connect(droneGain).connect(master);
 
+      // Soft paper-friction whisper modulated by curvature drawing speed
+      const paperBuf = getOrCreatePinkNoiseBuffer(this.ctx);
+      const paperSrc = this.ctx.createBufferSource();
+      paperSrc.buffer = paperBuf;
+      paperSrc.loop = true;
+      const paperFilter = this.ctx.createBiquadFilter();
+      paperFilter.type = 'bandpass';
+      paperFilter.frequency.value = 920;
+      paperFilter.Q.value = 1.1;
+      const paperGain = this.ctx.createGain();
+      paperGain.gain.value = 0.0;
+      paperSrc.connect(paperFilter).connect(paperGain).connect(master);
+
       oscA.start();
       oscB.start();
-      this.droneNodes = { master, filter, droneGain, oscA, oscB };
+      paperSrc.start(0, Math.random() * Math.max(0.05, paperBuf.duration - 0.2));
+      this.droneNodes = {
+        master,
+        filter,
+        droneGain,
+        oscA,
+        oscB,
+        oscSubGain,
+        paperSrc,
+        paperFilter,
+        paperGain,
+      };
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -369,6 +440,8 @@ export class LiveFourierAudioController {
     const now = ctx.currentTime;
     this.droneNodes.droneGain.gain.cancelScheduledValues(now);
     this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.025);
+    this.droneNodes.paperGain.gain.cancelScheduledValues(now);
+    this.droneNodes.paperGain.gain.setTargetAtTime(0, now, 0.025);
     if (performance.now() >= this.previewActiveUntilMs) {
       this.droneNodes.master.gain.cancelScheduledValues(now);
       this.droneNodes.master.gain.setTargetAtTime(0, now, 0.02);
@@ -394,19 +467,26 @@ export class LiveFourierAudioController {
     this.streamDest = null;
     this.ctx = null;
     if (nodes) {
-      for (const osc of [nodes.oscA, nodes.oscB]) {
+      for (const src of [nodes.oscA, nodes.oscB, nodes.paperSrc]) {
         try {
-          osc.stop();
+          src.stop();
         } catch {
           // ignore if already stopped
         }
         try {
-          osc.disconnect();
+          src.disconnect();
         } catch {
           // ignore
         }
       }
-      for (const node of [nodes.filter, nodes.droneGain, nodes.master]) {
+      for (const node of [
+        nodes.oscSubGain,
+        nodes.filter,
+        nodes.droneGain,
+        nodes.paperFilter,
+        nodes.paperGain,
+        nodes.master,
+      ]) {
         try {
           node.disconnect();
         } catch {
@@ -462,6 +542,7 @@ export class LiveFourierAudioController {
     audioScore: FourierAudioScore | null,
     preset: SoundPreset = 'tiktok_crystal',
     isHolding = false,
+    totalDurationSec = 12,
   ): void {
     if (!this.ctx || !this.droneNodes) return;
     const vol = soundEnabled ? soundVolPct / 100 : 0;
@@ -470,6 +551,9 @@ export class LiveFourierAudioController {
     this.droneNodes.master.gain.setTargetAtTime(vol, now, 0.03);
 
     const completionProg = audioScore ? audioScore.completionProg : 0.996;
+    // Align live completion chime trigger ~0.04s before activeDrawEnd to match offline render
+    const leadProg = Math.min(0.018, 0.04 / Math.max(0.5, totalDurationSec));
+    const chimeReady = globalProg >= Math.max(0, completionProg - leadProg);
     const isFinalHoldOrDone =
       stageCount > 0 &&
       currentStageIdx === stageCount - 1 &&
@@ -477,11 +561,29 @@ export class LiveFourierAudioController {
 
     if (!activePlaying || vol <= 0.01 || !audioScore || isFinalHoldOrDone) {
       this.droneNodes.droneGain.gain.setTargetAtTime(0, now, 0.05);
-      if (isFinalHoldOrDone && !this.completionChimeDone && vol > 0.01) {
+      this.droneNodes.paperGain.gain.setTargetAtTime(0, now, 0.04);
+      if (
+        activePlaying &&
+        vol > 0.01 &&
+        stageCount > 0 &&
+        currentStageIdx === stageCount - 1 &&
+        (isHolding || chimeReady) &&
+        !this.completionChimeDone
+      ) {
         this.completionChimeDone = true;
         scheduleCompletionChime(this.ctx, this.droneNodes.master, now + 0.01, 1.0, preset);
       }
       return;
+    }
+
+    if (
+      stageCount > 0 &&
+      currentStageIdx === stageCount - 1 &&
+      chimeReady &&
+      !this.completionChimeDone
+    ) {
+      this.completionChimeDone = true;
+      scheduleCompletionChime(this.ctx, this.droneNodes.master, now + 0.01, 1.0, preset);
     }
 
     if (currentStageIdx > this.lastStageIdx && this.lastStageIdx >= 0) {
@@ -493,6 +595,7 @@ export class LiveFourierAudioController {
     if (isHolding) {
       this.droneNodes.droneGain.gain.setTargetAtTime(profile.droneBaseGain * 0.25, now, 0.06);
       this.droneNodes.filter.frequency.setTargetAtTime(profile.droneFilterBase, now, 0.06);
+      this.droneNodes.paperGain.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
 
@@ -501,12 +604,20 @@ export class LiveFourierAudioController {
     this.droneNodes.droneGain.gain.setTargetAtTime(
       profile.droneBaseGain + act * profile.droneActGain,
       now,
-      0.05,
+      0.06,
     );
     this.droneNodes.filter.frequency.setTargetAtTime(
       profile.droneFilterBase + act * profile.droneFilterSpan,
       now,
-      0.06,
+      0.08,
+    );
+    // Paper-friction whisper scales smoothly with pen curvature speed
+    const paperScale = preset === 'soft_harmonic' ? 0.72 : preset === 'digital_pulse' ? 0.85 : 1.0;
+    this.droneNodes.paperFilter.frequency.setTargetAtTime(820 + act * 1450, now, 0.06);
+    this.droneNodes.paperGain.gain.setTargetAtTime(
+      (0.008 + act * 0.048) * paperScale,
+      now,
+      0.05,
     );
 
     if (slot > this.lastSlot) {
@@ -554,23 +665,38 @@ export async function renderAudioTrackOffline(
   master.gain.setValueAtTime(masterVol, 0);
   master.connect(offCtx.destination);
 
+  // Gentle warm filtered pad (pure sine fifth, Q = 0.7) matching live controller
   const filter = offCtx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.Q.setValueAtTime(2.3, 0);
+  filter.Q.setValueAtTime(0.7, 0);
 
   const droneGain = offCtx.createGain();
   const oscA = offCtx.createOscillator();
   oscA.type = 'sine';
-  oscA.frequency.setValueAtTime(110, 0);
+  oscA.frequency.setValueAtTime(130.81, 0);
   const oscB = offCtx.createOscillator();
-  oscB.type = 'triangle';
-  oscB.frequency.setValueAtTime(164.81, 0);
+  oscB.type = 'sine';
+  oscB.frequency.setValueAtTime(196.0, 0);
   const subB = offCtx.createGain();
-  subB.gain.setValueAtTime(0.35, 0);
+  subB.gain.setValueAtTime(0.28, 0);
 
   oscA.connect(filter);
   oscB.connect(subB).connect(filter);
   filter.connect(droneGain).connect(master);
+
+  // Soft pink-noise paper-friction whisper modulated by curvature speed
+  const paperBuf = getOrCreatePinkNoiseBuffer(offCtx);
+  const paperSrc = offCtx.createBufferSource();
+  paperSrc.buffer = paperBuf;
+  paperSrc.loop = true;
+  const paperFilter = offCtx.createBiquadFilter();
+  paperFilter.type = 'bandpass';
+  paperFilter.Q.setValueAtTime(1.1, 0);
+  paperFilter.frequency.setValueAtTime(820, 0);
+  const paperGain = offCtx.createGain();
+  paperGain.gain.setValueAtTime(0.0001, 0);
+  paperSrc.connect(paperFilter).connect(paperGain).connect(master);
+  const paperScale = preset === 'soft_harmonic' ? 0.72 : preset === 'digital_pulse' ? 0.85 : 1.0;
 
   const completionProg = score ? score.completionProg : 1.0;
   const activeDrawSec = Math.max(0.2, completionProg * drawDurationSec);
@@ -596,12 +722,20 @@ export async function renderAudioTrackOffline(
       act > 0.01 ? profile.droneBaseGain + act * profile.droneActGain : profile.droneBaseGain * 0.25,
       tSec,
     );
+    paperFilter.frequency.linearRampToValueAtTime(820 + act * 1450, tSec);
+    paperGain.gain.linearRampToValueAtTime(
+      Math.max(0.0001, (act > 0.01 ? 0.008 + act * 0.048 : 0.0001) * paperScale),
+      tSec,
+    );
   }
   droneGain.gain.linearRampToValueAtTime(0.0001, activeDrawSec + 0.14);
+  paperGain.gain.linearRampToValueAtTime(0.0001, activeDrawSec + 0.12);
   oscA.start(0);
   oscB.start(0);
+  paperSrc.start(0, Math.random() * Math.max(0.05, paperBuf.duration - 0.2));
   oscA.stop(activeDrawSec + 0.18);
   oscB.stop(activeDrawSec + 0.18);
+  paperSrc.stop(activeDrawSec + 0.18);
 
   if (score && score.events) {
     for (let i = 0; i < score.events.length; i++) {

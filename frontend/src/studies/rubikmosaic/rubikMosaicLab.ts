@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { DITHER_METHOD_OPTIONS, quantizeRgbPalette, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
@@ -239,8 +239,144 @@ function sampleFrontFaceColors(opts: {
   return out;
 }
 
-function easeInOutQuart(t: number): number {
-  return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+let cachedRubikNoise: AudioBuffer | null = null;
+let cachedRubikNoiseSr = 0;
+
+function getRubikNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  if (cachedRubikNoise && cachedRubikNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
+    return cachedRubikNoise;
+  }
+  const len = Math.floor(ctx.sampleRate * 0.16);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  if (ctx instanceof AudioContext) {
+    cachedRubikNoise = buf;
+    cachedRubikNoiseSr = ctx.sampleRate;
+  }
+  return buf;
+}
+
+/**
+ * Crisp ABS speedcube magnetic-detent turn click shared identically by live playback & offline export.
+ */
+function scheduleRubikTurnClick(
+  ctx: BaseAudioContext,
+  noiseBuf: AudioBuffer,
+  when: number,
+  gain: number,
+  pitchJitter: number,
+): void {
+  if (gain <= 0.0005) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2200 * pitchJitter, when);
+  bp.Q.setValueAtTime(3.6, when);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0001, when);
+  nEnv.gain.linearRampToValueAtTime(gain * 0.82, when + 0.0012);
+  nEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.014);
+  src.connect(bp);
+  bp.connect(nEnv);
+  nEnv.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      bp.disconnect();
+      nEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  const off = Math.abs(Math.sin(pitchJitter * 67.1)) * Math.max(0.02, noiseBuf.duration - 0.025);
+  src.start(when, off, 0.018);
+
+  const osc = ctx.createOscillator();
+  const oEnv = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(480 * pitchJitter, when);
+  osc.frequency.exponentialRampToValueAtTime(195 * pitchJitter, when + 0.026);
+  oEnv.gain.setValueAtTime(0.0001, when);
+  oEnv.gain.linearRampToValueAtTime(gain * 0.65, when + 0.0018);
+  oEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
+  osc.connect(oEnv);
+  oEnv.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      oEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  osc.start(when);
+  osc.stop(when + 0.036);
+}
+
+async function renderOfflineRubikAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+  moveCount: number;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const noiseBuf = getRubikNoiseBuffer(ctx);
+  const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+  const rawRate = opts.moveCount / activeDur;
+  const gain = Math.min(0.085, vol * 0.068);
+
+  if (rawRate <= 16 && opts.moveCount > 0) {
+    for (let i = 0; i < opts.moveCount; i++) {
+      // Snap click right around localT ≈ 0.72 where the slice seats into magnetic detent
+      const t = ((i + 0.72) / opts.moveCount) * activeDur;
+      if (t >= activeDur - 0.03) break;
+      const jit = 0.86 + (((i * 37 + 5) % 19) / 19) * 0.30;
+      scheduleRubikTurnClick(ctx, noiseBuf, t, gain, jit);
+    }
+  } else {
+    let idx = 0;
+    for (let t = 0.02; t < activeDur - 0.04; ) {
+      const jit = 0.84 + (((idx * 37 + 5) % 19) / 19) * 0.34;
+      scheduleRubikTurnClick(ctx, noiseBuf, t, gain, jit);
+      t += (1 / 16) * (0.78 + (((idx * 29) % 13) / 13) * 0.44);
+      idx++;
+    }
+  }
+
+  const chordStart = Math.max(0.1, activeDur);
+  [349.23, 349.23 * 1.25, 349.23 * 1.5, 349.23 * 2].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.05, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.85));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.9));
+  });
+
+  return ctx.startRendering();
+}
+
+// Fast finger-flick launch with subtle ~3.3% magnetic detent overshoot and crisp snap-lock
+function easeSpeedcubeDetent(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const c1 = 0.95;
+  const u = c - 1;
+  return 1 + (c1 + 1) * u * u * u + c1 * u * u;
 }
 
 /**
@@ -491,6 +627,9 @@ function createRubikCubeRenderer(): LabRendererHandle {
   let solveMoves: SliceMove[] = [];
   let cachedSolveStep = -1;
   let lastClickMove = -1;
+  let nextFallbackClickTime = -1;
+  let fallbackClickIdx = 0;
+  let lastObservedAudioTime = -1;
   const cubeHalfSpan = 2.65;
   const cubeSize = cubeHalfSpan * 2;
   const uDim = { value: 64 };
@@ -778,6 +917,9 @@ function createRubikCubeRenderer(): LabRendererHandle {
         }));
       cachedSolveStep = 0;
       lastClickMove = -1;
+      nextFallbackClickTime = -1;
+      fallbackClickIdx = 0;
+      lastObservedAudioTime = -1;
 
       ensureScene(ctx.width, ctx.height);
       for (let f = 0; f < 6; f++) {
@@ -842,7 +984,7 @@ function createRubikCubeRenderer(): LabRendererHandle {
         const activeMove = solveMoves[stepIdx];
         moveShown = stepIdx + (localT >= 0.5 ? 1 : 0);
 
-        const eased = easeInOutQuart(localT);
+        const eased = easeSpeedcubeDetent(localT);
         const theta = activeMove.dir * (Math.PI * 0.5) * eased;
         sliceQuat.setFromAxisAngle(AXIS_VECS[activeMove.axis], theta);
 
@@ -879,26 +1021,25 @@ function createRubikCubeRenderer(): LabRendererHandle {
       const dH = diagRadius / (tanHalfFov * safeH);
       const baseDist = Math.max(dW, dH) / Math.max(0.75, Math.min(1.4, camZoom));
 
-      let yaw = 0;
-      let elev = 0;
-      let dist = baseDist * 0.86;
+      let yaw = 0.085;
+      let elev = 0.065;
+      let dist = baseDist * 0.90;
       if (isPreview) {
         yaw = 0.34;
         elev = 0.24;
         dist = baseDist * 1.04;
-      } else if (rawP < 0.86) {
-        const u = rawP / 0.86;
-        yaw = Math.sin(u * Math.PI * 1.6 + 0.55) * 0.56;
-        elev = 0.36 + Math.cos(u * Math.PI * 1.2) * 0.14;
-        dist = baseDist * (1.08 - u * 0.08);
       } else {
-        const u = (rawP - 0.86) / 0.14;
-        const e = 1 - Math.pow(1 - u, 3);
-        const startYaw = Math.sin(1.6 * Math.PI + 0.55) * 0.56;
-        const startElev = 0.36 + Math.cos(1.2 * Math.PI) * 0.14;
-        yaw = THREE.MathUtils.lerp(startYaw, 0.0, e);
-        elev = THREE.MathUtils.lerp(startElev, 0.0, e);
-        dist = THREE.MathUtils.lerp(baseDist * 1.0, baseDist * 0.86, e);
+        // Smooth C¹ orbit -> subtle 3D reveal angle (no whip at 0.86, keeps bevel depth visible!)
+        const u = Math.min(1, rawP / 0.92);
+        const orbitYaw = Math.sin(u * Math.PI * 1.6 + 0.55) * 0.56;
+        const orbitElev = 0.36 + Math.cos(u * Math.PI * 1.2) * 0.14;
+        const orbitDist = baseDist * (1.08 - u * 0.08);
+
+        const sT = Math.max(0, Math.min(1, (rawP - 0.72) / 0.27));
+        const settle = sT * sT * sT * (sT * (sT * 6 - 15) + 10);
+        yaw = THREE.MathUtils.lerp(orbitYaw, 0.085, settle);
+        elev = THREE.MathUtils.lerp(orbitElev, 0.065, settle);
+        dist = THREE.MathUtils.lerp(orbitDist, baseDist * 0.90, settle);
       }
 
       const cx = Math.sin(yaw) * Math.cos(elev) * dist;
@@ -918,38 +1059,39 @@ function createRubikCubeRenderer(): LabRendererHandle {
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
       if (soundVol <= 1 || solveMoves.length === 0) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      if (curTime >= activeDur) return;
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
+        lastClickMove = -1;
+        nextFallbackClickTime = -1;
+        fallbackClickIdx = 0;
+      }
+      lastObservedAudioTime = curTime;
+      if (curTime >= activeDur - 0.04) return;
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      const noiseBuf = getRubikNoiseBuffer(ctx);
+      const gain = Math.min(0.085, (soundVol / 100) * 0.068);
       const rawRate = solveMoves.length / activeDur;
-      const moveIdx =
-        rawRate > 18
-          ? Math.floor(curTime * 18)
-          : Math.floor((curTime / activeDur) * solveMoves.length);
-      if (moveIdx !== lastClickMove) {
-        lastClickMove = moveIdx;
-        playSoftClick({
-          freq: 420 + ((moveIdx * 97) % 280),
-          decaySec: 0.032,
-          gain: (soundVol / 100) * 0.048,
-          type: 'triangle',
-        });
+      if (rawRate <= 16) {
+        const moveIdx = Math.floor((curTime / activeDur) * solveMoves.length - 0.72);
+        if (moveIdx >= 0 && moveIdx < solveMoves.length && moveIdx !== lastClickMove) {
+          lastClickMove = moveIdx;
+          const jit = 0.86 + (((moveIdx * 37 + 5) % 19) / 19) * 0.30;
+          scheduleRubikTurnClick(ctx, noiseBuf, ctx.currentTime, gain, jit);
+        }
+      } else if (nextFallbackClickTime < 0 || curTime >= nextFallbackClickTime) {
+        const jit = 0.84 + (((fallbackClickIdx * 37 + 5) % 19) / 19) * 0.34;
+        scheduleRubikTurnClick(ctx, noiseBuf, ctx.currentTime, gain, jit);
+        nextFallbackClickTime = curTime + (1 / 16) * (0.78 + (((fallbackClickIdx * 29) % 13) / 13) * 0.44);
+        fallbackClickIdx++;
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 349.23),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) => {
-      const activeDur = Math.max(1, durationSec - holdSec);
-      const moves = Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 250))));
-      return renderOfflineImpulseTrack({
-        durationSec,
-        holdSec,
-        soundVol,
-        baseHz: 460,
-        eventDensityPerSec: Math.min(18, Math.max(1, moves / activeDur)),
-        wave: 'triangle',
-        chordBaseHz: 349.23,
-      });
+      const moveCount = solveMoves.length || Math.max(16, Math.min(500, Math.round(Number(params.scrambleMoves ?? 250))));
+      return renderOfflineRubikAudio({ durationSec, holdSec, soundVol, moveCount });
     },
     dispose: () => {
       disposeSlabs();
@@ -969,6 +1111,9 @@ function createRubikCubeRenderer(): LabRendererHandle {
       solveMoves = [];
       cachedSolveStep = -1;
       lastClickMove = -1;
+      nextFallbackClickTime = -1;
+      fallbackClickIdx = 0;
+      lastObservedAudioTime = -1;
     },
   };
 }

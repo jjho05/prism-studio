@@ -94,7 +94,7 @@ export function closeLiveAudio(): void {
 function getOrCreateNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const existing = contextNoiseBuffers.get(ctx);
   if (existing) return existing;
-  const len = Math.floor(ctx.sampleRate * 0.4);
+  const len = Math.floor(ctx.sampleRate * 0.8);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const ch = buf.getChannelData(0);
   for (let i = 0; i < len; i++) {
@@ -116,6 +116,7 @@ function scheduleCutAt(
 
   const noiseSrc = ctx.createBufferSource();
   noiseSrc.buffer = nBuf;
+  const noiseOffset = Math.random() * Math.max(0.01, nBuf.duration - 0.22);
 
   const filter = ctx.createBiquadFilter();
   const noiseGain = ctx.createGain();
@@ -151,7 +152,7 @@ function scheduleCutAt(
   noiseSrc.connect(filter);
   filter.connect(noiseGain);
   noiseGain.connect(dest);
-  noiseSrc.start(when);
+  noiseSrc.start(when, noiseOffset);
   noiseSrc.stop(when + 0.18);
 
   const thockDelay = 0.045;
@@ -173,7 +174,8 @@ function scheduleCutAt(
 }
 
 /**
- * Rich, clearly audible magical reveal chime + shimmer swell when final photo reveals.
+ * Delicate crystalline reveal chime (E Lydian glass celesta + fine airy sparkle),
+ * distinct from paintstroke's Cmaj9 bell and mural's warm Dmaj9 chord.
  */
 function scheduleRevealAt(
   ctx: BaseAudioContext,
@@ -181,59 +183,61 @@ function scheduleRevealAt(
   when: number,
   gainAmount: number,
 ): void {
-  // Warm major-9th arpeggio + octave shimmer
-  const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5];
+  const notes = [659.25, 987.77, 1244.51, 1479.98, 1975.53];
   notes.forEach((freq, i) => {
-    const t = when + i * 0.08;
+    const t = when + i * 0.056;
+    const dur = 1.05 + i * 0.08;
 
-    // Main bell tone (triangle + sine warmth)
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
+    const fund = ctx.createOscillator();
+    const sparkle = ctx.createOscillator();
     const g = ctx.createGain();
+    const gSparkle = ctx.createGain();
 
-    osc1.type = 'triangle';
-    osc2.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, t);
-    osc2.frequency.setValueAtTime(freq * 2, t);
+    fund.type = 'sine';
+    sparkle.type = 'sine';
+    fund.frequency.setValueAtTime(freq, t);
+    sparkle.frequency.setValueAtTime(freq * 2.756, t); // subtle glassy harmonic partial
 
-    const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(0.28, t);
+    gSparkle.gain.setValueAtTime(0.001, t);
+    gSparkle.gain.exponentialRampToValueAtTime(0.11 * gainAmount, t + 0.006);
+    gSparkle.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
 
     g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(0.28 * gainAmount, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.55);
+    g.gain.exponentialRampToValueAtTime(0.19 * gainAmount, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
 
-    osc1.connect(g);
-    osc2.connect(g2);
-    g2.connect(g);
+    fund.connect(g);
+    sparkle.connect(gSparkle);
     g.connect(dest);
+    gSparkle.connect(dest);
 
-    osc1.start(t);
-    osc2.start(t);
-    osc1.stop(t + 1.6);
-    osc2.stop(t + 1.6);
+    fund.start(t);
+    sparkle.start(t);
+    fund.stop(t + dur + 0.04);
+    sparkle.stop(t + 0.32);
   });
 
-  // Soft airy shimmer noise swell underneath
+  // Delicate high airy shimmer sweep with random noise offset
   const nBuf = getOrCreateNoiseBuffer(ctx);
   const src = ctx.createBufferSource();
   src.buffer = nBuf;
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.setValueAtTime(1800, when);
-  bp.frequency.exponentialRampToValueAtTime(5200, when + 0.38);
-  bp.Q.setValueAtTime(2.0, when);
+  const offset = Math.random() * Math.max(0.01, nBuf.duration - 0.42);
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'bandpass';
+  hp.frequency.setValueAtTime(3400, when);
+  hp.frequency.exponentialRampToValueAtTime(7600, when + 0.32);
+  hp.Q.setValueAtTime(2.6, when);
 
   const ng = ctx.createGain();
   ng.gain.setValueAtTime(0.001, when);
-  ng.gain.exponentialRampToValueAtTime(0.16 * gainAmount, when + 0.14);
-  ng.gain.exponentialRampToValueAtTime(0.001, when + 0.4);
+  ng.gain.exponentialRampToValueAtTime(0.095 * gainAmount, when + 0.11);
+  ng.gain.exponentialRampToValueAtTime(0.0008, when + 0.35);
 
-  src.connect(bp);
-  bp.connect(ng);
+  src.connect(hp);
+  hp.connect(ng);
   ng.connect(dest);
-  src.start(when);
-  src.stop(when + 0.4);
+  src.start(when, offset);
+  src.stop(when + 0.38);
 }
 
 export function triggerLiveCutSound(preset: SoundPreset, volumePct: number, cutIndex: number): void {
@@ -289,7 +293,8 @@ export async function renderAsmrAudioTrackOffline(
   if (vol > 0) {
     let lastSoundTime = -1;
     for (const cut of plan.cuts) {
-      const hitTime = cut.startTime + (cut.endTime - cut.startTime) * 0.34;
+      // Align audio hit to blade entering slab (p = 0.40) matching live playback, squash, and kerf open
+      const hitTime = cut.startTime + (cut.endTime - cut.startTime) * 0.40;
       if (hitTime - lastSoundTime < 0.048) continue;
       lastSoundTime = hitTime;
       const jitter = 0.92 + ((cut.cutNumber * 17) % 16) * 0.01;

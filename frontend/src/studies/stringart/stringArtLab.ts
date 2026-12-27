@@ -1,4 +1,4 @@
-import { playPluckTone, playRevealChord, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 import {
@@ -10,9 +10,115 @@ import {
 } from './algorithm';
 import { stringArtWorkerClient } from './stringArtWorker';
 
+/**
+ * Soft warm plucked-string synthesizer shared by live playback & offline MP4 export.
+ */
+function scheduleStringPluck(
+  ctx: BaseAudioContext,
+  when: number,
+  freq: number,
+  gain: number,
+  decaySec = 0.16,
+): void {
+  if (gain <= 0.0004 || !Number.isFinite(freq)) return;
+  const safeFreq = Math.max(165, Math.min(520, freq));
+  const osc = ctx.createOscillator();
+  const filt = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(safeFreq, when);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(Math.min(2600, safeFreq * 3.6), when);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(240, safeFreq * 1.15), when + decaySec);
+
+  env.gain.setValueAtTime(0.0001, when);
+  env.gain.linearRampToValueAtTime(gain, when + 0.005);
+  env.gain.exponentialRampToValueAtTime(0.0001, when + decaySec);
+
+  osc.connect(filt);
+  filt.connect(env);
+  env.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      filt.disconnect();
+      env.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  osc.start(when);
+  osc.stop(when + decaySec + 0.03);
+}
+
+function evalStringArtEased(rawP: number): number {
+  const c = Math.max(0, Math.min(1, rawP));
+  // Smooth C∞ curve: calm skeleton weave early, fluid steady mid-pass, graceful settle at completion
+  return 0.5 * c + 0.5 * (c * c * (3 - 2 * c));
+}
+
+function chordLengthToFreq(curPlan: StringArtPlan, chordIdx: number): number {
+  const total = curPlan.chords.length;
+  if (total === 0) return 261.63;
+  const ch = curPlan.chords[Math.max(0, Math.min(total - 1, chordIdx))];
+  const a = curPlan.nails[ch.from];
+  const b = curPlan.nails[ch.to];
+  if (!a || !b) return 261.63;
+  const diag = Math.max(1, Math.hypot(curPlan.gridW, curPlan.gridH));
+  const lenNorm = Math.max(0.18, Math.min(1.0, Math.hypot(b.x - a.x, b.y - a.y) / diag));
+  return Math.max(185, Math.min(480, 145 + 62 / lenNorm));
+}
+
+async function renderOfflineStringArtAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+  plan: StringArtPlan | null;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined' || !opts.plan) return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+  const gain = Math.min(0.03, vol * 0.022);
+  let idx = 0;
+  for (let t = 0.03; t < activeDur - 0.06; ) {
+    const rawP = t / activeDur;
+    const chordIdx = Math.floor(evalStringArtEased(rawP) * opts.plan.chords.length);
+    const freq = chordLengthToFreq(opts.plan, chordIdx);
+    scheduleStringPluck(ctx, t, freq, gain, 0.16);
+    t += (1 / 8.5) * (0.80 + (((idx * 23 + 7) % 13) / 13) * 0.40);
+    idx++;
+  }
+
+  const chordStart = Math.max(0.1, activeDur);
+  [293.66, 293.66 * 1.25, 293.66 * 1.5, 293.66 * 2].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.048, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.85));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.9));
+  });
+
+  return ctx.startRendering();
+}
+
 function createStringArtRenderer(): LabRendererHandle {
   let plan: StringArtPlan | null = null;
-  let lastPluckIdx = -1;
+  let lastPluckIdx = 0;
+  let nextPluckTime = -1;
+  let lastObservedAudioTime = -1;
   let prepareToken = 0;
 
   // Incremental offscreen cache so live 60fps animation runs in O(delta lines) instead of redrawing 3000 chords!
@@ -89,6 +195,29 @@ function createStringArtRenderer(): LabRendererHandle {
     ctx.fill();
     ctx.restore();
 
+    // Subtle radial linen/wood board vignette for organic tactile depth
+    ctx.save();
+    ctx.beginPath();
+    if (curPlan.frame === 'circle') {
+      ctx.arc(ox + drawW * 0.5, oy + drawH * 0.5, minSide * 0.505, 0, Math.PI * 2);
+    } else {
+      ctx.roundRect(ox - 8, oy - 8, drawW + 16, drawH + 16, 12);
+    }
+    ctx.clip();
+    const bvg = ctx.createRadialGradient(
+      ox + drawW * 0.5,
+      oy + drawH * 0.48,
+      minSide * 0.14,
+      ox + drawW * 0.5,
+      oy + drawH * 0.5,
+      Math.max(drawW, drawH) * 0.62,
+    );
+    bvg.addColorStop(0, isDark ? 'rgba(255,250,235,0.045)' : 'rgba(255,252,244,0.22)');
+    bvg.addColorStop(1, isDark ? 'rgba(0,0,0,0.42)' : 'rgba(110,88,62,0.16)');
+    ctx.fillStyle = bvg;
+    ctx.fillRect(ox - 10, oy - 10, drawW + 20, drawH + 20);
+    ctx.restore();
+
     // Subtle rim bevel
     ctx.strokeStyle = isDark ? 'rgba(234,179,8,0.34)' : 'rgba(72,58,42,0.28)';
     ctx.lineWidth = Math.max(2, minSide * 0.006);
@@ -128,7 +257,9 @@ function createStringArtRenderer(): LabRendererHandle {
       plan = nextPlan;
       cachedPlanRef = null;
       cachedCount = -1;
-      lastPluckIdx = -1;
+      lastPluckIdx = 0;
+      nextPluckTime = -1;
+      lastObservedAudioTime = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, isPreview }) => {
       const ctx = canvas.getContext('2d');
@@ -140,10 +271,11 @@ function createStringArtRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      // Smooth ease-out-in pacing so the early skeleton draws calmly then accelerates into detail
-      const eased = rawP < 0.15 ? (rawP / 0.15) * 0.08 : 0.08 + ((rawP - 0.15) / 0.85) * 0.92;
+      const eased = evalStringArtEased(rawP);
       const total = plan.chords.length;
-      const targetCount = Math.max(0, Math.min(total, Math.round(eased * total)));
+      const floatCount = eased * total;
+      const targetCount = Math.max(0, Math.min(total, Math.floor(floatCount)));
+      const chordFrac = Math.max(0, Math.min(1, floatCount - targetCount));
 
       const bgKey = config.sceneBgColor || 'auto';
       if (
@@ -200,35 +332,107 @@ function createStringArtRenderer(): LabRendererHandle {
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(cacheCanvas, 0, 0);
 
-      // Draw tiny brass nailheads crisp on top
+      // Draw brass nailheads with a tiny metallic specular dot on top
       const isDark = plan.mode === 'white_on_black';
-      ctx.fillStyle = isDark ? '#eab308' : '#785a2c';
       const nr = Math.max(1.4, minSide * 0.0034);
+      ctx.fillStyle = isDark ? '#eab308' : '#785a2c';
+      ctx.beginPath();
       for (let i = 0; i < plan.nails.length; i++) {
         const n = plan.nails[i];
-        ctx.beginPath();
-        ctx.arc(ox + n.x * scaleX, oy + n.y * scaleY, nr, 0, Math.PI * 2);
-        ctx.fill();
+        const px = ox + n.x * scaleX;
+        const py = oy + n.y * scaleY;
+        ctx.moveTo(px + nr, py);
+        ctx.arc(px, py, nr, 0, Math.PI * 2);
       }
+      ctx.fill();
 
-      // Highlight active weaving chord when animating
-      if (!isPreview && rawP < 0.995 && targetCount > 0 && targetCount < total) {
-        const ch = plan.chords[targetCount - 1];
+      const sr = nr * 0.34;
+      const sOff = nr * 0.3;
+      ctx.fillStyle = isDark ? 'rgba(255,248,214,0.72)' : 'rgba(255,238,195,0.58)';
+      ctx.beginPath();
+      for (let i = 0; i < plan.nails.length; i++) {
+        const n = plan.nails[i];
+        const px = ox + n.x * scaleX - sOff;
+        const py = oy + n.y * scaleY - sOff;
+        ctx.moveTo(px + sr, py);
+        ctx.arc(px, py, sr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Active weaving chord rendered in its actual thread color with smooth partial tip travel!
+      if (!isPreview && rawP < 0.995 && targetCount < total) {
+        const ch = plan.chords[targetCount];
         const a = plan.nails[ch.from];
         const b = plan.nails[ch.to];
+        const ax = ox + a.x * scaleX;
+        const ay = oy + a.y * scaleY;
+        const bx = ox + b.x * scaleX;
+        const by = oy + b.y * scaleY;
+        const tx = ax + (bx - ax) * chordFrac;
+        const ty = ay + (by - ay) * chordFrac;
+
         ctx.save();
-        ctx.strokeStyle = isDark ? '#facc15' : '#2563eb';
-        ctx.lineWidth = Math.max(1.8, minSide / 340);
-        ctx.globalAlpha = 0.9;
+        ctx.lineCap = 'round';
+        // Soft thread glow halo
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = Math.max(2.6, minSide / 240);
+        ctx.globalAlpha = 0.28;
         ctx.beginPath();
-        ctx.moveTo(ox + a.x * scaleX, oy + a.y * scaleY);
-        ctx.lineTo(ox + b.x * scaleX, oy + b.y * scaleY);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(tx, ty);
         ctx.stroke();
 
-        ctx.fillStyle = isDark ? '#fef08a' : '#60a5fa';
+        // Crisp core thread traveling pin A -> pin B
+        ctx.lineWidth = Math.max(1.1, minSide / 580);
+        ctx.globalAlpha = 0.92;
         ctx.beginPath();
-        ctx.arc(ox + b.x * scaleX, oy + b.y * scaleY, nr * 2.4, 0, Math.PI * 2);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        // Subtle traveling tip dot
+        ctx.fillStyle = ch.color;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.arc(tx, ty, Math.max(1.2, nr * 0.85), 0, Math.PI * 2);
         ctx.fill();
+
+        // Neat pin ring around destination nail
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = Math.max(1.0, minSide / 620);
+        ctx.globalAlpha = 0.78;
+        ctx.beginPath();
+        ctx.arc(bx, by, nr * 1.65, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Subtle corner thread spool/bobbin badge when weaving in multi-color modes
+        if (plan.mode === 'color_rgb' || plan.mode === 'adaptive_color') {
+          const spoolW = Math.max(14, Math.min(24, minSide * 0.032));
+          const spoolH = spoolW * 1.32;
+          const sx = Math.min(w - spoolW - 10, ox + drawW + 10);
+          const sy = Math.max(10, oy + 4);
+          const flangeH = Math.max(3, spoolH * 0.16);
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = 'rgba(15,18,24,0.68)';
+          ctx.beginPath();
+          ctx.roundRect(sx - 4, sy - 4, spoolW + 8, spoolH + 8, 6);
+          ctx.fill();
+          // Thread barrel tinted to active thread color
+          ctx.fillStyle = ch.color;
+          ctx.fillRect(sx + spoolW * 0.12, sy + flangeH, spoolW * 0.76, spoolH - flangeH * 2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.lineWidth = 0.8;
+          for (let ly = sy + flangeH + 2.5; ly < sy + spoolH - flangeH - 1; ly += 2.6) {
+            ctx.beginPath();
+            ctx.moveTo(sx + spoolW * 0.12, ly);
+            ctx.lineTo(sx + spoolW * 0.88, ly);
+            ctx.stroke();
+          }
+          // Wooden/brass top & bottom flanges
+          ctx.fillStyle = '#d6b47c';
+          ctx.fillRect(sx, sy, spoolW, flangeH);
+          ctx.fillRect(sx, sy + spoolH - flangeH, spoolW, flangeH);
+        }
         ctx.restore();
       }
 
@@ -240,38 +444,37 @@ function createStringArtRenderer(): LabRendererHandle {
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
       if (!plan || soundVol <= 1) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
+        lastPluckIdx = 0;
+        nextPluckTime = -1;
+      }
+      lastObservedAudioTime = curTime;
       const rawP = curTime / activeDur;
-      if (rawP >= 1) return;
-      const bucket = Math.floor(curTime * 9.5);
-      if (bucket !== lastPluckIdx) {
-        lastPluckIdx = bucket;
-        const notes = [196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25];
-        const idx = (bucket * 7 + (plan.chords[Math.min(plan.chords.length - 1, Math.floor(rawP * plan.chords.length))]?.to ?? 0)) % notes.length;
-        playPluckTone({
-          freq: notes[idx],
-          decaySec: 0.14,
-          gain: (soundVol / 100) * 0.032,
-        });
+      if (rawP >= 1 || curTime >= activeDur - 0.06) return;
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      if (nextPluckTime < 0 || curTime >= nextPluckTime) {
+        const chordIdx = Math.floor(evalStringArtEased(rawP) * plan.chords.length);
+        const freq = chordLengthToFreq(plan, chordIdx);
+        const gain = Math.min(0.03, (soundVol / 100) * 0.022);
+        scheduleStringPluck(ctx, ctx.currentTime, freq, gain, 0.16);
+        nextPluckTime = curTime + (1 / 8.5) * (0.80 + (((lastPluckIdx * 23 + 7) % 13) / 13) * 0.40);
+        lastPluckIdx++;
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 293.66),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
-        durationSec,
-        holdSec,
-        soundVol,
-        baseHz: 261.63,
-        eventDensityPerSec: 9.5,
-        wave: 'triangle',
-        chordBaseHz: 293.66,
-      }),
+      renderOfflineStringArtAudio({ durationSec, holdSec, soundVol, plan }),
     dispose: () => {
       prepareToken++;
       plan = null;
       cachedPlanRef = null;
+      lastPluckIdx = 0;
+      nextPluckTime = -1;
+      lastObservedAudioTime = -1;
       cacheCanvas.width = 0;
       cacheCanvas.height = 0;
       stringArtWorkerClient.dispose();

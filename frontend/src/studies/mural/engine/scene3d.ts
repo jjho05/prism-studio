@@ -843,6 +843,10 @@ export class MuralScene3D {
             vec4 projTex = texture2D(uMuralTex, clamp(muralUv, 0.0, 1.0));
 
             float paintAmt = smoothstep(vPaintOrder - 0.055, vPaintOrder + 0.065, uPaintProgress) * smoothstep(0.0, 0.035, uPaintProgress);
+            float waveDiff = uPaintProgress - vPaintOrder;
+            float wetActive = smoothstep(0.0, 0.04, uPaintProgress) * (1.0 - smoothstep(0.93, 0.995, uPaintProgress));
+            float wetBand = smoothstep(-0.055, 0.018, waveDiff) * (1.0 - smoothstep(0.018, 0.16, waveDiff)) * wetActive;
+            float wetEdge = exp(-pow((waveDiff - 0.008) / 0.028, 2.0)) * wetActive;
             vec2 hcUv = (vHouseCenterNdc.xy - uMuralCenterNdc) / (safeHalf * 2.0) + 0.5;
             float hcEdge = min(min(hcUv.x, 1.0 - hcUv.x), min(hcUv.y, 1.0 - hcUv.y));
             float borderKeep = 1.0;
@@ -870,6 +874,9 @@ export class MuralScene3D {
             float daylightLift = 1.0 - uNightGlow;
             vec3 liftedPaint = projTex.rgb * mix(1.04, 1.16, daylightLift) + vec3(0.016, 0.020, 0.028) * daylightLift;
             colOut = mix(colOut, liftedPaint, subjectMask);
+            float wetMask = wetBand * max(subjectMask, haloAmt * 0.55);
+            float wetCrest = wetEdge * max(subjectMask, haloAmt * 0.65) * (1.0 - uNightGlow * 0.52);
+            colOut = colOut * (1.0 - wetMask * 0.05) + vec3(0.13, 0.15, 0.17) * wetCrest;
 
             // Multi-scale weathered concrete, corrugated "lamina" metal roofs & recessed reflective windows
             float isRoof = step(0.65, abs(vLocalNorm.y));
@@ -926,9 +933,10 @@ export class MuralScene3D {
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            // Reflective window glass panes & slightly shinier corrugated metal roofs vs matte stucco
+            // Reflective window glass panes, slightly shinier corrugated metal roofs & wet-paint leading sheen
             roughnessFactor = mix(roughnessFactor, 0.14, glassMask * 0.88);
-            roughnessFactor = mix(roughnessFactor, 0.44, laminaMask * 0.72);`,
+            roughnessFactor = mix(roughnessFactor, 0.44, laminaMask * 0.72);
+            roughnessFactor = mix(roughnessFactor, 0.22, wetMask * 0.76);`,
           )
           .replace(
             '#include <emissivemap_fragment>',
@@ -940,7 +948,7 @@ export class MuralScene3D {
     };
 
     this.houseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.houseMat = makeHouseMat('mural-hillside-houses-v7');
+    this.houseMat = makeHouseMat('mural-hillside-houses-v8');
     this.houseMesh = new THREE.InstancedMesh(this.houseGeo, this.houseMat, MAX_HOUSES);
     this.houseMesh.castShadow = true;
     this.houseMesh.receiveShadow = true;
@@ -951,7 +959,7 @@ export class MuralScene3D {
     this.scene.add(this.houseMesh);
 
     this.penthouseGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v7');
+    this.penthouseMat = makeHouseMat('mural-hillside-penthouses-v8');
     this.penthouseMesh = new THREE.InstancedMesh(this.penthouseGeo, this.penthouseMat, MAX_PENTHOUSES);
     this.penthouseMesh.castShadow = false;
     this.penthouseMesh.receiveShadow = true;

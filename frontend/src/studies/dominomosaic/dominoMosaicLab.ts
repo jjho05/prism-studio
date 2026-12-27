@@ -288,6 +288,7 @@ async function renderOfflineDominoAudio(opts: {
   soundVol: number;
   starterTimes: number[];
   isFan: boolean;
+  isWoodFloor: boolean;
 }): Promise<AudioBuffer | null> {
   if (typeof OfflineAudioContext === 'undefined') return null;
   const sr = 48000;
@@ -301,27 +302,32 @@ async function renderOfflineDominoAudio(opts: {
 
   // Synchronized starter hits (one-by-one realistic clacks!)
   const maxStarterT = opts.isFan ? 0.168 : 0.175;
+  const starterWood = opts.isWoodFloor ? 1.0 : 0.0;
   opts.starterTimes.forEach((normT, idx) => {
     const when = normT * activeDur;
     if (when >= 0.01 && when < activeDur - 0.05) {
       const jit = 0.88 + (((idx * 37) % 19) / 19) * 0.28;
-      scheduleDominoClack(ctx, noiseBuf, when, vol * 0.145, jit, 1.0);
+      scheduleDominoClack(ctx, noiseBuf, when, Math.min(0.165, vol * 0.145), jit, starterWood);
     }
   });
 
-  // Accelerating splitter + roaring full-field cascade through the entire active duration (incl. 90s exports)
+  // Accelerating splitter + rolling full-field cascade through the entire active duration (incl. 90s exports)
   let idx = 0;
   for (let t = maxStarterT * activeDur; t < activeDur - 0.06; ) {
     const p = t / activeDur;
     const isSplit = opts.isFan && p < 0.268;
     const fieldU = Math.max(0, Math.min(1, (p - (opts.isFan ? 0.26 : 0.175)) / 0.72));
-    const rate = isSplit
-      ? 14 + Math.max(0, Math.min(1, (p - 0.168) / 0.10)) * 10
-      : Math.min(24, 16 + Math.sin(fieldU * Math.PI) * 10);
+    const rate = Math.min(
+      24,
+      isSplit
+        ? 14 + Math.max(0, Math.min(1, (p - 0.168) / 0.10)) * 10
+        : 16 + Math.sin(fieldU * Math.PI) * 8,
+    );
     const jit = 0.82 + (((idx * 53 + 11) % 29) / 29) * 0.42;
-    const amp = vol * (isSplit ? 0.095 : 0.072);
-    scheduleDominoClack(ctx, noiseBuf, t, amp, jit, isSplit ? 0.55 : 0.28);
-    t += Math.max(0.025, (1 / rate) * (0.72 + (((idx * 17) % 11) / 11) * 0.56));
+    const amp = Math.min(0.15, vol * (isSplit ? 0.12 : 0.11));
+    const woodWt = opts.isWoodFloor ? (isSplit ? 0.55 : 0.28) : 0.0;
+    scheduleDominoClack(ctx, noiseBuf, t, amp, jit, woodWt);
+    t += Math.max(0.03, (1 / rate) * (0.72 + (((idx * 17) % 11) / 11) * 0.56));
     idx++;
   }
 
@@ -373,7 +379,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
   let worldD = 10.6;
   let apexZ = -7.0;
   let curFloor: DominoFloor | null = null;
-  let lastClackBucket = -1;
+  let lastClackIdx = 0;
+  let nextLiveClackTime = -1;
   let lastStarterIdx = -1;
   let lastObservedAudioTime = -1;
   let lastRenderedPreview = false;
@@ -713,7 +720,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
           float isBackFace = step(0.5, vDomNorm.z);
           float isTopEdge = step(0.5, vDomNorm.y);
           float fallLocal = clamp((uActiveProg - vTiming.x) / max(0.001, vTiming.y), 0.0, 1.0);
-          float revealMask = smoothstep(0.10, 0.50, fallLocal);
+          float revealMask = smoothstep(0.32, 0.72, fallLocal);
           vec3 faceCol = mix(vSideCol, vRevealCol, revealMask);
           vec3 baseCol = mix(vSideCol, faceCol, isRevealFace);
           // Real molded chamfer border + inner rim highlight so every domino reads in 3D even on pure white pixels
@@ -1103,7 +1110,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         keyLight.shadow.camera.updateProjectionMatrix();
       }
       rebuildMesh(floorId);
-      lastClackBucket = -1;
+      lastClackIdx = 0;
+      nextLiveClackTime = -1;
       lastStarterIdx = -1;
       lastObservedAudioTime = -1;
     },
@@ -1160,8 +1168,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
 
       const activeDur = Math.max(0.2, durationSec - holdSec);
       const rawP = isPreview ? 1 : Math.max(0, Math.min(1, timeSec / activeDur));
-      const allSettledNow = isPreview || rawP >= 0.995;
-      uActiveProg.value = allSettledNow ? 10.0 : rawP;
+      const allSettledNow = isPreview || rawP >= 0.999;
+      uActiveProg.value = isPreview ? 1.0 : rawP;
       let fallenCount = allSettledNow ? instances.length : 0;
 
       // Skip redundant CPU matrix uploads when static preview or final hold is already rendered
@@ -1192,7 +1200,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
               tilt = it.restTilt;
             } else {
               const since = rawP - it.trigger - it.fallDur;
-              const bounce = Math.exp(-since * 110) * Math.sin(since * 260) * 0.028;
+              const bounce = Math.exp(-since * 32) * Math.sin(since * 85) * 0.024;
               tilt = it.restTilt + bounce;
             }
           }
@@ -1248,7 +1256,14 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const finalDist = fitDist / Math.max(0.75, Math.min(1.4, camZoom));
       updateCameraAndFogBounds(finalDist);
 
-      const smooth = (t: number) => t * t * (3 - 2 * t);
+      const smooth = (t: number) => {
+        const c = Math.max(0, Math.min(1, t));
+        return c * c * (3 - 2 * c);
+      };
+      const smoother = (t: number) => {
+        const c = Math.max(0, Math.min(1, t));
+        return c * c * c * (c * (c * 6 - 15) + 10);
+      };
       // Sample the starter tip EXACTLY by simulation time rawP (never eased ahead/behind!)
       // so the actively falling dominoes stay dead-center in frame throughout Act 1!
       const sampleStarterByTime = (tRaw: number) => {
@@ -1274,7 +1289,7 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       const act2End = activeWave === 'fan_cascade' ? 0.268 : 0.270;
 
       const evalAct1 = (tProg: number, outPos: THREE.Vector3, outLook: THREE.Vector3) => {
-        const tip = sampleStarterByTime(tProg);
+        const tip = sampleStarterByTime(Math.min(tProg, act1End));
         const u = Math.max(0, Math.min(1, tProg / act1End));
         if (activeWave === 'fan_cascade') {
           // Macro close-up locked right onto the falling domino tip -> gently widens into the pyramid!
@@ -1326,20 +1341,22 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       if (isPreview) {
         camPosScratch.set(0, finalDist, 0.01);
         lookAtScratch.set(0, 0.02, 0);
-      } else if (rawP < act1End) {
-        evalAct1(rawP, camPosScratch, lookAtScratch);
-      } else if (rawP < act2End) {
-        evalAct1(act1End, a1PosScratch, a1LookScratch);
-        const e = smooth((rawP - act1End) / (act2End - act1End));
-        camPosScratch.copy(a1PosScratch).lerp(act2EndPosScratch, e);
-        lookAtScratch.copy(a1LookScratch).lerp(act2EndLookScratch, e);
       } else {
-        const span = Math.max(0.1, 0.95 - act2End);
-        const e = 1 - Math.pow(1 - Math.min(1, (rawP - act2End) / span), 2.15);
+        // Overlapping C¹/C² cross-fades eliminate dead-stops at act1End and whips at act2End
+        evalAct1(rawP, a1PosScratch, a1LookScratch);
         finalPosScratch.set(0, finalDist * 0.99, 0.08);
         finalLookScratch.set(0, 0.0, 0.0);
-        camPosScratch.copy(act2EndPosScratch).lerp(finalPosScratch, e);
-        lookAtScratch.copy(act2EndLookScratch).lerp(finalLookScratch, e);
+
+        const b1Start = act1End - 0.03;
+        const b1Span = Math.max(0.06, act2End - act1End + 0.01);
+        const b1 = smooth((rawP - b1Start) / b1Span);
+
+        const b2Start = act2End - 0.05;
+        const b2Span = Math.max(0.12, 0.96 - b2Start);
+        const b2 = smoother((rawP - b2Start) / b2Span);
+
+        camPosScratch.copy(a1PosScratch).lerp(act2EndPosScratch, b1).lerp(finalPosScratch, b2);
+        lookAtScratch.copy(a1LookScratch).lerp(act2EndLookScratch, b1).lerp(finalLookScratch, b2);
       }
 
       camera!.position.copy(camPosScratch);
@@ -1375,65 +1392,70 @@ function createDominoMosaicRenderer(): LabRendererHandle {
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol, params }) => {
       if (soundVol <= 1 || instances.length === 0) return;
       const activeDur = Math.max(0.2, durationSec - holdSec);
-      if (curTime >= activeDur) return;
+      if (curTime >= activeDur - 0.04) return;
       const ctx = getLiveAudioContext();
       if (!ctx) return;
       const noiseBuf = getDominoNoiseBuffer(ctx);
       const prog = curTime / activeDur;
       const prevProg = prevTime / activeDur;
       const vol = soundVol / 100;
+      const isWood = (curFloor ?? ((params.floor as DominoFloor) || 'wood_gym')) === 'wood_gym';
 
       // Reset indices on loop, rewind, OR pause+seek backward!
       if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
         lastStarterIdx = -1;
-        lastClackBucket = -1;
+        lastClackIdx = 0;
+        nextLiveClackTime = -1;
       }
       lastObservedAudioTime = curTime;
 
       const maxStarterT = activeWave === 'fan_cascade' ? 0.168 : 0.175;
-      if (prog <= maxStarterT + 0.01 && starterPath.length > 0) {
+      if (starterPath.length > 0 && lastStarterIdx < starterPath.length - 1) {
         // EXACT 1-to-1 synchronized domino hit clack for every falling starter tile!
         for (let k = Math.max(0, lastStarterIdx + 1); k < starterPath.length; k++) {
           const hitT = starterPath[k].t;
           if (hitT <= prog && hitT >= prevProg - 0.025) {
             const jit = 0.88 + (((k * 37) % 19) / 19) * 0.28;
-            scheduleDominoClack(ctx, noiseBuf, ctx.currentTime, vol * 0.145, jit, 1.0);
+            scheduleDominoClack(ctx, noiseBuf, ctx.currentTime, Math.min(0.165, vol * 0.145), jit, isWood ? 1.0 : 0.0);
             lastStarterIdx = k;
           } else if (hitT > prog) {
             break;
           }
         }
-        return;
       }
+      if (prog < maxStarterT) return;
 
-      // Accelerating splitter & full-field rolling cascade clatter
-      const isSplit = activeWave === 'fan_cascade' && prog < 0.268;
-      const density = isSplit ? 20 : 36;
-      const bucket = Math.floor(curTime * density);
-      if (bucket !== lastClackBucket) {
-        lastClackBucket = bucket;
-        const jit = 0.82 + (((bucket * 53 + 11) % 29) / 29) * 0.42;
-        scheduleDominoClack(
-          ctx,
-          noiseBuf,
-          ctx.currentTime,
-          vol * (isSplit ? 0.095 : 0.072),
-          jit,
-          isSplit ? 0.55 : 0.28,
+      // Seamless handoff into jittered splitter & full-field cascade (<= 24 Hz, matching offline!)
+      if (nextLiveClackTime < 0 || curTime >= nextLiveClackTime) {
+        const isSplit = activeWave === 'fan_cascade' && prog < 0.268;
+        const fieldU = Math.max(0, Math.min(1, (prog - (activeWave === 'fan_cascade' ? 0.26 : 0.175)) / 0.72));
+        const rate = Math.min(
+          24,
+          isSplit
+            ? 14 + Math.max(0, Math.min(1, (prog - 0.168) / 0.10)) * 10
+            : 16 + Math.sin(fieldU * Math.PI) * 8,
         );
+        const jit = 0.82 + (((lastClackIdx * 53 + 11) % 29) / 29) * 0.42;
+        const amp = Math.min(0.15, vol * (isSplit ? 0.12 : 0.11));
+        const woodWt = isWood ? (isSplit ? 0.55 : 0.28) : 0.0;
+        scheduleDominoClack(ctx, noiseBuf, ctx.currentTime, amp, jit, woodWt);
+        const stepDt = Math.max(0.03, (1 / rate) * (0.72 + (((lastClackIdx * 17) % 11) / 11) * 0.56));
+        nextLiveClackTime = curTime + stepDt;
+        lastClackIdx++;
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 392.0),
-    renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
+    renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) =>
       renderOfflineDominoAudio({
         durationSec,
         holdSec,
         soundVol,
         starterTimes: starterPath.map((s) => s.t),
         isFan: activeWave === 'fan_cascade',
+        isWoodFloor: (curFloor ?? ((params.floor as DominoFloor) || 'wood_gym')) === 'wood_gym',
       }),
     dispose: () => {
       if (scene && renderer) {
@@ -1463,7 +1485,8 @@ function createDominoMosaicRenderer(): LabRendererHandle {
       starterChains = [];
       tiltScratch = new Float32Array(0);
       curFloor = null;
-      lastClackBucket = -1;
+      lastClackIdx = 0;
+      nextLiveClackTime = -1;
       lastStarterIdx = -1;
       lastObservedAudioTime = -1;
       lastRenderedPreview = false;

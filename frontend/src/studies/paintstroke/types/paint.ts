@@ -12,6 +12,40 @@ export type DetailLevel = 'fast' | 'medium' | 'high' | 'ultra';
 export type SoundPreset = 'canvas_brush' | 'watercolor_soft' | 'impasto_palette' | 'charcoal_dry';
 export type SceneEnvironment = 'art_studio' | 'warm_atelier' | 'clean_gallery' | 'dark_studio';
 export type TimelinePhase = 'intro' | 'painting' | 'pause' | 'reveal';
+export type DipSubPhase = 'lift' | 'to_dab' | 'dab' | 'to_puddle' | 'mix' | 'to_canvas';
+
+export const MIN_PAINT_DURATION_SEC = 15;
+export const MAX_PAINT_DURATION_SEC = 180;
+
+export interface PaletteSwatch {
+  id: number;
+  rgb: [number, number, number];
+  hex: string;
+  weight: number; // 0..1 share of painting
+}
+
+export interface PaletteAnchorsLocal {
+  dabs: Array<{ x: number; y: number; z: number }>;
+  puddle: { x: number; y: number; z: number };
+  normal: { x: number; y: number; z: number };
+}
+
+export interface BrushDipEvent {
+  id: number;
+  beforeStrokeIdx: number; // 0-based index into plan.strokes
+  swatchIdx: number;
+  fromRgb: [number, number, number];
+  toRgb: [number, number, number];
+  mixInPuddle: boolean;
+  startTime: number;
+  endTime: number;
+  baseDur: number;
+  fromNormX: number;
+  fromNormY: number;
+  toNormX: number;
+  toNormY: number;
+  hadPauseBefore: boolean;
+}
 
 export interface CustomBgSeed {
   nx: number;
@@ -39,6 +73,7 @@ export interface BrushStroke {
   startTime: number;
   endTime: number;
   baseDur?: number;
+  swatchIdx?: number;
 }
 
 export interface StagePauseWindow {
@@ -59,6 +94,16 @@ export interface PaintTimelinePlan {
   finalHoldSec: number;
   totalDurationSec: number;
   isAchromatic?: boolean;
+  paletteSwatches?: PaletteSwatch[];
+  dipEvents?: BrushDipEvent[];
+}
+
+export interface PaletteMixState {
+  fromRgb: [number, number, number];
+  toRgb: [number, number, number];
+  t: number;
+  dabIdx: number;
+  dipId: number;
 }
 
 export interface BrushPose3D {
@@ -71,6 +116,9 @@ export interface BrushPose3D {
   bristleColor: [number, number, number];
   visible: boolean;
   touchingCanvas: boolean;
+  bristleSplay?: number;
+  isDipping?: boolean;
+  paletteMix?: PaletteMixState | null;
 }
 
 export interface StudioConfig {
@@ -87,6 +135,7 @@ export interface StudioConfig {
   easelColor: string;   // 'auto' or #hex
   cameraZoom: number;
   paintSpeed: number;
+  targetDurationSec?: number; // undefined or 0 = Auto from paintSpeed; 15..180 = explicit cap/target
   stagePauseSec: number;
   revealHoldSec: number;
   revealFinalPhoto: boolean;

@@ -97,14 +97,40 @@ export function evaluateKnifePose(
   for (let i = 0; i < plan.cuts.length; i++) {
     const c = plan.cuts[i];
     if (timeSec >= c.startTime && timeSec < c.endTime) {
-      const p = (timeSec - c.startTime) / Math.max(0.001, c.endTime - c.startTime);
+      const dur = Math.max(0.001, c.endTime - c.startTime);
+      const p = (timeSec - c.startTime) / dur;
       const curr = getCutKeyPoses(c, slabWidth, slabDepth);
+      const prevCut = i > 0 ? plan.cuts[i - 1] : null;
       const hasPauseBefore =
         i > 0 && plan.pauses.some((pw) => Math.abs(pw.endTime - c.startTime) < 0.02);
       const fromPose =
         i === 0 || (c.isRoundStart && hasPauseBefore)
           ? { ...restBase, rotY: curr.rotY }
-          : getCutKeyPoses(plan.cuts[i - 1], slabWidth, slabDepth).liftEnd;
+          : getCutKeyPoses(prevCut!, slabWidth, slabDepth).liftEnd;
+
+      // In ultra-dense rounds (dur < 0.07s), glide smoothly across the axis as a continuous sweeping chop
+      if (dur < 0.07) {
+        const span = c.axis === 'x' ? slabWidth : slabDepth;
+        const currLineCoord = (c.lineNorm - 0.5) * span;
+        const prevSameAxis = prevCut && !c.isRoundStart && prevCut.axis === c.axis;
+        const startLineCoord = prevSameAxis ? (prevCut.lineNorm - 0.5) * span : currLineCoord;
+        const glideCoord = lerp(startLineCoord, currLineCoord, p);
+        const sawOffset = Math.sin(c.cutNumber * 0.85 + p * Math.PI) * 0.14;
+        const sweepY = 0.08 + Math.sin(p * Math.PI) * 0.09;
+        const sweepRotZ = -0.03 + Math.sin(p * Math.PI * 2) * 0.04;
+        const sweepPose: KnifePose =
+          c.axis === 'x'
+            ? { x: glideCoord, y: sweepY, z: sawOffset, rotY: curr.rotY, rotZ: sweepRotZ, visible: true }
+            : { x: -sawOffset, y: sweepY, z: glideCoord, rotY: curr.rotY, rotZ: sweepRotZ, visible: true };
+
+        if (c.isRoundStart && p < 0.35) {
+          return interpPose(fromPose, sweepPose, p / 0.35);
+        }
+        if (c.isRoundEnd && p > 0.65) {
+          return interpPose(sweepPose, curr.liftEnd, (p - 0.65) / 0.35);
+        }
+        return sweepPose;
+      }
 
       if (p < 0.28) {
         return interpPose(fromPose, curr.start, p / 0.28);
@@ -329,6 +355,7 @@ export function evaluateTimelineAt(
   zEdges: number[];
   activeCut: CutEvent | null;
   cutProgress: number;
+  kerfOpen: number;
   revealProgress: number;
   milestonePop: number;
   knifePose: KnifePose;
@@ -346,6 +373,7 @@ export function evaluateTimelineAt(
       zEdges: [0, 1],
       activeCut: null,
       cutProgress: 0,
+      kerfOpen: 0,
       revealProgress: 0,
       milestonePop: 0,
       knifePose,
@@ -356,6 +384,8 @@ export function evaluateTimelineAt(
     const c = plan.cuts[i];
     if (timeSec >= c.startTime && timeSec < c.endTime) {
       const p = (timeSec - c.startTime) / Math.max(0.001, c.endTime - c.startTime);
+      // Smooth progressive kerf opening aligned to blade entering slab (~0.38-0.62, midpoint ~0.50)
+      const kerfOpen = smooth01((p - 0.38) / 0.24);
       const sliced = p >= 0.45;
       const xEdges = sliced ? c.xEdgesAfter : c.xEdgesBefore;
       const zEdges = sliced ? c.zEdgesAfter : c.zEdgesBefore;
@@ -371,6 +401,7 @@ export function evaluateTimelineAt(
         zEdges,
         activeCut: c,
         cutProgress: p,
+        kerfOpen,
         revealProgress: 0,
         milestonePop: 0,
         knifePose,
@@ -396,6 +427,7 @@ export function evaluateTimelineAt(
         zEdges: pw.zEdges,
         activeCut: null,
         cutProgress: 0,
+        kerfOpen: 1,
         revealProgress: 0,
         milestonePop,
         knifePose,
@@ -422,6 +454,7 @@ export function evaluateTimelineAt(
     zEdges: lastCut.zEdgesAfter,
     activeCut: null,
     cutProgress: 1,
+    kerfOpen: 1,
     revealProgress,
     milestonePop: 0,
     knifePose,

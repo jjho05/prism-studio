@@ -892,6 +892,8 @@ export interface CompositeFrameOptions {
   progress: number;
   fillAlpha: number;
   circleAlpha: number;
+  strokeWidthPx?: number;
+  bridgeStyle?: BridgeStyle;
   renderMode: RenderMode;
   canvasBg: string;
   showGhost: boolean;
@@ -901,6 +903,11 @@ export interface CompositeFrameOptions {
   stageInfo: ResolvedTimeline | null;
   fallbackArms: ReadonlyArray<ArmSnapshot>;
   energyPct: number;
+}
+
+function smoothstep01(x: number): number {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
 }
 
 export function renderCompositeFrame(opts: CompositeFrameOptions): void {
@@ -918,6 +925,8 @@ export function renderCompositeFrame(opts: CompositeFrameOptions): void {
     progress,
     fillAlpha,
     circleAlpha,
+    strokeWidthPx = 2.0,
+    bridgeStyle = 'hidden',
     renderMode,
     canvasBg,
     showGhost,
@@ -981,21 +990,28 @@ export function renderCompositeFrame(opts: CompositeFrameOptions): void {
   targetCtx.setTransform(scale, 0, 0, scale, 0, 0);
 
   const isLightBg = isLightCanvasBg(canvasBg);
+  // Widened smoothstep tail fade prevents abrupt snap at 0.996 even at 4x playback speed
   const fadeAtEnd = stageInfo?.isHolding
-    ? Math.max(0, 1 - stageInfo.holdProg / 0.25)
+    ? 1 - smoothstep01(stageInfo.holdProg / 0.35)
     : !isFinalStage
       ? 1.0
-      : stageLocalProg >= 0.996
-        ? 0
-        : stageLocalProg > 0.96
-          ? Math.max(0, (0.996 - stageLocalProg) / 0.036)
-          : 1.0;
+      : 1 - smoothstep01((stageLocalProg - 0.92) / 0.08);
 
-  if (circleAlpha > 0 && fadeAtEnd > 0.01 && activeArms.length > 0) {
+  const shouldDrawPartialTail = Boolean(
+    stageInfo &&
+      !stageInfo.isHolding &&
+      stageLocalProg < 0.9999 &&
+      stageInfo.localStep >= 0 &&
+      stageInfo.localStep < (activeArms[0]?.exactPoints.length ?? 0) - 1,
+  );
+  const drawEpicycles = circleAlpha > 0 && fadeAtEnd > 0.01;
+
+  if ((drawEpicycles || shouldDrawPartialTail) && activeArms.length > 0) {
     const t = stageLocalProg * 2 * Math.PI;
     targetCtx.save();
     const strokeRgb = isLightBg ? '15, 23, 42' : '240, 248, 255';
     const armCount = activeArms.length;
+    const jumpThresh = Math.max(48 * uiScale, Math.min(logicalW, logicalH) * 0.14);
 
     for (let a = 0; a < armCount; a++) {
       const arm = activeArms[a];
@@ -1012,10 +1028,61 @@ export function renderCompositeFrame(opts: CompositeFrameOptions): void {
         const ang = e.freq * t + e.phase;
         x += e.amp * Math.cos(ang);
         y += e.amp * Math.sin(ang);
-        if (i > 0 && i < budget.maxVisual && e.amp > budget.minAmpJoint) {
+        if (drawEpicycles && i > 0 && i < budget.maxVisual && e.amp > budget.minAmpJoint) {
           joints.push({ prevX, prevY, x, y, amp: e.amp });
         }
       }
+
+      // Interpolate partial ink segment from last stamped integer step to exact continuous epicycle tip
+      if (stageInfo && !stageInfo.isHolding && stageLocalProg < 0.9999) {
+        const localStep = stageInfo.localStep;
+        const pts = arm.exactPoints;
+        if (localStep >= 0 && localStep < pts.length - 1) {
+          const pPrev = pts[localStep];
+          const pNext = pts[localStep + 1];
+          const stepDist = Math.hypot(pNext.x - pPrev.x, pNext.y - pPrev.y);
+          const tipDist = Math.hypot(x - pPrev.x, y - pPrev.y);
+          if (stepDist <= jumpThresh && tipDist <= jumpThresh && tipDist > 0.05) {
+            targetCtx.save();
+            targetCtx.lineCap = 'round';
+            targetCtx.lineJoin = 'round';
+            if (!isFinalStage) {
+              targetCtx.strokeStyle = isLightBg ? '#0284c7' : '#38bdf8';
+              targetCtx.lineWidth = Math.max(1.6 * uiScale, strokeWidthPx * 1.05 * uiScale);
+              targetCtx.beginPath();
+              targetCtx.moveTo(pPrev.x, pPrev.y);
+              targetCtx.lineTo(x, y);
+              targetCtx.stroke();
+            } else if (
+              pNext.penDown &&
+              pNext.color !== 'none' &&
+              !(!pPrev.penDown && pPrev.isBridge && bridgeStyle === 'hidden')
+            ) {
+              targetCtx.strokeStyle = pNext.color;
+              targetCtx.lineWidth = strokeWidthPx * uiScale;
+              targetCtx.beginPath();
+              targetCtx.moveTo(pPrev.x, pPrev.y);
+              targetCtx.lineTo(x, y);
+              targetCtx.stroke();
+            } else if (pNext.isBridge && bridgeStyle !== 'hidden' && pNext.color !== 'none') {
+              targetCtx.strokeStyle = pNext.color;
+              if (bridgeStyle === 'faint') {
+                targetCtx.globalAlpha = 0.22;
+                targetCtx.lineWidth = Math.max(0.85 * uiScale, strokeWidthPx * 0.55 * uiScale);
+              } else {
+                targetCtx.lineWidth = strokeWidthPx * uiScale;
+              }
+              targetCtx.beginPath();
+              targetCtx.moveTo(pPrev.x, pPrev.y);
+              targetCtx.lineTo(x, y);
+              targetCtx.stroke();
+            }
+            targetCtx.restore();
+          }
+        }
+      }
+
+      if (!drawEpicycles) continue;
 
       const ringAlpha = Math.min(0.95, circleAlpha * 0.62) * fadeAtEnd * budget.ringAlphaScale;
       targetCtx.strokeStyle = `rgba(${strokeRgb}, ${ringAlpha.toFixed(3)})`;

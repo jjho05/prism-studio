@@ -18,6 +18,7 @@ import {
   triggerLivePaintPulse,
   triggerLiveRevealSound,
   unlockLiveAudio,
+  updateLiveWindBed,
 } from './audioSynth';
 import {
   buildAdaptedMuralImage,
@@ -61,6 +62,8 @@ export class MuralStudioEngine {
   private currentTime = 0;
   private lastRafMs = 0;
   private rafId: number | null = null;
+  private previewClockSec = 12.0;
+  private lastPreviewRenderMs = 0;
 
   private lastPulseIdx = -1;
   private revealSoundPlayed = false;
@@ -994,7 +997,7 @@ export class MuralStudioEngine {
         alignProgress: 1,
         paintProgress: 1,
         holdDrift: 0,
-        timeSec: 12.0,
+        timeSec: this.previewClockSec,
         phase: 'reveal' as const,
         headlinePct: 100,
         milestonePop: 0,
@@ -1061,24 +1064,62 @@ export class MuralStudioEngine {
 
   private tick = (nowMs: number): void => {
     this.rafId = requestAnimationFrame(this.tick);
-    if (!this.playing || !this.plan || this.exporting || this.activeViewTab !== 'simulation') {
+    if (this.exporting) {
       this.lastRafMs = nowMs;
       return;
     }
 
     const dt = Math.min(0.08, Math.max(0, (nowMs - this.lastRafMs) / 1000));
     this.lastRafMs = nowMs;
+
+    // Gently animate clouds & sky atmosphere on Preview tab (capped ~25fps when visible)
+    if (this.activeViewTab === 'preview' && this.processed && !this.disposed) {
+      if (typeof document === 'undefined' || !document.hidden) {
+        this.previewClockSec += dt;
+        if (nowMs - this.lastPreviewRenderMs >= 40) {
+          this.lastPreviewRenderMs = nowMs;
+          this.renderCurrentDisplay();
+        }
+      }
+      return;
+    }
+
+    if (!this.playing || !this.plan || this.activeViewTab !== 'simulation') {
+      return;
+    }
+
     this.currentTime += dt;
 
-    // Trigger subtle audio pulses during paint / orbit progression
+    // Continuous filtered pink-noise wind bed + soft roller/spray wisps during paint wave
     if (this.config.soundEnabled && this.config.soundVol > 0) {
-      const pulses = this.plan.paintPulseTimes;
-      while (
-        this.lastPulseIdx + 1 < pulses.length &&
-        pulses[this.lastPulseIdx + 1] <= this.currentTime
-      ) {
-        this.lastPulseIdx++;
-        triggerLivePaintPulse(this.config.soundPreset, this.config.soundVol, this.lastPulseIdx);
+      const isOrbitOnly = this.plan.mode === 'orbit';
+      const activeEnd = Math.max(0.1, this.plan.holdStartSec);
+      const inWave = this.currentTime <= activeEnd;
+      const waveAct = inWave
+        ? Math.sin((this.currentTime / activeEnd) * Math.PI)
+        : Math.max(
+            0.12,
+            0.35 *
+              (1 -
+                (this.currentTime - activeEnd) /
+                  Math.max(0.2, this.plan.totalDurationSec - activeEnd)),
+          );
+      updateLiveWindBed(this.config.soundPreset, this.config.soundVol, waveAct, isOrbitOnly);
+
+      if (!isOrbitOnly) {
+        const pulses = this.plan.paintPulseTimes;
+        while (
+          this.lastPulseIdx + 1 < pulses.length &&
+          pulses[this.lastPulseIdx + 1] <= this.currentTime
+        ) {
+          this.lastPulseIdx++;
+          triggerLivePaintPulse(
+            this.config.soundPreset,
+            this.config.soundVol,
+            this.lastPulseIdx,
+            pulses.length,
+          );
+        }
       }
       if (!this.revealSoundPlayed && this.currentTime >= this.plan.holdStartSec) {
         this.revealSoundPlayed = true;

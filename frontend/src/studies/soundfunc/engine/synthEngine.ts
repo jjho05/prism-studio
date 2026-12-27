@@ -350,17 +350,25 @@ export function scheduleBassVoice(
   warm.stop(when + tail + 0.08);
 }
 
+function smoothstep01(x: number): number {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+}
+
 /**
- * Sound Factory / Desmos exact pitch mapping:
+ * Sound Factory / Desmos exact pitch mapping with soft fade near visual plot clip limit:
  * y = 0 corresponds to F3 (174.614 Hz), +1/7.79 up increases pitch by 1 semitone.
+ * Smoothly tapers gain across |y| in [6.2, 8.1] to match renderer2d visual clamp (~8.1).
  */
-function rawYToHz(rawY: number): number | null {
+function rawYToVoiceParams(rawY: number): { hz: number; ampScale: number } | null {
   if (!Number.isFinite(rawY)) return null;
-  if (Math.abs(rawY) > 6.5) return null; // cut asymptote / out-of-graph extremes
+  const absY = Math.abs(rawY);
+  if (absY >= 8.1) return null; // match visual draw clamp boundary
   const semitonesAboveF3 = rawY * 7.79;
   const hz = 174.6141157 * Math.pow(2, semitonesAboveF3 / 12);
   if (!Number.isFinite(hz) || hz < 46 || hz > 5400) return null;
-  return hz;
+  const ampScale = absY <= 6.2 ? 1.0 : 1.0 - smoothstep01((absY - 6.2) / 1.9);
+  return { hz, ampScale };
 }
 
 function sampleWaveByTimbre(phaseRad: number, timbre: SynthTimbre): number {
@@ -416,8 +424,10 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
   let phase2 = 0;
   let env1 = 0;
   let env2 = 0;
-  let freq1 = 220;
-  let freq2 = 110;
+  let freq1Start = 220;
+  let freq1End = 220;
+  let freq2Start = 110;
+  let freq2End = 110;
   let target1 = 0;
   let target2 = 0;
 
@@ -425,33 +435,51 @@ export function synthesizeFreeFormulaAudioBuffer(params: {
   const fadeOutStart = numFrames - fadeOutSamples;
 
   for (let i = 0; i < numFrames; i++) {
-    if (i % stride === 0) {
+    const sub = i % stride;
+    if (sub === 0) {
       const u = i / numFrames;
+      const uNext = Math.min(1, (i + stride) / numFrames);
       const x = xStart + u * spanX;
+      const xNext = xStart + uNext * spanX;
+
       const r1 = evalPrimary(x);
-      const hz1 = r1 !== null ? rawYToHz(r1) : null;
-      if (hz1 !== null) {
-        freq1 = hz1;
-        target1 = 1;
+      const v1 = r1 !== null ? rawYToVoiceParams(r1) : null;
+      if (v1 !== null) {
+        const r1Next = evalPrimary(xNext);
+        const v1Next = r1Next !== null ? rawYToVoiceParams(r1Next) : null;
+        freq1Start = v1.hz;
+        // Hold frequency cleanly when leaving into an asymptote/rest so no swoop occurs
+        freq1End = v1Next !== null ? v1Next.hz : v1.hz;
+        target1 = v1.ampScale;
       } else {
+        freq1End = freq1Start;
         target1 = 0;
       }
 
       const r2 = evalSecondary(x);
-      const hz2 = r2 !== null ? rawYToHz(r2) : null;
-      if (hz2 !== null) {
-        freq2 = hz2;
-        target2 = 0.85;
+      const v2 = r2 !== null ? rawYToVoiceParams(r2) : null;
+      if (v2 !== null) {
+        const r2Next = evalSecondary(xNext);
+        const v2Next = r2Next !== null ? rawYToVoiceParams(r2Next) : null;
+        freq2Start = v2.hz;
+        freq2End = v2Next !== null ? v2Next.hz : v2.hz;
+        target2 = 0.85 * v2.ampScale;
       } else {
+        freq2End = freq2Start;
         target2 = 0;
       }
     }
 
+    // Linear frequency interpolation eliminates 12 kHz control-rate zipper aliasing on fast sweeps
+    const interpFrac = sub / stride;
+    const instFreq1 = freq1Start + (freq1End - freq1Start) * interpFrac;
+    const instFreq2 = freq2Start + (freq2End - freq2Start) * interpFrac;
+
     env1 += (target1 > env1 ? attackCoef : releaseCoef) * (target1 - env1);
     env2 += (target2 > env2 ? attackCoef : releaseCoef) * (target2 - env2);
 
-    phase1 = (phase1 + Math.PI * 2 * freq1 * dt) % (Math.PI * 2);
-    phase2 = (phase2 + Math.PI * 2 * freq2 * dt) % (Math.PI * 2);
+    phase1 = (phase1 + Math.PI * 2 * instFreq1 * dt) % (Math.PI * 2);
+    phase2 = (phase2 + Math.PI * 2 * instFreq2 * dt) % (Math.PI * 2);
 
     const w1 = env1 > 0.0005 ? env1 * sampleWaveByTimbre(phase1, timbre) * 0.42 : 0;
     const w2 = env2 > 0.0005 ? env2 * Math.sin(phase2) * 0.34 : 0;
@@ -481,24 +509,133 @@ export function resolveDrumForScoreStep(drumMode: DrumMode, stepIdx: number, ste
   return 'hihat';
 }
 
+interface SchedulerParams {
+  score: SoundScore;
+  playbackSpeed: number;
+  timbre: SynthTimbre;
+  mixMode: AudioMixMode;
+  drumMode: DrumMode;
+  soundEnabled: boolean;
+  soundVol: number;
+  loopPlayback: boolean;
+  durationSec: number;
+}
+
+const LOOKAHEAD_SCHEDULE_AHEAD_SEC = 0.1;
+const LOOKAHEAD_INTERVAL_MS = 25;
+
 export class LiveScoreAudioController {
-  private lastTriggeredStep = -1;
-  private lastTriggeredBassIdx = -1;
   private streamSrcNode: AudioBufferSourceNode | null = null;
   private streamGainNode: GainNode | null = null;
   private streamToken = 0;
 
+  // Lightweight audio-clock lookahead scheduler (prevents frame-jitter flam & chord-burst dumps)
+  private schedulerRunning = false;
+  private schedulerTimerId: number | null = null;
+  private schedulerAnchorAudioTime = 0;
+  private schedulerAnchorScoreTime = 0;
+  private schedulerLastStep = -1;
+  private schedulerTriggeredBass = new Set<number>();
+  private schedulerParams: SchedulerParams | null = null;
+
   stopAll(): void {
+    this.stopScheduler();
     this.stopBufferStream();
     silenceSoundFuncLiveAudio();
-    this.lastTriggeredStep = -1;
-    this.lastTriggeredBassIdx = -1;
   }
 
   resetCursor(): void {
-    this.lastTriggeredStep = -1;
-    this.lastTriggeredBassIdx = -1;
+    this.stopScheduler();
   }
+
+  private stopScheduler(): void {
+    if (this.schedulerTimerId !== null) {
+      window.clearInterval(this.schedulerTimerId);
+      this.schedulerTimerId = null;
+    }
+    this.schedulerRunning = false;
+    this.schedulerLastStep = -1;
+    this.schedulerTriggeredBass.clear();
+    this.schedulerParams = null;
+  }
+
+  /** Returns the exact audio-clock score time while the lookahead scheduler is actively running. */
+  getClockScoreTime(): number | null {
+    if (!this.schedulerRunning || !this.schedulerParams || !sharedCtx || sharedCtx.state !== 'running') {
+      return null;
+    }
+    const speed = Math.max(0.25, this.schedulerParams.playbackSpeed);
+    const t = this.schedulerAnchorScoreTime + (sharedCtx.currentTime - this.schedulerAnchorAudioTime) * speed;
+    if (!Number.isFinite(t)) return null;
+    return Math.max(0, t);
+  }
+
+  private pumpScheduler = (): void => {
+    if (!this.schedulerRunning || !this.schedulerParams) return;
+    const params = this.schedulerParams;
+    if (!params.soundEnabled || params.soundVol <= 0 || params.mixMode === 'original') return;
+    const audio = ensureLiveCtx();
+    if (!audio || audio.ctx.state !== 'running') return;
+
+    const { score, timbre, mixMode, drumMode, soundVol, loopPlayback, durationSec } = params;
+    const speed = Math.max(0.25, params.playbackSpeed);
+    const stepsPerSec = (score.bpm * score.stepsPerBeat) / 60;
+    const stepScoreDur = 1 / Math.max(0.1, stepsPerSec);
+    const stepRealDur = stepScoreDur / speed;
+    const nowAudio = audio.ctx.currentTime;
+
+    let curScoreTime = this.schedulerAnchorScoreTime + (nowAudio - this.schedulerAnchorAudioTime) * speed;
+    if (durationSec > 0 && curScoreTime >= durationSec) {
+      if (loopPlayback) {
+        this.schedulerAnchorAudioTime += (durationSec - this.schedulerAnchorScoreTime) / speed;
+        this.schedulerAnchorScoreTime = 0;
+        this.schedulerLastStep = -1;
+        this.schedulerTriggeredBass.clear();
+        curScoreTime = Math.max(0, (nowAudio - this.schedulerAnchorAudioTime) * speed);
+      } else {
+        return;
+      }
+    }
+
+    const horizonScoreTime = curScoreTime + LOOKAHEAD_SCHEDULE_AHEAD_SEC * speed;
+    const horizonStep = Math.min(score.totalSteps - 1, Math.floor(horizonScoreTime * stepsPerSec));
+    const isFreshStart = this.schedulerLastStep < 0;
+    const startStep = isFreshStart ? Math.max(0, Math.floor(curScoreTime * stepsPerSec)) : this.schedulerLastStep + 1;
+    const volNorm = Math.max(0, Math.min(1, soundVol / 100)) * (mixMode === 'blend' ? 0.72 : 1.0);
+
+    for (let st = startStep; st <= horizonStep; st++) {
+      const stepScoreTime = st * stepScoreDur;
+      if (durationSec > 0 && stepScoreTime >= durationSec) break;
+      const exactWhen = this.schedulerAnchorAudioTime + (stepScoreTime - this.schedulerAnchorScoreTime) / speed;
+      this.schedulerLastStep = st;
+
+      // Drop stale steps (>50ms late) instead of dumping chord bursts after tab throttling / frame stalls
+      if (exactWhen < nowAudio - 0.05) continue;
+      const when = Math.max(nowAudio + 0.002, exactWhen);
+
+      const mel = score.melodyMidi[st];
+      if (mel !== null && mel !== undefined) {
+        scheduleMelodyVoice(audio.ctx, audio.dest, mel, when, stepRealDur, timbre, volNorm);
+      }
+
+      for (let bi = 0; bi < score.bassSpans.length; bi++) {
+        if (this.schedulerTriggeredBass.has(bi)) continue;
+        const sp = score.bassSpans[bi];
+        const hitsStart = sp.startStep === st;
+        const catchesActiveOnStart = isFreshStart && st === startStep && st > sp.startStep && st < sp.endStep;
+        if (hitsStart || catchesActiveOnStart) {
+          this.schedulerTriggeredBass.add(bi);
+          const remainingSteps = Math.max(1, sp.endStep - (catchesActiveOnStart ? st : sp.startStep));
+          scheduleBassVoice(audio.ctx, audio.dest, sp.midi, when, remainingSteps * stepRealDur, timbre, volNorm);
+        }
+      }
+
+      const drumKind = resolveDrumForScoreStep(drumMode, st, score.stepsPerBeat);
+      if (drumKind) {
+        scheduleDrumHit(audio.ctx, audio.dest, drumKind, when, volNorm * 0.78);
+      }
+    }
+  };
 
   private stopBufferStream(): void {
     this.streamToken++;
@@ -588,53 +725,73 @@ export class LiveScoreAudioController {
     drumMode: DrumMode;
     soundEnabled: boolean;
     soundVol: number;
+    loopPlayback?: boolean;
+    durationSec?: number;
   }): void {
-    const { score, currentTimeSec, playbackSpeed, timbre, mixMode, drumMode, soundEnabled, soundVol } = params;
-    if (!soundEnabled || soundVol <= 0 || mixMode === 'original') return;
+    const {
+      score,
+      currentTimeSec,
+      playbackSpeed,
+      timbre,
+      mixMode,
+      drumMode,
+      soundEnabled,
+      soundVol,
+      loopPlayback = false,
+      durationSec,
+    } = params;
+    if (!soundEnabled || soundVol <= 0 || mixMode === 'original') {
+      if (this.schedulerRunning) this.stopScheduler();
+      return;
+    }
 
     const audio = ensureLiveCtx();
     if (!audio || audio.ctx.state !== 'running') return;
 
-    const stepsPerSec = (score.bpm * score.stepsPerBeat) / 60;
-    const curStep = Math.floor(currentTimeSec * stepsPerSec);
-    if (curStep < 0 || curStep >= score.totalSteps) return;
+    const effDur =
+      durationSec && durationSec > 0
+        ? durationSec
+        : score.totalSteps / Math.max(0.1, (score.bpm * score.stepsPerBeat) / 60);
+    const prev = this.schedulerParams;
+    const speedChanged = prev ? Math.abs(prev.playbackSpeed - playbackSpeed) > 0.001 : false;
+    const scoreChanged = prev ? prev.score !== score : true;
+    const mixChanged = prev ? prev.mixMode !== mixMode || prev.drumMode !== drumMode : false;
 
-    const volNorm = Math.max(0, Math.min(1, soundVol / 100)) * (mixMode === 'blend' ? 0.72 : 1.0);
-    const stepDurSec = 1 / Math.max(0.1, stepsPerSec * playbackSpeed);
-    const now = audio.ctx.currentTime;
+    const expectedClock = this.getClockScoreTime();
+    const rawDrift = expectedClock === null ? Infinity : Math.abs(expectedClock - currentTimeSec);
+    const wrappedDrift =
+      expectedClock !== null && loopPlayback && effDur > 0
+        ? Math.min(rawDrift, Math.abs(expectedClock - effDur - currentTimeSec))
+        : rawDrift;
+    const drifted = expectedClock === null || wrappedDrift > 0.16;
 
-    if (curStep !== this.lastTriggeredStep) {
-      const startStep =
-        this.lastTriggeredStep >= 0 && curStep > this.lastTriggeredStep && curStep - this.lastTriggeredStep <= 4
-          ? this.lastTriggeredStep + 1
-          : curStep;
-      if (this.lastTriggeredStep >= 0 && curStep < this.lastTriggeredStep) {
-        this.lastTriggeredBassIdx = -1;
+    this.schedulerParams = {
+      score,
+      playbackSpeed,
+      timbre,
+      mixMode,
+      drumMode,
+      soundEnabled,
+      soundVol,
+      loopPlayback,
+      durationSec: effDur,
+    };
+
+    if (!this.schedulerRunning || scoreChanged || speedChanged || mixChanged || drifted) {
+      if (speedChanged || scoreChanged || mixChanged || drifted) {
+        silenceSoundFuncLiveAudio();
       }
-      this.lastTriggeredStep = curStep;
-
-      for (let st = startStep; st <= curStep; st++) {
-        const mel = score.melodyMidi[st];
-        if (mel !== null && mel !== undefined) {
-          scheduleMelodyVoice(audio.ctx, audio.dest, mel, now, stepDurSec, timbre, volNorm);
-        }
-      }
-
-      const bassIdx = score.bassSpans.findIndex(
-        (sp) => curStep >= sp.startStep && curStep < sp.endStep,
-      );
-      if (bassIdx >= 0 && bassIdx !== this.lastTriggeredBassIdx) {
-        this.lastTriggeredBassIdx = bassIdx;
-        const span = score.bassSpans[bassIdx];
-        const spanDur = (span.endStep - span.startStep) * stepDurSec;
-        scheduleBassVoice(audio.ctx, audio.dest, span.midi, now, spanDur, timbre, volNorm);
-      }
-
-      const drumKind = resolveDrumForScoreStep(drumMode, curStep, score.stepsPerBeat);
-      if (drumKind) {
-        scheduleDrumHit(audio.ctx, audio.dest, drumKind, now, volNorm * 0.78);
+      this.schedulerAnchorAudioTime = audio.ctx.currentTime;
+      this.schedulerAnchorScoreTime = Math.max(0, currentTimeSec);
+      this.schedulerLastStep = -1;
+      this.schedulerTriggeredBass.clear();
+      this.schedulerRunning = true;
+      if (this.schedulerTimerId === null) {
+        this.schedulerTimerId = window.setInterval(this.pumpScheduler, LOOKAHEAD_INTERVAL_MS);
       }
     }
+
+    this.pumpScheduler();
   }
 
   previewSingleNote(midi: number, isBass: boolean, timbre: SynthTimbre, soundVol: number): void {

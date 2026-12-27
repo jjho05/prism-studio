@@ -229,6 +229,11 @@ function drawArrowHead(
   ctx.restore();
 }
 
+function smoothstep01(x: number): number {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+}
+
 interface OscilloscopeCellOpts {
   ctx: CanvasRenderingContext2D;
   x: number;
@@ -244,6 +249,7 @@ interface OscilloscopeCellOpts {
   badgeText: string;
   accentWaveColor?: string;
   compact?: boolean;
+  newestWeight?: number;
 }
 
 /**
@@ -265,9 +271,15 @@ function drawOscilloscopeCell(opts: OscilloscopeCellOpts): void {
     badgeText,
     accentWaveColor,
     compact = false,
+    newestWeight = 1.0,
   } = opts;
 
   if (w < 60 || h < 40 || terms.length === 0) return;
+
+  const isFadingNewest = newestWeight < 0.999 && terms.length > 1;
+  const lastTermIdx = terms.length - 1;
+  const effectiveAmpOf = (i: number) =>
+    isFadingNewest && i === lastTermIdx ? terms[i].amp * newestWeight : terms[i].amp;
 
   const headerPad = compact ? Math.max(15, 20 * (w / 720)) : Math.max(18, 24 * (w / 720));
   const innerH = Math.max(40, h - headerPad);
@@ -332,7 +344,7 @@ function drawOscilloscopeCell(opts: OscilloscopeCellOpts): void {
 
   for (let i = 0; i < terms.length; i++) {
     const term = terms[i];
-    const r = term.amp * maxAmpR;
+    const r = effectiveAmpOf(i) * maxAmpR;
     const ang = term.freq * phaseRad + term.phase;
     const nx = curX + r * Math.cos(ang);
     // Usamos -sin para que +1 apunte hacia arriba en pantalla (eje +Y matemático)
@@ -344,18 +356,21 @@ function drawOscilloscopeCell(opts: OscilloscopeCellOpts): void {
 
   if (circleAlpha01 > 0.01) {
     ctx.save();
-    ctx.globalAlpha = Math.max(0.15, circleAlpha01);
+    const baseCircleAlpha = Math.max(0.15, circleAlpha01);
+    ctx.globalAlpha = baseCircleAlpha;
 
     // Círculos rojos/coral de cada armónico
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i];
       if (j.r < 0.75) continue;
+      ctx.globalAlpha = isFadingNewest && i === lastTermIdx ? baseCircleAlpha * newestWeight : baseCircleAlpha;
       ctx.strokeStyle = i === 0 ? pal.ring : pal.ringSubtle;
       ctx.lineWidth = Math.max(1, (i === 0 ? 1.85 : 1.35) * ui);
       ctx.beginPath();
       ctx.arc(j.x0, j.y0, j.r, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalAlpha = baseCircleAlpha;
 
     // Radios / vectores blancos encadenados + flecha en la resultante
     ctx.strokeStyle = pal.vector;
@@ -398,8 +413,9 @@ function drawOscilloscopeCell(opts: OscilloscopeCellOpts): void {
     ctx.lineWidth = Math.max(0.9, 1.15 * ui);
     for (let m = 0; m < maxOverlay; m++) {
       const term = terms[m];
-      const r = term.amp * maxAmpR;
+      const r = effectiveAmpOf(m) * maxAmpR;
       if (r < 1.2) continue;
+      ctx.globalAlpha = isFadingNewest && m === lastTermIdx ? newestWeight : 1.0;
       ctx.strokeStyle = pal.compColors[m % pal.compColors.length];
       ctx.beginPath();
       for (let sIdx = 0; sIdx <= samples; sIdx++) {
@@ -440,7 +456,7 @@ function drawOscilloscopeCell(opts: OscilloscopeCellOpts): void {
     let sumY = 0;
     for (let i = 0; i < terms.length; i++) {
       const t = terms[i];
-      sumY += t.amp * maxAmpR * Math.sin(t.freq * tau + t.phase);
+      sumY += effectiveAmpOf(i) * maxAmpR * Math.sin(t.freq * tau + t.phase);
     }
     const px = axisX + u * waveSpanW;
     const py = cy - sumY;
@@ -494,11 +510,16 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
   const allTerms = buildWaveHarmonics(signalType, maxHarmonics, imageArms);
   const totalAvailable = allTerms.length;
 
-  // Cálculo de la iteración progresiva en vivo (1 -> 2 -> ... -> N)
+  // Cálculo de la iteración progresiva en vivo (1 -> 2 -> ... -> N) con fundido suave de 0.35s por armónico
   const iterStepSec = 1.15;
   const activeIterCount = autoIterate
     ? (Math.floor(elapsedSec / iterStepSec) % totalAvailable) + 1
     : totalAvailable;
+  const iterLocalSec = elapsedSec - Math.floor(elapsedSec / iterStepSec) * iterStepSec;
+  const newestWeight =
+    autoIterate && activeIterCount > 1
+      ? smoothstep01(iterLocalSec / 0.35)
+      : 1.0;
 
   // HUD superior minimalista de la serie de ondas
   let topOffset = 28;
@@ -610,6 +631,7 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
         circleAlpha01,
         showOverlayComponents: showComponents,
         badgeText: label,
+        newestWeight: isLiveIterCell ? newestWeight : 1.0,
       });
     }
   } else {
@@ -632,6 +654,7 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
       badgeText: autoIterate
         ? `Resulting signal (adding wave ${activeIterCount} of ${totalAvailable})`
         : `Resulting signal (${totalAvailable} waves summed)`,
+      newestWeight: autoIterate ? newestWeight : 1.0,
     });
 
     // Separador sutil
@@ -666,7 +689,11 @@ export function renderFourierWavesFrame(opts: WaveRenderOptions): void {
       };
 
       targetCtx.save();
-      if (!isIncludedNow) targetCtx.globalAlpha = 0.28;
+      if (!isIncludedNow) {
+        targetCtx.globalAlpha = 0.28;
+      } else if (autoIterate && i === activeIterCount - 1 && newestWeight < 0.999) {
+        targetCtx.globalAlpha = 0.28 + 0.72 * newestWeight;
+      }
       drawOscilloscopeCell({
         ctx: targetCtx,
         x: padX + col * colW + 8,

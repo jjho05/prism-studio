@@ -184,7 +184,13 @@ function makeLeftDotPageTexture(paperHex: string, isDark: boolean): THREE.Canvas
   return tex;
 }
 
-function createHexPencil3D(barrelHex: string, leadHex: string, scale = 1.0): THREE.Group {
+interface HexPencilRig {
+  group: THREE.Group;
+  bodyMat: THREE.MeshStandardMaterial;
+  leadMat: THREE.MeshStandardMaterial;
+}
+
+function createHexPencilRig(barrelHex: string, leadHex: string, scale = 1.0): HexPencilRig {
   const g = new THREE.Group();
   const r = 0.088 * scale;
   const tipLen = 0.34 * scale;
@@ -256,7 +262,11 @@ function createHexPencil3D(barrelHex: string, leadHex: string, scale = 1.0): THR
   er.castShadow = true;
   g.add(er);
 
-  return g;
+  return { group: g, bodyMat, leadMat };
+}
+
+function createHexPencil3D(barrelHex: string, leadHex: string, scale = 1.0): THREE.Group {
+  return createHexPencilRig(barrelHex, leadHex, scale).group;
 }
 
 function createBulldogClip3D(): THREE.Group {
@@ -303,14 +313,20 @@ export class SketchScene3DController {
   private deskMesh: THREE.Mesh;
   private deskMat: THREE.MeshStandardMaterial;
   private envGroup: THREE.Group;
-  private pencilGroup: THREE.Group | null = null;
+  private colorRackGroup: THREE.Group;
+  private rackSlots: Array<{ group: THREE.Group; paletteIdx: number }> = [];
+  private pencilRig: HexPencilRig | null = null;
   private pencilBarrelHex = '';
   private pencilLeadHex = '';
+  private lastActivePaletteIdx = -1;
+  private swapLift = 0;
+  private lastRenderTimeSec = -1;
   private sheetTex: THREE.CanvasTexture | null = null;
   private pageEdgeTex: THREE.CanvasTexture;
   private deskTexMap = new Map<SketchDeskSurface, THREE.CanvasTexture>();
 
   private lastBuildKey = '';
+  private lastRackKey = '';
   private lastDeskKey = '';
   private sheetW = 4.0;
   private sheetH = 4.6;
@@ -378,6 +394,9 @@ export class SketchScene3DController {
 
     this.envGroup = new THREE.Group();
     this.scene.add(this.envGroup);
+
+    this.colorRackGroup = new THREE.Group();
+    this.scene.add(this.colorRackGroup);
   }
 
   private getDeskTexture(surface: SketchDeskSurface): THREE.CanvasTexture {
@@ -559,18 +578,8 @@ export class SketchScene3DController {
         this.envGroup.add(loop);
       }
 
-      // Studio desk props around the notebook
+      // Studio desk props around the notebook (spare pencils live in colorRackGroup)
       if (showProps) {
-        const pen6b = createHexPencil3D('#1f2937', '#101216', 0.96);
-        pen6b.position.set(sw * 0.5 + 0.55, 0.088, -sh * 0.30);
-        pen6b.rotation.set(Math.PI * 0.5, 0, 0.14);
-        this.envGroup.add(pen6b);
-
-        const pen2h = createHexPencil3D('#2563eb', '#334155', 0.92);
-        pen2h.position.set(sw * 0.5 + 0.88, 0.088, -sh * 0.16);
-        pen2h.rotation.set(Math.PI * 0.5, 0, -0.09);
-        this.envGroup.add(pen2h);
-
         // White vinyl eraser in cobalt sleeve
         const eraserGroup = new THREE.Group();
         const erBlock = new THREE.Mesh(
@@ -753,13 +762,6 @@ export class SketchScene3DController {
       ribbon.rotation.y = 0;
       ribbon.castShadow = true;
       this.envGroup.add(ribbon);
-
-      if (showProps) {
-        const spare = createHexPencil3D('#78350f', '#1c1917', 0.94);
-        spare.position.set(sw * 0.5 + 0.54, 0.088, 0.2);
-        spare.rotation.set(Math.PI * 0.5, 0, -0.18);
-        this.envGroup.add(spare);
-      }
     } else {
       // clipboard_wood
       const boardT = 0.14;
@@ -791,13 +793,133 @@ export class SketchScene3DController {
       clampJaw.rotation.x = 0.14;
       clampJaw.castShadow = true;
       this.envGroup.add(clampJaw);
+    }
+  }
 
-      if (showProps) {
-        const spare = createHexPencil3D('#eab308', '#1f2937', 0.94);
-        spare.position.set(sw * 0.5 + 0.62, 0.088, 0.25);
-        spare.rotation.set(Math.PI * 0.5, 0, 0.12);
-        this.envGroup.add(spare);
+  /**
+   * Builds the desk pencil rack independently from `envGroup` so toggling
+   * `color_pencil` or switching palettes never rebuilds `sheetTex`.
+   */
+  private rebuildPencilRack(
+    env: SketchEnvironment3D,
+    showProps: boolean,
+    usesColor: boolean,
+    paletteHexes: string[],
+    isPortrait: boolean,
+  ): void {
+    disposeObject3DTree(this.colorRackGroup);
+    this.colorRackGroup.clear();
+    this.rackSlots = [];
+    if (!showProps) return;
+
+    const sw = this.sheetW;
+    const sh = this.sheetH;
+
+    if (usesColor && paletteHexes.length >= 2) {
+      const count = paletteHexes.length;
+      const scale = isPortrait ? 0.56 : 0.64;
+      const r = 0.088 * scale;
+      const totalLen = (0.34 + 2.65 + 0.24 + 0.19) * scale;
+      const pitch = isPortrait ? 0.132 : 0.175;
+      const span = (count - 1) * pitch;
+
+      // Slim dark walnut rest bar cradling the colored pencils cleanly
+      const barH = 0.036;
+      const barMat = new THREE.MeshStandardMaterial({
+        color: '#2d2018',
+        roughness: 0.62,
+        metalness: 0.04,
+      });
+      const slotMat = new THREE.MeshStandardMaterial({ color: '#140f0b', roughness: 0.85 });
+
+      if (isPortrait) {
+        // Horizontal rack in the clean desk band above the sketchbook (never collides with bottom overlay text)
+        const xCenter = env === 'open_journal' ? -sw * 0.32 : 0;
+        const tipX = xCenter - totalLen * 0.5;
+        const zClear = env === 'clipboard_wood' ? 1.08 : env === 'giant_poster' ? 0.98 : 0.92;
+        const zCenter = -sh * 0.5 - zClear;
+
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, barH, span + 0.24), barMat);
+        bar.position.set(tipX + totalLen * 0.58, barH * 0.5, zCenter);
+        bar.castShadow = true;
+        bar.receiveShadow = true;
+        this.colorRackGroup.add(bar);
+
+        const slotGeo = new THREE.BoxGeometry(0.15, 0.008, r * 1.15);
+        for (let i = 0; i < count; i++) {
+          const pz = zCenter - span * 0.5 + i * pitch;
+          const groove = new THREE.Mesh(slotGeo, slotMat);
+          groove.position.set(tipX + totalLen * 0.58, barH + 0.002, pz);
+          this.colorRackGroup.add(groove);
+
+          const hex = paletteHexes[i];
+          const pencil = createHexPencil3D(hex, hex, scale);
+          pencil.position.set(tipX, barH + r, pz);
+          // Rotate local +Y shaft along +X (tips pointing neatly left)
+          pencil.rotation.set(0, 0, -Math.PI * 0.5);
+          this.colorRackGroup.add(pencil);
+          this.rackSlots.push({ group: pencil, paletteIdx: i });
+        }
+        return;
       }
+
+      const tipZ = env === 'sketchbook_spiral' ? -sh * 0.48 : -sh * 0.36;
+      const spiralWideClear = env === 'sketchbook_spiral' && sh * 0.80 - 0.54 < totalLen;
+      const xStart =
+        env === 'giant_poster'
+          ? sw * 0.5 + 0.56
+          : env === 'clipboard_wood'
+            ? sw * 0.5 + 0.48
+            : spiralWideClear
+              ? sw * 0.5 + 1.14
+              : sw * 0.5 + 0.46;
+      const xCenter = xStart + span * 0.5;
+
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(span + 0.30, barH, 0.14), barMat);
+      bar.position.set(xCenter, barH * 0.5, tipZ + totalLen * 0.58);
+      bar.castShadow = true;
+      bar.receiveShadow = true;
+      this.colorRackGroup.add(bar);
+
+      // Subtle slot grooves under each pencil so picked-up empty slots read clearly
+      const slotGeo = new THREE.BoxGeometry(r * 1.15, 0.008, 0.15);
+      for (let i = 0; i < count; i++) {
+        const px = xCenter - span * 0.5 + i * pitch;
+        const groove = new THREE.Mesh(slotGeo, slotMat);
+        groove.position.set(px, barH + 0.002, tipZ + totalLen * 0.58);
+        this.colorRackGroup.add(groove);
+
+        const hex = paletteHexes[i];
+        const pencil = createHexPencil3D(hex, hex, scale);
+        pencil.position.set(px, barH + r, tipZ);
+        pencil.rotation.set(Math.PI * 0.5, 0, 0);
+        this.colorRackGroup.add(pencil);
+        this.rackSlots.push({ group: pencil, paletteIdx: i });
+      }
+      return;
+    }
+
+    // Classic monochrome studio spare pencil props matching each environment
+    if (env === 'sketchbook_spiral') {
+      const pen6b = createHexPencil3D('#1f2937', '#101216', 0.96);
+      pen6b.position.set(sw * 0.5 + 0.55, 0.088, -sh * 0.30);
+      pen6b.rotation.set(Math.PI * 0.5, 0, 0.14);
+      this.colorRackGroup.add(pen6b);
+
+      const pen2h = createHexPencil3D('#2563eb', '#334155', 0.92);
+      pen2h.position.set(sw * 0.5 + 0.88, 0.088, -sh * 0.16);
+      pen2h.rotation.set(Math.PI * 0.5, 0, -0.09);
+      this.colorRackGroup.add(pen2h);
+    } else if (env === 'open_journal') {
+      const spare = createHexPencil3D('#78350f', '#1c1917', 0.94);
+      spare.position.set(sw * 0.5 + 0.54, 0.088, 0.2);
+      spare.rotation.set(Math.PI * 0.5, 0, -0.18);
+      this.colorRackGroup.add(spare);
+    } else if (env === 'clipboard_wood') {
+      const spare = createHexPencil3D('#eab308', '#1f2937', 0.94);
+      spare.position.set(sw * 0.5 + 0.62, 0.088, 0.25);
+      spare.rotation.set(Math.PI * 0.5, 0, 0.12);
+      this.colorRackGroup.add(spare);
     }
   }
 
@@ -816,11 +938,17 @@ export class SketchScene3DController {
     showProps: boolean;
     showPencil: boolean;
     hasStrokes: boolean;
+    usesColor?: boolean;
+    paletteHexes?: string[];
+    activePaletteIdx?: number;
     pencilBarrelHex: string;
     pencilLeadHex: string;
     tipNormX: number;
     tipNormY: number;
     pencilLift: number;
+    velX?: number;
+    velY?: number;
+    speedNorm?: number;
     rawP: number;
     timeSec: number;
     isPreview: boolean;
@@ -853,6 +981,12 @@ export class SketchScene3DController {
       this.lastDeskKey = deskKey;
     }
 
+    const isPortrait = h > w * 1.1;
+    const usesColor = Boolean(opts.usesColor);
+    const paletteHexes = opts.paletteHexes ?? [];
+    const activePaletteIdx = opts.activePaletteIdx ?? -1;
+    const paletteKey = usesColor ? paletteHexes.join(',') : '';
+
     // Rebuild 3D geometry AND recreate CanvasTexture whenever env, aspect, tex dims, paper or props change
     const buildKey = `${opts.env}|${opts.aspect.toFixed(3)}|${opts.drawingCanvas.width}x${opts.drawingCanvas.height}|${opts.paperHex}|${opts.isDarkPaper ? 1 : 0}|${opts.showProps ? 1 : 0}`;
     if (buildKey !== this.lastBuildKey) {
@@ -869,28 +1003,83 @@ export class SketchScene3DController {
       this.sheetTex.needsUpdate = true;
     }
 
-    // Ensure 3D wooden pencil cursor matches active medium
-    if (!this.pencilGroup || this.pencilBarrelHex !== opts.pencilBarrelHex || this.pencilLeadHex !== opts.pencilLeadHex) {
-      if (this.pencilGroup) {
-        disposeObject3DTree(this.pencilGroup);
-        this.scene.remove(this.pencilGroup);
-      }
-      this.pencilGroup = createHexPencil3D(opts.pencilBarrelHex, opts.pencilLeadHex, 1.0);
-      this.pencilBarrelHex = opts.pencilBarrelHex;
-      this.pencilLeadHex = opts.pencilLeadHex;
-      this.scene.add(this.pencilGroup);
+    // Rebuild pencil rack separately so toggling color mode never destroys `sheetTex`
+    const rackKey = `${opts.env}|${this.sheetW.toFixed(3)}|${this.sheetH.toFixed(3)}|${opts.showProps ? 1 : 0}|${usesColor ? 1 : 0}|${isPortrait ? 1 : 0}|${paletteKey}`;
+    if (rackKey !== this.lastRackKey) {
+      this.rebuildPencilRack(opts.env, opts.showProps, usesColor, paletteHexes, isPortrait);
+      this.lastRackKey = rackKey;
     }
 
-    const showLivePencil = opts.showPencil && !opts.isPreview && opts.rawP > 0 && opts.rawP < 0.996 && opts.hasStrokes;
-    this.pencilGroup.visible = showLivePencil;
+    // Ensure active 3D pencil rig exists and update its barrel/lead colors IN-PLACE
+    if (!this.pencilRig) {
+      this.pencilRig = createHexPencilRig(opts.pencilBarrelHex, opts.pencilLeadHex, 1.0);
+      this.pencilBarrelHex = opts.pencilBarrelHex;
+      this.pencilLeadHex = opts.pencilLeadHex;
+      this.scene.add(this.pencilRig.group);
+    } else {
+      if (this.pencilBarrelHex !== opts.pencilBarrelHex) {
+        this.pencilRig.bodyMat.color.set(opts.pencilBarrelHex);
+        this.pencilBarrelHex = opts.pencilBarrelHex;
+      }
+      if (this.pencilLeadHex !== opts.pencilLeadHex) {
+        this.pencilRig.leadMat.color.set(opts.pencilLeadHex);
+        this.pencilLeadHex = opts.pencilLeadHex;
+      }
+    }
+
+    // Track brief lift-and-swap animation when changing colored pencil hue
+    const isSeek =
+      opts.isPreview ||
+      this.lastRenderTimeSec < 0 ||
+      opts.timeSec < this.lastRenderTimeSec ||
+      Math.abs(opts.timeSec - this.lastRenderTimeSec) > 0.35;
+    if (isSeek) {
+      this.swapLift = 0;
+    } else {
+      const dt = Math.max(0, Math.min(0.1, opts.timeSec - this.lastRenderTimeSec));
+      this.swapLift = Math.max(0, this.swapLift - dt * 3.8);
+      if (
+        usesColor &&
+        opts.hasStrokes &&
+        this.lastActivePaletteIdx >= 0 &&
+        activePaletteIdx >= 0 &&
+        activePaletteIdx !== this.lastActivePaletteIdx
+      ) {
+        this.swapLift = 1.0;
+      }
+    }
+    this.lastRenderTimeSec = opts.timeSec;
+    this.lastActivePaletteIdx = activePaletteIdx;
+    const swapArc = Math.sin(this.swapLift * Math.PI) * 0.85;
+
+    const showLivePencil =
+      opts.showPencil && !opts.isPreview && opts.rawP > 0 && opts.rawP < 0.996 && opts.hasStrokes;
+    this.pencilRig.group.visible = showLivePencil;
+
+    // Hide the active color's slot in the rack while the artist is actively holding that pencil
+    for (let i = 0; i < this.rackSlots.length; i++) {
+      const slot = this.rackSlots[i];
+      slot.group.visible = !(showLivePencil && usesColor && slot.paletteIdx === activePaletteIdx);
+    }
+
+    const totalLift = opts.pencilLift + swapArc;
     const tipX = (opts.tipNormX - 0.5) * this.sheetW;
     const tipZ = (opts.tipNormY - 0.5) * this.sheetH;
-    const tipY = this.basePageY + this.getArchOffset(opts.tipNormX, opts.tipNormY) + opts.pencilLift * 0.65;
+    const tipY = this.basePageY + this.getArchOffset(opts.tipNormX, opts.tipNormY) + totalLift * 0.65;
     if (showLivePencil) {
-      this.pencilGroup.position.set(tipX, tipY, tipZ);
-      // Classic natural right-handed grip angled gracefully up/right away from camera
-      const wob = Math.sin(opts.timeSec * 13.0) * 0.04;
-      this.pencilGroup.rotation.set(-0.34 + wob * 0.6, 0.16, -0.62 + wob);
+      this.pencilRig.group.position.set(tipX, tipY, tipZ);
+      // Classic right-handed grip with softer wobble (zeroed when lifted/stopped) & gentle velocity lean
+      const penDown = Math.max(0, 1 - totalLift * 1.45);
+      const speedNorm = Math.max(0, Math.min(1, opts.speedNorm ?? 0));
+      const wob = Math.sin(opts.timeSec * 12.5) * (0.018 * penDown * speedNorm);
+      const biasZ = THREE.MathUtils.clamp((opts.velX ?? 0) * 0.14, -0.18, 0.18);
+      const biasX = THREE.MathUtils.clamp(-(opts.velY ?? 0) * 0.14, -0.18, 0.18);
+      const swapTilt = -swapArc * 0.24;
+      this.pencilRig.group.rotation.set(
+        -0.34 + biasX + wob * 0.6,
+        0.16,
+        -0.62 + biasZ + swapTilt + wob,
+      );
     }
 
     // Parametric camera framing guaranteeing clean top/bottom title margins on 9:16, 1:1, and 16:9
@@ -898,20 +1087,33 @@ export class SketchScene3DController {
     this.camera.aspect = canvasAspect;
     this.camera.updateProjectionMatrix();
 
-    const isPortrait = h > w * 1.1;
     const tanHalfV = Math.tan(THREE.MathUtils.degToRad(36 * 0.5));
     const tanHalfH = tanHalfV * canvasAspect;
     const fillH = isPortrait ? 0.39 : 0.49;
     const fillW = isPortrait ? 0.78 : 0.72;
-    const frameW = opts.env === 'open_journal' ? this.sheetW * 2.08 : opts.env === 'sketchbook_spiral' ? this.sheetW + 1.2 : this.sheetW * 1.16;
+    const showColorRack = opts.showProps && usesColor && paletteHexes.length >= 2;
+    const rackSpan = showColorRack ? (paletteHexes.length - 1) * 0.175 : 0;
+    const spiralWideClear = opts.env === 'sketchbook_spiral' && this.sheetH * 0.80 - 0.54 < 3.42 * 0.64;
+    const extraRackW =
+      showColorRack && !isPortrait
+        ? Math.max(0.75, (spiralWideClear ? 1.14 : 0.46) + rackSpan - 0.55)
+        : 0;
+    const frameW =
+      (opts.env === 'open_journal'
+        ? this.sheetW * 2.08
+        : opts.env === 'sketchbook_spiral'
+          ? this.sheetW + 1.2
+          : this.sheetW * 1.16) + extraRackW;
     const distByH = (this.sheetH * 0.5) / (tanHalfV * fillH);
     const distByW = (frameW * 0.5) / (tanHalfH * fillW);
     const heroDist = Math.max(distByH, distByW) / Math.max(0.55, opts.cameraZoom);
 
     const lookCenter = new THREE.Vector3(
-      opts.env === 'open_journal' ? -this.sheetW * 0.14 : 0,
+      opts.env === 'open_journal'
+        ? -this.sheetW * 0.14 + extraRackW * 0.28
+        : extraRackW * 0.32,
       this.basePageY,
-      isPortrait ? 0.34 : 0.28,
+      isPortrait ? (showColorRack ? 0.52 : 0.34) : 0.28,
     );
 
     if (opts.isPreview || opts.cameraMode === 'overhead_desk') {
@@ -974,6 +1176,8 @@ export class SketchScene3DController {
       ],
     });
     this.deskTexMap.clear();
+    this.rackSlots = [];
+    this.pencilRig = null;
     this.envRT.dispose();
     this.pmrem.dispose();
     this.sheetTex = null;

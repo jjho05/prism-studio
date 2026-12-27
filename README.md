@@ -1202,7 +1202,7 @@ $$
 
 El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por un filtro `bandpass` cuya frecuencia y factor `Q` siguen la etapa activa: `HB` (`3300 Hz`, `Q = 3.2`), `2B` (`2450 Hz`, `Q = 2.1`), `4B/6B` (`1850 Hz`, `Q = 2.1`) y *tortillón* (`1250 Hz`, `Q = 1.15`), replicado exactamente en `OfflineAudioContext` (`48 kHz`) al exportar MP4/MOV/WebM.
 
-**Parámetros reales**: `environment` (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, `flat_sheet`), `deskSurface` (`oak_wood`, `dark_walnut`, `studio_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`, `orbit_reveal`), `cameraZoom` (`0.65×–1.65×`), `medium` (`graphite_white`, `graphite_cream`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`sketch_natural`, `crosshatch`, `flow_contour`, `scribble`, `stipple`), `activeDuration` (`12–90 s`, def. `45 s`), `detailLevel` (`0.50–1.60×`), `hatchDensity` (`0.60–1.60×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `26%`), `paperGrain` (`0–100%`, def. `42%`), toggles `showPencil`, `showProps` y `showHighlights`.
+**Parámetros reales**: `environment` (`sketchbook_spiral`, `giant_poster`, `open_journal`, `clipboard_wood`, `flat_sheet`), `deskSurface` (`oak_wood`, `dark_walnut`, `studio_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`, `orbit_reveal`), `cameraZoom` (`0.65×–1.65×`), `medium` (`graphite_white`, `graphite_cream`, `charcoal_kraft`, `sanguine`, `blueprint_white`, `night_chalk`, `color_pencil`), `technique` (`sketch_natural`, `crosshatch`, `flow_contour`, `scribble`, `stipple`), `activeDuration` (`12–180 s`, def. `45 s`), `detailLevel` (`0.50–1.60×`), `hatchDensity` (`0.60–1.60×`), `contrast` (`0.75–1.85×`), `blendStrength` (`0–100%`, def. `26%`), `paperGrain` (`0–100%`, def. `40%`), toggles `showPencil`, `showProps` y `showHighlights`.
 
 ---
 
@@ -1221,7 +1221,7 @@ El audio **ASMR** sintetiza ruido rosa (`3` filtros de primer orden) pasado por 
 | **DominoMosaic 3D** | $O(C \cdot R)$ layout (`≤23k`) | GPU `InstancedMesh` + `2048²` shadow | Instancias + `RoomEnvironment` |
 | **MatrixASCII** | $O(\text{cols} \cdot \text{rows})$ | $O(\text{celdas})$ + Post-FX | Canvas offscreen de efecto |
 | **FluidReveal** | 20 pasos precalentamiento FBO | $O(\text{SIM}^2 \cdot 18 + \text{DYE}^2)$ GPU | 2× vel + 2× press + 2× dye + bloom |
-| **PencilSketch 3D** | $O(W \cdot H)$ XDoG/tensor + trazos | $O(\Delta\text{trazos})$ + WebGL `PCFSoftShadowMap` | Textura `≤1152 px` + mallas `Instanced/3D` + `RoomEnvironment` |
+| **PencilSketch 3D** | $O(W \cdot H)$ XDoG/tensor + trazos | $O(\Delta\text{trazos})$ + WebGL `PCFSoftShadowMap` | Textura `≤1408 px` + mallas `Instanced/3D` + `RoomEnvironment` |
 
 ---
 
@@ -1245,7 +1245,7 @@ Prism Studio incorpora un módulo numérico **zero-dependency en Rust compilado 
 | **`bilateral_smooth`** | Filtro bilateral 2 pasadas (`512×512`) | `20.6 ms` | **`17.8 ms`** | **`1.16×`** | `maxDiff = 0` |
 | **`dither_quantize_rgb`** | Floyd-Steinberg (`512×512`, `6` tonos) | `18.1 ms` | `18.7 ms` | `0.97×` | `diffs = 0` |
 
-Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` y `PencilSketch 3D`), `rubik_kmeans` (k-means++ determinista `12` iteraciones) y `paint_nn_order` (`PaintStroke 3D` y `PencilSketch 3D`, grilla espacial `24×24`).
+Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` y `PencilSketch 3D`), `rubik_kmeans` (k-means++ determinista `12` iteraciones, reutilizado también por `PencilSketch 3D` para el rack de `8` lápices de color) y `paint_nn_order` (grilla espacial `24×24`, mantenida y probada en `prism-core`; `PaintStroke 3D` y `PencilSketch 3D` usan ahora encadenamiento boustrophedon con reversa `p0↔p1`).
 
 #### Referencia completa de la frontera C-ABI (`17` funciones exportadas + `memory`, `0` imports)
 
@@ -1261,12 +1261,12 @@ Además incluye `unsharp_3x3`, `box_blur_sep` (`DiceMosaic`, `StringArt` `5×5` 
 | `yin_detect_pitch` | `audio.rs` | `SoundFunc` | Estimador CMND con umbral aperiódico |
 | `paint_error_buf` | `paintstroke.rs` | `PaintStroke 3D` | Distancia residual RGBA con `safe_slice_*` |
 | `paint_gradient_field` | `paintstroke.rs` | `PaintStroke 3D`, `PencilSketch 3D` | Doble gaussiano + Sobel + tensor de estructura `2×2` |
-| `paint_nn_order` | `paintstroke.rs` | `PaintStroke 3D`, `PencilSketch 3D` | Orden vecino más cercano sobre grilla `24×24` |
+| `paint_nn_order` | `paintstroke.rs` | `prism-core` (suite de tests) | Orden vecino más cercano sobre grilla `24×24` |
 | `bilateral_smooth` | `filters.rs` | `PencilSketch 3D`, preprocesado | Guarda `NaN`/`Infinity` en `smooth_strength` → `null` |
 | `bg_flood_fill` | `filters.rs` | `imageFraming.ts` (todos los labs visuales) | BFS con `safe_slice_mut`, cero diferencias frente a TS |
 | `unsharp_3x3` | `filters.rs` | `DiceMosaic`, `StringArt`, `PencilSketch 3D` | `sanitize_finite` en coeficientes y bordes |
 | `box_blur_sep` | `filters.rs` | `DiceMosaic`, `StringArt`, `PencilSketch 3D` | Pasadas separables `H`/`V` con `sanitize_finite` |
-| `rubik_kmeans` | `palette.rs` | `RubikCube 3D` | Inicialización determinista k-means++ (`k > 0`, `12` iters) |
+| `rubik_kmeans` | `palette.rs` | `RubikCube 3D`, `PencilSketch 3D` | Inicialización determinista k-means++ (`k > 0`, `12` iters) |
 
 **Seguridad ante fallos y reproducibilidad**: [`prismCore.ts`](./frontend/src/shared/wasm/prismCore.ts) envuelve cada invocación con `handleWasmError`: si una instancia `panic = "abort"` llegase a lanzar `WebAssembly.RuntimeError`, el módulo se desactiva de forma permanente en esa sesión y todas las llamadas futuras caen sin errores visibles a la implementación TypeScript. El CI fija **`rustc 1.100.1`** para producir un binario `prism_core.wasm` **idéntico byte a byte** entre macOS ARM64 y Ubuntu `x86_64` (el binario no contiene rutas locales `/Users/...`, solo `/rustc/<commit>` y `dlmalloc.rs`).
 
@@ -1287,11 +1287,11 @@ cd frontend && npm run build
 
 | Componente inline | Tamaño (caracteres) | Cuota | Notas |
 | :--- | :---: | :---: | :--- |
-| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `2,001,686` | **`81.2%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
-| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.4%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
-| **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`5.6%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
-| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `113,604` | **`4.6%`** | **`17.6 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
-| **Total [`index.html`](./index.html)** | **`2,464,869 B` UTF-8** | **`100%`** | **`818,882 B` (`~819 kB`) gzip-6** · `816,848 B` gzip-9 |
+| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `2,077,612` | **`81.8%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
+| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.1%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
+| **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`5.4%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
+| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `113,604` | **`4.5%`** | **`17.6 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
+| **Total [`index.html`](./index.html)** | **`2,540,825 B` UTF-8** | **`100%`** | **`844,897 B` (`~845 kB`) gzip-6** · `842,734 B` gzip-9 |
 
 ### Evolución del bloque de optimización (`36dd06c` → `c32c9fe`)
 

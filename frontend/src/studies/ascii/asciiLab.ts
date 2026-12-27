@@ -1,4 +1,4 @@
-import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { DITHER_METHOD_OPTIONS, type DitherMethod } from '../../shared/lab/dither';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
@@ -142,10 +142,152 @@ function readRenderParams(raw: Record<string, unknown>): AsciiRenderParams {
   };
 }
 
+let cachedAsciiNoise: AudioBuffer | null = null;
+let cachedAsciiNoiseSr = 0;
+
+function getAsciiNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  if (cachedAsciiNoise && cachedAsciiNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
+    return cachedAsciiNoise;
+  }
+  const len = Math.floor(ctx.sampleRate * 0.14);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  if (ctx instanceof AudioContext) {
+    cachedAsciiNoise = buf;
+    cachedAsciiNoiseSr = ctx.sampleRate;
+  }
+  return buf;
+}
+
+const PURE_WIPE_REVEALS = new Set<AsciiRevealMode>([
+  'scanline',
+  'sweep_bt',
+  'sweep_lr',
+  'sweep_rl',
+  'radial_iris',
+  'ripple_in',
+]);
+
+function isAsciiTickActive(revealMode: AsciiRevealMode, rawP: number): boolean {
+  if (revealMode === 'shimmer') return false;
+  if (PURE_WIPE_REVEALS.has(revealMode)) return rawP >= 0 && rawP < 0.96;
+  return rawP >= 0 && rawP < 0.95;
+}
+
+/**
+ * Soft bandpass-filtered teletype tick (replaces harsh unfiltered square wave).
+ * Shared identically by live playback and offline MP4 audio rendering.
+ */
+function scheduleTeletypeTick(
+  ctx: BaseAudioContext,
+  noiseBuf: AudioBuffer,
+  when: number,
+  gain: number,
+  pitchJitter: number,
+): void {
+  if (gain <= 0.0004) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1650 * pitchJitter, when);
+  bp.Q.setValueAtTime(4.2, when);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0001, when);
+  nEnv.gain.linearRampToValueAtTime(gain * 0.92, when + 0.0012);
+  nEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.011);
+  src.connect(bp);
+  bp.connect(nEnv);
+  nEnv.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      bp.disconnect();
+      nEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  const off = Math.abs(Math.sin(pitchJitter * 79.3)) * Math.max(0.02, noiseBuf.duration - 0.02);
+  src.start(when, off, 0.014);
+
+  const osc = ctx.createOscillator();
+  const oEnv = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(640 * pitchJitter, when);
+  osc.frequency.exponentialRampToValueAtTime(340 * pitchJitter, when + 0.014);
+  oEnv.gain.setValueAtTime(0.0001, when);
+  oEnv.gain.linearRampToValueAtTime(gain * 0.34, when + 0.0015);
+  oEnv.gain.exponentialRampToValueAtTime(0.0001, when + 0.016);
+  osc.connect(oEnv);
+  oEnv.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      oEnv.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  osc.start(when);
+  osc.stop(when + 0.02);
+}
+
+async function renderOfflineAsciiAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+  revealMode: AsciiRevealMode;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const noiseBuf = getAsciiNoiseBuffer(ctx);
+  const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+  const gain = Math.min(0.048, vol * 0.038);
+
+  let idx = 0;
+  for (let t = 0.02; t < activeDur - 0.04; ) {
+    const rawP = t / activeDur;
+    if (isAsciiTickActive(opts.revealMode, rawP)) {
+      const jit = 0.85 + (((idx * 31 + 3) % 17) / 17) * 0.32;
+      scheduleTeletypeTick(ctx, noiseBuf, t, gain, jit);
+    }
+    t += (1 / 14) * (0.78 + (((idx * 19 + 5) % 11) / 11) * 0.44);
+    idx++;
+  }
+
+  const chordStart = Math.max(0.1, activeDur);
+  [523.25, 523.25 * 1.25, 523.25 * 1.5, 523.25 * 2].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.045, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.85));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.9));
+  });
+
+  return ctx.startRendering();
+}
+
 function createAsciiRenderer(): LabRendererHandle {
   const processor = new AsciiEffectProcessor();
   let hasSource = false;
-  let lastTickBucket = -1;
+  let tickIdx = 0;
+  let nextTickTime = -1;
+  let lastObservedAudioTime = -1;
   activeRendererCount++;
 
   return {
@@ -163,7 +305,9 @@ function createAsciiRenderer(): LabRendererHandle {
     prepare: (ctx, params) => {
       processor.loadSource(ctx.processed.preparedCanvas, readRenderParams(params));
       hasSource = true;
-      lastTickBucket = -1;
+      tickIdx = 0;
+      nextTickTime = -1;
+      lastObservedAudioTime = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview, compareMode }) => {
       if (!hasSource) {
@@ -185,30 +329,34 @@ function createAsciiRenderer(): LabRendererHandle {
         milestonePop: res.isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol, params }) => {
       if (soundVol <= 1 || !hasSource) return;
-      if (curTime >= durationSec - holdSec) return;
-      const bucket = Math.floor(curTime * 18);
-      if (bucket !== lastTickBucket) {
-        lastTickBucket = bucket;
-        playSoftClick({
-          freq: 1180 + ((bucket * 211) % 740),
-          decaySec: 0.022,
-          gain: (soundVol / 100) * 0.024,
-          type: 'square',
-        });
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
+        tickIdx = 0;
+        nextTickTime = -1;
+      }
+      lastObservedAudioTime = curTime;
+      const revealMode = (params.revealMode as AsciiRevealMode) || 'rain_lock';
+      const rawP = curTime / activeDur;
+      if (!isAsciiTickActive(revealMode, rawP)) return;
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      if (nextTickTime < 0 || curTime >= nextTickTime) {
+        const noiseBuf = getAsciiNoiseBuffer(ctx);
+        const jit = 0.85 + (((tickIdx * 31 + 3) % 17) / 17) * 0.32;
+        scheduleTeletypeTick(ctx, noiseBuf, ctx.currentTime, Math.min(0.048, (soundVol / 100) * 0.038), jit);
+        nextTickTime = curTime + (1 / 14) * (0.78 + (((tickIdx * 19 + 5) % 11) / 11) * 0.44);
+        tickIdx++;
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 523.25),
-    renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
+    renderOfflineAudio: ({ durationSec, holdSec, soundVol, params }) =>
+      renderOfflineAsciiAudio({
         durationSec,
         holdSec,
         soundVol,
-        baseHz: 1120,
-        eventDensityPerSec: 18,
-        wave: 'square',
-        chordBaseHz: 523.25,
+        revealMode: (params.revealMode as AsciiRevealMode) || 'rain_lock',
       }),
     shouldSuppressOverlay: (params) => String(params.canvasMode || 'direct') !== 'reel',
     getDirectAspect: (params) =>
@@ -252,6 +400,9 @@ function createAsciiRenderer(): LabRendererHandle {
     },
     dispose: () => {
       hasSource = false;
+      tickIdx = 0;
+      nextTickTime = -1;
+      lastObservedAudioTime = -1;
       processor.dispose();
       activeRendererCount = Math.max(0, activeRendererCount - 1);
       if (activeRendererCount === 0) {

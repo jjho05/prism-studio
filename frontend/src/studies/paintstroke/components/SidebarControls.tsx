@@ -12,18 +12,20 @@ import { StudioSourceSection } from '../../../shared/StudioSourceSection';
 import type { SharedVideoFormat } from '../../../shared/videoExportCore';
 import { BUILTIN_PRESETS } from '../engine/presets';
 import { trPaintStroke, trPaintStrokeDyn } from '../i18n';
-import type {
-  BgMode,
-  BlockBgStyle,
-  DetailLevel,
-  ImageFitMode,
-  PaintOrder,
-  PaintStyle,
-  SceneEnvironment,
-  SlabAspectMode,
-  SoundPreset,
-  StudioConfig,
-  StudioSnapshot,
+import {
+  MAX_PAINT_DURATION_SEC,
+  MIN_PAINT_DURATION_SEC,
+  type BgMode,
+  type BlockBgStyle,
+  type DetailLevel,
+  type ImageFitMode,
+  type PaintOrder,
+  type PaintStyle,
+  type SceneEnvironment,
+  type SlabAspectMode,
+  type SoundPreset,
+  type StudioConfig,
+  type StudioSnapshot,
 } from '../types/paint';
 
 interface SidebarControlsProps {
@@ -710,8 +712,69 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               step={0.1}
               disabled={isBusy}
               value={config.paintSpeed}
-              onChange={(e) => onUpdateConfig({ paintSpeed: parseFloat(e.target.value) })}
+              onChange={(e) =>
+                onUpdateConfig({
+                  paintSpeed: parseFloat(e.target.value),
+                  targetDurationSec: undefined,
+                })
+              }
             />
+          </div>
+
+          <div className="macos-slider-group">
+            <div className="macos-slider-head">
+              <span>{tx('Duración objetivo')}</span>
+              <span
+                className="macos-val-text"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <span>
+                  {config.targetDurationSec && config.targetDurationSec > 0
+                    ? `${Math.round(config.targetDurationSec)} s`
+                    : td(`Auto (~${Math.max(MIN_PAINT_DURATION_SEC, Math.min(MAX_PAINT_DURATION_SEC, Math.round(snapshot.duration || 35)))} s)`)}
+                </span>
+                {Boolean(config.targetDurationSec && config.targetDurationSec > 0) && (
+                  <button
+                    type="button"
+                    className="macos-btn macos-btn-xs"
+                    style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+                    disabled={isBusy}
+                    title={tx('Volver a duración automática según velocidad')}
+                    onClick={() => onUpdateConfig({ targetDurationSec: undefined })}
+                  >
+                    {tx('Auto')}
+                  </button>
+                )}
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label={tx('Duración objetivo del video')}
+              className="macos-range"
+              style={rangeFillStyle(
+                config.targetDurationSec && config.targetDurationSec > 0
+                  ? config.targetDurationSec
+                  : Math.max(MIN_PAINT_DURATION_SEC, Math.min(MAX_PAINT_DURATION_SEC, Math.round(snapshot.duration || 35))),
+                MIN_PAINT_DURATION_SEC,
+                MAX_PAINT_DURATION_SEC,
+              )}
+              min={MIN_PAINT_DURATION_SEC}
+              max={MAX_PAINT_DURATION_SEC}
+              step={5}
+              disabled={isBusy}
+              value={
+                config.targetDurationSec && config.targetDurationSec > 0
+                  ? config.targetDurationSec
+                  : Math.max(MIN_PAINT_DURATION_SEC, Math.min(MAX_PAINT_DURATION_SEC, Math.round(snapshot.duration || 35)))
+              }
+              onChange={(e) =>
+                onUpdateConfig({ targetDurationSec: parseInt(e.target.value, 10) })
+              }
+            />
+            <div className="macos-slider-head" style={{ marginTop: 2, opacity: 0.65, fontSize: 10 }}>
+              <span>{MIN_PAINT_DURATION_SEC} s</span>
+              <span>{tx('Máx. 180 s')}</span>
+            </div>
           </div>
 
           <div className="macos-disclosure">

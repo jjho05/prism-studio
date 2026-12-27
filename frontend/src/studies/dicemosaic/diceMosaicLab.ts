@@ -185,10 +185,36 @@ function scheduleDiceClick(
   osc.stop(when + 0.03);
 }
 
+function getDiceLandingAudio(
+  landingBins: Float32Array,
+  maxLandingBin: number,
+  p: number,
+  vol: number,
+): { rate: number; gain: number } | null {
+  const n = landingBins.length;
+  if (n === 0 || maxLandingBin <= 0 || p < 0 || p >= 1) return null;
+  const bi = Math.max(0, Math.min(n - 1, Math.floor(p * n)));
+  const b0 = Math.max(0, bi - 1);
+  const b1 = Math.min(n - 1, bi + 1);
+  let sum = 0;
+  for (let k = b0; k <= b1; k++) sum += landingBins[k];
+  const avg = sum / (b1 - b0 + 1);
+  const density = Math.min(1, avg / maxLandingBin);
+  if (density < 0.02) return null;
+  return {
+    rate: 6 + density * 16,
+    gain: Math.min(0.14, vol * (0.045 + 0.075 * Math.sqrt(density))),
+  };
+}
+
 async function renderOfflineDiceAudio(opts: {
   durationSec: number;
   holdSec: number;
   soundVol: number;
+  firstLandP: number;
+  lastLandP: number;
+  landingBins: Float32Array;
+  maxLandingBin: number;
 }): Promise<AudioBuffer | null> {
   if (typeof OfflineAudioContext === 'undefined') return null;
   const sr = 48000;
@@ -199,15 +225,21 @@ async function renderOfflineDiceAudio(opts: {
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
   const noiseBuf = getDiceNoiseBuffer(ctx);
   const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+  const startSec = Math.max(0.03, opts.firstLandP * activeDur);
+  const endSec = Math.min(activeDur - 0.05, Math.max(startSec + 0.1, opts.lastLandP * activeDur));
 
   let idx = 0;
-  for (let t = 0.03; t < activeDur - 0.05 && idx < 1100; ) {
+  for (let t = startSec; t < endSec; ) {
     const p = t / activeDur;
-    const rate = 12 + Math.sin(Math.min(1, p) * Math.PI) * 10;
-    const jit = 0.80 + (((idx * 43 + 7) % 23) / 23) * 0.44;
-    scheduleDiceClick(ctx, noiseBuf, t, vol * 0.075, jit);
-    t += (1 / rate) * (0.78 + (((idx * 19) % 9) / 9) * 0.44);
-    idx++;
+    const hit = getDiceLandingAudio(opts.landingBins, opts.maxLandingBin, p, vol);
+    if (hit) {
+      const jit = 0.80 + (((idx * 43 + 7) % 23) / 23) * 0.44;
+      scheduleDiceClick(ctx, noiseBuf, t, hit.gain, jit);
+      t += (1 / hit.rate) * (0.78 + (((idx * 19) % 9) / 9) * 0.44);
+      idx++;
+    } else {
+      t += activeDur / Math.max(1, opts.landingBins.length);
+    }
   }
 
   const chordStart = Math.max(0.1, activeDur);
@@ -647,7 +679,13 @@ function createDiceMosaicRenderer(): LabRendererHandle {
   let worldW = 10;
   let worldH = 10;
   let dieSize = 0.14;
-  let lastClickBucket = -1;
+  let firstLandP = 0.258;
+  let lastLandP = 0.96;
+  let landingBins = new Float32Array(120);
+  let maxLandingBin = 1;
+  let liveClickIdx = 0;
+  let nextClickTime = -1;
+  let lastObservedAudioTime = -1;
   let lastRenderedPreview = false;
   let lastRenderedSettled = false;
 
@@ -975,9 +1013,29 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         worldH = res.worldH;
       }
 
+      let minOrder = 1;
+      let maxOrder = 0;
+      landingBins = new Float32Array(120);
+      maxLandingBin = 1;
+      for (let i = 0; i < slots.length; i++) {
+        const o = slots[i].order;
+        if (o < minOrder) minOrder = o;
+        if (o > maxOrder) maxOrder = o;
+        const landP = Math.max(0, Math.min(0.999, (o + 0.34 * 0.78) / 1.32));
+        const bi = Math.min(119, Math.floor(landP * 120));
+        landingBins[bi] += 1;
+      }
+      for (let b = 0; b < landingBins.length; b++) {
+        if (landingBins[b] > maxLandingBin) maxLandingBin = landingBins[b];
+      }
+      firstLandP = slots.length > 0 ? Math.max(0.1, Math.min(0.6, (minOrder + 0.34 * 0.78) / 1.32)) : 0.258;
+      lastLandP = slots.length > 0 ? Math.max(firstLandP + 0.1, Math.min(0.99, (maxOrder + 0.34) / 1.32)) : 0.96;
+
       ensureScene(ctx.width, ctx.height, theme, layout);
       rebuildDiceMesh(theme, layout);
-      lastClickBucket = -1;
+      liveClickIdx = 0;
+      nextClickTime = -1;
+      lastObservedAudioTime = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
@@ -1046,35 +1104,48 @@ function createDiceMosaicRenderer(): LabRendererHandle {
           const sl = slots[i];
           const localT = allSettledNow ? 1 : Math.max(0, Math.min(1, (rawP * 1.32 - sl.order) / 0.34));
           if (localT >= 0.99) settledCount++;
-          const easeOut = 1 - Math.pow(1 - localT, 3);
+
+          // Smooth scale-in (no abrupt snap!) + gravity-accelerated drop + 1.0->1.03->1.0 settle + damped acrylic micro-bounce
+          const scaleT = Math.min(1, localT / 0.22);
+          const impactT = 0.78;
+          let dropFrac = 0;
+          let spinInv = 0;
+          let popOver = 0;
+          if (localT < impactT) {
+            const u = localT / impactT;
+            dropFrac = Math.max(0, 1 - u * u);
+            spinInv = 1 - u;
+          } else if (localT < 1) {
+            const bu = (localT - impactT) / (1 - impactT);
+            dropFrac = Math.abs(Math.sin(bu * Math.PI * 2)) * Math.pow(1 - bu, 2) * 0.095;
+            spinInv = Math.sin(bu * Math.PI * 2) * Math.pow(1 - bu, 2) * 0.025;
+            popOver = Math.sin(bu * Math.PI) * (1 - bu) * 0.05;
+          }
+          const pop = localT <= 0 ? 0 : scaleT * scaleT * (3 - 2 * scaleT) + popOver;
 
           if (activeLayout === 'giant_cube') {
-            const inv = 1 - easeOut;
-            const travel = inv * (2.0 + sl.seed * 2.8);
-            const swirl = inv * 1.65 * (sl.seed > 0.5 ? 1 : -1);
+            const travel = dropFrac * (2.0 + sl.seed * 2.8);
+            const swirl = spinInv * 1.65 * (sl.seed > 0.5 ? 1 : -1);
             const cosS = Math.cos(swirl);
             const sinS = Math.sin(swirl);
             const px = sl.tx + sl.nx * travel;
-            const py = sl.ty + sl.ny * travel + inv * (sl.seed - 0.5) * 2.2;
+            const py = sl.ty + sl.ny * travel + dropFrac * (sl.seed - 0.5) * 2.2;
             const pz = sl.tz + sl.nz * travel;
             dummy.position.set(px * cosS - pz * sinS, py, px * sinS + pz * cosS);
 
             spinEuler.set(
-              inv * Math.PI * 2 * (0.8 + sl.seed),
-              inv * Math.PI * 2 * (sl.seed - 0.5),
-              inv * Math.PI * 1.5,
+              spinInv * Math.PI * 2 * (0.8 + sl.seed),
+              spinInv * Math.PI * 2 * (sl.seed - 0.5),
+              spinInv * Math.PI * 1.5,
             );
             spinQ.setFromEuler(spinEuler);
             dummy.quaternion.copy(sl.baseQ).multiply(spinQ);
-            const pop = localT > 0.01 ? Math.min(1, easeOut * 1.04) : 0.001;
             dummy.scale.set(s * pop, s * pop, s * pop);
           } else {
-            const inv = 1 - easeOut;
-            const dropY = inv * (2.6 + sl.seed * 2.4);
-            const spin = inv * Math.PI * 2 * (1 + Math.floor(sl.seed * 2));
+            const dropY = dropFrac * (2.6 + sl.seed * 2.4);
+            const spin = spinInv * Math.PI * 2 * (1 + Math.floor(sl.seed * 2));
             dummy.position.set(sl.tx, s * 0.36 + dropY, sl.tz);
-            dummy.rotation.set(spin * 0.5, inv * (sl.seed - 0.5) * 1.4, spin);
-            const pop = localT > 0.01 ? Math.min(1, easeOut * 1.06) : 0.001;
+            dummy.rotation.set(spin * 0.5, spinInv * (sl.seed - 0.5) * 1.4, spin);
             dummy.scale.set(s * pop, s * pop, s * pop);
           }
           dummy.updateMatrix();
@@ -1112,26 +1183,25 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         const dH = diagRadius / (tanHalfFov * safeH);
         const baseDist = Math.max(dW, dH) / Math.max(0.75, Math.min(1.4, camZoom));
 
-        let yaw = 0;
-        let elev = 0;
-        let dist = baseDist * 0.88;
+        let yaw = 0.09;
+        let elev = 0.075;
+        let dist = baseDist * 0.92;
         if (isPreview) {
           yaw = 0.42;
           elev = 0.28;
           dist = baseDist * 1.04;
-        } else if (rawP < 0.86) {
-          const u = rawP / 0.86;
-          yaw = Math.sin(u * Math.PI * 1.65 + 0.52) * 0.82;
-          elev = 0.34 + Math.cos(u * Math.PI * 1.2) * 0.16;
-          dist = baseDist * (1.28 - u * 0.26);
         } else {
-          const u = (rawP - 0.86) / 0.14;
-          const e = 1 - Math.pow(1 - u, 3);
-          const startYaw = Math.sin(1.65 * Math.PI + 0.52) * 0.82;
-          const startElev = 0.34 + Math.cos(1.2 * Math.PI) * 0.16;
-          yaw = THREE.MathUtils.lerp(startYaw, 0.0, e);
-          elev = THREE.MathUtils.lerp(startElev, 0.0, e);
-          dist = THREE.MathUtils.lerp(baseDist * 1.02, baseDist * 0.88, e);
+          // Single C¹-continuous orbit -> subtle 3D reveal angle (no whip at 0.86, never flattens dead!)
+          const u = Math.min(1, rawP / 0.92);
+          const orbitYaw = Math.sin(u * Math.PI * 1.65 + 0.52) * 0.82;
+          const orbitElev = 0.34 + Math.cos(u * Math.PI * 1.2) * 0.16;
+          const orbitDist = baseDist * (1.28 - u * 0.28);
+
+          const sT = Math.max(0, Math.min(1, (rawP - 0.72) / 0.27));
+          const settle = sT * sT * sT * (sT * (sT * 6 - 15) + 10);
+          yaw = THREE.MathUtils.lerp(orbitYaw, 0.09, settle);
+          elev = THREE.MathUtils.lerp(orbitElev, 0.075, settle);
+          dist = THREE.MathUtils.lerp(orbitDist, baseDist * 0.92, settle);
         }
 
         camera!.position.set(
@@ -1150,8 +1220,9 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         const orbitP = isPreview ? 1 : Math.min(1, rawP / 0.92);
         const easedCam = orbitP < 0.5 ? 2 * orbitP * orbitP : 1 - Math.pow(-2 * orbitP + 2, 2) / 2;
         const dist = (baseDist * (1.0 + (1 - easedCam) * 0.08)) / Math.max(0.75, Math.min(1.5, camZoom));
-        const yaw = (1 - easedCam) * 0.46;
-        const pitch = 0.72 + easedCam * 0.78;
+        const yaw = THREE.MathUtils.lerp(0.46, 0.04, easedCam);
+        // Gentle tilt relief (~76°) so pips and beveled die rims retain tactile 3D presence on the felt table
+        const pitch = 0.72 + easedCam * 0.62;
         const lookZ = isPortrait ? worldH * 0.08 : 0.0;
 
         camera!.position.set(
@@ -1177,22 +1248,43 @@ function createDiceMosaicRenderer(): LabRendererHandle {
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
       if (soundVol <= 1 || slots.length === 0) return;
-      if (curTime >= durationSec - holdSec) return;
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
+        liveClickIdx = 0;
+        nextClickTime = -1;
+      }
+      lastObservedAudioTime = curTime;
+      const startSec = Math.max(0.03, firstLandP * activeDur);
+      const endSec = Math.min(activeDur - 0.05, Math.max(startSec + 0.1, lastLandP * activeDur));
+      if (curTime < startSec || curTime >= endSec) return;
       const ctx = getLiveAudioContext();
       if (!ctx) return;
-      const bucket = Math.floor(curTime * 16);
-      if (bucket !== lastClickBucket) {
-        lastClickBucket = bucket;
-        const noiseBuf = getDiceNoiseBuffer(ctx);
-        const jit = 0.80 + (((bucket * 43 + 7) % 23) / 23) * 0.44;
-        scheduleDiceClick(ctx, noiseBuf, ctx.currentTime, (soundVol / 100) * 0.075, jit);
+      if (nextClickTime < 0 || curTime >= nextClickTime) {
+        const hit = getDiceLandingAudio(landingBins, maxLandingBin, curTime / activeDur, soundVol / 100);
+        if (hit) {
+          const noiseBuf = getDiceNoiseBuffer(ctx);
+          const jit = 0.80 + (((liveClickIdx * 43 + 7) % 23) / 23) * 0.44;
+          scheduleDiceClick(ctx, noiseBuf, ctx.currentTime, hit.gain, jit);
+          nextClickTime = curTime + (1 / hit.rate) * (0.78 + (((liveClickIdx * 19) % 9) / 9) * 0.44);
+          liveClickIdx++;
+        } else {
+          nextClickTime = curTime + activeDur / Math.max(1, landingBins.length);
+        }
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 329.63),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineDiceAudio({ durationSec, holdSec, soundVol }),
+      renderOfflineDiceAudio({
+        durationSec,
+        holdSec,
+        soundVol,
+        firstLandP,
+        lastLandP,
+        landingBins,
+        maxLandingBin,
+      }),
     dispose: () => {
       if (scene && renderer) {
         disposeSceneAndRenderer({ scene, renderer });
@@ -1219,7 +1311,13 @@ function createDiceMosaicRenderer(): LabRendererHandle {
       worldW = 10;
       worldH = 10;
       dieSize = 0.14;
-      lastClickBucket = -1;
+      firstLandP = 0.258;
+      lastLandP = 0.96;
+      landingBins = new Float32Array(120);
+      maxLandingBin = 1;
+      liveClickIdx = 0;
+      nextClickTime = -1;
+      lastObservedAudioTime = -1;
       lastRenderedPreview = false;
       lastRenderedSettled = false;
     },

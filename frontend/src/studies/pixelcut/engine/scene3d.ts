@@ -424,10 +424,13 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     this.instancedPixels.receiveShadow = true;
     this.slabGroup.add(this.instancedPixels);
 
-    // Unlit deep-shadow inner core blocks background table rays & sun glare inside cut crevices without hiding gaps
+    // Unlit deep-shadow inner core fades in smoothly as grid refines (no pop at maxDim === 8)
     const coreGeo = new THREE.BoxGeometry(1, SLAB_HEIGHT * 0.98, 1);
     this.innerCoreMat = new THREE.MeshBasicMaterial({
       color: 0x050507,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
     });
     this.innerCoreMesh = new THREE.Mesh(coreGeo, this.innerCoreMat);
     this.innerCoreMesh.position.y = SLAB_HEIGHT * 0.492;
@@ -651,6 +654,7 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     zEdges: number[];
     activeCut: CutEvent | null;
     cutProgress: number;
+    kerfOpen?: number;
     revealProgress: number;
     phase: TimelinePhase;
     knifePose: KnifePose;
@@ -668,6 +672,7 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
       zEdges,
       activeCut,
       cutProgress,
+      kerfOpen = 1,
       revealProgress,
       phase,
       knifePose,
@@ -709,26 +714,31 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     this.plantsGroup.position.set(0, 0, plantPushZ);
     this.revealPlane.scale.set(slabWidth, slabDepth, 1);
 
-    const cols = xEdges.length - 1;
-    const rows = zEdges.length - 1;
+    // Use post-cut topology smoothly while kerf opens (0 -> 1) so halves part organically without a 1-frame snap
+    const animatingKerf = Boolean(activeCut && kerfOpen > 0.001 && kerfOpen < 0.999);
+    const renderXEdges = animatingKerf ? activeCut!.xEdgesAfter : xEdges;
+    const renderZEdges = animatingKerf ? activeCut!.zEdgesAfter : zEdges;
+    const cols = renderXEdges.length - 1;
+    const rows = renderZEdges.length - 1;
 
     // Update instanced pixel grid if edges or geometry changed
-    const gridKey = `${cols}x${rows}:${xEdges.length}:${zEdges.length}:${sampledImage.width}x${sampledImage.height}`;
+    const gridKey = `${cols}x${rows}:${renderXEdges.length}:${renderZEdges.length}:${sampledImage.width}x${sampledImage.height}`;
     if (this.cachedGridKey !== gridKey || !this.cachedColors) {
-      this.cachedColors = sampleGridByEdges(sampledImage, xEdges, zEdges);
+      this.cachedColors = sampleGridByEdges(sampledImage, renderXEdges, renderZEdges);
       this.cachedGridKey = gridKey;
     }
 
     const total = Math.min(MAX_INSTANCES, cols * rows);
     const maxDim = Math.max(cols, rows);
     let edgeHash = 2166136261 >>> 0;
-    for (let i = 0; i < xEdges.length; i++) {
-      edgeHash = Math.imul(edgeHash ^ Math.round(xEdges[i] * 10000), 16777619) >>> 0;
+    for (let i = 0; i < renderXEdges.length; i++) {
+      edgeHash = Math.imul(edgeHash ^ Math.round(renderXEdges[i] * 10000), 16777619) >>> 0;
     }
-    for (let i = 0; i < zEdges.length; i++) {
-      edgeHash = Math.imul(edgeHash ^ Math.round(zEdges[i] * 10000), 16777619) >>> 0;
+    for (let i = 0; i < renderZEdges.length; i++) {
+      edgeHash = Math.imul(edgeHash ^ Math.round(renderZEdges[i] * 10000), 16777619) >>> 0;
     }
-    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${edgeHash.toString(16)}|${gridKey}`;
+    const kerfKey = animatingKerf ? `|k${Math.round(kerfOpen * 100)}:${activeCut!.axis}:${activeCut!.lineNorm.toFixed(4)}` : '';
+    const cutKey = `${cols}x${rows}|${slabWidth.toFixed(3)}x${slabDepth.toFixed(3)}|${edgeHash.toString(16)}|${gridKey}${kerfKey}`;
     const minCell = Math.min(slabWidth / cols, slabDepth / rows);
     const tUltraDense = Math.max(0, Math.min(1, (maxDim - 64) / 64));
     const gapRatio = 0.056 - 0.020 * tUltraDense;
@@ -738,10 +748,10 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     const tAo = Math.max(0, Math.min(1, (maxDim - 8) / 56));
     this.cavityAoUniform.value = tAo * tAo * (3 - 2 * tAo);
 
-    const firstColCenter = ((xEdges[0] + xEdges[1]) * 0.5 - 0.5) * slabWidth;
-    const lastColCenter = ((xEdges[cols - 1] + xEdges[cols]) * 0.5 - 0.5) * slabWidth;
-    const firstRowCenter = ((zEdges[0] + zEdges[1]) * 0.5 - 0.5) * slabDepth;
-    const lastRowCenter = ((zEdges[rows - 1] + zEdges[rows]) * 0.5 - 0.5) * slabDepth;
+    const firstColCenter = ((renderXEdges[0] + renderXEdges[1]) * 0.5 - 0.5) * slabWidth;
+    const lastColCenter = ((renderXEdges[cols - 1] + renderXEdges[cols]) * 0.5 - 0.5) * slabWidth;
+    const firstRowCenter = ((renderZEdges[0] + renderZEdges[1]) * 0.5 - 0.5) * slabDepth;
+    const lastRowCenter = ((renderZEdges[rows - 1] + renderZEdges[rows]) * 0.5 - 0.5) * slabDepth;
     const eps = 0.0005;
     this.outerThresholdUniform.value.set(
       cols > 1 ? firstColCenter + eps : 99,
@@ -750,7 +760,10 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
       rows > 1 ? lastRowCenter - eps : -99,
     );
 
-    if (maxDim >= 8) {
+    // Smoothly fade inner cavity core instead of popping visible at maxDim === 8
+    const coreT = Math.max(0, Math.min(1, (maxDim - 4) / 8));
+    const coreOpacity = coreT * coreT * (3 - 2 * coreT);
+    if (coreOpacity > 0.004) {
       const cellW = slabWidth / cols;
       const cellD = slabDepth / rows;
       // Keep >= 0.005 world units behind outer faces to avoid depth-buffer Z-fighting on bright front walls
@@ -761,27 +774,57 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
         1,
         Math.max(0.05, slabDepth - insetZ),
       );
+      this.innerCoreMat.opacity = coreOpacity;
       this.innerCoreMesh.visible = true;
     } else {
+      this.innerCoreMat.opacity = 0;
       this.innerCoreMesh.visible = false;
     }
 
     if (cutKey !== this.lastCutKey || !this.instancedPixelsInitialized) {
       this.instancedPixels.count = total;
 
+      let kerfSplitIdx = -1;
+      if (animatingKerf && activeCut) {
+        const edgeArr = activeCut.axis === 'x' ? renderXEdges : renderZEdges;
+        for (let k = 1; k < edgeArr.length - 1; k++) {
+          if (Math.abs(edgeArr[k] - activeCut.lineNorm) < 1e-5) {
+            kerfSplitIdx = k;
+            break;
+          }
+        }
+      }
+      const kerfCloseHalf = animatingKerf ? (1 - kerfOpen) * gap * 0.5 : 0;
+
       let idx = 0;
       for (let r = 0; r < rows; r++) {
-        const z0 = (zEdges[r] - 0.5) * slabDepth;
-        const z1 = (zEdges[r + 1] - 0.5) * slabDepth;
+        let z0 = (renderZEdges[r] - 0.5) * slabDepth;
+        let z1 = (renderZEdges[r + 1] - 0.5) * slabDepth;
+        let zGapLeft = rows > 1 ? gap * 0.5 : 0;
+        let zGapRight = rows > 1 ? gap * 0.5 : 0;
+        if (kerfSplitIdx > 0 && activeCut?.axis === 'z') {
+          if (r === kerfSplitIdx - 1) zGapRight -= kerfCloseHalf;
+          if (r === kerfSplitIdx) zGapLeft -= kerfCloseHalf;
+        }
+        z0 += zGapLeft;
+        z1 -= zGapRight;
         const zCenter = (z0 + z1) * 0.5;
-        const d = Math.max(0.002, (z1 - z0) - (rows > 1 ? gap : 0));
+        const d = Math.max(0.002, z1 - z0);
 
         for (let c = 0; c < cols; c++) {
           if (idx >= total) break;
-          const x0 = (xEdges[c] - 0.5) * slabWidth;
-          const x1 = (xEdges[c + 1] - 0.5) * slabWidth;
+          let x0 = (renderXEdges[c] - 0.5) * slabWidth;
+          let x1 = (renderXEdges[c + 1] - 0.5) * slabWidth;
+          let xGapLeft = cols > 1 ? gap * 0.5 : 0;
+          let xGapRight = cols > 1 ? gap * 0.5 : 0;
+          if (kerfSplitIdx > 0 && activeCut?.axis === 'x') {
+            if (c === kerfSplitIdx - 1) xGapRight -= kerfCloseHalf;
+            if (c === kerfSplitIdx) xGapLeft -= kerfCloseHalf;
+          }
+          x0 += xGapLeft;
+          x1 -= xGapRight;
           const xCenter = (x0 + x1) * 0.5;
-          const w = Math.max(0.002, (x1 - x0) - (cols > 1 ? gap : 0));
+          const w = Math.max(0.002, x1 - x0);
 
           this.dummy.position.set(xCenter, SLAB_HEIGHT / 2, zCenter);
           this.dummy.scale.set(w, SLAB_HEIGHT, d);
@@ -807,11 +850,19 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
       this.instancedPixelsInitialized = true;
     }
 
-    // Subtle squash bounce once the blade slices through block bottom
+    // Material-tuned squash bounce aligned to blade entering slab (~0.38-0.64, peaking at bottom ~0.48)
+    const squashAmp =
+      config.material === 'marble_stone'
+        ? 0
+        : config.material === 'soap_glossy'
+          ? 0.018
+          : config.material === 'cake_velvet'
+            ? 0.068
+            : 0.036; // clay_matte
     let squashY = 1.0;
-    if (activeCut && cutProgress > 0.44 && cutProgress < 0.72) {
-      const t = (cutProgress - 0.44) / 0.28;
-      squashY = 1.0 - Math.sin(t * Math.PI) * 0.04;
+    if (squashAmp > 0 && activeCut && cutProgress > 0.38 && cutProgress < 0.64) {
+      const t = (cutProgress - 0.38) / 0.26;
+      squashY = 1.0 - Math.sin(t * Math.PI) * squashAmp;
     }
     this.slabGroup.scale.set(1, squashY, 1);
 

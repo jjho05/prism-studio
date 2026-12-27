@@ -530,16 +530,87 @@ export function renderSoundFuncFrame(params: {
   }
 
   const curSX = mapX(curX);
-  const drawTracerDot = (yVal: number | null, active: boolean) => {
-    if (yVal === null || !Number.isFinite(yVal)) return;
-    if (Math.abs(yVal) > yMax * 1.45) return;
-    const curSY = mapY(yVal);
+  // Crisp subtle vertical playhead line spanning the plot window
+  if (curSX >= plotLeft && curSX <= plotRight) {
+    const bgHex = /^#([0-9a-f]{6})$/i.exec(palette.bg.trim());
+    const bgIsDark = bgHex
+      ? (() => {
+          const n = parseInt(bgHex[1], 16);
+          return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128;
+        })()
+      : false;
+    ctx.save();
+    ctx.strokeStyle = palette.dotCore;
+    ctx.globalAlpha = bgIsDark ? 0.26 : 0.17;
+    ctx.lineWidth = Math.max(1.2, unit * 0.002);
+    ctx.beginPath();
+    ctx.moveTo(curSX, plotTop);
+    ctx.lineTo(curSX, plotBottom);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const findTrailingFadeDot = (
+    fn: (x: number) => number | null,
+    lookbackSpanX: number,
+  ): { yVal: number; fade: number } | null => {
+    const samples = 8;
+    for (let i = 1; i <= samples; i++) {
+      const frac = i / samples;
+      const sampleX = curX - frac * lookbackSpanX;
+      if (sampleX < -halfSpan) break;
+      const y = fn(sampleX);
+      if (y !== null && Number.isFinite(y) && Math.abs(y) <= yMax * 1.45) {
+        const inv = 1 - frac;
+        return { yVal: y, fade: inv * inv };
+      }
+    }
+    return null;
+  };
+
+  const drawTracerDot = (
+    fn: (x: number) => number | null,
+    active: boolean,
+    onsetAge01: number,
+    lookbackSpanX: number,
+  ) => {
     if (curSX < plotLeft - 20 || curSX > plotRight + 20) return;
 
-    const haloR = active ? Math.max(12, unit * 0.024) : Math.max(9, unit * 0.018);
-    const coreR = active ? Math.max(4.5, unit * 0.0085) : Math.max(3.5, unit * 0.0065);
+    const liveY = fn(curX);
+    let yVal: number | null = liveY;
+    let dotOpacity = 1.0;
+
+    if (yVal === null || !Number.isFinite(yVal) || Math.abs(yVal) > yMax * 1.45) {
+      // Gently fade out tracer dot across brief null rests instead of vanishing in 1 frame
+      const trail = findTrailingFadeDot(fn, lookbackSpanX);
+      if (!trail) return;
+      yVal = trail.yVal;
+      dotOpacity = trail.fade * 0.72;
+    }
+
+    const curSY = mapY(yVal);
+    const haloBase = active ? Math.max(12, unit * 0.024) : Math.max(9, unit * 0.018);
+    const coreBase = active ? Math.max(4.5, unit * 0.0085) : Math.max(3.5, unit * 0.0065);
+    const scaleFactor = liveY !== null ? 1.0 : 0.72 + 0.28 * dotOpacity;
+    const haloR = haloBase * scaleFactor;
+    const coreR = coreBase * scaleFactor;
 
     ctx.save();
+    // Expanding note-onset ripple ring behind active tracer dot
+    if (liveY !== null && active && onsetAge01 >= 0 && onsetAge01 < 0.78) {
+      const rp = onsetAge01 / 0.78;
+      const eased = 1 - (1 - rp) * (1 - rp);
+      const rippleR = coreR + eased * Math.max(24, unit * 0.052);
+      const rippleAlpha = (1 - rp) * (1 - rp) * 0.5;
+      ctx.beginPath();
+      ctx.arc(curSX, curSY, rippleR, 0, Math.PI * 2);
+      ctx.strokeStyle = palette.dotCore;
+      ctx.globalAlpha = rippleAlpha;
+      ctx.lineWidth = Math.max(1.4, unit * 0.0026);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = dotOpacity;
     ctx.beginPath();
     ctx.arc(curSX, curSY, haloR, 0, Math.PI * 2);
     ctx.fillStyle = palette.dotHalo;
@@ -552,10 +623,20 @@ export function renderSoundFuncFrame(params: {
     ctx.restore();
   };
 
-  drawTracerDot(model.evalY(curX), evalState.melodyActive);
-  drawTracerDot(model.evalY2(curX), evalState.bassActive);
+  const lookbackX = model.kind === 'score' ? 0.24 / Math.max(1, score.stepsPerBeat) : 0.08;
+  const formulaPulseAge = (currentTimeSec * 2.1) % 1;
+  const melodyAge = model.kind === 'score' ? evalState.v : formulaPulseAge;
+  let bassAge = formulaPulseAge;
+  if (model.kind === 'score' && evalState.bassSpanIndex >= 0) {
+    const sp = score.bassSpans[evalState.bassSpanIndex];
+    const spanLen = Math.max(0.5, Math.min(2.0, sp.endStep - sp.startStep));
+    bassAge = Math.max(0, (evalState.stepPos - sp.startStep) / spanLen);
+  }
+
+  drawTracerDot(model.evalY, evalState.melodyActive, melodyAge, lookbackX);
+  drawTracerDot(model.evalY2, evalState.bassActive, bassAge, lookbackX);
   if (model.evalDrumY) {
-    drawTracerDot(model.evalDrumY(curX), true);
+    drawTracerDot(model.evalDrumY, true, evalState.v, lookbackX * 0.7);
   }
 
   ctx.restore();

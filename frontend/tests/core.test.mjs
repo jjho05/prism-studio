@@ -725,7 +725,11 @@ test('mural timelinePlanner aligns camera and completes paint across all 3 modes
       12000,
     );
     assert.ok(plan.totalDurationSec > plan.holdStartSec);
-    assert.ok(plan.paintPulseTimes.length > 0);
+    if (muralMode === 'orbit') {
+      assert.equal(plan.paintPulseTimes.length, 0);
+    } else {
+      assert.ok(plan.paintPulseTimes.length > 0);
+    }
 
     const startPose = muralPlannerMod.evaluateMuralTimelineAt(plan, 0);
     if (muralMode === 'orbit') {

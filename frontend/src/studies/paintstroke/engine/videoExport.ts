@@ -35,6 +35,8 @@ export async function exportPaintStrokeVideo(params: {
   try {
     exportScene.setSize(width, height, config.aspect);
     exportScene.setRevealPhotoSource(sourceCanvas, config.paintStyle);
+    exportScene.setPaletteSwatches(plan.paletteSwatches ?? []);
+    exportScene.resetMixPuddle();
 
     exportPainter = new IncrementalPaintRenderer(
       sourceCanvas.width,
@@ -47,7 +49,8 @@ export async function exportPaintStrokeVideo(params: {
     compositeCanvas.width = width;
     compositeCanvas.height = height;
 
-    const totalFrames = Math.max(1, Math.ceil(plan.totalDurationSec * fps));
+    const safeDuration = Math.max(0.5, Math.min(180, plan.totalDurationSec));
+    const totalFrames = Math.max(1, Math.ceil(safeDuration * fps));
 
     return await exportEncodedVideoPipeline({
       width,
@@ -61,14 +64,15 @@ export async function exportPaintStrokeVideo(params: {
       shouldAbort,
       onProgress,
       renderFrame: (_frameIndex, t) => {
-        const ev = evaluatePaintTimelineAt(plan, t, canvasWorldW, canvasWorldH);
+        const anchors = exportScene.getPaletteAnchors();
+        const ev = evaluatePaintTimelineAt(plan, t, canvasWorldW, canvasWorldH, anchors);
         const paintCanvas = exportPainter!.renderAtState(
           plan.strokes,
           ev.completedCount,
           ev.activeStroke,
           ev.strokeDrawProgress,
         );
-        const texRev = ev.completedCount * 100 + Math.round(ev.strokeDrawProgress * 99);
+        const texRev = ev.completedCount * 100 + (ev.activeStroke ? Math.round(ev.strokeDrawProgress * 99) : 0);
         exportScene.renderFrame({
           config,
           paintCanvas,
@@ -78,6 +82,9 @@ export async function exportPaintStrokeVideo(params: {
           phase: ev.phase,
           brushPose: ev.brushPose,
           texRevision: texRev,
+          timeSec: t,
+          cameraBias: ev.cameraBias,
+          paletteMix: ev.brushPose.paletteMix ?? null,
         });
         if (exportScene.isContextLost()) {
           throw new Error('Se perdió el contexto WebGL durante la exportación de video.');

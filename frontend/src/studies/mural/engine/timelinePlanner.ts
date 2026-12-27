@@ -9,9 +9,22 @@ function easeInOutCubic(t: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
-function easeOutQuart(t: number): number {
+function easeOutCubic(t: number): number {
   const x = clamp01(t);
-  return 1 - Math.pow(1 - x, 4);
+  return 1 - Math.pow(1 - x, 3);
+}
+
+/** Smooth C1 cubic Hermite segment on u in [0, 1] with explicit endpoint slopes (du units). */
+function cubicHermite(u: number, p0: number, m0: number, p1: number, m1: number): number {
+  const x = clamp01(u);
+  const x2 = x * x;
+  const x3 = x2 * x;
+  return (
+    (2 * x3 - 3 * x2 + 1) * p0 +
+    (x3 - 2 * x2 + x) * m0 +
+    (-2 * x3 + 3 * x2) * p1 +
+    (x3 - x2) * m1
+  );
 }
 
 /** Balanced paint progression: visible right from the first second, steady middle, silky finish with no end-slam. */
@@ -20,9 +33,10 @@ function easePaintFlow(t: number): number {
   return 0.76 * x + 0.24 * easeInOutCubic(x);
 }
 
+/** Smooth orbit flow with immediate presence at t=0 and exact zero velocity entering reveal hold (C1). */
 function easeOrbitFlow(t: number): number {
   const x = clamp01(t);
-  return 0.4 * x + 0.6 * easeInOutCubic(x);
+  return 0.28 * easeOutCubic(x) + 0.72 * easeInOutCubic(x);
 }
 
 /**
@@ -61,16 +75,12 @@ export function buildMuralTimeline(config: StudioConfig, houseCount: number): Mu
 
   const paintPulseTimes: number[] = [];
   if (config.muralMode !== 'orbit') {
-    const pulses = Math.min(72, Math.max(24, Math.round((paintEndSec - paintStartSec) * 3.8)));
+    const paintSpan = Math.max(0.1, paintEndSec - paintStartSec);
+    // Keep gentle roller/spray wisps evenly paced even on slow speeds (no sparse 72-cap gaps)
+    const pulses = Math.max(20, Math.round(paintSpan * 3.0));
     for (let i = 0; i < pulses; i++) {
       const f = i / Math.max(1, pulses - 1);
-      paintPulseTimes.push(paintStartSec + f * (paintEndSec - paintStartSec));
-    }
-  } else {
-    // Gentle atmospheric drone pulses spaced across orbit arc
-    for (let i = 0; i < 12; i++) {
-      const f = (i + 0.5) / 12;
-      paintPulseTimes.push(orbitStartSec + f * orbitEndSec);
+      paintPulseTimes.push(paintStartSec + f * paintSpan);
     }
   }
 
@@ -99,7 +109,7 @@ export function evaluateMuralTimelineAt(
   let paintProgress = 1;
   let yawOffsetRad = 0;
   let pitchOffsetRad = 0;
-  let distScale = 1;
+  let startDistScale = 1.22;
 
   if (plan.mode === 'orbit') {
     const raw = plan.orbitEndSec > 0 ? t / plan.orbitEndSec : 1;
@@ -108,7 +118,7 @@ export function evaluateMuralTimelineAt(
     // Start far oblique (~42 deg neighborhood view, lower street angle) -> exact sweet spot
     yawOffsetRad = sign * (1 - alignProgress) * 0.72;
     pitchOffsetRad = -(1 - alignProgress) * 0.14;
-    distScale = 1 + (1 - alignProgress) * 0.22;
+    startDistScale = 1.22;
   } else if (plan.mode === 'paint') {
     const rawPaint =
       plan.paintEndSec > plan.paintStartSec
@@ -117,9 +127,9 @@ export function evaluateMuralTimelineAt(
     paintProgress = easePaintFlow(rawPaint);
     alignProgress = easeOrbitFlow(rawPaint);
     // Smooth establishing drone push while the entire hillside gets painted
-    yawOffsetRad = sign * (1 - easeOutQuart(rawPaint)) * 0.22;
-    pitchOffsetRad = (1 - easeOutQuart(rawPaint)) * 0.04;
-    distScale = 1.0 + (1 - easeOutQuart(rawPaint)) * 0.26;
+    yawOffsetRad = sign * (1 - alignProgress) * 0.22;
+    pitchOffsetRad = (1 - alignProgress) * 0.04;
+    startDistScale = 1.26;
   } else {
     // 'combo'
     const rawPaint =
@@ -134,17 +144,41 @@ export function evaluateMuralTimelineAt(
     alignProgress = easeOrbitFlow(rawOrbit);
     yawOffsetRad = sign * (1 - alignProgress) * 0.58;
     pitchOffsetRad = -(1 - alignProgress) * 0.11;
-    distScale = 1.0 + (1 - alignProgress) * 0.22;
+    startDistScale = 1.22;
   }
 
   const holdDur = Math.max(0.01, plan.totalDurationSec - plan.holdStartSec);
-  const inReveal = t >= plan.holdStartSec - 0.02;
+  const inReveal = t >= plan.holdStartSec;
   const holdDrift = inReveal ? clamp01((t - plan.holdStartSec) / holdDur) : 0;
 
-  // Gentle cinematic drone push during reveal hold so final shot breathes naturally
-  if (inReveal) {
-    distScale *= 1.0 - easeInOutCubic(holdDrift) * 0.048;
-  }
+  // Unified C1 distance curve across [0, holdStartSec] -> [holdStartSec, totalDurationSec]
+  // Exact value (1.0) and velocity match at holdStartSec with zero camera kink.
+  const endDistScale = 1.0 - 0.048;
+  const distScale =
+    plan.holdStartSec <= 0.01
+      ? cubicHermite(holdDrift, 1.0, 0, endDistScale, 0)
+      : (() => {
+          const sharedSlopePerSec = -Math.min(
+            ((startDistScale - 1.0) * 0.85) / plan.holdStartSec,
+            ((1.0 - endDistScale) * 1.15) / holdDur,
+          );
+          if (t < plan.holdStartSec) {
+            return cubicHermite(
+              t / plan.holdStartSec,
+              startDistScale,
+              0,
+              1.0,
+              sharedSlopePerSec * plan.holdStartSec,
+            );
+          }
+          return cubicHermite(
+            holdDrift,
+            1.0,
+            sharedSlopePerSec * holdDur,
+            endDistScale,
+            0,
+          );
+        })();
 
   let milestonePop = 0;
   if (inReveal) {

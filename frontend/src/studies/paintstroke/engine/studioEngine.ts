@@ -10,9 +10,12 @@ import type {
 } from '../types/paint';
 import {
   closeLiveAudio,
+  getStrokeAudioMinIntervalSec,
   silenceLiveAudio,
   triggerLiveBrushSound,
   triggerLiveFinalChime,
+  triggerLivePaletteDab,
+  triggerLivePaletteMix,
   unlockLiveAudio,
 } from './audioSynth';
 import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
@@ -76,6 +79,8 @@ export class PaintStrokeStudioEngine {
 
   private lastStrokeSoundIndex = 0;
   private lastStrokeSoundMs = 0;
+  private lastDipDabSoundId = 0;
+  private lastDipMixSoundId = 0;
   private finalSoundPlayed = false;
 
   private exporting = false;
@@ -130,6 +135,7 @@ export class PaintStrokeStudioEngine {
       this.config.paintSpeed,
       this.config.stagePauseSec,
       this.config.revealHoldSec,
+      this.config.targetDurationSec,
     );
     this.currentTime = ratio * this.plan.totalDurationSec;
     this.syncSoundTrackersToTime(this.currentTime);
@@ -150,6 +156,9 @@ export class PaintStrokeStudioEngine {
     this.scene3d.setSize(canvas.width, canvas.height, this.config.aspect);
     if (this.activeSourceCanvas) {
       this.scene3d.setRevealPhotoSource(this.activeSourceCanvas, this.config.paintStyle);
+    }
+    if (this.plan?.paletteSwatches) {
+      this.scene3d.setPaletteSwatches(this.plan.paletteSwatches);
     }
     this.renderCurrentFrame();
     this.startLoop();
@@ -260,6 +269,8 @@ export class PaintStrokeStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastStrokeSoundIndex = 0;
+    this.lastDipDabSoundId = 0;
+    this.lastDipMixSoundId = 0;
     this.finalSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -309,6 +320,8 @@ export class PaintStrokeStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastStrokeSoundIndex = 0;
+    this.lastDipDabSoundId = 0;
+    this.lastDipMixSoundId = 0;
     this.finalSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -410,6 +423,7 @@ export class PaintStrokeStudioEngine {
   public updateConfig(patch: Partial<StudioConfig>): void {
     if (this.exporting) return;
     const prevSpeed = this.config.paintSpeed;
+    const prevTargetDur = this.config.targetDurationSec;
     const prevDetail = this.config.detailLevel;
     const prevStyle = this.config.paintStyle;
     const prevOrder = this.config.paintOrder;
@@ -436,6 +450,7 @@ export class PaintStrokeStudioEngine {
       (patch.paintOrder !== undefined && patch.paintOrder !== prevOrder);
     const timingChanged =
       (patch.paintSpeed !== undefined && patch.paintSpeed !== prevSpeed) ||
+      ('targetDurationSec' in patch && patch.targetDurationSec !== prevTargetDur) ||
       (patch.stagePauseSec !== undefined && patch.stagePauseSec !== prevPause) ||
       (patch.revealHoldSec !== undefined && patch.revealHoldSec !== prevHold);
     const outputChanged =
@@ -769,6 +784,8 @@ export class PaintStrokeStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastStrokeSoundIndex = 0;
+    this.lastDipDabSoundId = 0;
+    this.lastDipMixSoundId = 0;
     this.finalSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -793,6 +810,7 @@ export class PaintStrokeStudioEngine {
       paintSpeed: this.config.paintSpeed,
       stagePauseSec: this.config.stagePauseSec,
       revealHoldSec: this.config.revealHoldSec,
+      targetDurationSec: this.config.targetDurationSec,
     });
     if (!this.paintRenderer) {
       this.paintRenderer = new IncrementalPaintRenderer(
@@ -811,6 +829,8 @@ export class PaintStrokeStudioEngine {
     }
     if (this.scene3d) {
       this.scene3d.setRevealPhotoSource(this.activeSourceCanvas, this.config.paintStyle);
+      this.scene3d.setPaletteSwatches(this.plan.paletteSwatches ?? []);
+      this.scene3d.resetMixPuddle();
     }
     this.hasGenerated = true;
     this.hasExportedCurrent = false;
@@ -949,12 +969,33 @@ export class PaintStrokeStudioEngine {
   private syncSoundTrackersToTime(t: number): void {
     if (!this.plan) {
       this.lastStrokeSoundIndex = 0;
+      this.lastDipDabSoundId = 0;
+      this.lastDipMixSoundId = 0;
       this.finalSoundPlayed = false;
       return;
     }
-    const ev = evaluatePaintTimelineAt(this.plan, t, this.activeCanvasWorldW, this.activeCanvasWorldH);
+    const ev = evaluatePaintTimelineAt(
+      this.plan,
+      t,
+      this.activeCanvasWorldW,
+      this.activeCanvasWorldH,
+      this.scene3d?.getPaletteAnchors(),
+    );
     this.lastStrokeSoundIndex = ev.completedCount;
+    let lastDab = 0;
+    let lastMix = 0;
+    for (const d of this.plan.dipEvents ?? []) {
+      const span = Math.max(0.05, d.endTime - d.startTime);
+      const dabAt = d.startTime + span * (d.mixInPuddle ? 0.34 : 0.30);
+      if (t >= dabAt) lastDab = d.id;
+      if (d.mixInPuddle && t >= d.startTime + span * 0.64) lastMix = d.id;
+    }
+    this.lastDipDabSoundId = lastDab;
+    this.lastDipMixSoundId = lastMix;
     this.finalSoundPlayed = ev.phase === 'reveal';
+    if (t <= 0.05) {
+      this.scene3d?.resetMixPuddle();
+    }
   }
 
   public startOrAbortVideoExport(format: VideoFormat): Promise<void> {
@@ -1096,6 +1137,7 @@ export class PaintStrokeStudioEngine {
         paintSpeed: this.config.paintSpeed,
         stagePauseSec: this.config.stagePauseSec,
         revealHoldSec: this.config.revealHoldSec,
+        targetDurationSec: this.config.targetDurationSec,
       });
       if (!this.paintRenderer) {
         this.paintRenderer = new IncrementalPaintRenderer(
@@ -1113,6 +1155,7 @@ export class PaintStrokeStudioEngine {
         );
       }
       this.scene3d?.setRevealPhotoSource(this.activeSourceCanvas, this.config.paintStyle);
+      this.scene3d?.setPaletteSwatches(this.plan.paletteSwatches ?? []);
       this.currentTime = Math.min(this.currentTime, this.plan.totalDurationSec);
       this.hasGenerated = true;
       this.needsRegenerate = false;
@@ -1123,6 +1166,8 @@ export class PaintStrokeStudioEngine {
     const wasPlaying = this.playing;
     this.playing = false;
     silenceLiveAudio();
+    // Free live IncrementalPaintRenderer snapshot cache (~56 MB) while export renderer allocates its own
+    this.paintRenderer?.clearSnapshots();
     this.exporting = true;
     this.abortExportRequested = false;
     this.exportProgress = 0;
@@ -1273,7 +1318,10 @@ export class PaintStrokeStudioEngine {
           if (this.config.loopPlayback) {
             this.currentTime = 0;
             this.lastStrokeSoundIndex = 0;
+            this.lastDipDabSoundId = 0;
+            this.lastDipMixSoundId = 0;
             this.finalSoundPlayed = false;
+            this.scene3d?.resetMixPuddle();
           } else {
             this.currentTime = this.plan.totalDurationSec;
             this.playing = false;
@@ -1286,18 +1334,36 @@ export class PaintStrokeStudioEngine {
           this.currentTime,
           this.activeCanvasWorldW,
           this.activeCanvasWorldH,
+          this.scene3d?.getPaletteAnchors(),
         );
         if (this.config.soundEnabled) {
+          const minIntervalMs = getStrokeAudioMinIntervalSec(this.plan.totalDurationSec) * 1000;
           if (ev.activeStroke && ev.activeStroke.index > this.lastStrokeSoundIndex) {
             this.lastStrokeSoundIndex = ev.activeStroke.index;
-            if (now - this.lastStrokeSoundMs >= 52) {
+            if (now - this.lastStrokeSoundMs >= minIntervalMs) {
               this.lastStrokeSoundMs = now;
+              const s = ev.activeStroke;
               triggerLiveBrushSound(
                 this.config.soundPreset,
                 this.config.soundVol,
-                ev.activeStroke.index,
-                ev.activeStroke.endTime - ev.activeStroke.startTime,
+                s.index,
+                s.endTime - s.startTime,
+                {
+                  widthNorm: s.widthNorm,
+                  arcLenNorm: Math.hypot(s.cx - s.x0, s.cy - s.y0) + Math.hypot(s.x1 - s.cx, s.y1 - s.cy),
+                  stageIndex: s.stageIndex,
+                },
               );
+            }
+          }
+          if (ev.activeDip) {
+            const span = Math.max(0.05, ev.activeDip.endTime - ev.activeDip.startTime);
+            if (ev.dipSubPhase === 'dab' && ev.activeDip.id > this.lastDipDabSoundId) {
+              this.lastDipDabSoundId = ev.activeDip.id;
+              triggerLivePaletteDab(this.config.soundVol, ev.activeDip.id, span * (ev.activeDip.mixInPuddle ? 0.16 : 0.24));
+            } else if (ev.dipSubPhase === 'mix' && ev.activeDip.id > this.lastDipMixSoundId) {
+              this.lastDipMixSoundId = ev.activeDip.id;
+              triggerLivePaletteMix(this.config.soundVol, ev.activeDip.id, span * 0.18);
             }
           }
           if (ev.phase === 'reveal' && !this.finalSoundPlayed) {
@@ -1363,6 +1429,7 @@ export class PaintStrokeStudioEngine {
             phase: 'reveal',
             brushPose: { visible: false, touchingCanvas: false, x: 0, y: 0, z: 2, tiltX: 0, tiltZ: 0, spinY: 0, bristleColor: [245, 240, 232] },
             texRevision: this.processedVersion * 1000 + (cachedCanvas ? 1 : 0),
+            disableEndGlide: true,
           });
           const webglCanvas = this.scene3d.getDomCanvas();
           if (webglCanvas.width > 0 && webglCanvas.height > 0) {
@@ -1431,6 +1498,7 @@ export class PaintStrokeStudioEngine {
         this.currentTime,
         this.activeCanvasWorldW,
         this.activeCanvasWorldH,
+        this.scene3d.getPaletteAnchors(),
       );
       const paintCanvas = this.paintRenderer.renderAtState(
         this.plan.strokes,
@@ -1439,7 +1507,7 @@ export class PaintStrokeStudioEngine {
         ev.strokeDrawProgress,
       );
       const texRevision =
-        this.sourceSeq * 1_000_000 +
+        this.sourceSeq * 10_000_000 +
         ev.completedCount * 100 +
         (ev.activeStroke ? Math.round(ev.strokeDrawProgress * 99) : 0);
       this.scene3d.renderFrame({
@@ -1451,6 +1519,9 @@ export class PaintStrokeStudioEngine {
         phase: ev.phase,
         brushPose: ev.brushPose,
         texRevision,
+        timeSec: this.currentTime,
+        cameraBias: ev.cameraBias,
+        paletteMix: ev.brushPose.paletteMix ?? null,
       });
       const webglCanvas = this.scene3d.getDomCanvas();
       if (webglCanvas.width <= 0 || webglCanvas.height <= 0) return;
@@ -1479,6 +1550,7 @@ export class PaintStrokeStudioEngine {
       timeSec,
       this.activeCanvasWorldW,
       this.activeCanvasWorldH,
+      this.scene3d.getPaletteAnchors(),
     );
     const paintCanvas = this.paintRenderer.renderAtState(
       this.plan.strokes,
@@ -1487,7 +1559,7 @@ export class PaintStrokeStudioEngine {
       ev.strokeDrawProgress,
     );
     const texRevision =
-      this.sourceSeq * 1_000_000 +
+      this.sourceSeq * 10_000_000 +
       ev.completedCount * 100 +
       (ev.activeStroke ? Math.round(ev.strokeDrawProgress * 99) : 0);
     this.scene3d.renderFrame({
@@ -1499,6 +1571,9 @@ export class PaintStrokeStudioEngine {
       phase: ev.phase,
       brushPose: ev.brushPose,
       texRevision,
+      timeSec,
+      cameraBias: ev.cameraBias,
+      paletteMix: ev.brushPose.paletteMix ?? null,
     });
     const webglCanvas = this.scene3d.getDomCanvas();
     if (webglCanvas.width <= 0 || webglCanvas.height <= 0) return;

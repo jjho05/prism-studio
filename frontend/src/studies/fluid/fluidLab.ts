@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { playRevealChord, playSoftClick, renderOfflineImpulseTrack } from '../../shared/lab/audioUtils';
+import { getLiveAudioContext, playRevealChord } from '../../shared/lab/audioUtils';
 import { SHARED_LAB_PRESETS } from '../../shared/lab/sharedPresets';
 import type { LabDefinition, LabRendererHandle } from '../../shared/lab/types';
 
@@ -319,8 +319,8 @@ const DISPLAY_FRAG = `
   }
 
   void main() {
-    // Late-breaking chaos curve: stays violent through ~60% and resolves dramatically 60% -> 99%!
-    float chaos = pow(clamp(1.0 - smoothstep(0.58, 0.99, uReveal), 0.0, 1.0), 0.78);
+    // Smooth emergence starting at 0.42 so pavel_chaos hints organically at the photo before resolving to 99%!
+    float chaos = pow(clamp(1.0 - smoothstep(0.42, 0.99, uReveal), 0.0, 1.0), 0.78);
     vec2 vel = texture2D(uVelocity, vUv).xy;
 
     // Authentic PavelDoGreat dye pass (SHADING + subtle BLOOM + optional SUNRAYS)
@@ -394,15 +394,17 @@ const DISPLAY_FRAG = `
     vec3 outCol;
     if (uMode < 0.5) {
       // Mode 0 (pavel_chaos): TRUE PavelDoGreat dark full-screen fluid tank!
-      // 0% -> 60%: blazing swirling smoke/ink ribbons (photo strictly hidden until 60%!)
-      // 60% -> 98%: glowing wakes sweep open the sharp portrait cleanly to 0 dye haze at 100%!
-      float revealBase = smoothstep(0.60, 0.98, uReveal);
-      float dyeRevealBoost = smoothstep(0.16, 0.58, dyeEnergy) * smoothstep(0.58, 0.88, uReveal) * 0.48;
+      // 0% -> 42%: swirling smoke/ink ribbons; 42% -> 98%: smooth continuous photo emergence (no blinking pops!).
+      float revealBase = smoothstep(0.42, 0.98, uReveal);
+      float dyeRevealBoost = smoothstep(0.18, 0.75, dyeEnergy)
+        * smoothstep(0.42, 0.85, uReveal)
+        * (1.0 - smoothstep(0.85, 0.98, uReveal))
+        * 0.22;
       float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0);
-      float dyeFade = smoothstep(0.68, 0.97, uReveal);
-      vec3 dyeGlow = pavelDye * (1.36 * (1.0 - dyeFade)) + vec3(spec * (1.0 - revealBase));
+      float dyeFade = smoothstep(0.62, 0.98, uReveal);
+      vec3 dyeGlow = pavelDye * (1.28 * (1.0 - dyeFade)) + vec3(spec * (1.0 - revealBase));
       vec3 baseDark = uBgColor;
-      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * 0.52, photoMask);
+      outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * 0.46, photoMask);
     } else {
       // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
       float ribbonFade = smoothstep(0.0, 0.30, chaos);
@@ -483,6 +485,144 @@ interface StrokeState {
   vy: number;
   hue: number;
   life: number;
+  age: number;
+}
+
+let cachedPinkNoise: AudioBuffer | null = null;
+let cachedPinkNoiseSr = 0;
+
+/**
+ * Paul Kellet pink-noise generator for soft, organic liquid wash audio (live & offline).
+ */
+function getFluidPinkNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  if (cachedPinkNoise && cachedPinkNoiseSr === ctx.sampleRate && ctx instanceof AudioContext) {
+    return cachedPinkNoise;
+  }
+  const len = Math.floor(ctx.sampleRate * 4.0);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  let maxAbs = 0.001;
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    const sample = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
+    b6 = white * 0.115926;
+    ch[i] = sample;
+    const a = Math.abs(sample);
+    if (a > maxAbs) maxAbs = a;
+  }
+  const norm = 0.85 / maxAbs;
+  for (let i = 0; i < len; i++) ch[i] *= norm;
+  if (ctx instanceof AudioContext) {
+    cachedPinkNoise = buf;
+    cachedPinkNoiseSr = ctx.sampleRate;
+  }
+  return buf;
+}
+
+function getLiquidWashParams(timeSec: number, activeDur: number): { centerHz: number; envScale: number } {
+  const p = Math.max(0, Math.min(1, timeSec / Math.max(0.2, activeDur)));
+  const s = Math.max(0, Math.min(1, (p - 0.42) / 0.57));
+  const chaos = 1 - s * s * (3 - 2 * s);
+  const centerHz = 230 + (0.5 + 0.5 * Math.sin(timeSec * 0.72 + Math.sin(timeSec * 0.29) * 1.1)) * (210 + chaos * 170);
+  const envScale = 0.35 + chaos * 0.65;
+  return { centerHz, envScale };
+}
+
+function scheduleLiquidSwell(
+  ctx: BaseAudioContext,
+  pinkBuf: AudioBuffer,
+  when: number,
+  durSec: number,
+  centerHz: number,
+  gain: number,
+): void {
+  if (gain <= 0.0004 || durSec <= 0.08) return;
+  const src = ctx.createBufferSource();
+  src.buffer = pinkBuf;
+  src.loop = true;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(centerHz * 0.88, when);
+  bp.frequency.linearRampToValueAtTime(centerHz * 1.12, when + durSec * 0.5);
+  bp.frequency.linearRampToValueAtTime(centerHz * 0.92, when + durSec);
+  bp.Q.setValueAtTime(1.05, when);
+
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(980, when);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, when);
+  env.gain.linearRampToValueAtTime(gain, when + durSec * 0.42);
+  env.gain.linearRampToValueAtTime(0.0001, when + durSec);
+
+  src.connect(bp);
+  bp.connect(lp);
+  lp.connect(env);
+  env.connect(ctx.destination);
+  src.onended = () => {
+    try {
+      src.disconnect();
+      bp.disconnect();
+      lp.disconnect();
+      env.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+  const off = Math.abs(Math.sin(when * 3.17 + centerHz * 0.013)) * Math.max(0.2, pinkBuf.duration - 0.5);
+  src.start(when, off, durSec + 0.02);
+}
+
+async function renderOfflineFluidAudio(opts: {
+  durationSec: number;
+  holdSec: number;
+  soundVol: number;
+}): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const sr = 48000;
+  const total = Math.max(1, opts.durationSec);
+  const vol = Math.max(0, Math.min(1, opts.soundVol / 100));
+  if (vol <= 0.005) return null;
+
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
+  const pinkBuf = getFluidPinkNoiseBuffer(ctx);
+  const activeDur = Math.max(0.5, total - Math.max(0.3, opts.holdSec));
+
+  const swellStep = 0.48;
+  const swellDur = 0.98;
+  for (let t = 0.0; t < activeDur - 0.1; t += swellStep) {
+    const { centerHz, envScale } = getLiquidWashParams(t, activeDur);
+    const dur = Math.min(swellDur, Math.max(0.18, activeDur - t));
+    scheduleLiquidSwell(ctx, pinkBuf, t, dur, centerHz, Math.min(0.068, vol * 0.056 * envScale));
+  }
+
+  const chordStart = Math.max(0.1, activeDur);
+  [246.94, 246.94 * 1.25, 246.94 * 1.5, 246.94 * 2].forEach((f, ci) => {
+    const start = chordStart + ci * 0.055;
+    if (start >= total - 0.1) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol * 0.048, start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, start + 0.85));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(Math.min(total, start + 0.9));
+  });
+
+  return ctx.startRendering();
 }
 
 interface FluidSnapshot {
@@ -543,7 +683,8 @@ function createFluidRenderer(): LabRendererHandle {
   let simStepsDone = 0;
   let cachedWarmupKey = '';
   let cachedSimKey = '';
-  let lastSwooshBucket = -1;
+  let nextSwellTime = -1;
+  let lastObservedAudioTime = -1;
   let strokeSeed = 1;
   let hasFloatFbo = true;
   let strokes: StrokeState[] = [];
@@ -603,6 +744,7 @@ function createFluidRenderer(): LabRendererHandle {
         vy: Math.sin(ang) * spd,
         hue: hash1(s + 4),
         life: 0.5 + hash1(s + 5) * 1.4,
+        age: 0.25,
       });
     }
   };
@@ -912,8 +1054,8 @@ function createFluidRenderer(): LabRendererHandle {
   const computeEnergy = (stepIdx: number, activeDur: number): number => {
     const tStep = (stepIdx + 1) * FIXED_DT;
     const pStep = Math.min(1, tStep / activeDur);
-    const eStep = Math.max(0, Math.min(1, (pStep - 0.58) / 0.40));
-    return 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.90;
+    const eStep = Math.max(0, Math.min(1, (pStep - 0.44) / 0.54));
+    return 1.0 - eStep * eStep * (3 - 2 * eStep) * 0.88;
   };
 
   const stepFluid = (
@@ -932,6 +1074,7 @@ function createFluidRenderer(): LabRendererHandle {
       for (let i = 0; i < strokes.length; i++) {
         const st = strokes[i];
         st.life -= dt;
+        st.age += dt;
         const turn = (Math.sin(simClock * (1.8 + i * 0.5) + i * 2.1) * 3.8);
         const cs = Math.cos(turn * dt);
         const sn = Math.sin(turn * dt);
@@ -942,11 +1085,24 @@ function createFluidRenderer(): LabRendererHandle {
         st.px += st.vx * dt;
         st.py += st.vy * dt;
 
-        // Bounce gracefully inside the tank or respawn fresh swipe
-        if (st.px < 0.06 || st.px > 0.94) st.vx *= -1;
-        if (st.py < 0.06 || st.py > 0.94) st.vy *= -1;
-        st.px = Math.max(0.06, Math.min(0.94, st.px));
-        st.py = Math.max(0.06, Math.min(0.94, st.py));
+        // Smooth curl steering away from edges instead of harsh velocity bounce
+        const margin = 0.14;
+        let steerX = 0;
+        let steerY = 0;
+        if (st.px < margin) steerX += (margin - st.px) / margin;
+        if (st.px > 1 - margin) steerX -= (st.px - (1 - margin)) / margin;
+        if (st.py < margin) steerY += (margin - st.py) / margin;
+        if (st.py > 1 - margin) steerY -= (st.py - (1 - margin)) / margin;
+        if (steerX !== 0 || steerY !== 0) {
+          const curSpd = Math.max(0.25, Math.hypot(st.vx, st.vy));
+          const sxv = st.vx + steerX * 2.8 * dt;
+          const syv = st.vy + steerY * 2.8 * dt;
+          const sLen = Math.max(1e-4, Math.hypot(sxv, syv));
+          st.vx = (sxv / sLen) * curSpd;
+          st.vy = (syv / sLen) * curSpd;
+        }
+        st.px = Math.max(0.03, Math.min(0.97, st.px));
+        st.py = Math.max(0.03, Math.min(0.97, st.py));
 
         if (st.life <= 0) {
           strokeSeed += 7.13;
@@ -958,6 +1114,7 @@ function createFluidRenderer(): LabRendererHandle {
           st.vy = Math.sin(ang) * spd;
           st.hue = hash1(strokeSeed + 4);
           st.life = 0.55 + hash1(strokeSeed + 5) * 1.1;
+          st.age = 0;
         }
 
         const col = colorTheme === 'pavel_hsv'
@@ -966,8 +1123,12 @@ function createFluidRenderer(): LabRendererHandle {
             ? (i % 3 === 0 ? [0.04, 0.92, 1.0] : i % 3 === 1 ? [1.0, 0.12, 0.62] : [0.5, 0.22, 1.0]) as [number, number, number]
             : samplePhotoColorAt(st.px, st.py);
 
-        const gain = 0.24 * energyScale;
-        const force = 128 * energyScale;
+        // Smooth fade-in over first 0.25s (and soft tail fade) prevents popping ink blobs
+        const fadeInT = Math.min(1, st.age / 0.25);
+        const fadeIn = fadeInT * fadeInT * (3 - 2 * fadeInT);
+        const fadeOut = Math.min(1, Math.max(0, st.life / 0.20));
+        const gain = 0.24 * energyScale * fadeIn * fadeOut;
+        const force = 128 * energyScale * (0.35 + 0.65 * fadeIn);
         splat(
           st.px,
           st.py,
@@ -1061,7 +1222,7 @@ function createFluidRenderer(): LabRendererHandle {
       return `${label} · ${Math.round(Number(params.activeDuration ?? 28))}s`;
     },
     getPhaseLabel: (prog, isReveal) =>
-      isReveal ? 'Condensado · 100%' : prog < 0.60 ? `Turbulencia ${Math.round(prog * 100)}%` : `Revelando ${Math.round(prog * 100)}%`,
+      isReveal ? 'Condensado · 100%' : prog < 0.42 ? `Turbulencia ${Math.round(prog * 100)}%` : `Revelando ${Math.round(prog * 100)}%`,
     prepare: (ctx, params) => {
       ensureGl(ctx.width, ctx.height);
       const src = ctx.processed.preparedCanvas;
@@ -1090,7 +1251,8 @@ function createFluidRenderer(): LabRendererHandle {
       const curlVal = Number(params.vorticity ?? 40);
       // Warm up with Pavel-style random splat bursts and snapshot step 0 deterministically
       resetToWarmup(aspect, colorTheme, curlVal);
-      lastSwooshBucket = -1;
+      nextSwellTime = -1;
+      lastObservedAudioTime = -1;
     },
     renderFrame: ({ canvas, timeSec, durationSec, holdSec, config, params, isPreview }) => {
       const ctx = canvas.getContext('2d');
@@ -1208,35 +1370,32 @@ function createFluidRenderer(): LabRendererHandle {
       const isReveal = rawP >= 0.999;
       return {
         eyebrowText: `FLUID · ${Math.round(rawP * 100)}%`,
-        headlineText: isReveal ? 'IMAGE REVEALED' : rawP < 0.60 ? 'SWIRLING CHAOS' : 'CONDENSING IMAGE',
+        headlineText: isReveal ? 'IMAGE REVEALED' : rawP < 0.42 ? 'SWIRLING CHAOS' : 'CONDENSING IMAGE',
         highlightHeadline: isReveal,
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
-      if (soundVol <= 1 || curTime >= durationSec - holdSec) return;
-      const bucket = Math.floor(curTime * 3.5);
-      if (bucket !== lastSwooshBucket) {
-        lastSwooshBucket = bucket;
-        playSoftClick({
-          freq: 115 + ((bucket * 53) % 130),
-          decaySec: 0.24,
-          gain: (soundVol / 100) * 0.024,
-          type: 'sine',
-        });
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
+      if (soundVol <= 1) return;
+      const activeDur = Math.max(0.2, durationSec - holdSec);
+      if (curTime < prevTime || (lastObservedAudioTime >= 0 && curTime < lastObservedAudioTime - 0.05)) {
+        nextSwellTime = -1;
+      }
+      lastObservedAudioTime = curTime;
+      if (curTime >= activeDur - 0.1) return;
+      const ctx = getLiveAudioContext();
+      if (!ctx) return;
+      if (nextSwellTime < 0 || curTime >= nextSwellTime) {
+        const pinkBuf = getFluidPinkNoiseBuffer(ctx);
+        const { centerHz, envScale } = getLiquidWashParams(curTime, activeDur);
+        const dur = Math.min(0.98, Math.max(0.18, activeDur - curTime));
+        scheduleLiquidSwell(ctx, pinkBuf, ctx.currentTime, dur, centerHz, Math.min(0.068, (soundVol / 100) * 0.056 * envScale));
+        nextSwellTime = curTime + 0.48;
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 246.94),
     renderOfflineAudio: ({ durationSec, holdSec, soundVol }) =>
-      renderOfflineImpulseTrack({
-        durationSec,
-        holdSec,
-        soundVol,
-        baseHz: 155,
-        eventDensityPerSec: 3.5,
-        wave: 'sine',
-        chordBaseHz: 246.94,
-      }),
+      renderOfflineFluidAudio({ durationSec, holdSec, soundVol }),
     dispose: () => {
       disposeSnapshots();
       velFbo?.dispose();
@@ -1285,7 +1444,8 @@ function createFluidRenderer(): LabRendererHandle {
       simStepsDone = 0;
       cachedWarmupKey = '';
       cachedSimKey = '';
-      lastSwooshBucket = -1;
+      nextSwellTime = -1;
+      lastObservedAudioTime = -1;
       strokeSeed = 1;
       strokes = [];
     },

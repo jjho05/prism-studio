@@ -2,15 +2,18 @@ import { analyzeRgbaChroma, lumaByte } from '../../../shared/colorNeutrality';
 import {
   wasmPaintErrorBuf,
   wasmPaintGradientField,
-  wasmPaintNearestNeighbor,
 } from '../../../shared/wasm/prismCore';
-import type {
-  BrushStroke,
-  DetailLevel,
-  PaintOrder,
-  PaintStyle,
-  PaintTimelinePlan,
-  StagePauseWindow,
+import {
+  MAX_PAINT_DURATION_SEC,
+  MIN_PAINT_DURATION_SEC,
+  type BrushDipEvent,
+  type BrushStroke,
+  type DetailLevel,
+  type PaintOrder,
+  type PaintStyle,
+  type PaintTimelinePlan,
+  type PaletteSwatch,
+  type StagePauseWindow,
 } from '../types/paint';
 
 interface GradientField {
@@ -285,32 +288,36 @@ interface RawCandidate {
   score: number;
 }
 
-function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.5): RawCandidate[] {
+function orderByNearestNeighbor(
+  items: RawCandidate[],
+  startX = 0.5,
+  startY = 0.5,
+  colorWeight = 0.012,
+  initialRgb?: [number, number, number],
+): { ordered: RawCandidate[]; endX: number; endY: number } {
   const n = items.length;
-  if (n <= 2) return items;
-
-  const nxArr = new Float32Array(n);
-  const nyArr = new Float32Array(n);
-  const x1Arr = new Float32Array(n);
-  const y1Arr = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    nxArr[i] = items[i].nx;
-    nyArr[i] = items[i].ny;
-    x1Arr[i] = items[i].x1;
-    y1Arr[i] = items[i].y1;
-  }
-  const wasmOrder = wasmPaintNearestNeighbor(nxArr, nyArr, x1Arr, y1Arr, startX, startY);
-  if (wasmOrder && wasmOrder.length === n) {
-    const ordered: RawCandidate[] = new Array(n);
-    for (let i = 0; i < n; i++) ordered[i] = items[wasmOrder[i]];
-    return ordered;
+  if (n === 0) return { ordered: [], endX: startX, endY: startY };
+  if (n === 1) {
+    const c = items[0];
+    const d0 = (c.x0 - startX) ** 2 + (c.y0 - startY) ** 2;
+    const d1 = (c.x1 - startX) ** 2 + (c.y1 - startY) ** 2;
+    if (d1 < d0) {
+      return {
+        ordered: [{ ...c, x0: c.x1, y0: c.y1, x1: c.x0, y1: c.y0 }],
+        endX: c.x0,
+        endY: c.y0,
+      };
+    }
+    return { ordered: [c], endX: c.x1, endY: c.y1 };
   }
 
   const gridSide = 24;
   const buckets: number[][] = Array.from({ length: gridSide * gridSide }, () => []);
   for (let i = 0; i < n; i++) {
-    const bx = Math.max(0, Math.min(gridSide - 1, Math.floor(items[i].nx * gridSide)));
-    const by = Math.max(0, Math.min(gridSide - 1, Math.floor(items[i].ny * gridSide)));
+    const mx = (items[i].x0 + 2 * items[i].cx + items[i].x1) * 0.25;
+    const my = (items[i].y0 + 2 * items[i].cy + items[i].y1) * 0.25;
+    const bx = Math.max(0, Math.min(gridSide - 1, Math.floor(mx * gridSide)));
+    const by = Math.max(0, Math.min(gridSide - 1, Math.floor(my * gridSide)));
     buckets[by * gridSide + bx].push(i);
   }
 
@@ -318,19 +325,24 @@ function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.
   const out: RawCandidate[] = [];
   let cx = startX;
   let cy = startY;
+  let hasPrevRgb = Boolean(initialRgb);
+  let prevR = initialRgb ? initialRgb[0] : 0;
+  let prevG = initialRgb ? initialRgb[1] : 0;
+  let prevB = initialRgb ? initialRgb[2] : 0;
 
   for (let step = 0; step < n; step++) {
     const cbx = Math.max(0, Math.min(gridSide - 1, Math.floor(cx * gridSide)));
     const cby = Math.max(0, Math.min(gridSide - 1, Math.floor(cy * gridSide)));
 
     let bestIdx = -1;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
+    let bestReversed = false;
 
     for (let rad = 0; rad < gridSide; rad++) {
-      // Lower bound distance to ring `rad`: if `bestIdx` is strictly closer than outside cells, stop expanding!
-      if (bestIdx >= 0 && rad > 1) {
-        const minEdge = (rad - 1) / gridSide;
-        if (bestDist <= minEdge * minEdge) break;
+      // Generous lower bound accounts for stroke endpoints extending beyond midpoint cell
+      if (bestIdx >= 0 && rad > 2) {
+        const minEdge = (rad - 2) / gridSide;
+        if (bestScore <= minEdge * minEdge) break;
       }
 
       const x0 = Math.max(0, cbx - rad);
@@ -345,12 +357,24 @@ function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.
           for (let k = 0; k < bucket.length; k++) {
             const idx = bucket[k];
             if (used[idx]) continue;
-            const dx = items[idx].nx - cx;
-            const dy = items[idx].ny - cy;
-            const d = dx * dx + dy * dy;
-            if (d < bestDist) {
-              bestDist = d;
+            const c = items[idx];
+            const d0x = c.x0 - cx;
+            const d0y = c.y0 - cy;
+            const d0 = d0x * d0x + d0y * d0y;
+            const d1x = c.x1 - cx;
+            const d1y = c.y1 - cy;
+            const d1 = d1x * d1x + d1y * d1y;
+            const rev = d1 < d0;
+            const spatialDist2 = rev ? d1 : d0;
+            let score = spatialDist2;
+            if (hasPrevRgb && colorWeight > 0) {
+              const cd = colorDist(prevR, prevG, prevB, c.rgb[0], c.rgb[1], c.rgb[2]) / 441;
+              score += cd * cd * colorWeight;
+            }
+            if (score < bestScore) {
+              bestScore = score;
               bestIdx = idx;
+              bestReversed = rev;
             }
           }
         }
@@ -359,11 +383,597 @@ function orderByNearestNeighbor(items: RawCandidate[], startX = 0.5, startY = 0.
 
     if (bestIdx < 0) break;
     used[bestIdx] = 1;
-    out.push(items[bestIdx]);
-    cx = items[bestIdx].x1;
-    cy = items[bestIdx].y1;
+    const picked = items[bestIdx];
+    const finalCand = bestReversed
+      ? { ...picked, x0: picked.x1, y0: picked.y1, x1: picked.x0, y1: picked.y0 }
+      : picked;
+    out.push(finalCand);
+    cx = finalCand.x1;
+    cy = finalCand.y1;
+    hasPrevRgb = true;
+    prevR = finalCand.rgb[0];
+    prevG = finalCand.rgb[1];
+    prevB = finalCand.rgb[2];
   }
-  return out;
+  return { ordered: out, endX: cx, endY: cy };
+}
+
+function orderStrokesByNearestNeighbor(
+  items: BrushStroke[],
+  startX: number,
+  startY: number,
+  colorWeight = 0.014,
+  initialRgb?: [number, number, number],
+): { ordered: BrushStroke[]; endX: number; endY: number } {
+  const n = items.length;
+  if (n === 0) return { ordered: [], endX: startX, endY: startY };
+  if (n === 1) {
+    const s = items[0];
+    const d0 = (s.x0 - startX) ** 2 + (s.y0 - startY) ** 2;
+    const d1 = (s.x1 - startX) ** 2 + (s.y1 - startY) ** 2;
+    if (d1 < d0) {
+      return {
+        ordered: [{ ...s, x0: s.x1, y0: s.y1, x1: s.x0, y1: s.y0 }],
+        endX: s.x0,
+        endY: s.y0,
+      };
+    }
+    return { ordered: [s], endX: s.x1, endY: s.y1 };
+  }
+
+  const gridSide = 22;
+  const buckets: number[][] = Array.from({ length: gridSide * gridSide }, () => []);
+  for (let i = 0; i < n; i++) {
+    const { mx, my } = strokeMid(items[i]);
+    const bx = Math.max(0, Math.min(gridSide - 1, Math.floor(mx * gridSide)));
+    const by = Math.max(0, Math.min(gridSide - 1, Math.floor(my * gridSide)));
+    buckets[by * gridSide + bx].push(i);
+  }
+
+  const used = new Uint8Array(n);
+  const out: BrushStroke[] = [];
+  let cx = startX;
+  let cy = startY;
+  let hasPrevRgb = Boolean(initialRgb);
+  let prevR = initialRgb ? initialRgb[0] : 0;
+  let prevG = initialRgb ? initialRgb[1] : 0;
+  let prevB = initialRgb ? initialRgb[2] : 0;
+
+  for (let step = 0; step < n; step++) {
+    const cbx = Math.max(0, Math.min(gridSide - 1, Math.floor(cx * gridSide)));
+    const cby = Math.max(0, Math.min(gridSide - 1, Math.floor(cy * gridSide)));
+
+    let bestIdx = -1;
+    let bestScore = Infinity;
+    let bestReversed = false;
+
+    for (let rad = 0; rad < gridSide; rad++) {
+      if (bestIdx >= 0 && rad > 2) {
+        const minEdge = (rad - 2) / gridSide;
+        if (bestScore <= minEdge * minEdge) break;
+      }
+      const x0 = Math.max(0, cbx - rad);
+      const x1 = Math.min(gridSide - 1, cbx + rad);
+      const y0 = Math.max(0, cby - rad);
+      const y1 = Math.min(gridSide - 1, cby + rad);
+      for (let by = y0; by <= y1; by++) {
+        for (let bx = x0; bx <= x1; bx++) {
+          if (rad > 0 && bx > x0 && bx < x1 && by > y0 && by < y1) continue;
+          const bucket = buckets[by * gridSide + bx];
+          for (let k = 0; k < bucket.length; k++) {
+            const idx = bucket[k];
+            if (used[idx]) continue;
+            const s = items[idx];
+            const d0 = (s.x0 - cx) ** 2 + (s.y0 - cy) ** 2;
+            const d1 = (s.x1 - cx) ** 2 + (s.y1 - cy) ** 2;
+            const rev = d1 < d0;
+            let score = rev ? d1 : d0;
+            if (hasPrevRgb && colorWeight > 0) {
+              const cd = colorDist(prevR, prevG, prevB, s.rgb[0], s.rgb[1], s.rgb[2]) / 441;
+              score += cd * cd * colorWeight;
+            }
+            if (score < bestScore) {
+              bestScore = score;
+              bestIdx = idx;
+              bestReversed = rev;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestIdx < 0) break;
+    used[bestIdx] = 1;
+    const picked = items[bestIdx];
+    const finalStroke = bestReversed
+      ? { ...picked, x0: picked.x1, y0: picked.y1, x1: picked.x0, y1: picked.y0 }
+      : picked;
+    out.push(finalStroke);
+    cx = finalStroke.x1;
+    cy = finalStroke.y1;
+    hasPrevRgb = true;
+    prevR = finalStroke.rgb[0];
+    prevG = finalStroke.rgb[1];
+    prevB = finalStroke.rgb[2];
+  }
+  return { ordered: out, endX: cx, endY: cy };
+}
+
+function rgbHueAndLum(rgb: [number, number, number]): { hue: number; sat: number; lum: number } {
+  const r = rgb[0] / 255;
+  const g = rgb[1] / 255;
+  const b = rgb[2] / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  const sat = max === 0 ? 0 : d / max;
+  let hue = 0;
+  if (d > 1e-5) {
+    if (max === r) hue = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) hue = ((b - r) / d + 2) / 6;
+    else hue = ((r - g) / d + 4) / 6;
+  }
+  return { hue, sat, lum };
+}
+
+/**
+ * Deterministic weighted k-means (k = 8) palette extraction matching the image
+ * and strokes so the 3D wooden artist palette holds authentic paint mounds.
+ */
+function extractSmartPalette(
+  field: GradientField,
+  strokes: BrushStroke[],
+  paintStyle: PaintStyle,
+): PaletteSwatch[] {
+  const K = 8;
+
+  if (paintStyle === 'charcoal_sketch') {
+    const charcoalRamp: ReadonlyArray<[number, number, number]> = [
+      [246, 241, 232], // Highlight chalk
+      [224, 214, 196], // Parchment light
+      [192, 176, 152], // Warm taupe
+      [154, 134, 108], // Raw sepia light
+      [118, 95, 70],   // Sepia mid
+      [86, 65, 47],    // Burnt umber
+      [54, 46, 39],    // Warm graphite
+      [26, 23, 20],    // Vine charcoal
+    ];
+    const counts = new Float32Array(K);
+    for (let i = 0; i < strokes.length; i++) {
+      const s = strokes[i];
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < K; j++) {
+        const c = charcoalRamp[j];
+        const d = colorDist(s.rgb[0], s.rgb[1], s.rgb[2], c[0], c[1], c[2]);
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      counts[best] += 1;
+    }
+    const total = Math.max(1, strokes.length);
+    return charcoalRamp.map((rgb, id) => ({
+      id,
+      rgb: [rgb[0], rgb[1], rgb[2]] as [number, number, number],
+      hex: rgbToHex(rgb[0], rgb[1], rgb[2]),
+      weight: Math.max(0.03, counts[id] / total),
+    }));
+  }
+
+  if (field.isAchromatic) {
+    const grayStops: ReadonlyArray<number> = [246, 218, 186, 152, 118, 86, 54, 22];
+    const counts = new Float32Array(K);
+    for (let i = 0; i < strokes.length; i++) {
+      const l = lumaByte(strokes[i].rgb[0], strokes[i].rgb[1], strokes[i].rgb[2]);
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < K; j++) {
+        const d = Math.abs(l - grayStops[j]);
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      counts[best] += 1;
+    }
+    const total = Math.max(1, strokes.length);
+    return grayStops.map((v, id) => ({
+      id,
+      rgb: [v, v, v] as [number, number, number],
+      hex: rgbToHex(v, v, v),
+      weight: Math.max(0.03, counts[id] / total),
+    }));
+  }
+
+  // Collect weighted color samples from source pixels (saliency-boosted) + final strokes
+  interface Sample { r: number; g: number; b: number; w: number; }
+  const samples: Sample[] = [];
+  const { w, h, targetData, gradMag } = field;
+  const stride = Math.max(2, Math.round(Math.min(w, h) / 38));
+  for (let y = stride; y < h - stride; y += stride) {
+    for (let x = stride; x < w - stride; x += stride) {
+      const idx = y * w + x;
+      const o = idx * 4;
+      const weight = 0.65 + Math.min(2.2, gradMag[idx] * 4.5);
+      samples.push({ r: targetData[o], g: targetData[o + 1], b: targetData[o + 2], w: weight });
+    }
+  }
+  const strokeStep = Math.max(1, Math.floor(strokes.length / 420));
+  for (let i = 0; i < strokes.length; i += strokeStep) {
+    const s = strokes[i];
+    samples.push({ r: s.rgb[0], g: s.rgb[1], b: s.rgb[2], w: 0.9 + s.widthNorm * 8 });
+  }
+
+  if (samples.length < K) {
+    const fallback: Array<[number, number, number]> = [
+      [245, 240, 232], [234, 179, 8], [217, 70, 39], [168, 85, 47],
+      [34, 139, 82], [29, 78, 216], [51, 65, 85], [18, 20, 26],
+    ];
+    return fallback.map((rgb, id) => ({ id, rgb, hex: rgbToHex(rgb[0], rgb[1], rgb[2]), weight: 1 / K }));
+  }
+
+  const rand = mulberry32(4242 + w * 23 + h * 41 + strokes.length * 13);
+
+  // Deterministic weighted k-means++ seeding
+  const centers: Array<[number, number, number]> = [];
+  const firstIdx = Math.floor(rand() * samples.length);
+  centers.push([samples[firstIdx].r, samples[firstIdx].g, samples[firstIdx].b]);
+
+  const minD2 = new Float32Array(samples.length);
+  for (let c = 1; c < K; c++) {
+    let totalW = 0;
+    for (let i = 0; i < samples.length; i++) {
+      let best = Infinity;
+      const sm = samples[i];
+      for (let j = 0; j < centers.length; j++) {
+        const d = colorDist(sm.r, sm.g, sm.b, centers[j][0], centers[j][1], centers[j][2]);
+        const d2 = d * d;
+        if (d2 < best) best = d2;
+      }
+      const ww = best * samples[i].w;
+      minD2[i] = ww;
+      totalW += ww;
+    }
+    if (totalW <= 1e-6) {
+      const idx = Math.floor(rand() * samples.length);
+      centers.push([samples[idx].r, samples[idx].g, samples[idx].b]);
+      continue;
+    }
+    let target = rand() * totalW;
+    let pick = samples.length - 1;
+    for (let i = 0; i < samples.length; i++) {
+      target -= minD2[i];
+      if (target <= 0) {
+        pick = i;
+        break;
+      }
+    }
+    centers.push([samples[pick].r, samples[pick].g, samples[pick].b]);
+  }
+
+  // Run 18 weighted Lloyd iterations
+  const sumR = new Float64Array(K);
+  const sumG = new Float64Array(K);
+  const sumB = new Float64Array(K);
+  const sumW = new Float64Array(K);
+
+  for (let iter = 0; iter < 18; iter++) {
+    sumR.fill(0);
+    sumG.fill(0);
+    sumB.fill(0);
+    sumW.fill(0);
+    for (let i = 0; i < samples.length; i++) {
+      const sm = samples[i];
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < K; j++) {
+        const d = colorDist(sm.r, sm.g, sm.b, centers[j][0], centers[j][1], centers[j][2]);
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      sumR[best] += sm.r * sm.w;
+      sumG[best] += sm.g * sm.w;
+      sumB[best] += sm.b * sm.w;
+      sumW[best] += sm.w;
+    }
+    for (let j = 0; j < K; j++) {
+      if (sumW[j] > 1e-6) {
+        centers[j] = [sumR[j] / sumW[j], sumG[j] / sumW[j], sumB[j] / sumW[j]];
+      }
+    }
+  }
+
+  let totalWeight = 0;
+  for (let j = 0; j < K; j++) totalWeight += sumW[j];
+  totalWeight = Math.max(1e-6, totalWeight);
+
+  const rawSwatches = centers.map((c, idx) => {
+    const rgb: [number, number, number] = [clamp255(c[0]), clamp255(c[1]), clamp255(c[2])];
+    return { rgb, hex: rgbToHex(rgb[0], rgb[1], rgb[2]), weight: sumW[idx] / totalWeight };
+  });
+
+  // Sort artistically around the wooden rim: lights/whites first, then warm→cool hues, then deep darks
+  rawSwatches.sort((a, b) => {
+    const ha = rgbHueAndLum(a.rgb);
+    const hb = rgbHueAndLum(b.rgb);
+    const bucketA = ha.sat < 0.14 && ha.lum > 0.72 ? 0 : ha.lum < 0.18 ? 2 : 1;
+    const bucketB = hb.sat < 0.14 && hb.lum > 0.72 ? 0 : hb.lum < 0.18 ? 2 : 1;
+    if (bucketA !== bucketB) return bucketA - bucketB;
+    if (bucketA === 1) return ha.hue - hb.hue;
+    return hb.lum - ha.lum;
+  });
+
+  const weightSum = rawSwatches.reduce((acc, s) => acc + Math.max(0.01, s.weight), 0);
+  return rawSwatches.map((s, id) => ({
+    id,
+    rgb: s.rgb,
+    hex: s.hex,
+    weight: Math.max(0.01, s.weight) / weightSum,
+  }));
+}
+
+function assignSwatchesToStrokes(strokes: BrushStroke[], swatches: PaletteSwatch[]): void {
+  if (swatches.length === 0) return;
+  for (let i = 0; i < strokes.length; i++) {
+    const s = strokes[i];
+    let best = 0;
+    let bestD = Infinity;
+    for (let j = 0; j < swatches.length; j++) {
+      const sw = swatches[j].rgb;
+      const d = colorDist(s.rgb[0], s.rgb[1], s.rgb[2], sw[0], sw[1], sw[2]);
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+    s.swatchIdx = best;
+  }
+}
+
+function strokeArcLenNorm(s: BrushStroke): number {
+  return (
+    Math.hypot(s.cx - s.x0, s.cy - s.y0) +
+    Math.hypot(s.x1 - s.cx, s.y1 - s.cy)
+  );
+}
+
+/**
+ * Generates sparse, natural brush dip/mix events into the 3D wooden palette
+ * while keeping total dip budget strictly <= 12% of the painting duration.
+ */
+function buildRawDipEvents(
+  strokes: BrushStroke[],
+  swatches: PaletteSwatch[],
+  paintStyle: PaintStyle,
+  pauseAfterStrokeIdx: Set<number>,
+): BrushDipEvent[] {
+  if (strokes.length === 0 || swatches.length === 0) return [];
+
+  const totalRawStrokeDur = strokes.reduce((acc, s) => acc + (s.baseDur ?? 0.008), 0);
+  // Target dip duration ceiling: strictly <= 12% of (strokeDur + dipDur) => <= 0.136 * strokeDur
+  const maxDipBudget = Math.max(1.2, totalRawStrokeDur * 0.125);
+  const maxDipCount = Math.max(4, Math.min(18, Math.round(maxDipBudget / 0.72)));
+
+  const rawDips: BrushDipEvent[] = [];
+  const jumpThreshold = paintStyle === 'watercolor' || paintStyle === 'charcoal_sketch' ? 98 : 84;
+  let accumArc = 0;
+  let strokesSinceDip = 0;
+  let timeSinceDip = 0;
+  let loadedRgb: [number, number, number] = swatches[strokes[0].swatchIdx ?? 0]?.rgb ?? strokes[0].rgb;
+  let usedDipDur = 0;
+
+  for (let i = 0; i < strokes.length; i++) {
+    const s = strokes[i];
+    const swatchIdx = s.swatchIdx ?? 0;
+    const swatchRgb = swatches[swatchIdx]?.rgb ?? s.rgb;
+    const distColor = colorDist(loadedRgb[0], loadedRgb[1], loadedRgb[2], s.rgb[0], s.rgb[1], s.rgb[2]);
+    const distToMound = colorDist(s.rgb[0], s.rgb[1], s.rgb[2], swatchRgb[0], swatchRgb[1], swatchRgb[2]);
+    const prev = i > 0 ? strokes[i - 1] : null;
+    const hadPauseBefore = !prev || pauseAfterStrokeIdx.has(i); // pause happened after stroke i-1
+
+    const isFirst = i === 0;
+    const cooldownOk = timeSinceDip >= Math.max(1.35, totalRawStrokeDur / (maxDipCount + 2));
+    const colorShiftTrigger = cooldownOk && distColor > (s.stageIndex >= 5 ? jumpThreshold * 1.18 : jumpThreshold);
+    const depletionTrigger =
+      cooldownOk &&
+      (accumArc >= (s.stageIndex <= 2 ? 1.85 : s.stageIndex <= 4 ? 2.25 : 2.8) ||
+        strokesSinceDip >= (s.stageIndex <= 2 ? 18 : s.stageIndex === 3 ? 42 : 120));
+
+    if (
+      (isFirst || colorShiftTrigger || depletionTrigger) &&
+      rawDips.length < maxDipCount &&
+      (isFirst || usedDipDur + 0.65 <= maxDipBudget)
+    ) {
+      const mixInPuddle = !isFirst && distColor > 68 && (distToMound > 20 || rawDips.length % 2 === 1);
+      const baseDur = isFirst
+        ? 0.78
+        : mixInPuddle
+          ? 0.88
+          : 0.58;
+      rawDips.push({
+        id: rawDips.length + 1,
+        beforeStrokeIdx: i,
+        swatchIdx,
+        fromRgb: loadedRgb,
+        toRgb: s.rgb,
+        mixInPuddle,
+        startTime: 0,
+        endTime: 0,
+        baseDur,
+        fromNormX: prev ? prev.x1 : 0.72,
+        fromNormY: prev ? prev.y1 : 0.78,
+        toNormX: s.x0,
+        toNormY: s.y0,
+        hadPauseBefore,
+      });
+      usedDipDur += baseDur;
+      loadedRgb = s.rgb;
+      accumArc = 0;
+      strokesSinceDip = 0;
+      timeSinceDip = 0;
+    }
+
+    accumArc += strokeArcLenNorm(s);
+    strokesSinceDip++;
+    timeSinceDip += s.baseDur ?? 0.008;
+  }
+
+  return rawDips;
+}
+
+interface RetimeScheduleInput {
+  strokes: BrushStroke[];
+  pauseMeta: Map<
+    number,
+    { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
+  >;
+  dips: BrushDipEvent[];
+  paintSpeed: number;
+  stagePauseSec: number;
+  finalHoldSec: number;
+  targetDurationSec?: number;
+}
+
+function scheduleTimelineWithCap(input: RetimeScheduleInput): {
+  strokes: BrushStroke[];
+  pauses: StagePauseWindow[];
+  dipEvents: BrushDipEvent[];
+  introHoldSec: number;
+  finalHoldSec: number;
+  totalDurationSec: number;
+} {
+  const { strokes, pauseMeta, dips, stagePauseSec, targetDurationSec } = input;
+  const clampedSpeed = Math.max(0.2, Math.min(2.8, input.paintSpeed)) * 0.8;
+  const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
+  let introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
+  let finalHoldSec = Math.max(1.0, Math.min(10.0, input.finalHoldSec));
+
+  let rawStrokeBase = 0;
+  for (let i = 0; i < strokes.length; i++) rawStrokeBase += strokes[i].baseDur ?? 0.008;
+
+  let rawDipBase = 0;
+  for (let i = 0; i < dips.length; i++) rawDipBase += dips[i].baseDur;
+
+  let rawPauseDur = 0;
+  pauseMeta.forEach((pInfo) => {
+    const pd = pInfo.isFinalPause
+      ? Math.max(0.55, pauseBase * 0.45)
+      : pauseBase * pInfo.pauseMul;
+    if (pd > 0.02) rawPauseDur += pd;
+  });
+
+  // Compute uniform time multiplier for strokes & dips
+  let strokeScale = 1 / clampedSpeed;
+  let dipScale = Math.max(0.65, Math.min(1.65, strokeScale));
+
+  const hasExplicitTarget =
+    typeof targetDurationSec === 'number' && Number.isFinite(targetDurationSec) && targetDurationSec > 0;
+  const desiredTotal = hasExplicitTarget
+    ? Math.max(MIN_PAINT_DURATION_SEC, Math.min(MAX_PAINT_DURATION_SEC, targetDurationSec))
+    : null;
+
+  if (desiredTotal !== null && rawStrokeBase > 1e-4) {
+    // Clamp hold/pause budget so long targets stay full of painting & short targets still fit
+    const availableForActive = Math.max(2.0, desiredTotal - introHoldSec - finalHoldSec - rawPauseDur);
+    // Keep dips realistic (never frozen inside the palette at 180s!)
+    const candidateDipDur = dips.reduce(
+      (acc, d) => acc + Math.max(0.48, Math.min(1.75, d.baseDur * (availableForActive / Math.max(1, rawStrokeBase + rawDipBase)))),
+      0,
+    );
+    const maxAllowedDipDur = availableForActive * 0.12;
+    const dipFactor =
+      candidateDipDur > maxAllowedDipDur && candidateDipDur > 1e-4 ? maxAllowedDipDur / candidateDipDur : 1;
+    const dipDurFinal = candidateDipDur * dipFactor;
+    const targetStrokeDur = Math.max(1.0, availableForActive - dipDurFinal);
+    strokeScale = targetStrokeDur / rawStrokeBase;
+    dipScale = rawDipBase > 1e-4 ? dipDurFinal / rawDipBase : 1;
+  }
+
+  // Always guarantee hard ceiling MAX_PAINT_DURATION_SEC (180s)
+  const projectedTotal =
+    introHoldSec + finalHoldSec + rawPauseDur + rawStrokeBase * strokeScale + rawDipBase * dipScale;
+  if (projectedTotal > MAX_PAINT_DURATION_SEC) {
+    const excess = projectedTotal - MAX_PAINT_DURATION_SEC;
+    const activeTotal = rawStrokeBase * strokeScale + rawDipBase * dipScale;
+    if (activeTotal > excess + 2.0) {
+      const compress = (activeTotal - excess) / activeTotal;
+      strokeScale *= compress;
+      dipScale *= compress;
+    } else {
+      const hardRatio = MAX_PAINT_DURATION_SEC / projectedTotal;
+      introHoldSec *= hardRatio;
+      finalHoldSec *= hardRatio;
+      strokeScale *= hardRatio;
+      dipScale *= hardRatio;
+    }
+  }
+
+  const dipByStrokeIdx = new Map<number, BrushDipEvent>();
+  for (let i = 0; i < dips.length; i++) {
+    dipByStrokeIdx.set(dips[i].beforeStrokeIdx, dips[i]);
+  }
+
+  let t = introHoldSec;
+  const timedStrokes: BrushStroke[] = new Array(strokes.length);
+  const timedDips: BrushDipEvent[] = [];
+  const timedPauses: StagePauseWindow[] = [];
+
+  for (let i = 0; i < strokes.length; i++) {
+    const dip = dipByStrokeIdx.get(i);
+    if (dip) {
+      const dDur = Math.max(0.32, Math.min(2.2, dip.baseDur * dipScale));
+      timedDips.push({
+        ...dip,
+        startTime: t,
+        endTime: t + dDur,
+      });
+      t += dDur;
+    }
+
+    const s = strokes[i];
+    const dur = Math.max(0.0005, (s.baseDur ?? 0.008) * strokeScale);
+    timedStrokes[i] = {
+      ...s,
+      index: i + 1,
+      startTime: t,
+      endTime: t + dur,
+    };
+    t += dur;
+
+    const pInfo = pauseMeta.get(i + 1);
+    if (pInfo) {
+      const pauseDur = pInfo.isFinalPause
+        ? Math.max(0.55, pauseBase * 0.45)
+        : pauseBase * pInfo.pauseMul;
+      if (pauseDur > 0.02) {
+        timedPauses.push({
+          stageIndex: pInfo.stageIndex,
+          stageName: pInfo.stageName,
+          startTime: t,
+          endTime: t + pauseDur,
+          strokesCompleted: i + 1,
+          detailPct: pInfo.detailPct,
+          pauseMul: pInfo.pauseMul,
+          isFinalPause: pInfo.isFinalPause,
+        });
+        t += pauseDur;
+      }
+    }
+  }
+
+  return {
+    strokes: timedStrokes,
+    pauses: timedPauses,
+    dipEvents: timedDips,
+    introHoldSec,
+    finalHoldSec,
+    totalDurationSec: Math.min(MAX_PAINT_DURATION_SEC, t + finalHoldSec),
+  };
 }
 
 /**
@@ -676,15 +1286,21 @@ function reorderStrokesForOrder(params: {
   pauseBase: number;
 }): {
   strokes: BrushStroke[];
-  pauses: StagePauseWindow[];
-  totalDurationSec: number;
+  pauseMeta: Map<
+    number,
+    { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
+  >;
 } {
-  const { strokes, order, field, introHoldSec, finalHoldSec, speed, pauseBase } = params;
+  const { strokes, order, field } = params;
+  const pauseMeta = new Map<
+    number,
+    { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
+  >();
   if (strokes.length === 0) {
-    return { strokes: [], pauses: [], totalDurationSec: introHoldSec + finalHoldSec };
+    return { strokes: [], pauseMeta };
   }
 
-  let ordered: BrushStroke[];
+  let ordered: BrushStroke[] = [];
   let stageLabel = 'Obra progresiva';
 
   if (order === 'progressive') {
@@ -701,100 +1317,100 @@ function reorderStrokesForOrder(params: {
       const { mx, my } = strokeMid(s);
       const ang = Math.atan2(my - fy, mx - fx);
       const d = Math.hypot(mx - fx, my - fy) / maxDist;
-      const wobble = 0.03 * Math.sin(ang * 5.0);
+      const wobble = 0.045 * Math.sin(ang * 4.0 + d * 2.2) + 0.025 * Math.cos(ang * 7.0);
       const lag = WAVE_STAGE_LAG[s.stageIndex] ?? 0.4;
-      return { s, key: d + wobble + lag, ang };
+      return { s, key: d + wobble + lag };
     });
     keyed.sort((a, b) => a.key - b.key);
 
-    // Lightly sort narrow wave slices by angle around the focus so the brush spirals smoothly
-    const sliceSize = 28;
-    ordered = [];
-    for (let i = 0; i < keyed.length; i += sliceSize) {
-      const slice = keyed.slice(i, i + sliceSize);
-      slice.sort((a, b) => a.ang - b.ang);
-      for (const item of slice) ordered.push(item.s);
+    // Wide organic radial shells ordered via nearest-neighbor with reversal (no slice-angle jumps!)
+    const shellSize = Math.max(96, Math.round(keyed.length / 18));
+    let curX = fx;
+    let curY = fy;
+    let lastRgb: [number, number, number] | undefined;
+    for (let i = 0; i < keyed.length; i += shellSize) {
+      const shell = keyed.slice(i, i + shellSize).map((item) => item.s);
+      const res = orderStrokesByNearestNeighbor(shell, curX, curY, 0.015, lastRgb);
+      for (const st of res.ordered) ordered.push(st);
+      curX = res.endX;
+      curY = res.endY;
+      if (res.ordered.length > 0) lastRgb = res.ordered[res.ordered.length - 1].rgb;
     }
   } else if (order === 'sweep') {
     stageLabel = 'Barrido gradual';
     const keyed = strokes.map((s) => {
       const { mx, my } = strokeMid(s);
-      const wave = my + 0.05 * Math.sin(mx * 8.2 + 0.4);
+      const wave =
+        my + 0.085 * Math.sin(mx * 6.4 + 0.4) + 0.035 * Math.cos(mx * 3.1 - 0.5);
       const lag = WAVE_STAGE_LAG[s.stageIndex] ?? 0.4;
-      return { s, key: wave + lag, mx };
+      return { s, key: wave + lag };
     });
     keyed.sort((a, b) => a.key - b.key);
 
-    // Alternate left-to-right / right-to-left sweeps inside narrow bands for natural brush travel
-    const sliceSize = 32;
-    ordered = [];
-    let bandIdx = 0;
-    for (let i = 0; i < keyed.length; i += sliceSize) {
-      const slice = keyed.slice(i, i + sliceSize);
-      const rev = bandIdx % 2 === 1;
-      slice.sort((a, b) => (rev ? b.mx - a.mx : a.mx - b.mx));
-      for (const item of slice) ordered.push(item.s);
-      bandIdx++;
+    // Smooth large organic wave bands chained via nearest-neighbor (eliminates scanline feel)
+    const bandSize = Math.max(108, Math.round(keyed.length / 16));
+    let curX = 0.05;
+    let curY = 0.05;
+    let lastRgb: [number, number, number] | undefined;
+    for (let i = 0; i < keyed.length; i += bandSize) {
+      const band = keyed.slice(i, i + bandSize).map((item) => item.s);
+      const res = orderStrokesByNearestNeighbor(band, curX, curY, 0.014, lastRgb);
+      for (const st of res.ordered) ordered.push(st);
+      curX = res.endX;
+      curY = res.endY;
+      if (res.ordered.length > 0) lastRgb = res.ordered[res.ordered.length - 1].rgb;
     }
   } else {
-    // 'palette': shadows -> midtones -> highlights within each scale pass so fine details stay sharp
+    // 'palette': shadows -> midtones -> highlights per stage via organic spatial NN (no horizontal bands!)
     stageLabel = 'Por tonos';
-    const keyed = strokes.map((s) => {
-      const { mx, my } = strokeMid(s);
-      const bin = strokeToneBin(s.rgb);
-      return { s, stage: s.stageIndex, bin, mx, my };
-    });
-    keyed.sort((a, b) => {
-      if (a.stage !== b.stage) return a.stage - b.stage;
-      if (a.bin !== b.bin) return a.bin - b.bin;
-      const bandA = Math.floor(a.my * 12);
-      const bandB = Math.floor(b.my * 12);
-      if (bandA !== bandB) return bandA - bandB;
-      return bandA % 2 === 0 ? a.mx - b.mx : b.mx - a.mx;
-    });
-    ordered = keyed.map((k) => k.s);
+    const groups = new Map<string, BrushStroke[]>();
+    const groupOrder: string[] = [];
+    for (let stage = 1; stage <= 5; stage++) {
+      for (let bin = 0; bin < 5; bin++) {
+        groupOrder.push(`${stage}:${bin}`);
+      }
+    }
+    for (const s of strokes) {
+      const k = `${s.stageIndex}:${strokeToneBin(s.rgb)}`;
+      let arr = groups.get(k);
+      if (!arr) {
+        arr = [];
+        groups.set(k, arr);
+      }
+      arr.push(s);
+    }
+    let curX = 0.5;
+    let curY = 0.5;
+    let lastRgb: [number, number, number] | undefined;
+    for (const k of groupOrder) {
+      const arr = groups.get(k);
+      if (!arr || arr.length === 0) continue;
+      const res = orderStrokesByNearestNeighbor(arr, curX, curY, 0.02, lastRgb);
+      for (const st of res.ordered) ordered.push(st);
+      curX = res.endX;
+      curY = res.endY;
+      if (res.ordered.length > 0) lastRgb = res.ordered[res.ordered.length - 1].rgb;
+    }
   }
 
-  let t = introHoldSec;
-  const timed: BrushStroke[] = [];
-  for (let i = 0; i < ordered.length; i++) {
-    const src = ordered[i];
-    const baseDur = src.baseDur ?? 0.006;
-    const dur = baseDur / speed;
-    timed.push({
-      ...src,
-      index: i + 1,
-      stageName: stageLabel,
-      isStageStart: i === 0,
-      isStageEnd: i === ordered.length - 1,
-      startTime: t,
-      endTime: t + dur,
-      baseDur,
-    });
-    t += dur;
-  }
+  const tagged = ordered.map((src, i) => ({
+    ...src,
+    index: i + 1,
+    stageName: stageLabel,
+    isStageStart: i === 0,
+    isStageEnd: i === ordered.length - 1,
+    baseDur: src.baseDur ?? 0.006,
+  }));
 
-  const pauses: StagePauseWindow[] = [];
-  const endPauseDur = Math.max(0.55, pauseBase * 0.45);
-  if (endPauseDur > 0.02) {
-    pauses.push({
-      stageIndex: 5,
-      stageName: stageLabel,
-      startTime: t,
-      endTime: t + endPauseDur,
-      strokesCompleted: timed.length,
-      detailPct: 100,
-      pauseMul: 0.36,
-      isFinalPause: true,
-    });
-    t += endPauseDur;
-  }
+  pauseMeta.set(tagged.length, {
+    stageIndex: 5,
+    stageName: stageLabel,
+    detailPct: 100,
+    pauseMul: 0.36,
+    isFinalPause: true,
+  });
 
-  return {
-    strokes: timed,
-    pauses,
-    totalDurationSec: t + finalHoldSec,
-  };
+  return { strokes: tagged, pauseMeta };
 }
 
 export function buildPainterlyTimeline(params: {
@@ -805,6 +1421,7 @@ export function buildPainterlyTimeline(params: {
   paintSpeed: number;
   stagePauseSec: number;
   revealHoldSec?: number;
+  targetDurationSec?: number;
 }): PaintTimelinePlan {
   const {
     sourceCanvas,
@@ -814,14 +1431,13 @@ export function buildPainterlyTimeline(params: {
     paintSpeed,
     stagePauseSec,
     revealHoldSec,
+    targetDurationSec,
   } = params;
   const field = computeGradientField(sourceCanvas, paintStyle);
   const { w, h, sourceData, targetData } = field;
   const minDim = Math.min(w, h);
   const rand = mulberry32(1337 + w * 17 + h * 31);
 
-  // Bake a 0.8x base factor into 1.0x nominal speed so default reveals breathe slightly longer (~25% slower).
-  const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
   const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
   const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
   const finalHoldSec =
@@ -832,11 +1448,14 @@ export function buildPainterlyTimeline(params: {
   const profile = DETAIL_PROFILES[detailLevel] ?? DETAIL_PROFILES.medium;
 
   const allStrokes: BrushStroke[] = [];
-  const pauses: StagePauseWindow[] = [];
-  let t = introHoldSec;
+  const pauseMeta = new Map<
+    number,
+    { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
+  >();
   let strokeCounter = 0;
   let lastX = 0.5;
   let lastY = 0.5;
+  let lastRgb: [number, number, number] | undefined;
 
   // Live offscreen painted canvas simulator used for true residual-error planning across Stages 2..5
   const simCanvas = createWovenCanvasTexture(w, h, paintStyle, field.isAchromatic);
@@ -850,9 +1469,11 @@ export function buildPainterlyTimeline(params: {
     isFirstInStage: boolean,
     isLastInStage: boolean,
   ) => {
-    const dur = durPerStroke / speed;
     for (let i = 0; i < chosen.length; i++) {
       const c = chosen[i];
+      // Small distance-proportional travel time modulation for natural hand pacing
+      const travel = Math.hypot(c.x0 - lastX, c.y0 - lastY);
+      const baseDur = durPerStroke + Math.min(durPerStroke * 0.85, travel * (stageIndex <= 2 ? 0.025 : 0.008));
       strokeCounter++;
       const stroke: BrushStroke = {
         index: strokeCounter,
@@ -870,15 +1491,15 @@ export function buildPainterlyTimeline(params: {
         alpha: c.alpha,
         rgb: c.rgb,
         colorHex: rgbToHex(c.rgb[0], c.rgb[1], c.rgb[2]),
-        startTime: t,
-        endTime: t + dur,
-        baseDur: durPerStroke,
+        startTime: 0,
+        endTime: 0,
+        baseDur,
       };
       allStrokes.push(stroke);
       drawBrushStrokeSegment(simCtx, stroke, w, h, 1, paintStyle);
-      t += dur;
       lastX = c.x1;
       lastY = c.y1;
+      lastRgb = c.rgb;
     }
   };
 
@@ -934,23 +1555,22 @@ export function buildPainterlyTimeline(params: {
     }
 
     candidates1.sort((a, b) => b.score - a.score);
-    const chosen1 = orderByNearestNeighbor(candidates1.slice(0, profile.stage1Limit), lastX, lastY);
-    if (chosen1.length > 0) {
-      commitStrokes(chosen1, 1, 'Boceto / Aguada', profile.stage1Dur, true, true);
-      const pauseDur = pauseBase * 1.05;
-      if (pauseDur > 0.02) {
-        pauses.push({
-          stageIndex: 1,
-          stageName: 'Boceto / Aguada',
-          startTime: t,
-          endTime: t + pauseDur,
-          strokesCompleted: strokeCounter,
-          detailPct: 10,
-          pauseMul: 1.05,
-          isFinalPause: false,
-        });
-        t += pauseDur;
-      }
+    const chosen1Res = orderByNearestNeighbor(
+      candidates1.slice(0, profile.stage1Limit),
+      lastX,
+      lastY,
+      0.01,
+      lastRgb,
+    );
+    if (chosen1Res.ordered.length > 0) {
+      commitStrokes(chosen1Res.ordered, 1, 'Boceto / Aguada', profile.stage1Dur, true, true);
+      pauseMeta.set(strokeCounter, {
+        stageIndex: 1,
+        stageName: 'Boceto / Aguada',
+        detailPct: 10,
+        pauseMul: 1.05,
+        isFinalPause: false,
+      });
     }
   }
 
@@ -1193,7 +1813,14 @@ export function buildPainterlyTimeline(params: {
     }
 
     candidates.sort((a, b) => b.score - a.score);
-    const chosen = orderByNearestNeighbor(candidates.slice(0, spec.maxStrokes), lastX, lastY);
+    const chosenRes = orderByNearestNeighbor(
+      candidates.slice(0, spec.maxStrokes),
+      lastX,
+      lastY,
+      spec.stageIndex <= 2 ? 0.008 : 0.016,
+      lastRgb,
+    );
+    const chosen = chosenRes.ordered;
 
     if (chosen.length > 0) {
       if (spec.stageIndex === 4) stage4Started = true;
@@ -1210,23 +1837,20 @@ export function buildPainterlyTimeline(params: {
 
     if (spec.emitPause) {
       const isFinalEndPause = pIdx === passes.length - 1;
-      const pauseDur = isFinalEndPause ? Math.max(0.55, pauseBase * 0.45) : pauseBase * spec.pauseMul;
-      if (pauseDur > 0.02 && (chosen.length > 0 || spec.stageIndex === 5 || isFinalEndPause)) {
-        pauses.push({
+      if (chosen.length > 0 || spec.stageIndex === 5 || isFinalEndPause) {
+        pauseMeta.set(strokeCounter, {
           stageIndex: spec.stageIndex,
           stageName: spec.stageName,
-          startTime: t,
-          endTime: t + pauseDur,
-          strokesCompleted: strokeCounter,
           detailPct: spec.detailPct,
           pauseMul: spec.pauseMul,
           isFinalPause: isFinalEndPause,
         });
-        t += pauseDur;
       }
     }
   }
 
+  let finalStrokes = allStrokes;
+  let finalPauseMeta = pauseMeta;
   if (paintOrder !== 'layers') {
     const reordered = reorderStrokesForOrder({
       strokes: allStrokes,
@@ -1234,98 +1858,99 @@ export function buildPainterlyTimeline(params: {
       field,
       introHoldSec,
       finalHoldSec,
-      speed,
+      speed: Math.max(0.2, Math.min(2.8, paintSpeed)) * 0.8,
       pauseBase,
     });
-    return {
-      strokes: reordered.strokes,
-      pauses: reordered.pauses,
-      introHoldSec,
-      finalHoldSec,
-      totalDurationSec: reordered.totalDurationSec,
-      isAchromatic: field.isAchromatic,
-    };
+    finalStrokes = reordered.strokes;
+    finalPauseMeta = reordered.pauseMeta;
   }
 
-  return {
-    strokes: allStrokes,
-    pauses,
-    introHoldSec,
+  const paletteSwatches = extractSmartPalette(field, finalStrokes, paintStyle);
+  assignSwatchesToStrokes(finalStrokes, paletteSwatches);
+
+  const pauseAfterIdx = new Set<number>();
+  finalPauseMeta.forEach((_, idx) => pauseAfterIdx.add(idx));
+  const rawDips = buildRawDipEvents(finalStrokes, paletteSwatches, paintStyle, pauseAfterIdx);
+
+  const scheduled = scheduleTimelineWithCap({
+    strokes: finalStrokes,
+    pauseMeta: finalPauseMeta,
+    dips: rawDips,
+    paintSpeed,
+    stagePauseSec,
     finalHoldSec,
-    totalDurationSec: t + finalHoldSec,
+    targetDurationSec,
+  });
+
+  return {
+    strokes: scheduled.strokes,
+    pauses: scheduled.pauses,
+    dipEvents: scheduled.dipEvents,
+    paletteSwatches,
+    introHoldSec: scheduled.introHoldSec,
+    finalHoldSec: scheduled.finalHoldSec,
+    totalDurationSec: scheduled.totalDurationSec,
     isAchromatic: field.isAchromatic,
   };
 }
 
 /**
- * Recomputes timestamps cleanly on speed or stage pause edits without rebuilding strokes.
+ * Recomputes timestamps cleanly on speed, duration target, or stage pause edits without rebuilding strokes.
  */
 export function retimePainterlyTimeline(
   plan: PaintTimelinePlan,
   paintSpeed: number,
   stagePauseSec: number,
   finalHoldOverrideSec?: number,
+  targetDurationSec?: number,
 ): PaintTimelinePlan {
-  const speed = Math.max(0.4, Math.min(2.8, paintSpeed)) * 0.8;
-  const pauseBase = Math.max(0.0, Math.min(2.5, stagePauseSec));
-  const introHoldSec = Math.max(0.45, Math.min(0.85, pauseBase * 0.72));
   const finalHoldSec =
     typeof finalHoldOverrideSec === 'number'
       ? Math.max(1.0, Math.min(10.0, finalHoldOverrideSec))
       : plan.finalHoldSec;
 
-  const pauseMap = new Map<number, { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }>();
+  const pauseMeta = new Map<
+    number,
+    { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
+  >();
   for (const pw of plan.pauses) {
-    pauseMap.set(pw.strokesCompleted, {
+    pauseMeta.set(pw.strokesCompleted, {
       stageIndex: pw.stageIndex,
       stageName: pw.stageName,
       detailPct: pw.detailPct,
-      pauseMul: pw.pauseMul ?? (pw.stageIndex === 1 ? 1.05 : pw.stageIndex === 2 ? 1.0 : pw.stageIndex === 3 ? 0.95 : pw.stageIndex === 4 ? 0.85 : 0.36),
+      pauseMul:
+        pw.pauseMul ??
+        (pw.stageIndex === 1
+          ? 1.05
+          : pw.stageIndex === 2
+            ? 1.0
+            : pw.stageIndex === 3
+              ? 0.95
+              : pw.stageIndex === 4
+                ? 0.85
+                : 0.36),
       isFinalPause: Boolean(pw.isFinalPause),
     });
   }
 
-  let t = introHoldSec;
-  const retimedStrokes: typeof plan.strokes = [];
-  const retimedPauses: typeof plan.pauses = [];
-
-  for (let i = 0; i < plan.strokes.length; i++) {
-    const s = plan.strokes[i];
-    const dur = (s.baseDur ?? 0.01) / speed;
-    retimedStrokes.push({
-      ...s,
-      startTime: t,
-      endTime: t + dur,
-    });
-    t += dur;
-
-    const pInfo = pauseMap.get(i + 1);
-    if (pInfo) {
-      const pauseDur = pInfo.isFinalPause
-        ? Math.max(0.55, pauseBase * 0.45)
-        : pauseBase * pInfo.pauseMul;
-      if (pauseDur > 0.02) {
-        retimedPauses.push({
-          stageIndex: pInfo.stageIndex,
-          stageName: pInfo.stageName,
-          startTime: t,
-          endTime: t + pauseDur,
-          strokesCompleted: i + 1,
-          detailPct: pInfo.detailPct,
-          pauseMul: pInfo.pauseMul,
-          isFinalPause: pInfo.isFinalPause,
-        });
-        t += pauseDur;
-      }
-    }
-  }
+  const scheduled = scheduleTimelineWithCap({
+    strokes: plan.strokes,
+    pauseMeta,
+    dips: plan.dipEvents ?? [],
+    paintSpeed,
+    stagePauseSec,
+    finalHoldSec,
+    targetDurationSec,
+  });
 
   return {
-    strokes: retimedStrokes,
-    pauses: retimedPauses,
-    introHoldSec,
-    finalHoldSec,
-    totalDurationSec: t + finalHoldSec,
+    strokes: scheduled.strokes,
+    pauses: scheduled.pauses,
+    dipEvents: scheduled.dipEvents,
+    paletteSwatches: plan.paletteSwatches,
+    introHoldSec: scheduled.introHoldSec,
+    finalHoldSec: scheduled.finalHoldSec,
+    totalDurationSec: scheduled.totalDurationSec,
     isAchromatic: plan.isAchromatic,
   };
 }
@@ -1418,49 +2043,84 @@ export function drawBrushStrokeSegment(
   const ang = Math.atan2(s.y1 - s.y0, s.x1 - s.x0) + Math.PI * 0.5;
   const nx = Math.cos(ang);
   const ny = Math.sin(ang);
+  const spanPx = Math.hypot(px1 - px0, py1 - py0);
 
-  if (style === 'oil_impasto' && s.stageIndex >= 2 && s.stageIndex <= 3 && strokeW >= 7.5) {
-    // Tinted pigment relief shadow + subtle catchlight in broad underlayers only (keeps fine detail pure)
+  if ((style === 'oil_impasto' || style === 'acrylic_bold') && s.stageIndex >= 2 && s.stageIndex <= 4 && strokeW >= 5.5) {
+    // Tinted pigment relief shadow + subtle wet specular ridge
     const [r, g, b] = s.rgb;
-    const off = 1.1;
-    ctx.globalAlpha = s.alpha * 0.14;
-    ctx.strokeStyle = rgbToHex(r * 0.52, g * 0.52, b * 0.52);
+    const off = Math.min(1.2, Math.max(0.55, strokeW * 0.075));
+    const shadowAlpha = style === 'oil_impasto' ? s.alpha * 0.14 : s.alpha * 0.08;
+    ctx.globalAlpha = shadowAlpha;
+    ctx.strokeStyle = rgbToHex(r * 0.50, g * 0.50, b * 0.50);
     ctx.lineWidth = strokeW * 1.02;
     ctx.beginPath();
     ctx.moveTo(px0 + off, py0 + off * 1.2);
     ctx.quadraticCurveTo(pcx + off, pcy + off * 1.2, px1 + off, py1 + off * 1.2);
     ctx.stroke();
 
-    ctx.globalAlpha = s.alpha * 0.10;
-    ctx.strokeStyle = rgbToHex(r + 24, g + 24, b + 24);
-    ctx.lineWidth = strokeW * 0.92;
+    ctx.globalAlpha = style === 'oil_impasto' ? s.alpha * 0.11 : s.alpha * 0.07;
+    ctx.strokeStyle = rgbToHex(r + 28, g + 28, b + 28);
+    ctx.lineWidth = strokeW * 0.88;
     ctx.beginPath();
-    ctx.moveTo(px0 - off * 0.5, py0 - off * 0.6);
-    ctx.quadraticCurveTo(pcx - off * 0.5, pcy - off * 0.6, px1 - off * 0.5, py1 - off * 0.6);
+    ctx.moveTo(px0 - off * 0.55, py0 - off * 0.65);
+    ctx.quadraticCurveTo(pcx - off * 0.55, pcy - off * 0.65, px1 - off * 0.55, py1 - off * 0.65);
     ctx.stroke();
   }
 
-  // Main base stroke body
+  // Main stroke body with gentle entry/exit brush pressure taper
   ctx.globalAlpha = s.alpha;
   ctx.strokeStyle = s.colorHex;
-  ctx.lineWidth = strokeW;
-  ctx.beginPath();
-  ctx.moveTo(px0, py0);
-  ctx.quadraticCurveTo(pcx, pcy, px1, py1);
-  ctx.stroke();
+  if (strokeW >= 3.2 && spanPx >= 4.0) {
+    const evalSub = (ta: number, tb: number) => {
+      const ax = evalQuad(px0, pcx, px1, ta);
+      const ay = evalQuad(py0, pcy, py1, ta);
+      const bx = evalQuad(px0, pcx, px1, tb);
+      const by = evalQuad(py0, pcy, py1, tb);
+      const tm = (ta + tb) * 0.5;
+      const mx = evalQuad(px0, pcx, px1, tm);
+      const my = evalQuad(py0, pcy, py1, tm);
+      return { ax, ay, mx: 2 * mx - 0.5 * (ax + bx), my: 2 * my - 0.5 * (ay + by), bx, by };
+    };
+    const e1 = evalSub(0, 0.24);
+    ctx.lineWidth = strokeW * 0.76;
+    ctx.beginPath();
+    ctx.moveTo(e1.ax, e1.ay);
+    ctx.quadraticCurveTo(e1.mx, e1.my, e1.bx, e1.by);
+    ctx.stroke();
 
-  // Multi-bristle texture streaks along broad foundation strokes only
-  if (strokeW >= 8.0 && style !== 'watercolor' && s.stageIndex <= 3) {
-    const strands = 4;
+    const body = evalSub(0.16, 0.84);
+    ctx.lineWidth = strokeW;
+    ctx.beginPath();
+    ctx.moveTo(body.ax, body.ay);
+    ctx.quadraticCurveTo(body.mx, body.my, body.bx, body.by);
+    ctx.stroke();
+
+    const e2 = evalSub(0.76, 1.0);
+    ctx.lineWidth = strokeW * 0.66;
+    ctx.beginPath();
+    ctx.moveTo(e2.ax, e2.ay);
+    ctx.quadraticCurveTo(e2.mx, e2.my, e2.bx, e2.by);
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = strokeW;
+    ctx.beginPath();
+    ctx.moveTo(px0, py0);
+    ctx.quadraticCurveTo(pcx, pcy, px1, py1);
+    ctx.stroke();
+  }
+
+  // Multi-bristle texture streaks down to strokeW >= 4.0 (excluding smooth watercolor washes)
+  if (strokeW >= 4.0 && style !== 'watercolor' && s.stageIndex <= 4) {
+    const strands = strokeW >= 8.0 ? 4 : 3;
     const [r, g, b] = s.rgb;
-    const contrast = 10;
-    const streakAlpha = s.alpha * 0.14;
+    const contrast = style === 'charcoal_sketch' ? 14 : s.stageIndex <= 3 ? 11 : 8;
+    const streakAlpha = s.alpha * (strokeW >= 8.0 ? 0.14 : 0.10);
     for (let i = 0; i < strands; i++) {
-      const off = (i / (strands - 1) - 0.5) * strokeW * 0.58;
+      const off = (i / (strands - 1) - 0.5) * strokeW * 0.56;
       const shade = i % 2 === 0 ? contrast : -contrast;
       ctx.globalAlpha = streakAlpha;
       ctx.strokeStyle = rgbToHex(r + shade, g + shade, b + shade);
-      ctx.lineWidth = Math.max(1.0, strokeW * 0.14);
+      ctx.lineWidth = Math.max(0.85, strokeW * 0.13);
       ctx.beginPath();
       ctx.moveTo(px0 + nx * off, py0 + ny * off);
       ctx.quadraticCurveTo(pcx + nx * off, pcy + ny * off, px1 + nx * off, py1 + ny * off);

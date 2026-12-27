@@ -1198,8 +1198,9 @@ export class SoundFuncStudioEngine {
     if (!this.model || this.exporting || this.analyzing || this.ytLoading) return;
     const dur = this.model.getDurationSec();
     this.currentTime = Math.max(0, Math.min(dur, t));
-    this.audioCtrl.resetCursor();
+    this.audioCtrl.stopAll();
     if (this.playing) {
+      this.lastTickMs = performance.now();
       this.syncStreamAudioAtCurrentTime();
     }
     this.renderNow();
@@ -1281,12 +1282,20 @@ export class SoundFuncStudioEngine {
       this.lastTickMs = now;
 
       const dur = this.model.getDurationSec();
-      this.currentTime += dtSec * Math.max(0.25, this.config.playbackSpeed);
+      const clockTime =
+        this.mode === 'score' && this.config.soundEnabled && this.config.audioMixMode !== 'original'
+          ? this.audioCtrl.getClockScoreTime()
+          : null;
+      if (clockTime !== null) {
+        this.currentTime = clockTime;
+      } else {
+        this.currentTime += dtSec * Math.max(0.25, this.config.playbackSpeed);
+      }
 
       if (this.currentTime >= dur) {
         if (this.config.loopPlayback) {
-          this.currentTime = 0;
-          this.audioCtrl.resetCursor();
+          this.currentTime = clockTime !== null ? this.currentTime % Math.max(0.05, dur) : 0;
+          if (clockTime === null) this.audioCtrl.resetCursor();
           this.syncStreamAudioAtCurrentTime();
         } else {
           this.currentTime = dur;
@@ -1308,6 +1317,8 @@ export class SoundFuncStudioEngine {
           drumMode: this.config.drumMode,
           soundEnabled: this.config.soundEnabled,
           soundVol: this.config.soundVol,
+          loopPlayback: this.config.loopPlayback,
+          durationSec: dur,
         });
       }
 

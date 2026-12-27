@@ -63,6 +63,7 @@ export async function exportPixelCutVideo(params: {
           zEdges: ev.zEdges,
           activeCut: ev.activeCut,
           cutProgress: ev.cutProgress,
+          kerfOpen: ev.kerfOpen,
           revealProgress: ev.revealProgress,
           phase: ev.phase,
           knifePose: ev.knifePose,

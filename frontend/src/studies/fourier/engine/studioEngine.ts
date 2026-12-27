@@ -558,6 +558,7 @@ export class FourierStudioEngine {
         this.audioScore,
         this.config.soundPreset,
         resolved ? resolved.isHolding : false,
+        getTotalAnimDurationSec(this.timelineStages, speed),
       );
 
       if (this.liveCtx && this.liveCanvas) {
@@ -575,6 +576,8 @@ export class FourierStudioEngine {
           progress: this.animProgress,
           fillAlpha,
           circleAlpha,
+          strokeWidthPx: strokeW,
+          bridgeStyle: this.config.bridgeStyle,
           renderMode: this.config.renderMode,
           canvasBg: this.config.canvasBg,
           showGhost: this.config.showRefGhost,
@@ -689,6 +692,8 @@ export class FourierStudioEngine {
       progress: this.animProgress,
       fillAlpha: this.config.fillAlpha / 100,
       circleAlpha: this.config.circleAlpha / 100,
+      strokeWidthPx: this.config.strokeWidth / 10,
+      bridgeStyle: this.config.bridgeStyle,
       renderMode: this.config.renderMode,
       canvasBg: this.config.canvasBg,
       showGhost: this.config.showRefGhost,
@@ -1755,6 +1760,8 @@ export class FourierStudioEngine {
           progress: this.animProgress,
           fillAlpha: this.config.fillAlpha / 100,
           circleAlpha: this.config.circleAlpha / 100,
+          strokeWidthPx: this.config.strokeWidth / 10,
+          bridgeStyle: this.config.bridgeStyle,
           renderMode: this.config.renderMode,
           canvasBg: this.config.canvasBg,
           showGhost: this.config.showRefGhost,
@@ -2004,6 +2011,8 @@ export class FourierStudioEngine {
             progress: prog,
             fillAlpha,
             circleAlpha,
+            strokeWidthPx: strokeW,
+            bridgeStyle: this.config.bridgeStyle,
             renderMode: this.config.renderMode,
             canvasBg: this.config.canvasBg,
             showGhost: this.config.showRefGhost,

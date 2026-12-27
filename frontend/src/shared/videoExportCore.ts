@@ -626,6 +626,11 @@ export async function exportEncodedVideoPipeline(params: {
     throw new Error('Número de cuadros inválido para exportar video.');
   }
   const totalFrames = Math.max(1, Math.round(baseTotalFrames));
+  const durationSec = totalFrames / fps;
+  const effectiveBitrate =
+    params.bitrate !== undefined || durationSec <= 90
+      ? bitrate
+      : Math.min(bitrate, Math.round(Math.max(6_000_000, width * height * 3.4)));
   const gop = Math.max(1, Math.round(fps * 2));
 
   const canTryWebCodecs =
@@ -634,7 +639,7 @@ export async function exportEncodedVideoPipeline(params: {
     typeof VideoFrame !== 'undefined';
 
   if (canTryWebCodecs) {
-    const avcCfg = await findSupportedAvcConfig(width, height, fps, bitrate);
+    const avcCfg = await findSupportedAvcConfig(width, height, fps, effectiveBitrate);
     if (avcCfg) {
       let vEnc: VideoEncoder | null = null;
       let aEnc: AudioEncoder | null = null;
@@ -978,7 +983,8 @@ export async function exportEncodedVideoPipeline(params: {
     await new Promise((r) => window.setTimeout(r, 16));
     if (recError) throw recError;
     if (activeRecorder.state !== 'inactive') activeRecorder.stop();
-    const blob = await awaitRecDone(10000);
+    const finalizeTimeoutMs = Math.min(60000, Math.max(15000, Math.round(durationSec * 250)));
+    const blob = await awaitRecDone(finalizeTimeoutMs);
     onProgress(100, `¡Video ${labelFmt} listo!`);
     return {
       blob,

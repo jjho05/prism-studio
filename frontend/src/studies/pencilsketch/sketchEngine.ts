@@ -1,7 +1,7 @@
 import {
   wasmBoxBlurSeparable,
   wasmPaintGradientField,
-  wasmPaintNearestNeighbor,
+  wasmRubikKmeans,
 } from '../../shared/wasm/prismCore';
 
 export type PencilMedium =
@@ -38,6 +38,8 @@ export interface SketchStroke {
   r: number;
   g: number;
   b: number;
+  /** Index into SketchPlan.paletteRgb / paletteHex (0..k-1) */
+  paletteIdx: number;
 }
 
 export interface MediumPalette {
@@ -176,6 +178,9 @@ export interface SketchPlan {
   fgAlpha: Float32Array;
   /** Sampled source RGB (gridW * gridH * 3) for color_pencil washes */
   rgb: Uint8Array;
+  /** Deterministic dominant 8-color palette (slot 0 = dark charcoal contour) */
+  paletteRgb: Array<[number, number, number]>;
+  paletteHex: string[];
   /** Approximate focal center [0..1] */
   focalX: number;
   focalY: number;
@@ -321,70 +326,119 @@ function computeGradientFallback(
   return { gradMag, tangentAngle };
 }
 
-function orderStrokesNN(
+function reversePts(pts: Float32Array): Float32Array {
+  const n = pts.length;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i += 2) {
+    const j = n - 2 - i;
+    out[i] = pts[j];
+    out[i + 1] = pts[j + 1];
+  }
+  return out;
+}
+
+function rgbToHex(rgb: [number, number, number]): string {
+  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `#${clampByte(rgb[0]).toString(16).padStart(2, '0')}${clampByte(rgb[1]).toString(16).padStart(2, '0')}${clampByte(rgb[2]).toString(16).padStart(2, '0')}`;
+}
+
+function perceptualDist2(
+  r0: number,
+  g0: number,
+  b0: number,
+  r1: number,
+  g1: number,
+  b1: number,
+): number {
+  const dr = r0 - r1;
+  const dg = g0 - g1;
+  const db = b0 - b1;
+  return dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+}
+
+/**
+ * Endpoint-aware boustrophedon nearest-neighbor ordering:
+ * checks both head and tail of every candidate stroke and reverses `pts` when
+ * the tail is closer to the previous stroke end, producing smooth back-and-forth
+ * human shading inside each local region.
+ */
+function orderStrokesBoustrophedonNN(
   strokes: SketchStroke[],
   startX: number,
   startY: number,
 ): SketchStroke[] {
   const n = strokes.length;
-  if (n <= 2) return strokes;
-  const nx = new Float32Array(n);
-  const ny = new Float32Array(n);
-  const x1 = new Float32Array(n);
-  const y1 = new Float32Array(n);
+  if (n <= 1) return strokes.slice();
+
+  const hx = new Float32Array(n);
+  const hy = new Float32Array(n);
+  const tx = new Float32Array(n);
+  const ty = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const p = strokes[i].pts;
-    nx[i] = p[0];
-    ny[i] = p[1];
-    x1[i] = p[p.length - 2];
-    y1[i] = p[p.length - 1];
-  }
-  const wasmOrd = wasmPaintNearestNeighbor(nx, ny, x1, y1, startX, startY);
-  if (wasmOrd && wasmOrd.length === n) {
-    const out = new Array<SketchStroke>(n);
-    for (let i = 0; i < n; i++) out[i] = strokes[wasmOrd[i]];
-    return out;
+    hx[i] = p[0];
+    hy[i] = p[1];
+    tx[i] = p[p.length - 2];
+    ty[i] = p[p.length - 1];
   }
 
-  // Lightweight fallback spatial bucket NN
-  const GRID = 20;
-  const buckets: number[][] = Array.from({ length: GRID * GRID }, () => []);
+  const grid = n > 2500 ? 28 : 20;
+  const buckets: number[][] = Array.from({ length: grid * grid }, () => []);
+  const cellOf = (x: number, y: number) => {
+    const bx = Math.max(0, Math.min(grid - 1, Math.floor(x * grid)));
+    const by = Math.max(0, Math.min(grid - 1, Math.floor(y * grid)));
+    return by * grid + bx;
+  };
   for (let i = 0; i < n; i++) {
-    const bx = Math.max(0, Math.min(GRID - 1, Math.floor(nx[i] * GRID)));
-    const by = Math.max(0, Math.min(GRID - 1, Math.floor(ny[i] * GRID)));
-    buckets[by * GRID + bx].push(i);
+    const ch = cellOf(hx[i], hy[i]);
+    buckets[ch].push(i);
+    const ct = cellOf(tx[i], ty[i]);
+    if (ct !== ch) buckets[ct].push(i);
   }
+
   const used = new Uint8Array(n);
   const out: SketchStroke[] = [];
   let cx = startX;
   let cy = startY;
+
   for (let step = 0; step < n; step++) {
-    const cbx = Math.max(0, Math.min(GRID - 1, Math.floor(cx * GRID)));
-    const cby = Math.max(0, Math.min(GRID - 1, Math.floor(cy * GRID)));
+    const cbx = Math.max(0, Math.min(grid - 1, Math.floor(cx * grid)));
+    const cby = Math.max(0, Math.min(grid - 1, Math.floor(cy * grid)));
     let best = -1;
     let bestD = Infinity;
-    for (let rad = 0; rad < GRID; rad++) {
+    let bestRev = false;
+
+    for (let rad = 0; rad < grid; rad++) {
       if (best >= 0 && rad > 1) {
-        const minEdge = (rad - 1) / GRID;
+        const minEdge = (rad - 1) / grid;
         if (bestD <= minEdge * minEdge) break;
       }
       const x0 = Math.max(0, cbx - rad);
-      const xH = Math.min(GRID - 1, cbx + rad);
+      const xH = Math.min(grid - 1, cbx + rad);
       const y0 = Math.max(0, cby - rad);
-      const yH = Math.min(GRID - 1, cby + rad);
+      const yH = Math.min(grid - 1, cby + rad);
       for (let by = y0; by <= yH; by++) {
         for (let bx = x0; bx <= xH; bx++) {
           if (rad > 0 && bx > x0 && bx < xH && by > y0 && by < yH) continue;
-          const b = buckets[by * GRID + bx];
+          const b = buckets[by * grid + bx];
           for (let k = 0; k < b.length; k++) {
             const idx = b[k];
             if (used[idx]) continue;
-            const dx = nx[idx] - cx;
-            const dy = ny[idx] - cy;
-            const d = dx * dx + dy * dy;
-            if (d < bestD) {
-              bestD = d;
+            const dxh = hx[idx] - cx;
+            const dyh = hy[idx] - cy;
+            const dHead = dxh * dxh + dyh * dyh;
+            if (dHead < bestD) {
+              bestD = dHead;
               best = idx;
+              bestRev = false;
+            }
+            const dxt = tx[idx] - cx;
+            const dyt = ty[idx] - cy;
+            const dTail = dxt * dxt + dyt * dyt;
+            if (dTail < bestD) {
+              bestD = dTail;
+              best = idx;
+              bestRev = true;
             }
           }
         }
@@ -392,11 +446,215 @@ function orderStrokesNN(
     }
     if (best < 0) break;
     used[best] = 1;
-    out.push(strokes[best]);
-    cx = x1[best];
-    cy = y1[best];
+    const s = strokes[best];
+    if (bestRev && s.pts.length >= 4) {
+      out.push({ ...s, pts: reversePts(s.pts) });
+      cx = hx[best];
+      cy = hy[best];
+    } else {
+      out.push(s);
+      cx = tx[best];
+      cy = ty[best];
+    }
   }
   return out;
+}
+
+function strokePolylineLen(pts: Float32Array): number {
+  let len = 0;
+  for (let i = 2; i < pts.length; i += 2) {
+    len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  }
+  return len;
+}
+
+function kmeansFallback(samples: Array<[number, number, number]>, k: number): Array<[number, number, number]> {
+  if (samples.length === 0) {
+    return Array.from({ length: k }, (_, i) => {
+      const v = Math.round(52 + (i / Math.max(1, k - 1)) * 165);
+      return [v, v, v];
+    });
+  }
+  let darkIdx = 0;
+  let minLum = Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const lum = 0.299 * samples[i][0] + 0.587 * samples[i][1] + 0.114 * samples[i][2];
+    if (lum < minLum) {
+      minLum = lum;
+      darkIdx = i;
+    }
+  }
+  const centroids: Array<[number, number, number]> = [[...samples[darkIdx]]];
+  while (centroids.length < k) {
+    let bestIdx = 0;
+    let bestScore = -1;
+    for (let i = 0; i < samples.length; i++) {
+      const [r, g, b] = samples[i];
+      let nearest = Infinity;
+      for (let c = 0; c < centroids.length; c++) {
+        const d = perceptualDist2(r, g, b, centroids[c][0], centroids[c][1], centroids[c][2]);
+        if (d < nearest) nearest = d;
+      }
+      if (nearest > bestScore) {
+        bestScore = nearest;
+        bestIdx = i;
+      }
+    }
+    centroids.push([...samples[bestIdx]]);
+  }
+  for (let iter = 0; iter < 12; iter++) {
+    const sumR = new Float64Array(k);
+    const sumG = new Float64Array(k);
+    const sumB = new Float64Array(k);
+    const cnt = new Int32Array(k);
+    for (let s = 0; s < samples.length; s++) {
+      const [r, g, b] = samples[s];
+      let best = 0;
+      let bestD = Infinity;
+      for (let c = 0; c < k; c++) {
+        const d = perceptualDist2(r, g, b, centroids[c][0], centroids[c][1], centroids[c][2]);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      sumR[best] += r;
+      sumG[best] += g;
+      sumB[best] += b;
+      cnt[best]++;
+    }
+    for (let c = 0; c < k; c++) {
+      if (cnt[c] > 0) {
+        centroids[c] = [sumR[c] / cnt[c], sumG[c] / cnt[c], sumB[c] / cnt[c]];
+      }
+    }
+  }
+  return centroids;
+}
+
+/**
+ * Extracts a deterministic 8-pencil palette from strokes:
+ * slot 0 = dark charcoal contour pencil, slots 1..7 = 7 dominant image hues
+ * weighted by stroke length × opacity via `wasmRubikKmeans` (with TS fallback).
+ */
+function extractDominantPalette(strokes: SketchStroke[]): {
+  paletteRgb: Array<[number, number, number]>;
+  paletteHex: string[];
+} {
+  const kColors = 7;
+  const maxSamples = 2100;
+  const weighted: Array<[number, number, number]> = [];
+  const step = Math.max(1, Math.floor(strokes.length / 900));
+
+  for (let i = 0; i < strokes.length && weighted.length < maxSamples; i += step) {
+    const s = strokes[i];
+    if (s.kind === 5 || s.kind === 6) continue;
+    const len = strokePolylineLen(s.pts);
+    const reps = Math.max(1, Math.min(4, Math.round(clamp01(len * 8) * s.alpha * 3.5 + 0.6)));
+    for (let r = 0; r < reps && weighted.length < maxSamples; r++) {
+      weighted.push([s.r, s.g, s.b]);
+    }
+  }
+
+  let extracted: Array<[number, number, number]>;
+  if (weighted.length >= kColors) {
+    const flat = new Float32Array(weighted.length * 3);
+    for (let i = 0; i < weighted.length; i++) {
+      flat[i * 3] = weighted[i][0];
+      flat[i * 3 + 1] = weighted[i][1];
+      flat[i * 3 + 2] = weighted[i][2];
+    }
+    const wasmRes = wasmRubikKmeans(flat, weighted.length, kColors);
+    extracted = wasmRes && wasmRes.length === kColors ? wasmRes : kmeansFallback(weighted, kColors);
+  } else {
+    extracted = kmeansFallback(weighted, kColors);
+  }
+
+  const clampedColors: Array<[number, number, number]> = extracted.map(([r, g, b]) => [
+    Math.max(0, Math.min(255, Math.round(r))),
+    Math.max(0, Math.min(255, Math.round(g))),
+    Math.max(0, Math.min(255, Math.round(b))),
+  ]);
+
+  // Sort hue slots light-to-dark so colored pencil rack reads cleanly like a curated set
+  clampedColors.sort((a, b) => {
+    const la = 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2];
+    const lb = 0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2];
+    return lb - la;
+  });
+
+  const charcoalSlot: [number, number, number] = [28, 28, 34];
+  const paletteRgb: Array<[number, number, number]> = [charcoalSlot, ...clampedColors];
+  const paletteHex = paletteRgb.map(rgbToHex);
+  return { paletteRgb, paletteHex };
+}
+
+function assignNearestPaletteIdx(
+  r: number,
+  g: number,
+  b: number,
+  paletteRgb: Array<[number, number, number]>,
+  startIdx = 0,
+): number {
+  let best = startIdx;
+  let bestD = Infinity;
+  for (let i = startIdx; i < paletteRgb.length; i++) {
+    const p = paletteRgb[i];
+    const d = perceptualDist2(r, g, b, p[0], p[1], p[2]);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * Groups shading strokes by dominant palette swatch (light/chromatic hues first,
+ * charcoal shadows last) and chains each cluster with boustrophedon NN ordering
+ * so the artist finishes one region & hue family smoothly before picking the next pencil.
+ */
+function orderLayerByPaletteClusters(
+  layer: SketchStroke[],
+  paletteCount: number,
+  startX: number,
+  startY: number,
+  useBoustrophedon: boolean,
+): { strokes: SketchStroke[]; endX: number; endY: number } {
+  if (layer.length <= 1) {
+    const endX = layer.length === 1 ? layer[0].pts[layer[0].pts.length - 2] : startX;
+    const endY = layer.length === 1 ? layer[0].pts[layer[0].pts.length - 1] : startY;
+    return { strokes: layer, endX, endY };
+  }
+
+  const buckets: SketchStroke[][] = Array.from({ length: paletteCount }, () => []);
+  for (let i = 0; i < layer.length; i++) {
+    const idx = Math.max(0, Math.min(paletteCount - 1, layer[i].paletteIdx));
+    buckets[idx].push(layer[i]);
+  }
+
+  // Color slots 1..k-1 first (light-to-dark), charcoal slot 0 last for crisp dark accents
+  const orderIndices: number[] = [];
+  for (let i = 1; i < paletteCount; i++) orderIndices.push(i);
+  orderIndices.push(0);
+
+  const out: SketchStroke[] = [];
+  let cx = startX;
+  let cy = startY;
+  for (let oi = 0; oi < orderIndices.length; oi++) {
+    const bucket = buckets[orderIndices[oi]];
+    if (bucket.length === 0) continue;
+    if (useBoustrophedon) {
+      const ordered = orderStrokesBoustrophedonNN(bucket, cx, cy);
+      for (let i = 0; i < ordered.length; i++) out.push(ordered[i]);
+      const last = ordered[ordered.length - 1];
+      cx = last.pts[last.pts.length - 2];
+      cy = last.pts[last.pts.length - 1];
+    } else {
+      for (let i = 0; i < bucket.length; i++) out.push(bucket[i]);
+    }
+  }
+  return { strokes: out, endX: cx, endY: cy };
 }
 
 function sampleBilinear(field: Float32Array, w: number, h: number, fx: number, fy: number): number {
@@ -735,9 +993,10 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
         r: cr,
         g: cg,
         b: cb,
+        paletteIdx: 0,
       });
     }
-    return orderStrokesNN(out, focalX, focalY);
+    return orderStrokesBoustrophedonNN(out, focalX, focalY);
   };
 
   // --- STAGE 1: 2H loose ghost under-sketch + HB Construction Contours ---
@@ -780,17 +1039,18 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
         r: src.r,
         g: src.g,
         b: src.b,
+        paletteIdx: 0,
       });
     }
     stage1.push(src);
   }
 
   // --- STAGES 2 & 3: Directional Shading Layers ---
-  const stage2: SketchStroke[] = [];
-  const stage3: SketchStroke[] = [];
+  const stage2Layers: SketchStroke[][] = [];
+  const stage3Layers: SketchStroke[][] = [];
 
   const generateDiagonalHatch = (
-    target: SketchStroke[],
+    targetLayers: SketchStroke[][],
     kind: StrokeKind,
     angleRad: number,
     spacingPx: number,
@@ -809,6 +1069,7 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     const cy0 = h * 0.5;
     const sampleStep = 2.6;
     const layerStrokes: SketchStroke[] = [];
+    const bowScalePx = Math.min(w, h) * 0.0045;
 
     for (let d = -diag * 0.54; d <= diag * 0.54; d += spacingPx) {
       const jitterD = d + (rng() - 0.5) * spacingPx * 0.42;
@@ -821,14 +1082,14 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
       const flush = () => {
         if (segPts >= 2) {
           const avgD = segDarkSum / segPts;
-          // Bow middle slightly to emulate natural wrist curve
+          // Isotropic pixel-space wrist curve before normalizing X/Y independently
           const normPts = new Float32Array(seg.length);
-          const bow = (rng() - 0.5) * 0.0045;
+          const bowPx = (rng() - 0.5) * bowScalePx;
           for (let i = 0; i < segPts; i++) {
             const u = segPts > 1 ? i / (segPts - 1) : 0;
-            const bend = Math.sin(u * Math.PI) * bow;
-            normPts[i * 2] = seg[i * 2] / w + (perpX * bend);
-            normPts[i * 2 + 1] = seg[i * 2 + 1] / h + (perpY * bend);
+            const bendPx = Math.sin(u * Math.PI) * bowPx;
+            normPts[i * 2] = clamp01((seg[i * 2] + perpX * bendPx) / w);
+            normPts[i * 2 + 1] = clamp01((seg[i * 2 + 1] + perpY * bendPx) / h);
           }
           const [cr, cg, cb] = sampleRgbAvg(rgb, w, h, normPts);
           const intensity = clamp01((avgD - darkMin) / Math.max(0.18, darkMax - darkMin));
@@ -840,6 +1101,7 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
             r: cr,
             g: cg,
             b: cb,
+            paletteIdx: 0,
           });
         }
         seg = [];
@@ -858,9 +1120,9 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
         const iy = Math.floor(py);
         const dk = darkness[iy * w + ix];
         if (dk >= darkMin && fgAlpha[iy * w + ix] > 0.2) {
-          // Taper naturally with tiny organic jitter
-          const jx = (rng() - 0.5) * 0.85;
-          const jy = (rng() - 0.5) * 0.85;
+          // Steady human wrist micro-jitter (cut down from 0.85 -> 0.24)
+          const jx = (rng() - 0.5) * 0.24;
+          const jy = (rng() - 0.5) * 0.24;
           seg.push(px + jx, py + jy);
           segDarkSum += dk;
           segPts++;
@@ -876,12 +1138,11 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
       flush();
     }
 
-    // Group strokes smoothly in diagonal sweep order so shading feels continuous
-    for (let i = 0; i < layerStrokes.length; i++) target.push(layerStrokes[i]);
+    if (layerStrokes.length > 0) targetLayers.push(layerStrokes);
   };
 
   const generateFlowHatch = (
-    target: SketchStroke[],
+    targetLayers: SketchStroke[][],
     kind: StrokeKind,
     spacing: number,
     darkMin: number,
@@ -942,15 +1203,15 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
           r: cr,
           g: cg,
           b: cb,
+          paletteIdx: 0,
         });
       }
     }
-    const ordered = orderStrokesNN(out, focalX, focalY);
-    for (let i = 0; i < ordered.length; i++) target.push(ordered[i]);
+    if (out.length > 0) targetLayers.push(out);
   };
 
   const generateScribbleLayer = (
-    target: SketchStroke[],
+    targetLayers: SketchStroke[][],
     kind: StrokeKind,
     spacing: number,
     darkMin: number,
@@ -989,15 +1250,15 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
           r: cr,
           g: cg,
           b: cb,
+          paletteIdx: 0,
         });
       }
     }
-    const ordered = orderStrokesNN(out, focalX, focalY);
-    for (let i = 0; i < ordered.length; i++) target.push(ordered[i]);
+    if (out.length > 0) targetLayers.push(out);
   };
 
   const generateStippleLayer = (
-    target: SketchStroke[],
+    targetLayers: SketchStroke[][],
     kind: StrokeKind,
     cell: number,
     darkMin: number,
@@ -1029,6 +1290,7 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
           r: rgb[o],
           g: rgb[o + 1],
           b: rgb[o + 2],
+          paletteIdx: 0,
         });
       }
     }
@@ -1038,7 +1300,7 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
       const db = Math.hypot(b.pts[0] - focalX, b.pts[1] - focalY) + (b.kind - 1) * 0.08;
       return da - db;
     });
-    for (let i = 0; i < out.length; i++) target.push(out[i]);
+    if (out.length > 0) targetLayers.push(out);
   };
 
   const dScale = 1 / Math.max(0.55, hatchDensity);
@@ -1047,34 +1309,33 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     // Authentic artist sketchbook value bands (like hand-drawn manga/portrait pencil art):
     // Band 0 (highlights) stays 100% pure bare white cotton paper!
     // Stage 2: Clean parallel diagonal HB/2B shading across midtones (e.g. clothing, lit shadows)
-    generateDiagonalHatch(stage2, 1, 0.88, 3.6 * dScale, 0.22, 0.72, 0.92, 0.36, 40);
+    generateDiagonalHatch(stage2Layers, 1, 0.88, 3.6 * dScale, 0.22, 0.72, 0.92, 0.36, 40);
     // Stage 3: Tighter directional 4B shadow plane + solid scrubbed 6B/8B blacks (hair, deep folds)
-    generateDiagonalHatch(stage3, 2, -0.74, 3.1 * dScale, 0.44, 0.88, 1.12, 0.48, 32);
-    generateDiagonalHatch(stage3, 3, 0.96, 2.35 * dScale, 0.68, 1.0, 1.52, 0.68, 30);
-    generateDiagonalHatch(stage3, 3, 0.16, 2.55 * dScale, 0.78, 1.0, 1.62, 0.72, 26);
+    generateDiagonalHatch(stage3Layers, 2, -0.74, 3.1 * dScale, 0.44, 0.88, 1.12, 0.48, 32);
+    generateDiagonalHatch(stage3Layers, 3, 0.96, 2.35 * dScale, 0.68, 1.0, 1.52, 0.68, 30);
+    generateDiagonalHatch(stage3Layers, 3, 0.16, 2.55 * dScale, 0.78, 1.0, 1.62, 0.72, 26);
   } else if (technique === 'crosshatch') {
     // Stage 2: 2B primary diagonal hatching
-    generateDiagonalHatch(stage2, 1, 0.72, 4.1 * dScale, 0.14, 0.85, 0.90, 0.30, 34);
+    generateDiagonalHatch(stage2Layers, 1, 0.72, 4.1 * dScale, 0.14, 0.85, 0.90, 0.30, 34);
     // Stage 3: 4B counter-hatch, 6B shadow core, 6B ultra-deep blacks
-    generateDiagonalHatch(stage3, 2, -0.78, 3.5 * dScale, 0.32, 0.95, 1.06, 0.40, 28);
-    generateDiagonalHatch(stage3, 3, 0.29, 3.2 * dScale, 0.52, 1.0, 1.22, 0.48, 24);
-    generateDiagonalHatch(stage3, 3, 1.34, 3.3 * dScale, 0.72, 1.0, 1.34, 0.54, 20);
+    generateDiagonalHatch(stage3Layers, 2, -0.78, 3.5 * dScale, 0.32, 0.95, 1.06, 0.40, 28);
+    generateDiagonalHatch(stage3Layers, 3, 0.29, 3.2 * dScale, 0.52, 1.0, 1.22, 0.48, 24);
+    generateDiagonalHatch(stage3Layers, 3, 1.34, 3.3 * dScale, 0.72, 1.0, 1.34, 0.54, 20);
   } else if (technique === 'flow_contour') {
     // Stage 2: tangent-following engraving curves
-    generateFlowHatch(stage2, 1, Math.max(3, Math.round(4.6 * dScale)), 0.14, 15, 0.92, 0.34, 0);
+    generateFlowHatch(stage2Layers, 1, Math.max(3, Math.round(4.6 * dScale)), 0.14, 15, 0.92, 0.34, 0);
     // Stage 3: tighter flow + orthogonal cross-contour in dark shadows
-    generateFlowHatch(stage3, 2, Math.max(2, Math.round(3.7 * dScale)), 0.34, 13, 1.08, 0.44, 0);
-    generateFlowHatch(stage3, 3, Math.max(3, Math.round(3.8 * dScale)), 0.55, 10, 1.22, 0.48, Math.PI * 0.5);
+    generateFlowHatch(stage3Layers, 2, Math.max(2, Math.round(3.7 * dScale)), 0.34, 13, 1.08, 0.44, 0);
+    generateFlowHatch(stage3Layers, 3, Math.max(3, Math.round(3.8 * dScale)), 0.55, 10, 1.22, 0.48, Math.PI * 0.5);
   } else if (technique === 'scribble') {
-    generateScribbleLayer(stage2, 1, Math.max(4, Math.round(7.6 * dScale)), 0.15, 0.88, 0.28);
-    generateScribbleLayer(stage3, 2, Math.max(3, Math.round(6.1 * dScale)), 0.34, 1.04, 0.35);
-    generateScribbleLayer(stage3, 3, Math.max(3, Math.round(5.0 * dScale)), 0.56, 1.20, 0.42);
+    generateScribbleLayer(stage2Layers, 1, Math.max(4, Math.round(7.6 * dScale)), 0.15, 0.88, 0.28);
+    generateScribbleLayer(stage3Layers, 2, Math.max(3, Math.round(6.1 * dScale)), 0.34, 1.04, 0.35);
+    generateScribbleLayer(stage3Layers, 3, Math.max(3, Math.round(5.0 * dScale)), 0.56, 1.20, 0.42);
   } else {
     // stipple (cap cell density softly so 16:9 stays snappy while crisp)
-    generateStippleLayer(stage2, 1, Math.max(3, Math.round(3.6 * dScale)), 0.12, 1.02, 1.15, 0.48);
-    generateStippleLayer(stage3, 2, Math.max(2, Math.round(3.0 * dScale)), 0.34, 1.10, 1.32, 0.58);
-    generateStippleLayer(stage3, 3, Math.max(2, Math.round(2.7 * dScale)), 0.58, 1.22, 1.50, 0.68);
-    if (stage3.length > 28000) stage3.length = 28000;
+    generateStippleLayer(stage2Layers, 1, Math.max(3, Math.round(3.6 * dScale)), 0.12, 1.02, 1.15, 0.48);
+    generateStippleLayer(stage3Layers, 2, Math.max(2, Math.round(3.0 * dScale)), 0.34, 1.10, 1.32, 0.58);
+    generateStippleLayer(stage3Layers, 3, Math.max(2, Math.round(2.7 * dScale)), 0.58, 1.22, 1.50, 0.68);
   }
 
   // Deep focal contour reinforcement at the end of stage 3 (6B eyes, lips, sharpest silhouettes)
@@ -1093,6 +1354,59 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     visitedAccent,
     isNatural ? 0.16 : 0.26,
   );
+
+  // Extract deterministic 8-pencil dominant palette across stage 1-3 strokes (always populated
+  // so switching medium -> color_pencil never requires re-solving).
+  const paletteSamplePool: SketchStroke[] = [...stage1];
+  for (let i = 0; i < stage2Layers.length; i++) {
+    for (let j = 0; j < stage2Layers[i].length; j++) paletteSamplePool.push(stage2Layers[i][j]);
+  }
+  for (let i = 0; i < stage3Layers.length; i++) {
+    for (let j = 0; j < stage3Layers[i].length; j++) paletteSamplePool.push(stage3Layers[i][j]);
+  }
+  for (let i = 0; i < accentContours.length; i++) paletteSamplePool.push(accentContours[i]);
+  const { paletteRgb, paletteHex } = extractDominantPalette(paletteSamplePool);
+
+  // Assign palette indices (slot 0 = charcoal contours, brightest slot = highlights, 0..7 = shading)
+  const brightestIdx = paletteRgb.length > 1 ? 1 : 0;
+  for (let i = 0; i < stage1.length; i++) stage1[i].paletteIdx = 0;
+  for (let i = 0; i < accentContours.length; i++) accentContours[i].paletteIdx = 0;
+  for (let l = 0; l < stage2Layers.length; l++) {
+    const layer = stage2Layers[l];
+    for (let i = 0; i < layer.length; i++) {
+      const s = layer[i];
+      s.paletteIdx = assignNearestPaletteIdx(s.r, s.g, s.b, paletteRgb, 0);
+    }
+  }
+  for (let l = 0; l < stage3Layers.length; l++) {
+    const layer = stage3Layers[l];
+    for (let i = 0; i < layer.length; i++) {
+      const s = layer[i];
+      s.paletteIdx = assignNearestPaletteIdx(s.r, s.g, s.b, paletteRgb, 0);
+    }
+  }
+
+  // Order shading layers by hue cluster + boustrophedon NN chaining so shading glides smoothly
+  const useBoustrophedon = technique !== 'stipple';
+  let chainX = stage1.length > 0 ? stage1[stage1.length - 1].pts[stage1[stage1.length - 1].pts.length - 2] : focalX;
+  let chainY = stage1.length > 0 ? stage1[stage1.length - 1].pts[stage1[stage1.length - 1].pts.length - 1] : focalY;
+
+  const stage2: SketchStroke[] = [];
+  for (let l = 0; l < stage2Layers.length; l++) {
+    const res = orderLayerByPaletteClusters(stage2Layers[l], paletteRgb.length, chainX, chainY, useBoustrophedon);
+    for (let i = 0; i < res.strokes.length; i++) stage2.push(res.strokes[i]);
+    chainX = res.endX;
+    chainY = res.endY;
+  }
+
+  const stage3: SketchStroke[] = [];
+  for (let l = 0; l < stage3Layers.length; l++) {
+    const res = orderLayerByPaletteClusters(stage3Layers[l], paletteRgb.length, chainX, chainY, useBoustrophedon);
+    for (let i = 0; i < res.strokes.length; i++) stage3.push(res.strokes[i]);
+    chainX = res.endX;
+    chainY = res.endY;
+  }
+  if (technique === 'stipple' && stage3.length > 28000) stage3.length = 28000;
   for (let i = 0; i < accentContours.length; i++) stage3.push(accentContours[i]);
 
   // --- STAGE 4: White chalk / kneaded eraser highlights ---
@@ -1123,11 +1437,12 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
           r: 255,
           g: 255,
           b: 255,
+          paletteIdx: brightestIdx,
         });
       }
     }
   }
-  const orderedHL = orderStrokesNN(stage4Highlights.slice(0, 650), focalX, focalY);
+  const orderedHL = orderStrokesBoustrophedonNN(stage4Highlights.slice(0, 650), chainX, chainY);
 
   const strokes: SketchStroke[] = [
     ...stage1,
@@ -1149,6 +1464,8 @@ export function solvePencilSketch(opts: SolveSketchOptions): SketchPlan {
     xdog,
     fgAlpha,
     rgb,
+    paletteRgb,
+    paletteHex,
     focalX,
     focalY,
   };

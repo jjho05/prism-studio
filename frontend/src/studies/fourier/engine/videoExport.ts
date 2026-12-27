@@ -124,6 +124,8 @@ export async function exportFourierVideoOffline(params: {
         progress: prog,
         fillAlpha,
         circleAlpha,
+        strokeWidthPx: strokeW,
+        bridgeStyle: config.bridgeStyle,
         renderMode: config.renderMode,
         canvasBg: config.canvasBg,
         showGhost: config.showRefGhost,

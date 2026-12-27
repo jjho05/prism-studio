@@ -107,6 +107,13 @@ export const PAINTSTROKE_EN_MAP: Readonly<Record<string, string>> = {
   'Alto (alta fidelidad)': 'High (high fidelity)',
   'Ultra (máximo detalle)': 'Ultra (maximum detail)',
   'Velocidad del pincel': 'Brush speed',
+  'Duración objetivo': 'Target duration',
+  'Duración objetivo del video': 'Target video duration',
+  'Máx. 180 s': 'Max 180 s',
+  'Volver a duración automática según velocidad': 'Reset to speed-driven automatic duration',
+  'Paleta de madera': 'Wooden mixing palette',
+  'Mezclando colores': 'Mixing colors',
+  'Cargando pigmento': 'Loading pigment',
   'Etapas, foto HD y audio ASMR': 'Stages, HD photo & ASMR audio',
   'Fluido': 'Smooth',
   'Pausa entre etapas': 'Stage pause',
@@ -190,6 +197,8 @@ export function trPaintStrokeDyn(text: string, locale: ResolvedLocale): string {
   if (m) return `${trPaintStroke(m[1], 'en')} · 100% preview`;
   m = text.match(/^(\d+) trazos$/);
   if (m) return `${m[1]} strokes`;
+  m = text.match(/^Auto \(~(\d+) s\)$/);
+  if (m) return `Auto (~${m[1]} s)`;
   m = text.match(/^Deshacer \((\d+)\)$/);
   if (m) return `Undo (${m[1]})`;
   m = text.match(/^ejemplo "(.+)"$/);

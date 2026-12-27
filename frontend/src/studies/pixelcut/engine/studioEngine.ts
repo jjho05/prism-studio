@@ -61,6 +61,7 @@ export class PixelCutStudioEngine {
   private rafId: number | null = null;
 
   private lastCutSoundIndex = 0;
+  private lastLiveCutHitTime = -1;
   private revealSoundPlayed = false;
 
   private exporting = false;
@@ -219,6 +220,7 @@ export class PixelCutStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
+    this.lastLiveCutHitTime = -1;
     this.revealSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -264,6 +266,7 @@ export class PixelCutStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
+    this.lastLiveCutHitTime = -1;
     this.revealSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -659,6 +662,7 @@ export class PixelCutStudioEngine {
     this.playing = false;
     this.currentTime = 0;
     this.lastCutSoundIndex = 0;
+    this.lastLiveCutHitTime = -1;
     this.revealSoundPlayed = false;
     silenceLiveAudio();
     this.activeViewTab = 'preview';
@@ -739,6 +743,7 @@ export class PixelCutStudioEngine {
     this.playing = true;
     this.lastRafMs = performance.now();
     this.lastCutSoundIndex = lastCut ? lastCut.cutNumber : 0;
+    this.lastLiveCutHitTime = -1;
     this.revealSoundPlayed = false;
     if (this.config.soundEnabled) {
       this.revealSoundPlayed = true;
@@ -816,6 +821,7 @@ export class PixelCutStudioEngine {
   private syncSoundTrackersToTime(t: number): void {
     const ev = evaluateTimelineAt(this.plan, t, this.activeSlabWidth, this.activeSlabDepth);
     this.lastCutSoundIndex = ev.currentCuts;
+    this.lastLiveCutHitTime = -1;
     this.revealSoundPlayed = ev.phase === 'reveal';
   }
 
@@ -1085,6 +1091,7 @@ export class PixelCutStudioEngine {
           if (this.config.loopPlayback) {
             this.currentTime = 0;
             this.lastCutSoundIndex = 0;
+            this.lastLiveCutHitTime = -1;
             this.revealSoundPlayed = false;
           } else {
             this.currentTime = this.plan.totalDurationSec;
@@ -1099,10 +1106,15 @@ export class PixelCutStudioEngine {
           for (let i = 0; i < this.plan.cuts.length; i++) {
             const cut = this.plan.cuts[i];
             if (cut.cutNumber <= this.lastCutSoundIndex) continue;
-            const triggerAt = cut.startTime + (cut.endTime - cut.startTime) * 0.34;
+            // Align audio hit to blade entering slab (p = 0.40) and enforce unified 0.048s debounce matching offline
+            const triggerAt = cut.startTime + (cut.endTime - cut.startTime) * 0.40;
             if (this.currentTime >= triggerAt) {
               this.lastCutSoundIndex = cut.cutNumber;
-              if (triggeredThisFrame < 2) {
+              if (
+                triggeredThisFrame < 2 &&
+                (this.lastLiveCutHitTime < 0 || triggerAt - this.lastLiveCutHitTime >= 0.048)
+              ) {
+                this.lastLiveCutHitTime = triggerAt;
                 triggerLiveCutSound(this.config.soundPreset, this.config.soundVol, cut.cutNumber);
                 triggeredThisFrame++;
               }
@@ -1244,6 +1256,7 @@ export class PixelCutStudioEngine {
         zEdges: ev.zEdges,
         activeCut: ev.activeCut,
         cutProgress: ev.cutProgress,
+        kerfOpen: ev.kerfOpen,
         revealProgress: ev.revealProgress,
         phase: ev.phase,
         knifePose: ev.knifePose,
@@ -1280,6 +1293,7 @@ export class PixelCutStudioEngine {
       zEdges: ev.zEdges,
       activeCut: ev.activeCut,
       cutProgress: ev.cutProgress,
+      kerfOpen: ev.kerfOpen,
       revealProgress: ev.revealProgress,
       phase: ev.phase,
       knifePose: ev.knifePose,
