@@ -296,6 +296,26 @@ function computeSmoothedCameraBias(
   };
 }
 
+function findLastCompletedDip(
+  dips: BrushDipEvent[] | undefined,
+  beforeTime: number,
+): BrushDipEvent | null {
+  if (!dips || dips.length === 0) return null;
+  let lo = 0;
+  let hi = dips.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (dips[mid].endTime <= beforeTime + 0.004) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans >= 0 ? dips[ans] : null;
+}
+
 export function evaluatePaintTimelineAt(
   plan: PaintTimelinePlan,
   timeSec: number,
@@ -335,7 +355,12 @@ export function evaluatePaintTimelineAt(
 
   if (plan.strokes.length === 0 || timeSec < plan.introHoldSec) {
     const enterT = smooth01(timeSec / Math.max(0.25, plan.introHoldSec * 0.72));
-    const firstColor = plan.strokes[0]?.rgb ?? [90, 100, 110];
+    const startsWithDip = Boolean(
+      plan.dipEvents && plan.dipEvents.length > 0 && plan.dipEvents[0].beforeStrokeIdx === 0,
+    );
+    const firstColor: [number, number, number] = startsWithDip
+      ? [228, 214, 192]
+      : (plan.strokes[0]?.rgb ?? [228, 214, 192]);
     return {
       phase: 'intro',
       completedCount: 0,
@@ -582,12 +607,20 @@ export function evaluatePaintTimelineAt(
     const tiltZ = clamp(-0.28 + vx * 0.038, -0.56, 0.12);
     const spinY = Math.sin(timeSec * 1.15) * 0.12 + clamp(vx * 0.025, -0.18, 0.18);
 
-    // Smooth bristle color blending during contact (never snapping mid-air!)
+    // Bristle color only changes hue inside a real palette dip; within the same swatch it blends gently.
     const prevStroke = activeIdx > 0 ? plan.strokes[activeIdx - 1] : null;
+    const sameSwatchAsPrev =
+      prevStroke !== null &&
+      prevStroke.swatchIdx !== undefined &&
+      s.swatchIdx !== undefined &&
+      prevStroke.swatchIdx === s.swatchIdx;
+    const lastDip = findLastCompletedDip(plan.dipEvents, s.startTime);
     const bristleColor =
-      prevStroke && raw.drawProgress < 0.45
-        ? lerpRgb(prevStroke.rgb, s.rgb, smooth01(raw.drawProgress / 0.45))
-        : s.rgb;
+      sameSwatchAsPrev && raw.drawProgress < 0.35
+        ? lerpRgb(prevStroke.rgb, s.rgb, smooth01(raw.drawProgress / 0.35))
+        : lastDip && lastDip.swatchIdx === s.swatchIdx && raw.drawProgress < 0.25
+          ? lerpRgb(lastDip.toRgb, s.rgb, smooth01(raw.drawProgress / 0.25))
+          : s.rgb;
 
     return {
       phase: 'painting',

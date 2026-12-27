@@ -742,30 +742,125 @@ function strokeArcLenNorm(s: BrushStroke): number {
   );
 }
 
+function chainClusterBySwatch(
+  clusterStrokes: BrushStroke[],
+  swatches: PaletteSwatch[],
+  loadedSwatchIdx: number,
+  startX: number,
+  startY: number,
+): { ordered: BrushStroke[]; endX: number; endY: number; endSwatchIdx: number } {
+  const buckets = new Map<number, BrushStroke[]>();
+  for (let i = 0; i < clusterStrokes.length; i++) {
+    const s = clusterStrokes[i];
+    const sw = s.swatchIdx ?? 0;
+    const list = buckets.get(sw);
+    if (list) list.push(s);
+    else buckets.set(sw, [s]);
+  }
+
+  const ordered: BrushStroke[] = [];
+  const remaining = Array.from(buckets.keys());
+  let lastX = startX;
+  let lastY = startY;
+  let curSwatch = loadedSwatchIdx;
+
+  while (remaining.length > 0) {
+    let pickPos = 0;
+    if (curSwatch >= 0) {
+      const samePos = remaining.indexOf(curSwatch);
+      if (samePos >= 0) {
+        pickPos = samePos;
+      } else {
+        const refRgb = swatches[curSwatch]?.rgb;
+        if (refRgb) {
+          let bestD = Infinity;
+          for (let k = 0; k < remaining.length; k++) {
+            const candRgb = swatches[remaining[k]]?.rgb;
+            if (!candRgb) continue;
+            const d = colorDist(refRgb[0], refRgb[1], refRgb[2], candRgb[0], candRgb[1], candRgb[2]);
+            if (d < bestD) {
+              bestD = d;
+              pickPos = k;
+            }
+          }
+        }
+      }
+    }
+    const nextSwatch = remaining.splice(pickPos, 1)[0];
+    const cluster = buckets.get(nextSwatch)!;
+    const chained = orderStrokesByNearestNeighbor(cluster, lastX, lastY, 0);
+    for (let i = 0; i < chained.ordered.length; i++) {
+      ordered.push(chained.ordered[i]);
+    }
+    lastX = chained.endX;
+    lastY = chained.endY;
+    curSwatch = nextSwatch;
+  }
+
+  return { ordered, endX: lastX, endY: lastY, endSwatchIdx: curSwatch };
+}
+
 /**
- * Generates sparse, natural brush dip/mix events into the 3D wooden palette
- * while keeping total dip budget strictly <= 12% of the painting duration.
+ * Groups strokes inside each stage by palette swatch (`swatchIdx`) so the painter
+ * completes a whole color cluster smoothly before dipping once into the next mound,
+ * preserving natural layer order and keeping stage pause boundaries exact.
+ */
+function groupStrokesBySwatchPerStage(
+  strokes: BrushStroke[],
+  swatches: PaletteSwatch[],
+): BrushStroke[] {
+  if (strokes.length === 0 || swatches.length <= 1) return strokes;
+
+  const out: BrushStroke[] = [];
+  let loadedSwatchIdx = -1;
+  let lastX = 0.5;
+  let lastY = 0.5;
+
+  let start = 0;
+  while (start < strokes.length) {
+    const stageIdx = strokes[start].stageIndex;
+    let end = start + 1;
+    while (end < strokes.length && strokes[end].stageIndex === stageIdx) end++;
+    const res = chainClusterBySwatch(strokes.slice(start, end), swatches, loadedSwatchIdx, lastX, lastY);
+    for (let i = 0; i < res.ordered.length; i++) out.push(res.ordered[i]);
+    lastX = res.endX;
+    lastY = res.endY;
+    loadedSwatchIdx = res.endSwatchIdx;
+    start = end;
+  }
+
+  return out;
+}
+
+/**
+ * Generates authentic brush dip/mix events into the 3D wooden palette:
+ * - GUARANTEES a visit to the matching paint mound on every real swatch change
+ *   (no skipping via cooldown or arbitrary count cap, so the brush never morphs hue mid-air).
+ * - Adds sparing same-color reload dips when the brush runs dry on long runs.
  */
 function buildRawDipEvents(
   strokes: BrushStroke[],
   swatches: PaletteSwatch[],
-  paintStyle: PaintStyle,
+  _paintStyle: PaintStyle,
   pauseAfterStrokeIdx: Set<number>,
+  isGroupedByStage: boolean,
 ): BrushDipEvent[] {
   if (strokes.length === 0 || swatches.length === 0) return [];
 
-  const totalRawStrokeDur = strokes.reduce((acc, s) => acc + (s.baseDur ?? 0.008), 0);
-  // Target dip duration ceiling: strictly <= 12% of (strokeDur + dipDur) => <= 0.136 * strokeDur
-  const maxDipBudget = Math.max(1.2, totalRawStrokeDur * 0.125);
-  const maxDipCount = Math.max(4, Math.min(18, Math.round(maxDipBudget / 0.72)));
-
   const rawDips: BrushDipEvent[] = [];
-  const jumpThreshold = paintStyle === 'watercolor' || paintStyle === 'charcoal_sketch' ? 98 : 84;
   let accumArc = 0;
   let strokesSinceDip = 0;
-  let timeSinceDip = 0;
-  let loadedRgb: [number, number, number] = swatches[strokes[0].swatchIdx ?? 0]?.rgb ?? strokes[0].rgb;
-  let usedDipDur = 0;
+  let reloadCount = 0;
+  const maxReloads = isGroupedByStage ? 10 : 6;
+  let loadedSwatchIdx = -1;
+  let loadedRgb: [number, number, number] = [228, 214, 192];
+
+  // Count total swatch transitions to size quick dips cleanly in shell/wave modes
+  let totalSwitches = 0;
+  for (let i = 1; i < strokes.length; i++) {
+    if ((strokes[i].swatchIdx ?? 0) !== (strokes[i - 1].swatchIdx ?? 0)) totalSwitches++;
+  }
+  const rapidDipMode = !isGroupedByStage && totalSwitches > 30;
 
   for (let i = 0; i < strokes.length; i++) {
     const s = strokes[i];
@@ -774,27 +869,27 @@ function buildRawDipEvents(
     const distColor = colorDist(loadedRgb[0], loadedRgb[1], loadedRgb[2], s.rgb[0], s.rgb[1], s.rgb[2]);
     const distToMound = colorDist(s.rgb[0], s.rgb[1], s.rgb[2], swatchRgb[0], swatchRgb[1], swatchRgb[2]);
     const prev = i > 0 ? strokes[i - 1] : null;
-    const hadPauseBefore = !prev || pauseAfterStrokeIdx.has(i); // pause happened after stroke i-1
+    const hadPauseBefore = !prev || pauseAfterStrokeIdx.has(i);
 
     const isFirst = i === 0;
-    const cooldownOk = timeSinceDip >= Math.max(1.35, totalRawStrokeDur / (maxDipCount + 2));
-    const colorShiftTrigger = cooldownOk && distColor > (s.stageIndex >= 5 ? jumpThreshold * 1.18 : jumpThreshold);
-    const depletionTrigger =
-      cooldownOk &&
-      (accumArc >= (s.stageIndex <= 2 ? 1.85 : s.stageIndex <= 4 ? 2.25 : 2.8) ||
-        strokesSinceDip >= (s.stageIndex <= 2 ? 18 : s.stageIndex === 3 ? 42 : 120));
+    const swatchChanged = swatchIdx !== loadedSwatchIdx;
+    const depletionReload =
+      !swatchChanged &&
+      reloadCount < maxReloads &&
+      (accumArc >= (s.stageIndex <= 2 ? 2.4 : s.stageIndex <= 4 ? 3.2 : 4.2) ||
+        strokesSinceDip >= (s.stageIndex <= 2 ? 32 : s.stageIndex === 3 ? 75 : 220));
 
-    if (
-      (isFirst || colorShiftTrigger || depletionTrigger) &&
-      rawDips.length < maxDipCount &&
-      (isFirst || usedDipDur + 0.65 <= maxDipBudget)
-    ) {
-      const mixInPuddle = !isFirst && distColor > 68 && (distToMound > 20 || rawDips.length % 2 === 1);
+    if (isFirst || swatchChanged || depletionReload) {
+      const mixInPuddle = !isFirst && swatchChanged && (distToMound > 18 || distColor > 72);
       const baseDur = isFirst
-        ? 0.78
-        : mixInPuddle
-          ? 0.88
-          : 0.58;
+        ? 0.58
+        : rapidDipMode
+          ? mixInPuddle
+            ? 0.28
+            : 0.21
+          : mixInPuddle
+            ? 0.54
+            : 0.38;
       rawDips.push({
         id: rawDips.length + 1,
         beforeStrokeIdx: i,
@@ -811,16 +906,15 @@ function buildRawDipEvents(
         toNormY: s.y0,
         hadPauseBefore,
       });
-      usedDipDur += baseDur;
+      if (depletionReload) reloadCount++;
+      loadedSwatchIdx = swatchIdx;
       loadedRgb = s.rgb;
       accumArc = 0;
       strokesSinceDip = 0;
-      timeSinceDip = 0;
     }
 
     accumArc += strokeArcLenNorm(s);
     strokesSinceDip++;
-    timeSinceDip += s.baseDur ?? 0.008;
   }
 
   return rawDips;
@@ -869,7 +963,7 @@ function scheduleTimelineWithCap(input: RetimeScheduleInput): {
 
   // Compute uniform time multiplier for strokes & dips
   let strokeScale = 1 / clampedSpeed;
-  let dipScale = Math.max(0.65, Math.min(1.65, strokeScale));
+  let dipScale = Math.max(0.55, Math.min(1.45, strokeScale * 0.85));
 
   const hasExplicitTarget =
     typeof targetDurationSec === 'number' && Number.isFinite(targetDurationSec) && targetDurationSec > 0;
@@ -880,12 +974,17 @@ function scheduleTimelineWithCap(input: RetimeScheduleInput): {
   if (desiredTotal !== null && rawStrokeBase > 1e-4) {
     // Clamp hold/pause budget so long targets stay full of painting & short targets still fit
     const availableForActive = Math.max(2.0, desiredTotal - introHoldSec - finalHoldSec - rawPauseDur);
-    // Keep dips realistic (never frozen inside the palette at 180s!)
+    // Keep dips realistic and legible even when painting has ~25-35 swatch visits
     const candidateDipDur = dips.reduce(
-      (acc, d) => acc + Math.max(0.48, Math.min(1.75, d.baseDur * (availableForActive / Math.max(1, rawStrokeBase + rawDipBase)))),
+      (acc, d) =>
+        acc +
+        Math.max(
+          0.26,
+          Math.min(1.65, d.baseDur * (availableForActive / Math.max(1, rawStrokeBase + rawDipBase))),
+        ),
       0,
     );
-    const maxAllowedDipDur = availableForActive * 0.12;
+    const maxAllowedDipDur = availableForActive * 0.36;
     const dipFactor =
       candidateDipDur > maxAllowedDipDur && candidateDipDur > 1e-4 ? maxAllowedDipDur / candidateDipDur : 1;
     const dipDurFinal = candidateDipDur * dipFactor;
@@ -926,7 +1025,7 @@ function scheduleTimelineWithCap(input: RetimeScheduleInput): {
   for (let i = 0; i < strokes.length; i++) {
     const dip = dipByStrokeIdx.get(i);
     if (dip) {
-      const dDur = Math.max(0.32, Math.min(2.2, dip.baseDur * dipScale));
+      const dDur = Math.max(0.24, Math.min(1.85, dip.baseDur * dipScale));
       timedDips.push({
         ...dip,
         startTime: t,
@@ -1280,6 +1379,7 @@ function reorderStrokesForOrder(params: {
   strokes: BrushStroke[];
   order: PaintOrder;
   field: GradientField;
+  swatches: PaletteSwatch[];
   introHoldSec: number;
   finalHoldSec: number;
   speed: number;
@@ -1291,7 +1391,7 @@ function reorderStrokesForOrder(params: {
     { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
   >;
 } {
-  const { strokes, order, field } = params;
+  const { strokes, order, field, swatches } = params;
   const pauseMeta = new Map<
     number,
     { stageIndex: number; stageName: string; detailPct: number; pauseMul: number; isFinalPause: boolean }
@@ -1323,18 +1423,18 @@ function reorderStrokesForOrder(params: {
     });
     keyed.sort((a, b) => a.key - b.key);
 
-    // Wide organic radial shells ordered via nearest-neighbor with reversal (no slice-angle jumps!)
+    // Wide organic radial shells clustered by swatch so every hue change dips cleanly!
     const shellSize = Math.max(96, Math.round(keyed.length / 18));
     let curX = fx;
     let curY = fy;
-    let lastRgb: [number, number, number] | undefined;
+    let curSwatch = -1;
     for (let i = 0; i < keyed.length; i += shellSize) {
       const shell = keyed.slice(i, i + shellSize).map((item) => item.s);
-      const res = orderStrokesByNearestNeighbor(shell, curX, curY, 0.015, lastRgb);
+      const res = chainClusterBySwatch(shell, swatches, curSwatch, curX, curY);
       for (const st of res.ordered) ordered.push(st);
       curX = res.endX;
       curY = res.endY;
-      if (res.ordered.length > 0) lastRgb = res.ordered[res.ordered.length - 1].rgb;
+      curSwatch = res.endSwatchIdx;
     }
   } else if (order === 'sweep') {
     stageLabel = 'Barrido gradual';
@@ -1347,18 +1447,18 @@ function reorderStrokesForOrder(params: {
     });
     keyed.sort((a, b) => a.key - b.key);
 
-    // Smooth large organic wave bands chained via nearest-neighbor (eliminates scanline feel)
+    // Smooth large organic wave bands clustered by swatch (eliminates scanline feel & skipped dips)
     const bandSize = Math.max(108, Math.round(keyed.length / 16));
     let curX = 0.05;
     let curY = 0.05;
-    let lastRgb: [number, number, number] | undefined;
+    let curSwatch = -1;
     for (let i = 0; i < keyed.length; i += bandSize) {
       const band = keyed.slice(i, i + bandSize).map((item) => item.s);
-      const res = orderStrokesByNearestNeighbor(band, curX, curY, 0.014, lastRgb);
+      const res = chainClusterBySwatch(band, swatches, curSwatch, curX, curY);
       for (const st of res.ordered) ordered.push(st);
       curX = res.endX;
       curY = res.endY;
-      if (res.ordered.length > 0) lastRgb = res.ordered[res.ordered.length - 1].rgb;
+      curSwatch = res.endSwatchIdx;
     }
   } else {
     // 'palette': shadows -> midtones -> highlights per stage via organic spatial NN (no horizontal bands!)
@@ -1849,6 +1949,9 @@ export function buildPainterlyTimeline(params: {
     }
   }
 
+  const paletteSwatches = extractSmartPalette(field, allStrokes, paintStyle);
+  assignSwatchesToStrokes(allStrokes, paletteSwatches);
+
   let finalStrokes = allStrokes;
   let finalPauseMeta = pauseMeta;
   if (paintOrder !== 'layers') {
@@ -1856,6 +1959,7 @@ export function buildPainterlyTimeline(params: {
       strokes: allStrokes,
       order: paintOrder,
       field,
+      swatches: paletteSwatches,
       introHoldSec,
       finalHoldSec,
       speed: Math.max(0.2, Math.min(2.8, paintSpeed)) * 0.8,
@@ -1865,12 +1969,20 @@ export function buildPainterlyTimeline(params: {
     finalPauseMeta = reordered.pauseMeta;
   }
 
-  const paletteSwatches = extractSmartPalette(field, finalStrokes, paintStyle);
-  assignSwatchesToStrokes(finalStrokes, paletteSwatches);
+  const isGroupedByStage = paintOrder === 'layers' || paintOrder === 'palette';
+  if (isGroupedByStage) {
+    finalStrokes = groupStrokesBySwatchPerStage(finalStrokes, paletteSwatches);
+  }
 
   const pauseAfterIdx = new Set<number>();
   finalPauseMeta.forEach((_, idx) => pauseAfterIdx.add(idx));
-  const rawDips = buildRawDipEvents(finalStrokes, paletteSwatches, paintStyle, pauseAfterIdx);
+  const rawDips = buildRawDipEvents(
+    finalStrokes,
+    paletteSwatches,
+    paintStyle,
+    pauseAfterIdx,
+    isGroupedByStage,
+  );
 
   const scheduled = scheduleTimelineWithCap({
     strokes: finalStrokes,
