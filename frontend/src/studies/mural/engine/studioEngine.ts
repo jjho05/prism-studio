@@ -1,7 +1,11 @@
 import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
-import { triggerBlobDownload } from '../../../shared/videoExportCore';
+import {
+  getExportResolution,
+  getStoredVideoQuality,
+  triggerBlobDownload,
+} from '../../../shared/videoExportCore';
 import type {
   CustomBgSeed,
   MuralProgressSnapshot,
@@ -761,12 +765,27 @@ export class MuralStudioEngine {
       this.reportNotice('No se pudo exportar PNG porque el visor 3D perdió el contexto gráfico.', true);
       return false;
     }
+    const prevW = this.displayCanvas.width;
+    const prevH = this.displayCanvas.height;
+    const quality = getStoredVideoQuality();
+    const res = getExportResolution(this.config.aspect, quality);
+    const resized = prevW !== res.width || prevH !== res.height;
+    if (resized) {
+      this.displayCanvas.width = res.width;
+      this.displayCanvas.height = res.height;
+      this.scene3d?.setSize(res.width, res.height, this.config.aspect);
+    }
     this.renderCurrentDisplay();
     const snapCanvas = document.createElement('canvas');
     snapCanvas.width = this.displayCanvas.width;
     snapCanvas.height = this.displayCanvas.height;
     const snapCtx = snapCanvas.getContext('2d');
     if (!snapCtx) {
+      if (resized) {
+        this.displayCanvas.width = prevW;
+        this.displayCanvas.height = prevH;
+        this.scene3d?.setSize(prevW, prevH, this.config.aspect);
+      }
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentDisplay();
@@ -774,13 +793,18 @@ export class MuralStudioEngine {
       return false;
     }
     snapCtx.drawImage(this.displayCanvas, 0, 0);
-    if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
+    if (resized) {
+      this.displayCanvas.width = prevW;
+      this.displayCanvas.height = prevH;
+      this.scene3d?.setSize(prevW, prevH, this.config.aspect);
+    }
+    if (resized || prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentDisplay();
     }
     const exportSourceSeq = this.sourceSeq;
-    const fname = `macromural_${this.config.aspect.replace(':', 'x')}.png`;
+    const fname = `macromural_${this.config.aspect.replace(':', 'x')}_${quality}.png`;
     snapCanvas.toBlob((blob) => {
       if (this.disposed || this.sourceSeq !== exportSourceSeq) return;
       if (!blob) {
@@ -807,7 +831,8 @@ export class MuralStudioEngine {
     this.exporting = true;
     this.abortExportRequested = false;
     this.exportProgress = 1;
-    this.exportMessage = 'Preparando exportación 1080p...';
+    const q = getStoredVideoQuality();
+    this.exportMessage = `Preparando exportación ${q.toUpperCase()}...`;
     this.emit();
 
     try {

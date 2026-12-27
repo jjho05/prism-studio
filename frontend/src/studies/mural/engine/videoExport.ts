@@ -1,4 +1,9 @@
-import { exportEncodedVideoPipeline, getExportResolution } from '../../../shared/videoExportCore';
+import {
+  exportEncodedVideoPipeline,
+  getExportResolution,
+  getStoredVideoQuality,
+  type SharedVideoQuality,
+} from '../../../shared/videoExportCore';
 import type { MuralTimelinePlan, StudioConfig, VideoFormat } from '../types/mural';
 import { renderMuralAudioTrackOffline } from './audioSynth';
 import { compositeMuralSceneWithOverlay, MuralScene3D } from './scene3d';
@@ -11,6 +16,7 @@ export async function exportMuralVideo(params: {
   muralWorldW: number;
   muralWorldH: number;
   format: VideoFormat;
+  quality?: SharedVideoQuality;
   fps?: number;
   shouldAbort?: () => boolean;
   onProgress: (pct: number, msg: string) => void;
@@ -22,13 +28,14 @@ export async function exportMuralVideo(params: {
     muralWorldW,
     muralWorldH,
     format,
+    quality = getStoredVideoQuality(),
     fps = 30,
     shouldAbort,
     onProgress,
   } = params;
-  const { width, height } = getExportResolution(config.aspect);
+  const { width, height } = getExportResolution(config.aspect, quality);
 
-  onProgress(2, 'Construyendo cerro y casas en 1080p...');
+  onProgress(2, `Construyendo cerro y casas en ${quality.toUpperCase()}...`);
   const exportScene = new MuralScene3D(width, height, config.environment);
   try {
     exportScene.setSize(width, height, config.aspect);
@@ -48,7 +55,7 @@ export async function exportMuralVideo(params: {
       totalFrames,
       format,
       canvas: compositeCanvas,
-      filenamePrefix: `macromural_${config.aspect.replace(':', 'x')}`,
+      filenamePrefix: `macromural_${config.aspect.replace(':', 'x')}_${quality}`,
       audioEnabled: config.soundEnabled && config.soundVol > 0,
       shouldAbort,
       onProgress,

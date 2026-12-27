@@ -21,7 +21,11 @@ import {
 import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
-import { getExportResolution, triggerBlobDownload } from '../../../shared/videoExportCore';
+import {
+  getExportResolution,
+  getStoredVideoQuality,
+  triggerBlobDownload,
+} from '../../../shared/videoExportCore';
 import {
   buildAdaptedCanvasImage,
   computeAutoCenterTransform,
@@ -947,10 +951,32 @@ export class PaintStrokeStudioEngine {
       this.reportNotice('No se pudo exportar PNG porque el visor 3D perdió el contexto gráfico.', true);
       return false;
     }
+    const prevW = this.displayCanvas.width;
+    const prevH = this.displayCanvas.height;
+    const quality = getStoredVideoQuality();
+    const res = getExportResolution(this.config.aspect, quality);
+    const resized = prevW !== res.width || prevH !== res.height;
+    if (resized) {
+      this.displayCanvas.width = res.width;
+      this.displayCanvas.height = res.height;
+      this.scene3d?.setSize(res.width, res.height, this.config.aspect);
+    }
     this.renderCurrentFrame();
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = this.displayCanvas.width;
+    snapCanvas.height = this.displayCanvas.height;
+    const snapCtx = snapCanvas.getContext('2d');
+    if (snapCtx) {
+      snapCtx.drawImage(this.displayCanvas, 0, 0);
+    }
+    if (resized) {
+      this.displayCanvas.width = prevW;
+      this.displayCanvas.height = prevH;
+      this.scene3d?.setSize(prevW, prevH, this.config.aspect);
+    }
     const exportSourceSeq = this.sourceSeq;
-    const fname = `paintstroke_${this.config.aspect.replace(':', 'x')}.png`;
-    this.displayCanvas.toBlob((blob) => {
+    const fname = `paintstroke_${this.config.aspect.replace(':', 'x')}_${quality}.png`;
+    (snapCtx ? snapCanvas : this.displayCanvas).toBlob((blob) => {
       if (this.disposed || this.sourceSeq !== exportSourceSeq) return;
       if (!blob) {
         this.reportNotice('No se pudo generar la imagen PNG.', true);
@@ -960,7 +986,7 @@ export class PaintStrokeStudioEngine {
       this.hasExportedCurrent = true;
       this.reportNotice('Imagen PNG guardada en Descargas.', false);
     }, 'image/png');
-    if (prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
+    if (resized || prevTab !== this.activeViewTab || prevCompare !== this.compareOriginal) {
       this.activeViewTab = prevTab;
       this.compareOriginal = prevCompare;
       this.renderCurrentFrame();

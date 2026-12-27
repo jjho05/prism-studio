@@ -1287,11 +1287,11 @@ cd frontend && npm run build
 
 | Componente inline | Tamaño (caracteres) | Cuota | Notas |
 | :--- | :---: | :---: | :--- |
-| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `2,081,402` | **`81.8%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
+| **JavaScript** *(React 19 + Three.js 0.174 + 12 motores)* | `2,086,083` | **`81.8%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
 | **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,944` | **`8.1%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
 | **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`5.4%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
 | **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `113,603` | **`4.5%`** | **`17.6 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
-| **Total [`index.html`](./index.html)** | **`2,544,615 B` UTF-8** | **`100%`** | **`846,205 B` (`~846 kB`) gzip-6** · `844,103 B` gzip-9 |
+| **Total [`index.html`](./index.html)** | **`2,549,302 B` UTF-8** | **`100%`** | **`847,484 B` (`~847 kB`) gzip-6** · `845,399 B` gzip-9 |
 
 ### Evolución del bloque de optimización (`36dd06c` → `c32c9fe`)
 

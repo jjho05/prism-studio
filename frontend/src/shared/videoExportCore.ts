@@ -1,5 +1,77 @@
 export type SharedVideoFormat = 'mp4' | 'mov' | 'webm';
 export type SharedCanvasAspect = '9:16' | '1:1' | '16:9';
+export type SharedVideoQuality = '720p' | '1080p' | '1440p' | '4k';
+
+export const VIDEO_QUALITY_OPTIONS: ReadonlyArray<{
+  id: SharedVideoQuality;
+  label: string;
+  shortSide: number;
+  longSide: number;
+}> = [
+  { id: '720p', label: '720p', shortSide: 720, longSide: 1280 },
+  { id: '1080p', label: '1080p', shortSide: 1080, longSide: 1920 },
+  { id: '1440p', label: '1440p', shortSide: 1440, longSide: 2560 },
+  { id: '4k', label: '4K', shortSide: 2160, longSide: 3840 },
+];
+
+const VIDEO_QUALITY_STORAGE_KEY = 'prism_video_quality_v1';
+const qualityListeners = new Set<(q: SharedVideoQuality) => void>();
+let cachedQuality: SharedVideoQuality | null = null;
+
+function isVideoQuality(val: unknown): val is SharedVideoQuality {
+  return val === '720p' || val === '1080p' || val === '1440p' || val === '4k';
+}
+
+export function getQualityShortSide(quality: SharedVideoQuality = '1080p'): number {
+  if (quality === '720p') return 720;
+  if (quality === '1440p') return 1440;
+  if (quality === '4k') return 2160;
+  return 1080;
+}
+
+export function getQualityLongSide(quality: SharedVideoQuality = '1080p'): number {
+  if (quality === '720p') return 1280;
+  if (quality === '1440p') return 2560;
+  if (quality === '4k') return 3840;
+  return 1920;
+}
+
+export function getStoredVideoQuality(): SharedVideoQuality {
+  if (cachedQuality) return cachedQuality;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(VIDEO_QUALITY_STORAGE_KEY);
+      if (isVideoQuality(raw)) {
+        cachedQuality = raw;
+        return raw;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  cachedQuality = '1080p';
+  return cachedQuality;
+}
+
+export function setStoredVideoQuality(next: SharedVideoQuality): void {
+  if (!isVideoQuality(next)) return;
+  cachedQuality = next;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(VIDEO_QUALITY_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  qualityListeners.forEach((fn) => fn(next));
+}
+
+export function subscribeVideoQuality(fn: (q: SharedVideoQuality) => void): () => void {
+  qualityListeners.add(fn);
+  return () => {
+    qualityListeners.delete(fn);
+  };
+}
 
 export interface EncodedVideoChunkItem {
   type: 'key' | 'delta';
@@ -12,10 +84,15 @@ export interface EncodedAudioChunkItem {
   bytes: Uint8Array;
 }
 
-export function getExportResolution(aspect: SharedCanvasAspect): { width: number; height: number } {
-  if (aspect === '1:1') return { width: 1080, height: 1080 };
-  if (aspect === '16:9') return { width: 1920, height: 1080 };
-  return { width: 1080, height: 1920 };
+export function getExportResolution(
+  aspect: SharedCanvasAspect,
+  quality: SharedVideoQuality = '1080p',
+): { width: number; height: number } {
+  const shortSide = getQualityShortSide(quality);
+  const longSide = getQualityLongSide(quality);
+  if (aspect === '1:1') return { width: shortSide, height: shortSide };
+  if (aspect === '16:9') return { width: longSide, height: shortSide };
+  return { width: shortSide, height: longSide };
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -518,16 +595,37 @@ export async function findSupportedAvcConfig(
   bitrate: number,
 ): Promise<VideoEncoderConfig | null> {
   if (typeof VideoEncoder === 'undefined') return null;
-  const profiles = [
-    'avc1.64002a',
-    'avc1.4d002a',
-    'avc1.42002a',
-    'avc1.640032',
-    'avc1.4d0032',
-    'avc1.640028',
-    'avc1.4d0028',
-    'avc1.420028',
-  ];
+  const pixels = width * height;
+  // Choose H.264 level high enough for 1440p (L5.0/L5.1) and 4K (L5.1/L5.2) macroblock rates
+  const profiles =
+    pixels > 4_000_000
+      ? [
+          'avc1.640034',
+          'avc1.4d0034',
+          'avc1.640033',
+          'avc1.4d0033',
+          'avc1.420033',
+          'avc1.640032',
+        ]
+      : pixels > 2_100_000
+        ? [
+            'avc1.640033',
+            'avc1.4d0033',
+            'avc1.640032',
+            'avc1.4d0032',
+            'avc1.420033',
+            'avc1.64002a',
+          ]
+        : [
+            'avc1.64002a',
+            'avc1.4d002a',
+            'avc1.42002a',
+            'avc1.640032',
+            'avc1.4d0032',
+            'avc1.640028',
+            'avc1.4d0028',
+            'avc1.420028',
+          ];
   for (const codec of profiles) {
     const cfg: VideoEncoderConfig = {
       codec,
@@ -603,7 +701,6 @@ export async function exportEncodedVideoPipeline(params: {
     renderAudioBuffer,
     shouldAbort = () => false,
     onProgress,
-    bitrate = Math.round(Math.max(8_500_000, width * height * 5.2)),
   } = params;
 
   if (
@@ -618,6 +715,11 @@ export async function exportEncodedVideoPipeline(params: {
   ) {
     throw new Error('Dimensiones inválidas para exportar video (deben ser pares y positivas).');
   }
+  const pixels = width * height;
+  const bppFactor = pixels >= 7_000_000 ? 4.0 : pixels >= 3_200_000 ? 4.5 : 5.2;
+  const defaultFloor = pixels >= 1_100_000 && pixels < 2_200_000 ? 8_500_000 : 4_500_000;
+  const bitrate =
+    params.bitrate ?? Math.min(40_000_000, Math.round(Math.max(defaultFloor, pixels * bppFactor)));
   const fps = params.fps ?? 30;
   if (!Number.isFinite(fps) || fps <= 0) {
     throw new Error('FPS inválido para exportar video.');
@@ -630,7 +732,7 @@ export async function exportEncodedVideoPipeline(params: {
   const effectiveBitrate =
     params.bitrate !== undefined || durationSec <= 90
       ? bitrate
-      : Math.min(bitrate, Math.round(Math.max(6_000_000, width * height * 3.4)));
+      : Math.min(bitrate, Math.round(Math.max(3_000_000, pixels * (bppFactor * 0.66))));
   const gop = Math.max(1, Math.round(fps * 2));
 
   const canTryWebCodecs =
@@ -903,7 +1005,10 @@ export async function exportEncodedVideoPipeline(params: {
 
     const activeRecorder = new MediaRecorder(combinedStream, {
       mimeType: mime,
-      videoBitsPerSecond: Math.min(8_000_000, bitrate),
+      videoBitsPerSecond: Math.min(
+        36_000_000,
+        Math.round(Math.max(bitrate * 1.15, pixels >= 2_000_000 ? 12_000_000 : bitrate)),
+      ),
     });
     recorder = activeRecorder;
     const chunks: BlobPart[] = [];

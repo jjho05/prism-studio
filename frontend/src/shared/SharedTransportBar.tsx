@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   formatTimeSec,
   FullscreenIcon,
@@ -11,6 +11,13 @@ import {
 } from './brandIcons';
 import { COMMON_EN_MAP, lookupEn } from './i18nCommon';
 import { useI18n } from './i18nContext';
+import {
+  getStoredVideoQuality,
+  setStoredVideoQuality,
+  subscribeVideoQuality,
+  VIDEO_QUALITY_OPTIONS,
+  type SharedVideoQuality,
+} from './videoExportCore';
 
 export type SharedTransportVideoFormat = 'mp4' | 'mov' | 'webm';
 
@@ -140,6 +147,8 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
 }) => {
   const { locale } = useI18n();
   const tx = (s: string) => lookupEn(COMMON_EN_MAP, s, locale);
+  const [videoQuality, setVideoQuality] = useState<SharedVideoQuality>(() => getStoredVideoQuality());
+  useEffect(() => subscribeVideoQuality(setVideoQuality), []);
   const scrubRef = useRef<HTMLInputElement | null>(null);
   const progressLabelRef = useRef<HTMLSpanElement | null>(null);
   const scrubMaxRef = useRef(scrubMax);
@@ -305,6 +314,21 @@ export const SharedTransportBar: React.FC<SharedTransportBarProps> = ({
             GIF
           </button>
           {extraExportSlot}
+          <select
+            className="select-input"
+            aria-label={tx('Calidad de exportación')}
+            title={tx('Resolución de exportación (PNG y video)')}
+            style={{ width: 'auto' }}
+            value={videoQuality}
+            disabled={disabledFormat}
+            onChange={(e) => setStoredVideoQuality(e.target.value as SharedVideoQuality)}
+          >
+            {VIDEO_QUALITY_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
           <select
             className="select-input"
             aria-label={tx('Formato de video')}

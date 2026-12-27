@@ -57,7 +57,7 @@ export function buildAdaptedBlockImage(params: {
 }): ProcessedImageResult {
   const res = buildAdaptedSurfaceImage({
     ...params,
-    maxSide: 560,
+    maxSide: 896,
     targetArea: 8.6,
     maxWorldDim: 3.7,
   });

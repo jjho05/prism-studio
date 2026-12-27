@@ -482,10 +482,24 @@ test('Phase 3 custom studio i18n modules cover subject nouns, non-empty maps, an
   }
 });
 
-test('videoExportCore getExportResolution maps aspects and exportEncodedVideoPipeline rejects invalid fps', async () => {
+test('videoExportCore getExportResolution maps aspects and qualities and exportEncodedVideoPipeline rejects invalid fps', async () => {
   assert.deepEqual(videoExportCoreMod.getExportResolution('9:16'), { width: 1080, height: 1920 });
   assert.deepEqual(videoExportCoreMod.getExportResolution('1:1'), { width: 1080, height: 1080 });
   assert.deepEqual(videoExportCoreMod.getExportResolution('16:9'), { width: 1920, height: 1080 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('9:16', '720p'), { width: 720, height: 1280 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('1:1', '720p'), { width: 720, height: 720 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('16:9', '720p'), { width: 1280, height: 720 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('9:16', '1440p'), { width: 1440, height: 2560 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('1:1', '1440p'), { width: 1440, height: 1440 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('16:9', '1440p'), { width: 2560, height: 1440 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('9:16', '4k'), { width: 2160, height: 3840 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('1:1', '4k'), { width: 2160, height: 2160 });
+  assert.deepEqual(videoExportCoreMod.getExportResolution('16:9', '4k'), { width: 3840, height: 2160 });
+  assert.equal(videoExportCoreMod.getQualityLongSide('720p'), 1280);
+  assert.equal(videoExportCoreMod.getQualityLongSide('1080p'), 1920);
+  assert.equal(videoExportCoreMod.getQualityLongSide('1440p'), 2560);
+  assert.equal(videoExportCoreMod.getQualityLongSide('4k'), 3840);
+  assert.equal(videoExportCoreMod.getStoredVideoQuality(), '1080p');
 
   const baseParams = {
     width: 1080,

@@ -1250,7 +1250,11 @@ function createFluidRenderer(): LabRendererHandle {
       const src = ctx.processed.preparedCanvas;
       const nextPhotoTex = new THREE.CanvasTexture(src);
       nextPhotoTex.colorSpace = THREE.NoColorSpace;
-      nextPhotoTex.minFilter = THREE.LinearFilter;
+      const isPow2 =
+        (src.width & (src.width - 1)) === 0 && (src.height & (src.height - 1)) === 0;
+      const canMipmap = Boolean(renderer?.capabilities.isWebGL2) || isPow2;
+      nextPhotoTex.generateMipmaps = canMipmap;
+      nextPhotoTex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
       nextPhotoTex.magFilter = THREE.LinearFilter;
       nextPhotoTex.needsUpdate = true;
       photoTex?.dispose();
@@ -1388,6 +1392,8 @@ function createFluidRenderer(): LabRendererHandle {
         blit(dispMat, null);
       }
 
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(renderer!.domElement, 0, 0, w, h);
 
       const isReveal = rawP >= 0.999;

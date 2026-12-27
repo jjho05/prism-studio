@@ -1217,8 +1217,14 @@ export class PaintStrokeScene3D {
       if (this.canvasTex) this.canvasTex.dispose();
       this.canvasTex = new THREE.CanvasTexture(paintCanvas);
       this.canvasTex.colorSpace = THREE.SRGBColorSpace;
-      this.canvasTex.minFilter = THREE.LinearFilter;
-      this.canvasTex.generateMipmaps = false;
+      const isPow2 =
+        (paintCanvas.width & (paintCanvas.width - 1)) === 0 &&
+        (paintCanvas.height & (paintCanvas.height - 1)) === 0;
+      const canMipmap = Boolean(this.renderer.capabilities.isWebGL2) || isPow2;
+      this.canvasTex.generateMipmaps = canMipmap;
+      this.canvasTex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      this.canvasTex.magFilter = THREE.LinearFilter;
+      this.canvasTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       this.canvasTexW = paintCanvas.width;
       this.canvasTexH = paintCanvas.height;
       this.canvasFrontMat.map = this.canvasTex;

@@ -538,6 +538,14 @@ material.specularColor *= (1.0 - slitShadow * 0.88);
     }
     const tex = new THREE.CanvasTexture(sourceCanvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    const isPow2 =
+      (sourceCanvas.width & (sourceCanvas.width - 1)) === 0 &&
+      (sourceCanvas.height & (sourceCanvas.height - 1)) === 0;
+    const canMipmap = Boolean(this.renderer.capabilities.isWebGL2) || isPow2;
+    tex.generateMipmaps = canMipmap;
+    tex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.revealMat.map = tex;
     this.revealMat.needsUpdate = true;
     this.cachedGridKey = '';

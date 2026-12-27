@@ -1100,10 +1100,14 @@ export class MuralScene3D {
     if (this.muralTex) this.muralTex.dispose();
     const tex = new THREE.CanvasTexture(alphaMaskCanvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
+    const isPow2 =
+      (alphaMaskCanvas.width & (alphaMaskCanvas.width - 1)) === 0 &&
+      (alphaMaskCanvas.height & (alphaMaskCanvas.height - 1)) === 0;
+    const canMipmap = Boolean(this.renderer.capabilities.isWebGL2) || isPow2;
+    tex.generateMipmaps = canMipmap;
+    tex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    tex.generateMipmaps = false;
     tex.needsUpdate = true;
     this.muralTex = tex;
     this.houseUniforms.uMuralTex.value = tex;

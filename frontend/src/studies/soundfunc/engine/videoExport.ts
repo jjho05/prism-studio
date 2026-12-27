@@ -1,5 +1,10 @@
 import type { ResolvedTheme } from '../../../shared/theme';
-import { exportEncodedVideoPipeline, getExportResolution } from '../../../shared/videoExportCore';
+import {
+  exportEncodedVideoPipeline,
+  getExportResolution,
+  getStoredVideoQuality,
+  type SharedVideoQuality,
+} from '../../../shared/videoExportCore';
 import type { CompiledFormulaModel, SoundFuncConfig, VideoFormat } from '../types/soundfunc';
 import { renderSoundFuncFrame } from './renderer2d';
 import { renderSoundFuncAudioOffline } from './synthEngine';
@@ -10,6 +15,7 @@ export async function exportSoundFuncVideo(params: {
   originalBuffer: AudioBuffer | null;
   resolvedAppTheme: ResolvedTheme;
   format: VideoFormat;
+  quality?: SharedVideoQuality;
   fps?: number;
   shouldAbort?: () => boolean;
   onProgress: (pct: number, msg: string) => void;
@@ -20,11 +26,12 @@ export async function exportSoundFuncVideo(params: {
     originalBuffer,
     resolvedAppTheme,
     format,
+    quality = getStoredVideoQuality(),
     fps = 30,
     shouldAbort,
     onProgress,
   } = params;
-  const { width, height } = getExportResolution(config.aspect);
+  const { width, height } = getExportResolution(config.aspect, quality);
   const rawDur = model.getDurationSec();
   const speed = Math.max(0.25, config.playbackSpeed);
   const playDuration = Math.max(0.5, rawDur / speed);
@@ -48,7 +55,7 @@ export async function exportSoundFuncVideo(params: {
     config.audioMixMode !== 'synth' &&
     config.originalVol > 0;
 
-  onProgress(2, 'Preparando renderizado matemático 1080p...');
+  onProgress(2, `Preparando renderizado matemático ${quality.toUpperCase()}...`);
 
   return exportEncodedVideoPipeline({
     width,
@@ -57,7 +64,7 @@ export async function exportSoundFuncVideo(params: {
     totalFrames,
     format,
     canvas: renderCanvas,
-    filenamePrefix: `soundfunc_${config.aspect.replace(':', 'x')}`,
+    filenamePrefix: `soundfunc_${config.aspect.replace(':', 'x')}_${quality}`,
     audioEnabled: config.soundEnabled && (hasFormulaAudio || hasSynthScoreAudio || hasOrigAudio),
     shouldAbort,
     onProgress,

@@ -45,6 +45,7 @@ import {
 } from './renderer2d';
 import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
 import { buildVectorShapesFromRegions, extractUniversalPolylines } from './vectorExtract';
+import { getExportResolution, getStoredVideoQuality } from '../../../shared/videoExportCore';
 import { exportFourierVideoOffline, triggerBlobDownload } from './videoExport';
 import { renderFourierWavesFrame } from './waveRenderer';
 
@@ -1678,8 +1679,11 @@ export class FourierStudioEngine {
     }
     const sourceAtStart = this.source;
     const genAtStart = this.generateSeq;
-    const exportW = this.logicalWidth;
-    const exportH = this.logicalHeight;
+    const quality = getStoredVideoQuality();
+    const exportRes = getExportResolution(this.currentAspect, quality);
+    const exportW = exportRes.width;
+    const exportH = exportRes.height;
+    const exportScale = exportW / Math.max(1, this.logicalWidth);
     let target: HTMLCanvasElement | null = null;
 
     if (this.activeViewTab === 'waves') {
@@ -1692,9 +1696,9 @@ export class FourierStudioEngine {
           targetCtx: offCtx,
           bufW: exportW,
           bufH: exportH,
-          logicalW: exportW,
-          logicalH: exportH,
-          scale: 1,
+          logicalW: this.logicalWidth,
+          logicalH: this.logicalHeight,
+          scale: exportScale,
           canvasBg: this.config.canvasBg,
           signalType: this.config.waveSignal,
           layoutMode: this.config.waveLayout,
@@ -1730,7 +1734,7 @@ export class FourierStudioEngine {
       const lCtx = offLines.getContext('2d');
       const cCtx = offComp.getContext('2d');
       if (offCtx && sCtx && lCtx && cCtx) {
-        drawPosterLayerTo(sCtx, exportW, exportH, 1, this.cachedExtraction, this.lastLayout);
+        drawPosterLayerTo(sCtx, exportW, exportH, exportScale, this.cachedExtraction, this.lastLayout);
         const speed = this.config.speed / 10;
         const offCursor: TimelineCursor = { stageIndex: -1, stepIndex: -1 };
         const resolved = advanceCursorToTimeline(
@@ -1741,9 +1745,9 @@ export class FourierStudioEngine {
           this.config.strokeWidth / 10,
           this.config.bridgeStyle,
           this.config.canvasBg,
-          1,
-          exportW,
-          exportH,
+          exportScale,
+          this.logicalWidth,
+          this.logicalHeight,
           speed,
         );
         renderCompositeFrame({
@@ -1754,9 +1758,9 @@ export class FourierStudioEngine {
           compCtx: cCtx,
           bufW: exportW,
           bufH: exportH,
-          logicalW: exportW,
-          logicalH: exportH,
-          scale: 1,
+          logicalW: this.logicalWidth,
+          logicalH: this.logicalHeight,
+          scale: exportScale,
           progress: this.animProgress,
           fillAlpha: this.config.fillAlpha / 100,
           circleAlpha: this.config.circleAlpha / 100,
@@ -1786,9 +1790,9 @@ export class FourierStudioEngine {
           offCtx,
           exportW,
           exportH,
-          exportW,
-          exportH,
-          1,
+          this.logicalWidth,
+          this.logicalHeight,
+          exportScale,
           this.activeViewTab,
           this.compareOriginal,
           this.source.canvas,
@@ -1872,9 +1876,13 @@ export class FourierStudioEngine {
 
     let handedOffToFallback = false;
     try {
+      const quality = getStoredVideoQuality();
+      const exportRes = getExportResolution(this.currentAspect, quality);
       const res = await exportFourierVideoOffline({
-        width: this.logicalWidth,
-        height: this.logicalHeight,
+        width: exportRes.width,
+        height: exportRes.height,
+        logicalWidth: this.logicalWidth,
+        logicalHeight: this.logicalHeight,
         format,
         timelineStages: this.timelineStages,
         extraction: this.cachedExtraction,
@@ -1890,7 +1898,7 @@ export class FourierStudioEngine {
       });
       triggerBlobDownload(res.blob, res.filename);
       this.hasExportedCurrent = true;
-      this.urlFeedback = `Video .${res.actualFormat.toUpperCase()} generado (${this.logicalWidth}×${this.logicalHeight} @ ${res.fps}fps) en ${res.elapsedSec.toFixed(2)}s.`;
+      this.urlFeedback = `Video .${res.actualFormat.toUpperCase()} generado (${exportRes.width}×${exportRes.height} @ ${res.fps}fps) en ${res.elapsedSec.toFixed(2)}s.`;
       this.urlFeedbackError = false;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Formato no soportado';

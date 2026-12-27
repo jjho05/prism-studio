@@ -15,6 +15,8 @@ export { triggerBlobDownload };
 export async function exportFourierVideoOffline(params: {
   width: number;
   height: number;
+  logicalWidth?: number;
+  logicalHeight?: number;
   format: VideoFormat;
   timelineStages: ReadonlyArray<FourierStage>;
   extraction: ExtractionResult | null;
@@ -28,6 +30,8 @@ export async function exportFourierVideoOffline(params: {
   const {
     width,
     height,
+    logicalWidth = width,
+    logicalHeight = height,
     format,
     timelineStages,
     extraction,
@@ -38,6 +42,7 @@ export async function exportFourierVideoOffline(params: {
     shouldAbort,
     onStatus,
   } = params;
+  const exportScale = width / Math.max(1, logicalWidth);
 
   const tStart = performance.now();
   const speed = config.speed / 10;
@@ -49,7 +54,7 @@ export async function exportFourierVideoOffline(params: {
   const drawDurationSec = sched.totalDurationSec;
   const holdSec = 0.25;
   const totalDurationSec = drawDurationSec + holdSec;
-  const scoreForExport = analyzeFourierAudioScore(timelineStages, width, height, speed) ?? audioScore;
+  const scoreForExport = analyzeFourierAudioScore(timelineStages, logicalWidth, logicalHeight, speed) ?? audioScore;
 
   const fps = 30;
   const drawFrames = Math.max(1, Math.round(drawDurationSec * fps));
@@ -64,7 +69,7 @@ export async function exportFourierVideoOffline(params: {
   const offSharp = document.createElement('canvas');
   offSharp.width = width;
   offSharp.height = height;
-  drawPosterLayerTo(offSharp.getContext('2d')!, width, height, 1.0, extraction, layout);
+  drawPosterLayerTo(offSharp.getContext('2d')!, width, height, exportScale, extraction, layout);
 
   const offLines = document.createElement('canvas');
   offLines.width = width;
@@ -105,9 +110,9 @@ export async function exportFourierVideoOffline(params: {
         strokeW,
         config.bridgeStyle,
         config.canvasBg,
-        1.0,
-        width,
-        height,
+        1.0 * exportScale,
+        logicalWidth,
+        logicalHeight,
         speed,
       );
       renderCompositeFrame({
@@ -118,9 +123,9 @@ export async function exportFourierVideoOffline(params: {
         compCtx: offCompCtx,
         bufW: width,
         bufH: height,
-        logicalW: width,
-        logicalH: height,
-        scale: 1.0,
+        logicalW: logicalWidth,
+        logicalH: logicalHeight,
+        scale: exportScale,
         progress: prog,
         fillAlpha,
         circleAlpha,

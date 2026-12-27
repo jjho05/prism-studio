@@ -15,6 +15,8 @@ import type { ResolvedTheme } from '../theme';
 import {
   exportEncodedVideoPipeline,
   getExportResolution,
+  getQualityLongSide,
+  getStoredVideoQuality,
   triggerBlobDownload,
   type SharedVideoFormat,
 } from '../videoExportCore';
@@ -1003,10 +1005,11 @@ export class GenerativeLabEngine {
           return false;
         }
       }
+      const quality = getStoredVideoQuality();
       const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
       const res = directAspect && directAspect > 0
-        ? this.computeScaledBox(directAspect, 1280)
-        : getExportResolution(this.config.aspect);
+        ? this.computeScaledBox(directAspect, getQualityLongSide(quality))
+        : getExportResolution(this.config.aspect, quality);
       this.offscreenRender.width = res.width;
       this.offscreenRender.height = res.height;
       const t =
@@ -1022,7 +1025,7 @@ export class GenerativeLabEngine {
             resolve(false);
             return;
           }
-          const suffix = directAspect ? 'direct' : this.config.aspect.replace(':', 'x');
+          const suffix = directAspect ? `direct_${res.width}x${res.height}` : `${this.config.aspect.replace(':', 'x')}_${quality}`;
           triggerBlobDownload(blob, `${this.def.exportPrefix}_${suffix}.png`);
           if (seqAtStart === this.sourceSeq) {
             this.hasExportedCurrent = true;
@@ -1148,10 +1151,11 @@ export class GenerativeLabEngine {
         throw new Error('Exportación cancelada.');
       }
 
+      const quality = getStoredVideoQuality();
       const directAspect = this.renderer.getDirectAspect?.(this.params) ?? null;
       const res = directAspect && directAspect > 0
-        ? this.computeScaledBox(directAspect, 1280)
-        : getExportResolution(this.config.aspect);
+        ? this.computeScaledBox(directAspect, getQualityLongSide(quality))
+        : getExportResolution(this.config.aspect, quality);
       this.offscreenRender.width = res.width;
       this.offscreenRender.height = res.height;
       const fps = 30;
@@ -1167,7 +1171,7 @@ export class GenerativeLabEngine {
         totalFrames,
         format,
         canvas: this.offscreenRender,
-        filenamePrefix: `${this.def.exportPrefix}_${directAspect ? 'direct' : `${res.width}x${res.height}`}`,
+        filenamePrefix: `${this.def.exportPrefix}_${directAspect ? `direct_${res.width}x${res.height}` : `${res.width}x${res.height}`}`,
         renderFrame: (_idx, tSec) => {
           this.drawSceneWithOverlay(this.offscreenRender, tSec, false, Boolean(directAspect));
         },

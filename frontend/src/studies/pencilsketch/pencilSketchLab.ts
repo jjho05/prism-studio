@@ -784,7 +784,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
           : { ...basePal, isDarkPaper: effectiveDarkPaper, paperHex };
 
       const aspect = plan.gridW / Math.max(1, plan.gridH);
-      const maxTex = isFlat ? Math.max(w, h) : 1408;
+      const maxTex = isFlat ? Math.max(w, h) : Math.max(w, h) >= 2160 ? 2048 : 1408;
       let texW = maxTex;
       let texH = Math.round(texW / aspect);
       if (texH > maxTex) {

@@ -1,4 +1,9 @@
-import { exportEncodedVideoPipeline, getExportResolution } from '../../../shared/videoExportCore';
+import {
+  exportEncodedVideoPipeline,
+  getExportResolution,
+  getStoredVideoQuality,
+  type SharedVideoQuality,
+} from '../../../shared/videoExportCore';
 import type { StudioConfig, TimelinePlan, VideoFormat } from '../types/pixelcut';
 import { renderAsmrAudioTrackOffline } from './audioSynth';
 import type { SampledImage } from './pixelSampler';
@@ -12,6 +17,7 @@ export async function exportPixelCutVideo(params: {
   slabWidth: number;
   slabDepth: number;
   format: VideoFormat;
+  quality?: SharedVideoQuality;
   fps?: number;
   shouldAbort?: () => boolean;
   onProgress: (pct: number, msg: string) => void;
@@ -23,13 +29,14 @@ export async function exportPixelCutVideo(params: {
     slabWidth,
     slabDepth,
     format,
+    quality = getStoredVideoQuality(),
     fps = 30,
     shouldAbort,
     onProgress,
   } = params;
-  const { width, height } = getExportResolution(config.aspect);
+  const { width, height } = getExportResolution(config.aspect, quality);
 
-  onProgress(2, 'Preparando escena 3D en 1080p...');
+  onProgress(2, `Preparando escena 3D en ${quality.toUpperCase()}...`);
   const exportScene = new PixelCutScene3D(width, height);
   try {
     exportScene.setSize(width, height, config.aspect);
@@ -48,7 +55,7 @@ export async function exportPixelCutVideo(params: {
       totalFrames,
       format,
       canvas: compositeCanvas,
-      filenamePrefix: `pixelcut_${config.aspect.replace(':', 'x')}`,
+      filenamePrefix: `pixelcut_${config.aspect.replace(':', 'x')}_${quality}`,
       audioEnabled: config.soundEnabled && config.soundVol > 0,
       shouldAbort,
       onProgress,

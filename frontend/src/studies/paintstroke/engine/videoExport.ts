@@ -1,4 +1,9 @@
-import { exportEncodedVideoPipeline, getExportResolution } from '../../../shared/videoExportCore';
+import {
+  exportEncodedVideoPipeline,
+  getExportResolution,
+  getStoredVideoQuality,
+  type SharedVideoQuality,
+} from '../../../shared/videoExportCore';
 import type { PaintTimelinePlan, StudioConfig, VideoFormat } from '../types/paint';
 import { renderBrushAudioTrackOffline } from './audioSynth';
 import { IncrementalPaintRenderer } from './painterEngine';
@@ -12,6 +17,7 @@ export async function exportPaintStrokeVideo(params: {
   canvasWorldW: number;
   canvasWorldH: number;
   format: VideoFormat;
+  quality?: SharedVideoQuality;
   fps?: number;
   shouldAbort?: () => boolean;
   onProgress: (pct: number, msg: string) => void;
@@ -23,13 +29,14 @@ export async function exportPaintStrokeVideo(params: {
     canvasWorldW,
     canvasWorldH,
     format,
+    quality = getStoredVideoQuality(),
     fps = 30,
     shouldAbort,
     onProgress,
   } = params;
-  const { width, height } = getExportResolution(config.aspect);
+  const { width, height } = getExportResolution(config.aspect, quality);
 
-  onProgress(2, 'Preparando caballete 3D en 1080p...');
+  onProgress(2, `Preparando caballete 3D en ${quality.toUpperCase()}...`);
   const exportScene = new PaintStrokeScene3D(width, height);
   let exportPainter: IncrementalPaintRenderer | null = null;
   try {
@@ -59,7 +66,7 @@ export async function exportPaintStrokeVideo(params: {
       totalFrames,
       format,
       canvas: compositeCanvas,
-      filenamePrefix: `paintstroke_${config.aspect.replace(':', 'x')}`,
+      filenamePrefix: `paintstroke_${config.aspect.replace(':', 'x')}_${quality}`,
       audioEnabled: config.soundEnabled && config.soundVol > 0,
       shouldAbort,
       onProgress,

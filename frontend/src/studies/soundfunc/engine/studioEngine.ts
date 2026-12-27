@@ -1,6 +1,10 @@
 import type { ResolvedTheme } from '../../../shared/theme';
 import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
-import { triggerBlobDownload } from '../../../shared/videoExportCore';
+import {
+  getExportResolution,
+  getStoredVideoQuality,
+  triggerBlobDownload,
+} from '../../../shared/videoExportCore';
 import type {
   CompiledFormulaModel,
   EngineWorkMode,
@@ -1362,10 +1366,10 @@ export class SoundFuncStudioEngine {
   async exportPng(): Promise<boolean> {
     if (!this.model || this.exporting) return false;
     const out = document.createElement('canvas');
-    const isWide = this.config.aspect === '16:9';
-    const isSquare = this.config.aspect === '1:1';
-    out.width = isWide ? 1920 : 1080;
-    out.height = isWide || isSquare ? 1080 : 1920;
+    const quality = getStoredVideoQuality();
+    const res = getExportResolution(this.config.aspect, quality);
+    out.width = res.width;
+    out.height = res.height;
     const ctx = out.getContext('2d');
     if (!ctx) return false;
 
@@ -1390,7 +1394,7 @@ export class SoundFuncStudioEngine {
       this.reportNotice('No se pudo generar la imagen PNG.', true);
       return false;
     }
-    triggerBlobDownload(blob, `soundfunc_${this.config.aspect.replace(':', 'x')}.png`);
+    triggerBlobDownload(blob, `soundfunc_${this.config.aspect.replace(':', 'x')}_${quality}.png`);
     this.hasExportedCurrent = true;
     this.feedback = 'Imagen PNG guardada en Descargas.';
     this.feedbackError = false;

@@ -386,6 +386,7 @@ export class AsciiEffectProcessor {
       this.renderPixelStyle(outImg.data, this.srcW, this.srcH, eff, p, tonedPixels, tonedLum, strength);
       this.workCtx.putImageData(outImg, 0, 0);
       ctx.imageSmoothingEnabled = eff !== 'digital_distortion' && eff !== 'glass_pixel';
+      if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.workCanvas, 0, 0, targetW, targetH);
     }
     this.bakedKey = key;
