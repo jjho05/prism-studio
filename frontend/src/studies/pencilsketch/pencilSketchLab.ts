@@ -48,44 +48,144 @@ function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
-function playGraphiteScratch(opts: {
-  freqHz: number;
-  q: number;
+interface GraphiteStageProfile {
+  bodyHz: number;
+  bodyQ: number;
+  bodyGain: number;
+  gritHz: number;
+  gritQ: number;
+  gritGain: number;
   durSec: number;
-  gain: number;
-}): void {
-  const ctx = getLiveAudioContext();
-  if (!ctx || opts.gain < 0.001) return;
-  const now = ctx.currentTime;
-  const buf = getNoiseBuffer(ctx);
+}
+
+/**
+ * Balanced dual-band graphite friction across all 4 stages so HB guide lines
+ * read clearly from t=0 (~-36 dBFS RMS at vol=70, continuous overlapping grains).
+ */
+function getGraphiteStageProfile(rawP: number, vol: number): GraphiteStageProfile {
+  if (rawP < 0.22) {
+    return {
+      bodyHz: 2150,
+      bodyQ: 1.35,
+      bodyGain: vol * 0.34,
+      gritHz: 3800,
+      gritQ: 1.9,
+      gritGain: vol * 0.14,
+      durSec: 0.118,
+    };
+  }
+  if (rawP < 0.48) {
+    return {
+      bodyHz: 1750,
+      bodyQ: 1.25,
+      bodyGain: vol * 0.36,
+      gritHz: 3100,
+      gritQ: 1.8,
+      gritGain: vol * 0.11,
+      durSec: 0.125,
+    };
+  }
+  if (rawP < 0.84) {
+    return {
+      bodyHz: 1420,
+      bodyQ: 1.15,
+      bodyGain: vol * 0.38,
+      gritHz: 2600,
+      gritQ: 1.7,
+      gritGain: vol * 0.09,
+      durSec: 0.130,
+    };
+  }
+  return {
+    bodyHz: 980,
+    bodyQ: 0.95,
+    bodyGain: vol * 0.30,
+    gritHz: 1950,
+    gritQ: 1.4,
+    gritGain: vol * 0.06,
+    durSec: 0.165,
+  };
+}
+
+function scheduleGraphiteGrain(
+  ctx: BaseAudioContext,
+  buf: AudioBuffer,
+  when: number,
+  profile: GraphiteStageProfile,
+  offset: number,
+  jitter: number,
+  maxDur?: number,
+): void {
+  const dur = Math.max(0.02, maxDur !== undefined ? Math.min(profile.durSec, maxDur) : profile.durSec);
+  const atk = dur * 0.16;
+  const end = when + dur;
+
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  const offset = Math.random() * Math.max(0.05, buf.duration - opts.durSec - 0.05);
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(opts.freqHz, now);
-  filter.frequency.linearRampToValueAtTime(opts.freqHz * (0.86 + Math.random() * 0.28), now + opts.durSec);
-  filter.Q.setValueAtTime(opts.q, now);
+  const bodyFilt = ctx.createBiquadFilter();
+  bodyFilt.type = 'bandpass';
+  bodyFilt.frequency.setValueAtTime(profile.bodyHz * jitter, when);
+  bodyFilt.frequency.linearRampToValueAtTime(profile.bodyHz * (jitter * 0.94), end);
+  bodyFilt.Q.setValueAtTime(profile.bodyQ, when);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(profile.bodyGain, when);
+
+  const gritFilt = ctx.createBiquadFilter();
+  gritFilt.type = 'bandpass';
+  gritFilt.frequency.setValueAtTime(profile.gritHz * jitter, when);
+  gritFilt.Q.setValueAtTime(profile.gritQ, when);
+
+  const gritGain = ctx.createGain();
+  gritGain.gain.setValueAtTime(profile.gritGain, when);
 
   const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, now);
-  env.gain.linearRampToValueAtTime(opts.gain, now + opts.durSec * 0.22);
-  env.gain.exponentialRampToValueAtTime(0.0001, now + opts.durSec);
+  env.gain.setValueAtTime(0.0001, when);
+  env.gain.linearRampToValueAtTime(1.0, when + atk);
+  env.gain.exponentialRampToValueAtTime(0.0001, end);
 
-  src.connect(filter);
-  filter.connect(env);
+  src.connect(bodyFilt);
+  bodyFilt.connect(bodyGain);
+  bodyGain.connect(env);
+  src.connect(gritFilt);
+  gritFilt.connect(gritGain);
+  gritGain.connect(env);
   env.connect(ctx.destination);
-  src.onended = () => {
-    try {
-      src.disconnect();
-      filter.disconnect();
-      env.disconnect();
-    } catch {
-      // ignore
-    }
-  };
-  src.start(now, offset, opts.durSec + 0.01);
+
+  if (ctx instanceof AudioContext) {
+    src.onended = () => {
+      try {
+        src.disconnect();
+        bodyFilt.disconnect();
+        bodyGain.disconnect();
+        gritFilt.disconnect();
+        gritGain.disconnect();
+        env.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+  }
+  const safeOffset = Math.max(0, Math.min(Math.max(0, buf.duration - dur - 0.02), offset));
+  src.start(when, safeOffset, dur + 0.01);
+}
+
+function playGraphiteScratch(rawP: number, soundVol: number): boolean {
+  const vol = Math.max(0, Math.min(1, soundVol / 100));
+  if (vol < 0.01) return true;
+  const ctx = getLiveAudioContext();
+  if (!ctx) return false;
+  if (ctx.state !== 'running') {
+    ctx.resume().catch(() => undefined);
+    return false;
+  }
+  const buf = getNoiseBuffer(ctx);
+  const profile = getGraphiteStageProfile(rawP, vol);
+  const offset = Math.random() * Math.max(0.05, buf.duration - profile.durSec - 0.05);
+  const jitter = 0.91 + Math.random() * 0.18;
+  scheduleGraphiteGrain(ctx, buf, ctx.currentTime, profile, offset, jitter);
+  return true;
 }
 
 async function renderOfflineGraphiteAudio(opts: {
@@ -104,34 +204,14 @@ async function renderOfflineGraphiteAudio(opts: {
   const noiseBuf = getNoiseBuffer(ctx);
 
   let idx = 0;
-  for (let t = 0.04; t < activeDur - 0.08; ) {
+  const stepSec = 1 / 11.5;
+  for (let t = 0.0; t < activeDur - 0.05; t += stepSec) {
     const p = t / activeDur;
-    const isContour = p < 0.22;
-    const isBlend = p >= 0.84;
-    const dur = isBlend ? 0.18 : isContour ? 0.075 : 0.095 + ((idx * 13) % 5) * 0.015;
-    const freq = isBlend ? 1250 : isContour ? 3250 : p < 0.48 ? 2450 : 1820;
-    const q = isBlend ? 1.1 : isContour ? 3.2 : 2.1;
-
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(freq + ((idx * 193) % 420) - 210, t);
-    filt.Q.setValueAtTime(q, t);
-
-    const env = ctx.createGain();
-    const peak = vol * (isBlend ? 0.042 : isContour ? 0.055 : 0.062);
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(peak, t + dur * 0.24);
-    env.gain.exponentialRampToValueAtTime(0.0001, Math.min(total, t + dur));
-
-    src.connect(filt);
-    filt.connect(env);
-    env.connect(ctx.destination);
-    const off = (idx * 0.17) % Math.max(0.1, noiseBuf.duration - dur - 0.02);
-    src.start(t, off, Math.min(dur + 0.01, Math.max(0.02, total - t)));
-
-    t += isBlend ? 0.14 : isContour ? 0.085 : 0.078 + ((idx * 7) % 4) * 0.018;
+    const profile = getGraphiteStageProfile(p, vol);
+    const maxDur = Math.max(0.02, total - t - 0.01);
+    const off = (idx * 0.17) % Math.max(0.1, noiseBuf.duration - profile.durSec - 0.02);
+    const jitter = 0.92 + ((idx * 193) % 17) * 0.01;
+    scheduleGraphiteGrain(ctx, noiseBuf, t, profile, off, jitter, maxDur);
     idx++;
   }
 
@@ -679,22 +759,17 @@ function createPencilSketchRenderer(): LabRendererHandle {
         milestonePop: isReveal ? Math.max(0, 1 - (timeSec - activeDur) * 2.8) : 0,
       };
     },
-    onLiveAudioTick: ({ curTime, durationSec, holdSec, soundVol }) => {
+    onLiveAudioTick: ({ prevTime, curTime, durationSec, holdSec, soundVol }) => {
       if (!plan || soundVol <= 1) return;
+      if (curTime < prevTime) lastAudioBucket = -1;
       const activeDur = Math.max(0.4, durationSec - holdSec);
       const rawP = curTime / activeDur;
       if (rawP >= 0.995) return;
       const bucket = Math.floor(curTime * 11.5);
       if (bucket !== lastAudioBucket) {
-        lastAudioBucket = bucket;
-        const isContour = rawP < 0.22;
-        const isBlend = rawP >= 0.84;
-        playGraphiteScratch({
-          freqHz: isBlend ? 1250 : isContour ? 3300 : rawP < 0.48 ? 2450 : 1850,
-          q: isBlend ? 1.15 : isContour ? 3.2 : 2.1,
-          durSec: isBlend ? 0.14 : isContour ? 0.075 : 0.095,
-          gain: (soundVol / 100) * (isBlend ? 0.036 : 0.048),
-        });
+        if (playGraphiteScratch(rawP, soundVol)) {
+          lastAudioBucket = bucket;
+        }
       }
     },
     playRevealChime: (vol) => playRevealChord(vol, 261.63),

@@ -8,6 +8,7 @@ import {
   type SharedProcessedImageResult,
 } from '../imageFraming';
 import { exportAnimatedGifPipeline } from '../gifEncoder';
+import { getLiveAudioContext } from './audioUtils';
 import { drawScene3dTextOverlay } from '../overlay3d';
 import { renderSideBySideCompare } from '../previewCompare';
 import type { ResolvedTheme } from '../theme';
@@ -635,6 +636,7 @@ export class GenerativeLabEngine {
 
   public generateSimulation(): void {
     if (this.exporting || !this.processed) return;
+    if (this.config.soundEnabled) getLiveAudioContext();
     void this.prepareRendererForCurrentState(true);
   }
 
@@ -740,6 +742,7 @@ export class GenerativeLabEngine {
     if (!this.hasGenerated || this.exporting) return;
     if (this.playing) this.pause();
     else {
+      if (this.config.soundEnabled) getLiveAudioContext();
       if (this.currentTime >= this.duration - 0.04) {
         this.currentTime = 0;
         this.revealChimePlayed = false;
@@ -755,6 +758,7 @@ export class GenerativeLabEngine {
 
   public restart(): void {
     if (!this.hasGenerated || this.exporting) return;
+    if (this.config.soundEnabled) getLiveAudioContext();
     this.currentTime = 0;
     this.revealChimePlayed = false;
     this.startLoop();
@@ -786,6 +790,7 @@ export class GenerativeLabEngine {
 
   public toggleSound(): void {
     this.config.soundEnabled = !this.config.soundEnabled;
+    if (this.config.soundEnabled) getLiveAudioContext();
     this.emit();
   }
 
