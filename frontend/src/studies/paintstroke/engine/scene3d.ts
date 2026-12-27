@@ -18,10 +18,10 @@ import type {
 } from '../types/paint';
 
 const PAINT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
-  // Slightly wider 9:16 & 1:1 framing so the sculpted wooden palette + thumb hole + paint dabs breathe cleanly
+  // Consistent vertical breathing room across 9:16, 1:1, and 16:9 so easel + tray + palette + titles never crowd/clip
   '9:16': { fov: 42, lookY: -0.34, offsetY: 0.30, offsetZ: 9.25 },
-  '1:1': { fov: 42, lookY: -0.06, offsetY: 0.22, offsetZ: 7.05 },
-  '16:9': { fov: 42, lookY: -0.04, offsetY: 0.18, offsetZ: 5.95 },
+  '1:1': { fov: 42, lookY: -0.18, offsetY: 0.24, offsetZ: 8.35 },
+  '16:9': { fov: 42, lookY: -0.16, offsetY: 0.22, offsetZ: 7.95 },
 };
 
 const DEFAULT_STUDIO_SWATCHES: PaletteSwatch[] = [

@@ -533,9 +533,11 @@ function buildPlanTiming(curPlan: SketchPlan): PlanTiming {
     const sy = pts[1];
     const isStageStart =
       i === 0 || i === curPlan.stage1End || i === curPlan.stage2End || i === curPlan.stage3End;
+    const isColorSwap =
+      i > 0 && !isStageStart && curPlan.strokes[i].paletteIdx !== curPlan.strokes[i - 1].paletteIdx;
     const gap = isStageStart ? 0 : Math.hypot(sx - prevX, sy - prevY);
-    gapDist[i] = gap;
-    const travelCost = gap > 0.015 ? gap * 0.35 : 0;
+    gapDist[i] = isColorSwap ? Math.max(gap, 0.14) : gap;
+    const travelCost = gap > 0.015 ? gap * 0.35 : isColorSwap ? 0.055 : 0;
     const totalCost = drawCost + travelCost;
     travelRatio[i] = travelCost > 0 ? Math.min(0.45, travelCost / totalCost) : 0;
     cumCost[i + 1] = cumCost[i] + totalCost;
@@ -543,6 +545,37 @@ function buildPlanTiming(curPlan: SketchPlan): PlanTiming {
     prevY = pts[pts.length - 1];
   }
   return { cumCost, gapDist, travelRatio };
+}
+
+function stampVisitedMaskStroke(
+  ctx: CanvasRenderingContext2D,
+  s: SketchStroke,
+  maskW: number,
+  maskH: number,
+  brushR: number,
+  maxFrac = 1,
+): void {
+  if (s.kind === 5 || maxFrac <= 0.002) return;
+  const pts = maxFrac < 0.9999 ? sliceStrokePtsByFrac(s.pts, maxFrac).subPts : s.pts;
+  const count = pts.length / 2;
+  if (count < 1) return;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pts[0] * maskW, pts[1] * maskH);
+  if (count === 1) {
+    ctx.lineTo(pts[0] * maskW + 0.01, pts[1] * maskH);
+  } else {
+    for (let i = 1; i < count; i++) {
+      ctx.lineTo(pts[i * 2] * maskW, pts[i * 2 + 1] * maskH);
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+  ctx.lineWidth = brushR * 2.4;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+  ctx.lineWidth = brushR * 1.3;
+  ctx.stroke();
 }
 
 function createPencilSketchRenderer(): LabRendererHandle {
@@ -556,6 +589,8 @@ function createPencilSketchRenderer(): LabRendererHandle {
   const paperCanvas = document.createElement('canvas');
   const strokeCanvas = document.createElement('canvas');
   const compositeSheetCanvas = document.createElement('canvas');
+  const visitedMaskCanvas = document.createElement('canvas');
+  const maskedToneCanvas = document.createElement('canvas');
   let paperAssets: PaperAssets | null = null;
   let toneCanvas: HTMLCanvasElement | null = null;
 
@@ -821,6 +856,15 @@ function createPencilSketchRenderer(): LabRendererHandle {
         strokeCanvas.height = texH;
         strokeCanvas.getContext('2d')!.clearRect(0, 0, texW, texH);
 
+        const maskW = Math.max(64, Math.min(256, Math.round(texW / 4)));
+        const maskH = Math.max(64, Math.min(256, Math.round(texH / 4)));
+        visitedMaskCanvas.width = maskW;
+        visitedMaskCanvas.height = maskH;
+        visitedMaskCanvas.getContext('2d')!.clearRect(0, 0, maskW, maskH);
+        maskedToneCanvas.width = maskW;
+        maskedToneCanvas.height = maskH;
+        maskedToneCanvas.getContext('2d')!.clearRect(0, 0, maskW, maskH);
+
         compositeSheetCanvas.width = texW;
         compositeSheetCanvas.height = texH;
 
@@ -840,17 +884,22 @@ function createPencilSketchRenderer(): LabRendererHandle {
         drawingDirty = true;
       }
 
-      // Incremental stroke render: O(delta completed strokes) into strokeCanvas!
+      // Incremental stroke render: O(delta completed strokes) into strokeCanvas & visitedMaskCanvas!
       const sCtx = strokeCanvas.getContext('2d')!;
+      const mCtx = visitedMaskCanvas.getContext('2d')!;
+      const maskW = visitedMaskCanvas.width;
+      const maskH = visitedMaskCanvas.height;
+      const maskBrushR = Math.max(4, Math.min(maskW, maskH) * 0.048);
       const baseLineW = Math.max(1.1, Math.min(texW, texH) / 470);
       if (targetCount > cachedCount) {
         sCtx.save();
         sCtx.lineCap = 'round';
         sCtx.lineJoin = 'round';
         for (let i = cachedCount; i < targetCount; i++) {
+          const st = plan.strokes[i];
           paintStrokeOnCtx(
             sCtx,
-            plan.strokes[i],
+            st,
             texW,
             texH,
             baseLineW,
@@ -860,6 +909,7 @@ function createPencilSketchRenderer(): LabRendererHandle {
             deepOverride,
             1,
           );
+          stampVisitedMaskStroke(mCtx, st, maskW, maskH, maskBrushR, 1);
         }
         sCtx.restore();
         cachedCount = targetCount;
@@ -893,7 +943,29 @@ function createPencilSketchRenderer(): LabRendererHandle {
           cCtx.save();
           cCtx.globalAlpha = toneAlpha;
           cCtx.globalCompositeOperation = effectivePal.isDarkPaper ? 'screen' : 'multiply';
-          cCtx.drawImage(toneCanvas, 0, 0, texW, texH);
+          if (isPreview || rawP >= 0.999) {
+            cCtx.drawImage(toneCanvas, 0, 0, texW, texH);
+          } else {
+            // Strictly reveal tonal wash only where the pencil has actually passed during Stages 2-3;
+            // blend smoothly to full-sheet paper tooth only during Stage 4 (blending stump pass).
+            const stumpU = rawP >= 0.84 ? Math.min(1, (rawP - 0.84) / 0.15) : 0;
+            const stumpBlend = stumpU * stumpU * (3 - 2 * stumpU);
+            const mtCtx = maskedToneCanvas.getContext('2d')!;
+            mtCtx.globalCompositeOperation = 'source-over';
+            mtCtx.clearRect(0, 0, maskW, maskH);
+            mtCtx.drawImage(visitedMaskCanvas, 0, 0);
+            if (partialIdx >= 0 && partialIdx < plan.strokes.length) {
+              stampVisitedMaskStroke(mtCtx, plan.strokes[partialIdx], maskW, maskH, maskBrushR, drawFrac);
+            }
+            if (stumpBlend > 0.004) {
+              mtCtx.fillStyle = `rgba(255,255,255,${stumpBlend.toFixed(3)})`;
+              mtCtx.fillRect(0, 0, maskW, maskH);
+            }
+            mtCtx.globalCompositeOperation = 'source-in';
+            mtCtx.drawImage(toneCanvas, 0, 0, maskW, maskH);
+            mtCtx.globalCompositeOperation = 'source-over';
+            cCtx.drawImage(maskedToneCanvas, 0, 0, texW, texH);
+          }
           cCtx.restore();
         }
 
@@ -998,27 +1070,24 @@ function createPencilSketchRenderer(): LabRendererHandle {
       const endLift = rawP > 0.94 ? (rawP - 0.94) / 0.056 : 0;
       const rawLift = Math.min(1, Math.max(gapLift, endLift));
 
-      // Exponentially damp tip, lift & velocity; snap instantly on rebuild or scrub seek
+      // Keep tip position & lift locked 1:1 to exact drawn ink vertex (zero trailing lag ahead of the tip!).
+      // Only damp barrel velocity/tilt inertia so hand motion stays silky and organic.
+      smoothTipX = rawTipX;
+      smoothTipY = rawTipY;
+      smoothLift = rawLift;
+
       const isSeek =
         !tipInitialized ||
         lastTimeSec < 0 ||
         timeSec < lastTimeSec ||
         Math.abs(timeSec - lastTimeSec) > 0.35;
       if (isSeek) {
-        smoothTipX = rawTipX;
-        smoothTipY = rawTipY;
-        smoothLift = rawLift;
         smoothVelX = rawVelX;
         smoothVelY = rawVelY;
         tipInitialized = true;
       } else {
         const dt = Math.max(0.001, Math.min(0.1, timeSec - lastTimeSec));
-        const kPos = 1 - Math.exp(-dt * (isTraveling ? 22 : 34));
-        const kLift = 1 - Math.exp(-dt * 22);
         const kVel = 1 - Math.exp(-dt * 12);
-        smoothTipX += (rawTipX - smoothTipX) * kPos;
-        smoothTipY += (rawTipY - smoothTipY) * kPos;
-        smoothLift += (rawLift - smoothLift) * kLift;
         smoothVelX += (rawVelX - smoothVelX) * kVel;
         smoothVelY += (rawVelY - smoothVelY) * kVel;
       }
@@ -1164,6 +1233,10 @@ function createPencilSketchRenderer(): LabRendererHandle {
       strokeCanvas.height = 0;
       compositeSheetCanvas.width = 0;
       compositeSheetCanvas.height = 0;
+      visitedMaskCanvas.width = 0;
+      visitedMaskCanvas.height = 0;
+      maskedToneCanvas.width = 0;
+      maskedToneCanvas.height = 0;
     },
   };
 }

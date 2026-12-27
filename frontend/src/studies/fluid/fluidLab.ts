@@ -243,6 +243,7 @@ const DISPLAY_FRAG = `
   uniform float uSunraysEnabled;
   uniform float uPhotoAspect;
   uniform float uCanvasAspect;
+  uniform float uFitContain;
   uniform vec3 uBgColor;
   uniform float uHasCustomBg;
 
@@ -265,6 +266,17 @@ const DISPLAY_FRAG = `
       p.x *= uCanvasAspect / max(0.1, uPhotoAspect);
     }
     return clamp(p + 0.5, 0.0, 1.0);
+  }
+
+  // Uncropped contain UV so the complete subject survives 9:16, 1:1, and 16:9 aspect switches
+  vec2 containUv(vec2 uv) {
+    vec2 p = uv - 0.5;
+    if (uCanvasAspect > uPhotoAspect) {
+      p.x *= uCanvasAspect / max(0.1, uPhotoAspect);
+    } else {
+      p.y *= uPhotoAspect / max(0.1, uCanvasAspect);
+    }
+    return p + 0.5;
   }
 
   vec2 turbCurl(vec2 p, float t, float freq) {
@@ -353,8 +365,13 @@ const DISPLAY_FRAG = `
     vec3 pavelDye = dye / (vec3(1.0) + dye * 0.58);
     float dyeEnergy = max(pavelDye.r, max(pavelDye.g, pavelDye.b));
 
-    // Full-bleed photograph coordinates matching the video canvas (no dead box, no margins!)
-    vec2 baseUv = coverUv(vUv);
+    // Photo coordinates honor fitMode: uncropped contain (default) or full-bleed cover
+    vec2 baseUv = uFitContain > 0.5 ? containUv(vUv) : coverUv(vUv);
+    vec2 edgeDist = min(baseUv, 1.0 - baseUv);
+    float aspectGap = abs(uCanvasAspect - uPhotoAspect) / max(0.01, max(uCanvasAspect, uPhotoAspect));
+    float fitMask = (uFitContain > 0.5 && aspectGap > 0.015)
+      ? smoothstep(-0.008, 0.018, min(edgeDist.x, edgeDist.y))
+      : 1.0;
     vec2 warped = uMode > 1.5
       ? ebruFullWarp(baseUv, chaos, uTime, uSwirlAmp)
       : chaosWarp(baseUv, chaos, uTime, uSwirlAmp);
@@ -400,15 +417,19 @@ const DISPLAY_FRAG = `
         * smoothstep(0.42, 0.85, uReveal)
         * (1.0 - smoothstep(0.85, 0.98, uReveal))
         * 0.22;
-      float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0);
+      float photoMask = clamp(revealBase + dyeRevealBoost, 0.0, 1.0) * fitMask;
       float dyeFade = smoothstep(0.62, 0.98, uReveal);
       vec3 dyeGlow = pavelDye * (1.28 * (1.0 - dyeFade)) + vec3(spec * (1.0 - revealBase));
       vec3 baseDark = uBgColor;
       outCol = mix(baseDark + dyeGlow, photoFluid + dyeGlow * 0.46, photoMask);
     } else {
-      // Mode 1 (unswirl_full) & Mode 2 (ebru_full): 100% full-bleed deeply scrambled liquid + Pavel sheen
+      // Mode 1 (unswirl_full) & Mode 2 (ebru_full): full-bleed swirling liquid settling cleanly to fitMode
       float ribbonFade = smoothstep(0.0, 0.30, chaos);
       outCol = photoFluid + (pavelDye * 0.52 + vec3(spec * 0.55)) * ribbonFade;
+      if (uFitContain > 0.5) {
+        float outerMask = (1.0 - fitMask) * smoothstep(0.45, 0.02, chaos);
+        outCol = mix(outCol, uBgColor, outerMask);
+      }
       if (uHasCustomBg > 0.5) {
         vec2 vcBg = vUv - 0.5;
         float bgBlend = clamp(dot(vcBg, vcBg) * (0.95 * chaos + 0.16), 0.0, 0.45);
@@ -897,6 +918,7 @@ function createFluidRenderer(): LabRendererHandle {
         uSunraysEnabled: { value: 1 },
         uPhotoAspect: { value: 1 },
         uCanvasAspect: { value: 1 },
+        uFitContain: { value: 1 },
         uBgColor: { value: bgColorScratch },
         uHasCustomBg: { value: 0 },
       });
@@ -1356,6 +1378,7 @@ function createFluidRenderer(): LabRendererHandle {
         dispMat.uniforms.uSunraysEnabled.value = hasFloatFbo && sunrays ? 1 : 0;
         dispMat.uniforms.uPhotoAspect.value = photoAspect;
         dispMat.uniforms.uCanvasAspect.value = aspect;
+        dispMat.uniforms.uFitContain.value = config.fitMode === 'contain' ? 1 : 0;
         // Pass raw sRGB values directly (DISPLAY_FRAG writes directly to sRGB canvas without linear->gamma)
         const hasCustomBg = parseBgHexSrgb(config.sceneBgColor, bgColorScratch);
         if (!hasCustomBg) {
@@ -1470,13 +1493,13 @@ export const FLUID_LAB: LabDefinition = {
   defaultWatermark: '@fluidreveal.studio',
   defaultBgMode: 'keep',
   defaultBgFillColor: '#020308',
-  defaultFitMode: 'cover',
+  defaultFitMode: 'contain',
   defaultAspect: '9:16',
   defaultSlabAspect: 'auto',
   defaultHoldSec: 4.0,
   defaultSoundVol: 65,
   presets: SHARED_LAB_PRESETS,
-  prepMaxSide: 720,
+  prepMaxSide: 1280,
   rebuildKeys: ['colorTheme'],
   defaultParams: {
     mode: 'pavel_chaos',

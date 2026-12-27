@@ -21,7 +21,7 @@ import {
 import { cloneSourceToCanvas, unwrapClientImageUrl } from '../../../shared/dropHelper';
 import type { ResolvedTheme } from '../../../shared/theme';
 import { computeGifBox, exportAnimatedGifPipeline } from '../../../shared/gifEncoder';
-import { triggerBlobDownload } from '../../../shared/videoExportCore';
+import { getExportResolution, triggerBlobDownload } from '../../../shared/videoExportCore';
 import {
   buildAdaptedCanvasImage,
   computeAutoCenterTransform,
@@ -492,7 +492,10 @@ export class PaintStrokeStudioEngine {
     }
 
     if (patch.aspect !== undefined && patch.aspect !== prevAspect && this.displayCanvas && this.scene3d) {
-      this.scene3d.setSize(this.displayCanvas.width, this.displayCanvas.height, this.config.aspect);
+      const dims = getExportResolution(this.config.aspect);
+      this.displayCanvas.width = dims.width;
+      this.displayCanvas.height = dims.height;
+      this.scene3d.setSize(dims.width, dims.height, this.config.aspect);
     }
 
     if (this.activeViewTab === 'preview') {

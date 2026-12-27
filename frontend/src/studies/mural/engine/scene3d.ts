@@ -1467,10 +1467,12 @@ export class MuralScene3D {
     const baseAzimuth = Math.atan2(baseVec.x, baseVec.z);
     const baseElevation = Math.asin(Math.max(-0.98, Math.min(0.98, baseVec.y / baseRadius)));
 
+    // Preserve consistent vertical hillside framing across 9:16, 1:1, and 16:9
+    // (wider formats reveal more neighboring hillside horizontally instead of zooming/cropping the mural).
     const aspectDistFactor =
-      this.currentAspect === '9:16' ? 1.24 : this.currentAspect === '16:9' ? 0.90 : 0.98;
+      this.currentAspect === '9:16' ? 1.24 : this.currentAspect === '1:1' ? 1.20 : 1.18;
     const baseFov =
-      this.currentAspect === '9:16' ? 45 : this.currentAspect === '16:9' ? 30.5 : SWEET_CAM_FOV;
+      this.currentAspect === '9:16' ? 45 : this.currentAspect === '1:1' ? 43.5 : 42.5;
     const safeZoom = Math.max(0.8, Math.min(1.5, config.cameraZoom || 1.0));
 
     const radius = (baseRadius * aspectDistFactor * pose.distScale) / safeZoom;
@@ -1499,8 +1501,11 @@ export class MuralScene3D {
 
       const ridgePoint = new THREE.Vector3(0, getHillHeight(0, -23.0) + 1.2, -23.0);
       ridgePoint.project(this.sweetCamera);
-      const hillTopNdc = Math.min(0.75, Math.max(0.28, ridgePoint.y + 0.08));
-      const hillBotNdc = -spanRatioY * 1.46;
+      const isContain = config.fitMode === 'contain';
+      const hillTopNdc = isContain
+        ? Math.min(0.46, Math.max(0.24, ridgePoint.y + 0.04))
+        : Math.min(0.75, Math.max(0.28, ridgePoint.y + 0.08));
+      const hillBotNdc = isContain ? -spanRatioY * 0.86 : -spanRatioY * 1.46;
       const hillH = Math.max(0.8, hillTopNdc - hillBotNdc);
       const hillW = spanRatioX * 2.22;
       const centerY = (hillTopNdc + hillBotNdc) * 0.5;

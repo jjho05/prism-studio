@@ -1050,7 +1050,7 @@ export class SketchScene3DController {
     }
     this.lastRenderTimeSec = opts.timeSec;
     this.lastActivePaletteIdx = activePaletteIdx;
-    const swapArc = Math.sin(this.swapLift * Math.PI) * 0.85;
+    const swapArc = Math.sin(this.swapLift * Math.PI) * 0.72 * Math.min(1, Math.max(0, opts.pencilLift * 4));
 
     const showLivePencil =
       opts.showPencil && !opts.isPreview && opts.rawP > 0 && opts.rawP < 0.996 && opts.hasStrokes;

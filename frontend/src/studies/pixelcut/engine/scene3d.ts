@@ -18,8 +18,8 @@ import { sampleGridByEdges, type SampledImage } from './pixelSampler';
 
 const PIXELCUT_CAMERA_PRESETS: Record<CanvasAspect, CameraFramingPreset> = {
   '9:16': { fov: 44, lookY: -0.16, offsetY: 7.55, offsetZ: 6.55 },
-  '1:1': { fov: 42, lookY: -0.08, offsetY: 6.75, offsetZ: 5.75 },
-  '16:9': { fov: 42, lookY: -0.08, offsetY: 6.25, offsetZ: 5.35 },
+  '1:1': { fov: 42, lookY: -0.12, offsetY: 7.45, offsetZ: 6.45 },
+  '16:9': { fov: 42, lookY: -0.12, offsetY: 7.35, offsetZ: 6.35 },
 };
 
 const MAX_INSTANCES = 128 * 128; // 16384 max pixels (supports up to 128x128)
