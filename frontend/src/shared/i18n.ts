@@ -210,8 +210,8 @@ const ES_MESSAGES = {
   'hub.pipe1Desc': 'Arrastra PNG/JPG/SVG, pega con Cmd/Ctrl+V o ingresa audio vía MP3, WAV, MIDI, captura de pestaña y YouTube.',
   'hub.pipe2Title': 'Encuadre y análisis',
   'hub.pipe2Desc': 'Adapta proporciones, quita fondos con cuentagotas o recorta fragmentos musicales con detector automático de BPM.',
-  'hub.pipe3Title': 'Síntesis en 13 motores',
-  'hub.pipe3Desc': 'Epiciclos, bloques 2ⁿ, gelatina elástica, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos, grafito a lápiz y fórmulas.',
+  'hub.pipe3Title': 'Síntesis en 19 motores',
+  'hub.pipe3Desc': 'Epiciclos, bloques 2ⁿ, gelatina, óleo, macromurales, hilorama, dados, Rubik, dominó, 105 efectos ASCII, fluidos, grafito, láser CNC, canicas Galton, bricks/perler/diamond, pines 3D, vitral Voronoi, scratchboard y fórmulas.',
   'hub.pipe4Title': 'Salida multiformato',
   'hub.pipe4Desc': 'Ajusta ritmo, pausa final y audio ASMR; exporta en local de 720p a 4K en MP4, MOV, WebM, WAV o PNG sin subir archivos.',
   'hub.sec03Label': '03 — FORMATOS, ASPECTOS Y ATAJOS',
@@ -410,8 +410,8 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   'hub.pipe1Desc': 'Drop PNG/JPG/SVG, paste with Cmd/Ctrl+V, or bring audio via MP3, WAV, MIDI, tab capture, and YouTube.',
   'hub.pipe2Title': 'Framing & analysis',
   'hub.pipe2Desc': 'Adapt aspect ratios, erase backgrounds with an eyedropper, or slice musical tracks with automatic BPM detection.',
-  'hub.pipe3Title': 'Synthesis across 13 engines',
-  'hub.pipe3Desc': 'Epicycles, 2ⁿ blocks, elastic jelly, oil paint, hillside murals, string art, dual-tone dice, giant Rubik cube, dominoes, 105 ASCII effects, fluids, pencil sketch, and formulas.',
+  'hub.pipe3Title': 'Synthesis across 19 engines',
+  'hub.pipe3Desc': 'Epicycles, 2ⁿ blocks, jelly, oil paint, hillside murals, string art, dice, Rubik, dominoes, 105 ASCII effects, fluids, pencil sketch, CNC laser, Galton marbles, bricks/perler/diamond, 3D pins, Voronoi glass, scratchboard, and formulas.',
   'hub.pipe4Title': 'Multi-format output',
   'hub.pipe4Desc': 'Tune pacing, reveal hold, and ASMR audio; export locally from 720p to 4K in MP4, MOV, WebM, WAV, or PNG with zero uploads.',
   'hub.sec03Label': '03 — FORMATS, ASPECTS & SHORTCUTS',
@@ -633,6 +633,72 @@ const EN_STUDY_CATALOG: Record<StudyId, StudyCopyEn> = {
       'Ceramic platter, pastel mint, warm wood, or dark mirror',
     ],
   },
+  laseretch: {
+    badge: 'CNC Laser Engraving',
+    tagline: '3D CNC laser engraver with cooling embers, sparks, and honeycomb bed',
+    description:
+      'Realistic 3D gantry laser engraving oak, walnut, leather, or black anodized aluminum via raster scan, PWM halftone, or Sobel contour + fill with glowing cooling embers and ASMR crackle.',
+    highlights: [
+      'Moving 2020 V-slot gantry, finned diode & safety shield',
+      'Oak, walnut, leather & bright silver aluminum ablation',
+      'CNC raster, PWM halftone or Sobel contour (WASM) + smoke',
+    ],
+  },
+  marbledrop: {
+    badge: '3D Galton Marbles',
+    tagline: 'Thousands of glossy marbles cascade through Galton pegs into your image',
+    description:
+      'Inclined 3D Galton / Pachinko display board releasing up to 4,096 glass, pearl, or chrome marbles with deterministic parabolic bounces and metallic clink ASMR.',
+    highlights: [
+      'Up to 64×64 marbles with exact parabolic trajectories',
+      'Glossy glass, ceramic pearl, or chrome PMREM finish',
+      '4 drop patterns & 4 wood/acrylic frames',
+    ],
+  },
+  brickmosaic: {
+    badge: 'Bricks · Perler · Diamond',
+    tagline: '1×1 bricks, fusible Perler beads, or faceted diamond drills in 3D',
+    description:
+      'Tactile mosaic in three physical finishes: glossy ABS stud bricks, hollow Perler beads with a live iron-melt wave, and octagonal Diamond Painting drills with prismatic glints.',
+    highlights: [
+      'Adaptive k-means++ (WASM) palettes + classic dithering',
+      'Live thermal ironing wave across Perler beads',
+      'Viral color-by-color, spiral, diagonal, or row builds',
+    ],
+  },
+  pinart: {
+    badge: '3D Metallic Relief',
+    tagline: 'Metallic pin-impression bed of up to 9,216 pins sculpting your photo',
+    description:
+      'Iconic tactile sculpture with gleaming cylindrical pins (up to 96×96), Sobel edge-enhanced relief, 5 PBR finishes, and 4 animated waves orbiting smoothly into hero view.',
+    highlights: [
+      'Up to 96×96 pins with PBR reflections & Sobel boost',
+      'Steel, brass, photo color, cyber neon, or matte obsidian',
+      'Radial pulse, sweep wave, magnetic rise, or center bloom',
+    ],
+  },
+  voronoiglass: {
+    badge: 'GPU Voronoi Stained Glass',
+    tagline: 'WebGL2 Jump Flood Voronoi stained glass splitting along image edges',
+    description:
+      'GPU-accelerated Jump Flood Algorithm (JFA) packed in RGBA8: starts with orbiting panes and subdivides along Sobel contours into up to 2,048 backlit glass shards.',
+    highlights: [
+      'Float-FBO-free WebGL2 JFA (Safari & mobile safe)',
+      'Cathedral glass, crystal shards, roman stone & neon cells',
+      'Live backlight, 3D bevel relief, and lead width',
+    ],
+  },
+  scratchboard: {
+    badge: 'Stylus & Scratchboard',
+    tagline: 'Matte black board carved live by a steel stylus over rainbow or gold foil',
+    description:
+      '3D matte India-ink card scraped live by a physical stylus locked 1:1 to the stroke tip, revealing rainbow foil, brushed gold, holographic prism, silver, or true color with falling ink curls.',
+    highlights: [
+      'RK2 contours and cross-hatching via Rust/WASM',
+      'Rainbow foil, gold leaf, holographic, silver, or photo RGB',
+      'Turned engraving stylus, ink dust & metallic scraping ASMR',
+    ],
+  },
 };
 
 export function getLocalizedStudyMeta(
@@ -664,6 +730,12 @@ export const EN_MARQUEE_ITEMS: ReadonlyArray<string> = [
   'FLUIDREVEAL · GPU NAVIER-STOKES',
   'PENCILSKETCH · HB–6B GRAPHITE',
   'JELLYCUT 3D · WOBBLE ASMR',
+  'LASERETCH 3D · CNC ENGRAVER',
+  'MARBLEDROP 3D · GALTON BOARD',
+  'BRICKMOSAIC 3D · PERLER & GEMS',
+  'PINART 3D · 9,216 METAL PINS',
+  'VORONOIGLASS · WEBGL2 JFA',
+  'SCRATCHBOARD 3D · FOIL STYLUS',
   '100% LOCAL PROCESSING',
 ];
 
@@ -681,6 +753,12 @@ export const ES_MARQUEE_ITEMS: ReadonlyArray<string> = [
   'FLUIDREVEAL · NAVIER-STOKES GPU',
   'PENCILSKETCH · GRAFITO HB–6B',
   'JELLYCUT 3D · GELATINA ASMR',
+  'LASERETCH 3D · LÁSER CNC',
+  'MARBLEDROP 3D · CANICAS GALTON',
+  'BRICKMOSAIC 3D · BRICKS Y PERLER',
+  'PINART 3D · 9,216 PINES',
+  'VORONOIGLASS · VITRAL JFA GPU',
+  'SCRATCHBOARD 3D · BURIL Y FOIL',
   'PROCESAMIENTO 100% LOCAL',
 ];
 

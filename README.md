@@ -2,16 +2,16 @@
 
 # Prism Studio
 
-**Suite creativa 100% local de 13 motores generativos para convertir imágenes, audio, MIDI y fórmulas matemáticas en simulaciones 2D/3D, dibujo a lápiz, gelatina elástica, mosaicos físicos, efectos CRT y video 720p–4K.**
+**Suite creativa 100% local de 19 motores generativos para convertir imágenes, audio, MIDI y fórmulas matemáticas en simulaciones 2D/3D, dibujo a lápiz, grabado láser CNC, canicas Galton, vitral Voronoi, mosaicos físicos, efectos CRT y video 720p–4K.**
 
 <p>
   <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
   <img src="https://img.shields.io/badge/Three.js-0.174-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js 0.174" />
   <img src="https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.3" />
-  <img src="https://img.shields.io/badge/Motores-13-f97316?style=flat-square" alt="13 motores" />
+  <img src="https://img.shields.io/badge/Motores-19-f97316?style=flat-square" alt="19 motores" />
   <img src="https://img.shields.io/badge/Efectos%20ASCII-105-22c55e?style=flat-square" alt="105 efectos ASCII" />
-  <img src="https://img.shields.io/badge/Build%20gzip-~858%20kB-06b6d4?style=flat-square" alt="Build ~858 kB gzip" />
+  <img src="https://img.shields.io/badge/Build%20gzip-~948%20kB-06b6d4?style=flat-square" alt="Build ~948 kB gzip" />
   <img src="https://img.shields.io/badge/Rust%20WASM-41.2%20kB%20gzip-dea584?style=flat-square&logo=rust&logoColor=000000" alt="Rust WASM 41.2 kB gzip" />
   <img src="https://img.shields.io/badge/Tests-30%20JS%20%2B%2013%20Rust-16a34a?style=flat-square" alt="30 JS + 13 Rust tests" />
   <img src="https://img.shields.io/badge/Privacidad-100%25%20Local-10b981?style=flat-square" alt="100% Local" />
@@ -24,7 +24,7 @@
 <p>
   <a href="#arquitectura-visual-del-hub">Hub</a> ·
   <a href="#matemáticas-compartidas-de-la-suite">Matemáticas base</a> ·
-  <a href="#documentación-por-laboratorio">Los 13 laboratorios</a> ·
+  <a href="#documentación-por-laboratorio">Los 19 laboratorios</a> ·
   <a href="#complejidad-computacional-comparada">Complejidad</a> ·
   <a href="#núcleo-rust--webassembly-prism-core">Rust/WASM</a> ·
   <a href="#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones">Bundle &amp; 60 FPS</a> ·
@@ -33,7 +33,7 @@
   <a href="#cómo-ejecutar">Ejecutar</a> ·
   <a href="#referencia-de-la-api-local-de-youtube">API YouTube</a> ·
   <a href="#exportación-muxer-iso-bmff-y-compatibilidad">ISO BMFF &amp; Export</a> ·
-  <a href="#cómo-añadir-un-14º-laboratorio">Extender</a> ·
+  <a href="#cómo-añadir-un-20º-laboratorio">Extender</a> ·
   <a href="#arquitectura">Arquitectura</a> ·
   <a href="#privacidad-y-seguridad-auditada">Seguridad</a> ·
   <a href="#preguntas-frecuentes">FAQ</a>
@@ -42,7 +42,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/hub-hero-dark.jpg" />
   <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/hub-hero-light.jpg" />
-  <img src="./docs/screenshots/hub-hero-dark.jpg" alt="Portada editorial de Prism Studio con Launch Dock de 13 motores (tema adaptable claro/oscuro)" width="100%" />
+  <img src="./docs/screenshots/hub-hero-dark.jpg" alt="Portada editorial de Prism Studio con Launch Dock de 19 motores (tema adaptable claro/oscuro)" width="100%" />
 </picture>
 
 <sub><em>Portada adaptable al tema de GitHub (oscuro / claro). Todas las capturas provienen del archivo compilado <code>index.html</code> ejecutando simulaciones en vivo con fotografías y obras de dominio público (Wikimedia Commons, NASA/Apollo, JWST).</em></sub>
@@ -60,24 +60,24 @@
 | **01** | [¿Qué es Prism Studio?](#qué-es-prism-studio) | Visión general y comparativa frente a generadores web convencionales |
 | **02** | [Arquitectura visual del Hub](#arquitectura-visual-del-hub) | Launch Dock, cuadrícula `3×4`, filtros, barra `Entrada rápida` y vista móvil |
 | **03** | [Matemáticas compartidas de la suite](#matemáticas-compartidas-de-la-suite) | Mapa de disciplinas + 6 bloques base ([Luminancia](#1-luminancia-perceptual-y-transferencia-de-color) · [Redmean](#2-distancia-cromática-perceptual-redmean) · [Flood-fill](#3-recorte-automático-de-fondo-por-flood-fill-imageframingts) · [Dither](#4-los-11-algoritmos-de-cuantización-y-tramado-ditherts) · [Interpolación](#5-curvas-de-interpolación-y-ángulos-mínimos) · [Estabilidad](#6-estabilidad-numérica-y-guardas-matemáticas)) |
-| **04** | [Documentación por laboratorio](#documentación-por-laboratorio) | Arquitectura, capturas reales, diagramas, fórmulas y parámetros de los `13` motores |
+| **04** | [Documentación por laboratorio](#documentación-por-laboratorio) | Arquitectura, capturas reales, diagramas, fórmulas y parámetros de los `19` motores |
 | **05** | [Complejidad computacional comparada](#complejidad-computacional-comparada) | Costo asintótico de preparación, render por cuadro y memoria dominante |
 | **06** | [Núcleo Rust / WebAssembly (`prism-core`)](#núcleo-rust--webassembly-prism-core) | 17 funciones C-ABI (+ `memory`) embebidas, benchmarks ARM64, seguridad FFI y *fallback* automático a TS |
 | **07** | [Presupuesto del bundle, arquitectura 60 FPS y optimizaciones](#presupuesto-del-bundle-arquitectura-60-fps-y-optimizaciones) | Desglose exacto de `index.html`, evolución `-9.1%` / estado post-auditoría v3, flujo `subscribeProgress` sin re-renders y mejoras GPU/RAM |
-| **08** | [Internacionalización y componentes compartidos](#internacionalización-y-componentes-compartidos) | `Auto | ES | EN`, `COMMON_EN_MAP` (`162`+ claves) y primitivas/hooks reutilizados en los `13` labs |
+| **08** | [Internacionalización y componentes compartidos](#internacionalización-y-componentes-compartidos) | `Auto | ES | EN`, `COMMON_EN_MAP` (`162`+ claves) y primitivas/hooks reutilizados en los `19` labs |
 | **09** | [Suite de pruebas y CI reproducible](#suite-de-pruebas-y-ci-reproducible) | Catálogo completo de `30` pruebas JS + `13` Rust y pipeline de GitHub Actions con SHAs fijados |
 | **10** | [Cómo ejecutar](#cómo-ejecutar) | [Archivo portable](#opción-1--archivo-portable-indexhtml) · [Lanzador `iniciar.py`](#opción-2--lanzador-local-endurecido-con-soporte-youtube-iniciarpy) · [Desarrollo Vite](#opción-3--desarrollo-y-compilación-con-vite) |
 | **11** | [Referencia de la API local de YouTube](#referencia-de-la-api-local-de-youtube) | Endpoints `/api/yt-*`, límites y puente opcional `yt-dlp` + `ffmpeg` |
 | **12** | [Exportación, muxer ISO BMFF y compatibilidad](#exportación-muxer-iso-bmff-y-compatibilidad) | WebCodecs H.264/AAC zero-copy, `MediaRecorder`, `GIF89a`, `WAV 48 kHz` y `PNG` |
-| **13** | [Cómo añadir un 14º laboratorio](#cómo-añadir-un-14º-laboratorio) | Contrato `LabDefinition`, plantilla mínima y registro en la suite |
+| **13** | [Cómo añadir un 20º laboratorio](#cómo-añadir-un-20º-laboratorio) | Contrato `LabDefinition`, plantilla mínima y registro en la suite |
 | **14** | [Arquitectura](#arquitectura) | Diagrama Mermaid de módulos y árbol completo de directorios |
 | **15** | [Privacidad y seguridad auditada](#privacidad-y-seguridad-auditada) | Allowlist, defensas DNS-rebinding/CSRF, sandboxing y validación en cliente |
 | **16** | [Preguntas frecuentes](#preguntas-frecuentes) | CORS, GitHub Pages, `file://`, rendimiento y licencia |
 | **17** | [Atajos y evolución reciente](#atajos-y-evolución-reciente) | Controles de teclado/ratón e historial de hitos por commit (`134` commits) |
 | **18** | [Stack técnico](#stack-técnico) | Dependencias y tecnologías exactas de compilación y runtime |
-| **19** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `13` motores |
+| **19** | [Referencias bibliográficas y fuentes](#referencias-bibliográficas-y-fuentes) | Artículos académicos, estándares internacionales y proyectos abiertos que sustentan los `19` motores |
 
-### Directorio de laboratorios (`01`–`13`)
+### Directorio de laboratorios (`01`–`19`)
 
 | # | Laboratorio | Categoría | Motor principal | Ruta |
 | :---: | :--- | :--- | :--- | :--- |
@@ -94,26 +94,32 @@
 | **11** | [FluidReveal](#11--fluidreveal) | Arte & Simulación | WebGL2 FBO Navier–Stokes | `#fluid` |
 | **12** | [PencilSketch 3D](#12--pencilsketch-3d) | Arte & Simulación | Three.js + XDoG / RK2 WASM | `#pencilsketch` |
 | **13** | [JellyCut 3D](#13--jellycut-3d) | Mosaicos 3D | Three.js Softbody Shader + ASMR | `#jellycut` |
+| **14** | [LaserEtch 3D](#14--laseretch-3d) | Arte & Simulación | Three.js CNC + Brasas + Sobel WASM | `#laseretch` |
+| **15** | [MarbleDrop 3D](#15--marbledrop-3d) | Mosaicos 3D | Three.js Galton + Física parabólica | `#marbledrop` |
+| **16** | [BrickMosaic 3D](#16--brickmosaic-3d) | Mosaicos 3D | Three.js + k-means++ WASM + Dither | `#brickmosaic` |
+| **17** | [PinArt 3D](#17--pinart-3d) | Arte & Simulación | Three.js `InstancedMesh` (`96×96`) | `#pinart` |
+| **18** | [VoronoiGlass](#18--voronoiglass) | Arte & Simulación | WebGL2 JFA `RGBA8` Ping-Pong | `#voronoiglass` |
+| **19** | [ScratchBoard 3D](#19--scratchboard-3d) | Arte & Simulación | Three.js + XDoG / RK2 WASM + Foil | `#scratchboard` |
 
 ---
 
 ## ¿Qué es Prism Studio?
 
-Prism Studio empaqueta **13 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.58 MB` sin comprimir / **`~858 kB` gzip-6**, `855 kB` gzip-9). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV (`720p`, `1080p`, `1440p` y `4K`) ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
+Prism Studio empaqueta **19 laboratorios generativos independientes** dentro de un único archivo portable ([`index.html`](./index.html), `2.84 MB` sin comprimir / **`~948 kB` gzip-6**, `946 kB` gzip-9). Toda la matemática numérica, la física en GPU, el análisis espectral/de altura de audio, la síntesis sonora y la muxificación MP4/MOV (`720p`, `1080p`, `1440p` y `4K`) ocurren localmente en el navegador: interfaz bilingüe **`Auto | ES | EN`** en vivo (detección `es*` → español, resto → inglés, con overlays de canvas en inglés universal), cero cuentas, cero servidores obligatorios, cero CDNs externos, cero proxies de imagen y tipografías **Inter** y **JetBrains Mono** embebidas solo en `woff2`.
 
 | Dimensión | Prism Studio | Generadores web convencionales |
 | :--- | :--- | :--- |
 | **Procesamiento** | 100% cliente (RAM + GPU local); tus archivos nunca salen del equipo | Subida obligatoria a servidores de terceros |
-| **Distribución** | Un solo [`index.html`](./index.html) (`~858 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
-| **Ecosistema** | 13 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
-| **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 12 labs visuales | Descargar y volver a subir manualmente |
+| **Distribución** | Un solo [`index.html`](./index.html) (`~948 kB` gzip) o GitHub Pages | Backends dedicados, cookies y cuotas |
+| **Ecosistema** | 19 motores bajo una shell unificada (`348 px`) y rutas `#hash` | Herramientas aisladas incompatibles |
+| **Flujo de trabajo** | **Enviar imagen** transfiere el insumo entre los 18 labs visuales | Descargar y volver a subir manualmente |
 | **Codificación** | **WebCodecs** + muxer ISO BMFF propio (H.264 + AAC), `MediaRecorder`, `WAV 48 kHz`, `GIF89a`, `PNG` | WebM sin sincronía o exportación de pago |
 
 ---
 
 ## Arquitectura visual del Hub
 
-El Hub integra un **Launch Dock** de 13 iconos en una sola fila de escritorio (wrap centrado `7+6` en tablet y adaptable en móvil), cuadrícula de `3` columnas con vistas previas animadas que replican cada motor real, filtro y buscador por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y la barra inferior `Entrada rápida` a todo lo ancho (`Archivo`, `Pegar`, `URL`).
+El Hub integra un **Launch Dock** de 19 iconos centrado en dos filas balanceadas (`10+9` en escritorio, wrap adaptable en tablet/móvil), cuadrícula de `3` columnas con vistas previas animadas que replican cada motor real, filtro y buscador por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y la barra inferior `Entrada rápida` a todo lo ancho (`Archivo`, `Pegar`, `URL`).
 
 <table>
   <tr>
@@ -149,6 +155,12 @@ Antes de entrar a cada laboratorio, este mapa resume de qué **rama o materia ma
 | **11 · FluidReveal** | Física Matemática · Ecuaciones en Derivadas Parciales (EDP) · Álgebra Numérica | Navier–Stokes 2D, Helmholtz–Hodge, Poisson–Jacobi, confinamiento de vorticidad |
 | **12 · PencilSketch 3D** | Cálculo Multivariable · EDO · Geometría Diferencial · Ruido Procedural · DSP | XDoG acotado, tensor `2×2`, RK2, *paper tooth* 3 octavas, mallas curvas 3D, ruido rosa filtrado |
 | **13 · JellyCut 3D** | Mecánica de Medios Continuos · Óptica Física · Combinatoria · Acústica / DSP | Incompresibilidad (`inversesqrt`), deflexión cuadrática, Fresnel + SSS Beer–Lambert, subdivisión `2ⁿ`, audio húmedo |
+| **14 · LaserEtch 3D** | Termodinámica Discreta · Cálculo / Sobel · Geometría CNC · Acústica / DSP | Enfriamiento exponencial de brasa, PWM `√burn`, barrido boustrophedon, ablación inversa y zumbido/chispa ASMR |
+| **15 · MarbleDrop 3D** | Probabilidad (Galton) · Cinemática Parabólica · Acústica Modal | Trayectorias inversas deterministas por tramos, rebote amortiguado, síntesis modal pentatónica cristal/acero |
+| **16 · BrickMosaic 3D** | Aprendizaje No Supervisado · Teoría del Color · Física Térmica | **k-means++** (WASM) + tramado (`dither.ts`), ola de fusión Perler, brillo prismático octagonal |
+| **17 · PinArt 3D** | Cálculo de Imágenes · Física Oscilatoria · Óptica PBR | *Heightmap* + realce Sobel, oscilador subamortiguado por pin, ondas radiales/diagonales y shader neón |
+| **18 · VoronoiGlass** | Geometría Computacional · Algoritmos Paralelos GPU · Óptica | **Jump Flood Algorithm (JFA)** `O(log N)` empaquetado en `RGBA8`, bisectriz perpendicular, mitosis Sobel |
+| **19 · ScratchBoard 3D** | Cálculo Multivariable · EDO · Óptica Iridiscente · DSP | XDoG (`B_3 − 0.98 B_1`) + tensor `2×2` (WASM), trazado RK2, sustracción `destination-out` sobre foil PBR |
 
 Bloques matemáticos transversales implementados en [`frontend/src/shared/lab/dither.ts`](./frontend/src/shared/lab/dither.ts) y [`frontend/src/shared/imageFraming.ts`](./frontend/src/shared/imageFraming.ts).
 
@@ -1264,6 +1276,221 @@ flowchart LR
 
 ---
 
+### 14 · LaserEtch 3D
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23laseretch-f59e0b?style=flat-square" alt="Ruta #laseretch" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
+  <img src="https://img.shields.io/badge/Motor-Three.js%20CNC%20%2B%20WASM-0f172a?style=flat-square" alt="Three.js CNC" />
+  <img src="https://img.shields.io/badge/Modos-Raster%20%C2%B7%20PWM%20%C2%B7%20Contorno-d97706?style=flat-square" alt="Raster PWM Contorno" />
+</p>
+
+<img src="./docs/screenshots/lab-laseretch.jpg" alt="LaserEtch 3D grabando aluminio anodizado negro sobre cama de panal con chispas y láser UV azul" width="100%" />
+
+#### Cómo funciona por dentro
+
+Simula una grabadora láser CNC 3D de escritorio con rieles 2020 V-slot, cama de panal procedural, pinzas de latón, bloque paso a paso NEMA17, diodo con 7 aletas de disipación y escudo óptico. Opera exclusivamente sobre `workCanvas` (nunca muestra píxeles antes de que pase el haz) y superpone una capa `emberCanvas` de brasa incandescente que se enfría exponencialmente detrás del punto focal, más chispas `InstancedMesh` y humo deterministas.
+
+#### Fundamento matemático ([`laserEtchLab.ts`](./frontend/src/studies/laseretch/laserEtchLab.ts))
+
+- **Disciplinas / Materias**: Termodinámica Discreta · Procesamiento de Imágenes (Sobel) · Cinemática CNC · Acústica / DSP.
+- **Temas específicos**: Decaimiento térmico exponencial, semitono PWM proporcional a raíz cuadrada de energía, recorrido boustrophedon, ablación inversa en aluminio anodizado y zumbido paso a paso modulado por quemado.
+
+$$
+I_{\text{brasa}}(\Delta t) = b_0\,e^{-k\,\Delta t}, \qquad r_{\text{PWM}} = r_{\max}\sqrt{\mathrm{burn}(x, y)}
+$$
+
+**Parámetros reales**: `material` (`oak_wood`, `dark_walnut`, `saddle_leather`, `anodized_black`), `mode` (`boustrophedon_raster`, `halftone_pwm`, `contour_scan`), `beamColor` (`blue_uv`, `amber_co2`, `green_diode`), `resolution` (`64`, `96`, `128`, `160`), `contrast` (`0.7–1.8×`), `activeDuration` (`12–90 s`, def. `28 s`), `cameraZoom` (`0.75–1.45×`), toggles `showGantry`, `showSparks`, `revealEnhance`.
+
+```mermaid
+flowchart LR
+  A["Imagen fuente"] --> B["Sobel WASM + mapa burn"]
+  B --> C["Pórtico CNC + workCanvas"]
+  C --> D["Brasa exp(-k dt) + chispas"]
+  D --> E["Audio stepper + chispa 48 kHz"]
+```
+
+---
+
+### 15 · MarbleDrop 3D
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23marbledrop-38bdf8?style=flat-square" alt="Ruta #marbledrop" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Mosaicos%203D-334155?style=flat-square" alt="Mosaicos 3D" />
+  <img src="https://img.shields.io/badge/Motor-Three.js%20Galton%204%2C096-0f172a?style=flat-square" alt="Galton 4,096" />
+  <img src="https://img.shields.io/badge/Audio-Clink%20Modal%20ASMR-10b981?style=flat-square" alt="Clink modal" />
+</p>
+
+<img src="./docs/screenshots/lab-marbledrop.jpg" alt="MarbleDrop 3D soltando canicas brillantes en tablero Galton de acrílico obsidiana" width="100%" />
+
+#### Cómo funciona por dentro
+
+Tablero inclinado tipo Galton / Pachinko en 3D con pernos metálicos escalonados y hasta `4,096` canicas (`64×64`) de cristal brillante, perla cerámica o cromo metálico (`InstancedMesh` + `PMREM`). Cada canica precalcula en `prepare` una trayectoria parabólica determinista a través de `3–5` rebotes en pernos reales hasta apilarse de abajo hacia arriba en su columna exacta — `100%` reproducible al arrastrar la barra de tiempo (*scrubbing*) en `O(1)`.
+
+#### Fundamento matemático ([`marbleDropLab.ts`](./frontend/src/studies/marbledrop/marbleDropLab.ts))
+
+- **Disciplinas / Materias**: Probabilidad (tablero de Galton) · Mecánica Clásica (cinemática parabólica) · Acústica Modal.
+- **Temas específicos**: Apilamiento monótono por columna, interpolación parabólica por tramos con micro-rebote amortiguado y síntesis modal pentatónica (`2` osciladores con razón inarmónica de vidrio/acero).
+
+$$
+y_i(u) = y_0 + (y_1 - y_0)\,u + 4\,h_{\text{arco}}\,u(1 - u), \qquad u \in [0, 1]
+$$
+
+**Parámetros reales**: `environment` (`walnut_frame`, `obsidian_acrylic`, `birch_studio`, `mint_arcade`), `marbleFinish` (`glossy_glass`, `ceramic_pearl`, `metallic_chrome`), `gridSize` (`24..64`, def. `40`), `dropPattern` (`wave_rain`, `color_sort`, `left_to_right`, `spiral_columns`), `cameraMode` (`follow_reveal`, `straight_on`, `angled_macro`), `activeDuration` (`12–90 s`, def. `28 s`), `cameraZoom` (`0.75–1.45×`), toggles `showPegs`, `revealFinalPhoto`.
+
+```mermaid
+flowchart LR
+  A["Imagen RGB"] --> B["Grilla bottom-to-top por columna"]
+  B --> C["Rutas parabólicas Galton O(1)"]
+  C --> D["InstancedMesh cristal/cromo PMREM"]
+  D --> E["Clinks modales 48 kHz"]
+```
+
+---
+
+### 16 · BrickMosaic 3D
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23brickmosaic-ef4444?style=flat-square" alt="Ruta #brickmosaic" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Mosaicos%203D-334155?style=flat-square" alt="Mosaicos 3D" />
+  <img src="https://img.shields.io/badge/Acabados-ABS%20%C2%B7%20Perler%20%C2%B7%20Diamond-dc2626?style=flat-square" alt="ABS Perler Diamond" />
+  <img src="https://img.shields.io/badge/WASM-k--means%2B%2B%20%2B%20Dither-dea584?style=flat-square" alt="WASM k-means" />
+</p>
+
+<img src="./docs/screenshots/lab-brickmosaic.jpg" alt="BrickMosaic 3D armando ladrillos ABS por color sobre tapete de corte verde azulado" width="100%" />
+
+#### Cómo funciona por dentro
+
+Mosaico táctil 3D en `3` acabados reales sobre `InstancedMesh` (hasta `64×64` = `4,096` piezas): **ladrillos ABS 1×1** con stud torneado (`LatheGeometry`), **cuentas Perler huecas** con una ola de planchado térmico final (`0.84 → 1.0`) que funde las piezas en mosaico LDPE, y **Diamond Painting** con gemas octogonales facetadas y destellos prismáticos de 4 puntas. Reutiliza `wasmRubikKmeans` (con *fallback* JS) y `quantizeRgbPalette` de [`dither.ts`](./frontend/src/shared/lab/dither.ts).
+
+#### Fundamento matemático ([`brickMosaicLab.ts`](./frontend/src/studies/brickmosaic/brickMosaicLab.ts))
+
+- **Disciplinas / Materias**: Aprendizaje No Supervisado · Colorimetría Digital · Geometría Paramétrica · Física Térmica Simplificada.
+- **Temas específicos**: Cuantización vectorial **k-means++** determinista, difusión de error (`Floyd–Steinberg`, `Atkinson`, `Bayer 4×4`), agrupación cromática (*color-by-color*) y transición de fusión térmica por frente diagonal.
+
+$$
+\phi_{\text{melt}}(x, z, t) = \mathrm{smoothstep}\!\big(f(t) - \delta,\; f(t) + \delta,\; x + z\big)
+$$
+
+**Parámetros reales**: `craftStyle` (`lego_brick`, `perler_bead`, `diamond_drill`), `environment` (`craft_mat`, `white_studio`, `warm_oak`, `dark_slate`), `gridSize` (`24..64`, def. `40`), `paletteMode` (`true_color`, `adaptive_16`, `adaptive_24`, `adaptive_32`, `classic_bricks`), `ditherMethod` (`none`, `error_diffusion`, `atkinson`, `bayer_4`), `buildOrder` (`color_by_color`, `row_by_row`, `spiral_center`, `diagonal_wave`, `random_rain`), `activeDuration` (`12–90 s`, def. `26 s`), `cameraZoom`, `revealFinalPhoto`.
+
+```mermaid
+flowchart LR
+  A["Foto"] --> B["wasmRubikKmeans + dither.ts"]
+  B --> C["Orden viral (color/espiral/ola)"]
+  C --> D["ABS · Perler (plancha) · Diamond (glow)"]
+  D --> E["Snap ABS / sizzle térmico 48 kHz"]
+```
+
+---
+
+### 17 · PinArt 3D
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23pinart-a3e635?style=flat-square" alt="Ruta #pinart" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
+  <img src="https://img.shields.io/badge/M%C3%A1x-96%C3%9796%20(9%2C216%20pines)-65a30d?style=flat-square" alt="9,216 pines" />
+</p>
+
+<img src="./docs/screenshots/lab-pinart.jpg" alt="PinArt 3D con 4,096 pines en acabado neón cyber emergiendo en pulso radial" width="100%" />
+
+#### Cómo funciona por dentro
+
+Recrea la escultura metálica clásica de pines dentro de un marco mecanizado con pernos en las 4 esquinas y placa posterior perforada (`1024×1024`). Hasta `9,216` pines (`LatheGeometry` redondeada en `InstancedMesh`) emergen según el mapa de altura + realce de bordes Sobel bajo `4` olas deterministas mientras la cámara barre desde `-38°` lateral hasta vista frontal hero.
+
+#### Fundamento matemático ([`pinArtLab.ts`](./frontend/src/studies/pinart/pinArtLab.ts))
+
+- **Disciplinas / Materias**: Cálculo de Imágenes · Mecánica de Oscilaciones · Óptica PBR.
+- **Temas específicos**: Estiramiento por percentiles (`3%–97%`), realce local *unsharp* + magnitud Sobel `3×3` y respuesta subamortiguada determinista por pin.
+
+$$
+z_{ij}(t) = H_{ij}\cdot\mathrm{clamp}\!\Big(1 - e^{-\zeta\,\Delta t_{ij}}\cos(\omega\,\Delta t_{ij}),\; 0,\; 1.18\Big)
+$$
+
+**Parámetros reales**: `pinFinish` (`brushed_steel`, `warm_brass`, `photo_color`, `neon_cyber`, `matte_obsidian`), `environment` (`dark_studio`, `bright_gallery`, `walnut_desk`, `slate_blue`), `waveMode` (`radial_pulse`, `sweep_wave`, `magnetic_rise`, `center_bloom`), `gridSize` (`36`, `48`, `64`, `80`, `96`), `reliefDepth` (`0.4–2.2×`, def. `1.25×`), `invertDepth`, `activeDuration` (`10–60 s`, def. `20 s`), `cameraZoom`, `revealPhotoOverlay`.
+
+```mermaid
+flowchart LR
+  A["Luminancia + Sobel 3x3"] --> B["Heightmap H(i,j)"]
+  B --> C["Ola determinista amortiguada"]
+  C --> D["InstancedMesh 9,216 pines PBR/neón"]
+  D --> E["Órbita -38° → 0° + shimmer metálico"]
+```
+
+---
+
+### 18 · VoronoiGlass
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23voronoiglass-8b5cf6?style=flat-square" alt="Ruta #voronoiglass" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
+  <img src="https://img.shields.io/badge/Motor-WebGL2%20JFA%20RGBA8-7c3aed?style=flat-square" alt="WebGL2 JFA" />
+  <img src="https://img.shields.io/badge/M%C3%A1x-2%2C048%20celdas-6d28d9?style=flat-square" alt="2,048 celdas" />
+</p>
+
+<img src="./docs/screenshots/lab-voronoiglass.jpg" alt="VoronoiGlass renderizando vitral catedral retroiluminado de 1,024 celdas en WebGL2 JFA" width="100%" />
+
+#### Cómo funciona por dentro
+
+Implementa **Jump Flood Algorithm (JFA+1)** en WebGL2 puro empaquetando coordenadas `(x, y)` de `16` bits dentro de texturas `RGBA8` (`RG`/`BA`, sin requerir `EXT_color_buffer_float` — compatible con Safari/móvil). Arranca con `24` paneles orbitando y aplica mitosis ponderada por bordes Sobel + filtro *blue-noise* en grilla `64×64` hasta `2,048` cristales retroiluminados con bisectriz perpendicular exacta y *fallback* Canvas2D automático.
+
+#### Fundamento matemático ([`voronoiGlassLab.ts`](./frontend/src/studies/voronoiglass/voronoiGlassLab.ts))
+
+- **Disciplinas / Materias**: Geometría Computacional · Algoritmos Paralelos en GPU · Óptica.
+- **Temas específicos**: Teselación de Voronoi exacta en `O(log N)` pasadas `ping-pong`, distancia perpendicular al borde entre semillas vecinas `s₁, s₂` y normalización de biseles 3D por vecindario diamante radio `2`.
+
+$$
+d_{\perp}(\mathbf{p}) = \left(\mathbf{p} - \frac{\mathbf{s}_1 + \mathbf{s}_2}{2}\right)\cdot\frac{\mathbf{s}_2 - \mathbf{s}_1}{\|\mathbf{s}_2 - \mathbf{s}_1\|}
+$$
+
+**Parámetros reales**: `glassStyle` (`stained_glass`, `crystal_shards`, `roman_stone`, `neon_cells`), `seedCount` (`256`, `512`, `1024`, `1600`, `2048`), `borderWidth` (`0.5–4.0 px`, def. `1.6 px`), `glassRelief` (`0.0–1.5×`, def. `0.85×`), `backlight` (`0.0–1.5×`, def. `0.75×`), `activeDuration` (`10–60 s`, def. `22 s`), `revealFinalPhoto`.
+
+```mermaid
+flowchart LR
+  A["Sobel + blue-noise 64×64"] --> B["Splat gl.POINTS -> RGBA8 (16-bit)"]
+  B --> C["Ping-pong JFA+1 O(log N)"]
+  C --> D["Bisectriz exacta + relieve / contraluz"]
+  D --> E["Vitral · Cristal · Romano · Neón"]
+```
+
+---
+
+### 19 · ScratchBoard 3D
+
+<p>
+  <img src="https://img.shields.io/badge/Ruta-%23scratchboard-facc15?style=flat-square" alt="Ruta #scratchboard" />
+  <img src="https://img.shields.io/badge/Categor%C3%ADa-Arte%20%26%20Sim-334155?style=flat-square" alt="Arte & Sim" />
+  <img src="https://img.shields.io/badge/WASM-XDoG%20%2B%20RK2-dea584?style=flat-square" alt="WASM XDoG RK2" />
+  <img src="https://img.shields.io/badge/Audio-Raspado%20ASMR-10b981?style=flat-square" alt="Raspado ASMR" />
+</p>
+
+<img src="./docs/screenshots/lab-scratchboard.jpg" alt="ScratchBoard 3D raspando lámina negra mate con buril de palo de rosa sobre foil arcoíris" width="100%" />
+
+#### Cómo funciona por dentro
+
+Lámina negra mate de tinta china montada en marco de madera y latón sobre escritorio 3D. Un buril físico torneado (`LatheGeometry`, punta exactamente en `(0, 0, 0)`) va sustrayendo tinta mediante `destination-out` sobre `CanvasTexture` (`1408 px` lado mayor, *scrub-safe*) para exponer una capa inferior PBR de **foil arcoíris**, **pan de oro**, **prisma holográfico**, **plata** o **color real**, soltando virutas negras `InstancedMesh` al ritmo del raspado ASMR (`2600–4800 Hz`).
+
+#### Fundamento matemático ([`scratchBoardLab.ts`](./frontend/src/studies/scratchboard/scratchBoardLab.ts))
+
+- **Disciplinas / Materias**: Cálculo Multivariable · Ecuaciones Diferenciales Ordinarias (EDO) · Óptica Iridiscente · Acústica / DSP.
+- **Temas específicos**: Reúso de `wasmBoxBlurSeparable` + `wasmPaintGradientField` para contornos XDoG (`B_3(L) − 0.98 B_1(L)`), integración **RK2** en Etapa 1 (`0–32%`) y tramado ahusado (`-37°`, `+51°`, `+8°`) ordenado con *boustrophedon* + vecino más cercano en Etapa 2 (`32–100%`).
+
+$$
+e_{\text{XDoG}} = \mathrm{clamp}\!\big(B_3(L) - 0.98\,B_1(L)\big), \qquad \alpha_{\text{tinta}} \leftarrow \alpha_{\text{tinta}}\,(1 - m_{\text{buril}})
+$$
+
+**Parámetros reales**: `foilType` (`rainbow_foil`, `gold_leaf`, `holographic_prism`, `silver_frost`, `true_color`), `deskSurface` (`walnut_table`, `oak_desk`, `dark_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`), `detailLevel` (`0.6–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.8×`), `activeDuration` (`12–90 s`, def. `32 s`), `cameraZoom`, `showStylus`, `showDust`.
+
+```mermaid
+flowchart LR
+  A["Foto"] --> B["WASM XDoG + tensor 2×2"]
+  B --> C["RK2 contornos + trama cruzada"]
+  C --> D["destination-out sobre foil PBR"]
+  D --> E["Buril 1:1 + virutas + ASMR 2.6–4.8 kHz"]
+```
+
+---
+
 ## Complejidad computacional comparada
 
 | Estudio | Fase de preparación | Render por cuadro | Memoria dominante |
@@ -1281,6 +1508,12 @@ flowchart LR
 | **FluidReveal** | 20 pasos precalentamiento FBO | $O(\text{SIM}^2 \cdot 18 + \text{DYE}^2)$ GPU | 2× vel + 2× press + 2× dye + bloom |
 | **PencilSketch 3D** | $O(W \cdot H)$ XDoG/tensor + trazos | $O(\Delta\text{trazos})$ + WebGL `PCFSoftShadowMap` | Textura `≤2048 px` (`4K`) + mallas `Instanced/3D` + `RoomEnvironment` |
 | **JellyCut 3D** | $O(W \cdot H)$ árbol de cortes (`timelinePlanner`) | GPU `InstancedMesh` softbody (`≤16,384` instancias) | 1 shader `onBeforeCompile` + `RoomEnvironment` |
+| **LaserEtch 3D** | $O(W \cdot H)$ Sobel + scanlines CNC | $O(\Delta\text{líneas})$ `workCanvas` + brasa | Texturas `≤1024²` + `emberCanvas` + partículas |
+| **MarbleDrop 3D** | $O(N)$ rutas parabólicas Galton (`≤4,096`) | $O(N)$ closed-form en `InstancedMesh` | Arrays tipados planos + `PMREM` |
+| **BrickMosaic 3D** | $O(N \cdot k)$ `rubik_kmeans` + `dither` | GPU `InstancedMesh` (`≤4,096` piezas) | Mallas ABS/Perler/Diamond + chispas |
+| **PinArt 3D** | $O(W \cdot H)$ *heightmap* + Sobel `3×3` | GPU `InstancedMesh` (`≤9,216` pines) | Buffers de instancia + `RoomEnvironment` |
+| **VoronoiGlass** | $O(N_{\text{seeds}})$ muestreo Sobel + *blue-noise* | GPU WebGL2 JFA+1 (`O(\log M)` pases `RGBA8`) | 2 FBO `RGBA8` + textura semilla `GL_POINTS` |
+| **ScratchBoard 3D** | $O(W \cdot H)$ XDoG + RK2 (`WASM`) | $O(\Delta\text{trazos})$ `destination-out` + buril | Foil PBR + `CanvasTexture` `1408 px` |
 
 ---
 
@@ -1346,11 +1579,11 @@ cd frontend && npm run build
 
 | Componente inline | Tamaño (caracteres) | Cuota | Notas |
 | :--- | :---: | :---: | :--- |
-| **JavaScript** *(React 19 + Three.js 0.174 + 13 motores)* | `2,115,917` | **`82.0%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
-| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,760` | **`8.0%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
-| **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`5.3%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
-| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `114,016` | **`4.4%`** | **`17.6 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
-| **Total [`index.html`](./index.html)** | **`2,579,696 B` UTF-8** | **`100%`** | **`857,695 B` (`~858 kB`) gzip-6** · `855,144 B` gzip-9 |
+| **JavaScript** *(React 19 + Three.js 0.174 + 19 motores)* | `2,374,529` | **`83.6%`** | Único bloque no reducible sin code splitting ni quitar Three.js |
+| **Fuentes `woff2`** *(Inter `400/600/700/900` + JetBrains Mono `400/700`)* | `206,760` | **`7.3%`** | Pesos `500`, `800` y mono `600` podados en `fonts.css` |
+| **Rust / WASM** *(`prism_core.wasm` en base64)* | `137,836` | **`4.9%`** | `103,375 B` crudos / `41.2 kB` gzip (`17` funciones C-ABI + `memory`, `0` imports) |
+| **CSS puro** *(`suite.css` + `studio-common.css` + `fourier.css` + `studio3d.css`)* | `116,452` | **`4.1%`** | **`18.0 kB` gzip-6** minificado inline; tokens/reglas muertas podadas |
+| **Total [`index.html`](./index.html)** | **`2,841,274 B` UTF-8** | **`100%`** | **`947,812 B` (`~948 kB`) gzip-6** · `945,564 B` gzip-9 |
 
 ### Evolución del bloque de optimización (`36dd06c` → `c32c9fe`)
 
@@ -1399,7 +1632,7 @@ sequenceDiagram
 
 ### Primitivas de UI y hooks unificados (`frontend/src/shared/`)
 
-| Módulo | Rol en la suite (`13` labs) |
+| Módulo | Rol en la suite (`19` labs) |
 | :--- | :--- |
 | [`StudioInspectorShell.tsx`](./frontend/src/shared/StudioInspectorShell.tsx) | Panel lateral izquierdo de `348 px`, riel vertical de iconos, acordeones y CTA fijo inferior |
 | [`StudioSourceSection.tsx`](./frontend/src/shared/StudioSourceSection.tsx) | Carga de archivo, drag & drop, pegado global, selector URL, presets y encuadre |
@@ -1429,7 +1662,7 @@ Ejecutadas con `node:test` + `esbuild 0.25.12` (declarado explícitamente en `de
 | **Matemáticas y AST** (`3`) | `mathParser` (`piecewise`, presupuesto recursión) · `atan2` y `cmpChain` · `phi`, `f(x) == 1` y preferencia de expresión sobre constante auxiliar |
 | **Export y media** (`6`) | `gifEncoder` (`NETSCAPE2.0` + LZW + buffer corto) · `wavEncoder` RIFF/PCM · `videoExportCore` resoluciones/FPS · `buildIsoBmffVideoParts` zero-copy · `MOV`/sin-audio (`stss`/`stsz`/`stco`), ASC `44.1 kHz` mono y `esds` base-128 |
 | **Simulaciones y planificadores** (`6`) | `Rubik` biyección `S·S⁻¹=I`, `S⁴=I` (`N=2..5`, capa interior `axis=1`) · `Domino` contact clamp · `pixelcut` `timelinePlanner` (`1 → 256`) · `mural` `timelinePlanner` (`combo`/`orbit`/`paint`) · `paintstroke` `timelinePlanner` · `ascii` `effectsCatalog` (`105` IDs únicos) |
-| **Export ASCII e i18n** (`6`) | `asciiExport` doble inversión/surrogates/`bgOverrideHex` · `buildAsciiHtmlDocument` `lang` (`en`/`es`) · `resolveLocale` y paridad · `labI18n` (`8` labs declarativos + `105` efectos) · `5` módulos `i18n.ts` custom · claves/templates Wave 2 |
+| **Export ASCII e i18n** (`6`) | `asciiExport` doble inversión/surrogates/`bgOverrideHex` · `buildAsciiHtmlDocument` `lang` (`en`/`es`) · `resolveLocale` y paridad · `labI18n` (`14` labs declarativos + `105` efectos) · `5` módulos `i18n.ts` custom · claves/templates Wave 2 |
 
 ### Pruebas unitarias en Rust (`13/13`, `prism-core/src/`)
 
@@ -1526,7 +1759,7 @@ flowchart TD
 | **MP4** | `1080×1920` / `1080×1080` / `1920×1080` | **WebCodecs** (`VideoEncoder` H.264 + `AudioEncoder` AAC) | Backpressure de colas y aislamiento si falla `AudioEncoder` |
 | **MOV** | Mismas resoluciones | **WebCodecs** contenedor QuickTime | Cancelación limpia desde barra de transporte o `Export` |
 | **WebM** *(o MP4 Safari)* | Mismas resoluciones | `MediaRecorder` + `captureStream(0)` + `requestFrame()` | Frame 0 dibujado antes de audio; `ObjectURL` revocado a los `30 s` |
-| **GIF animado** *(todos los 13 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) en **Blob Web Worker** | Transferable zero-copy, handshake `'ready'`, bucle `NETSCAPE2.0` y fallback síncrono |
+| **GIF animado** *(todos los 19 labs)* | Proporción directa (`≤640 px`) o del lienzo (`≤520–560 px`) | [`gifEncoder.ts`](./frontend/src/shared/gifEncoder.ts) propio (GIF89a + median-cut 256c + LZW) en **Blob Web Worker** | Transferable zero-copy, handshake `'ready'`, bucle `NETSCAPE2.0` y fallback síncrono |
 | **WAV** *(SoundFunc)* | Estéreo **`48 kHz`** | `OfflineAudioContext` + `wavEncoder.ts` | Loop exacto sin pérdida |
 | **PNG** | Resolución activa del lienzo | Captura directa de canvas | Instantáneo desde barra inferior |
 
@@ -1540,7 +1773,7 @@ flowchart TD
 
 ---
 
-## Cómo añadir un 14º laboratorio
+## Cómo añadir un 20º laboratorio
 
 La interfaz de controles, pestañas persistentes, transporte, zoom, pan, comparativa y exportación está desacoplada en [`LabWorkspace.tsx`](./frontend/src/shared/lab/LabWorkspace.tsx) mediante [`LabDefinition`](./frontend/src/shared/lab/types.ts).
 
@@ -1599,12 +1832,12 @@ La interfaz de controles, pestañas persistentes, transporte, zoom, pan, compara
 
 ```mermaid
 flowchart TD
-    Hub["HubLanding + Launch Dock (13 iconos)"] --> App["App.tsx (Hash Routing · Sesiones · Handoff)"]
+    Hub["HubLanding + Launch Dock (19 iconos)"] --> App["App.tsx (Hash Routing · Sesiones · Handoff)"]
     Nav["SuiteNavbar (Picker · Enviar imagen · Tema)"] --> App
     App --> Shell["StudioInspectorShell (348 px, pestañas persistentes)"]
     App --> Base["5 Motores Base (Fourier · PixelCut · PaintStroke · MacroMural · SoundFunc)"]
     App --> Lab["LabWorkspace + labEngine.ts"]
-    Lab --> Extra["8 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch 3D · JellyCut 3D)"]
+    Lab --> Extra["14 Motores Procedurales (StringArt · Dice · Rubik · Domino · MatrixASCII · Fluid · PencilSketch · JellyCut · LaserEtch · MarbleDrop · BrickMosaic · PinArt · VoronoiGlass · ScratchBoard)"]
     Base --> Shared["videoExportCore · gifEncoder · i18n/i18nCommon · SharedTransportBar · StageZoomHud · OriginPip · PreviewToolsPill · dither · imageFraming · dropHelper · threeDispose"]
     Extra --> Shared
     Shared --> Wasm["prism-core (Rust/WASM · 17 funciones + memory · fallback TS · Blob Worker StringArt)"]
@@ -1615,11 +1848,11 @@ flowchart TD
 prism-studio/
 ├── .gitattributes              # Marca bundle/WASM como linguist-generated + binarios
 ├── .github/workflows/ci.yml    # CI node24 SHAs fijados (checkout@v7.0.1, setup-node@v7.2.0, node 22, rustc 1.100.1, --locked)
-├── index.html                  # Build portable único (~2.58 MB / ~858 kB gzip)
+├── index.html                  # Build portable único (~2.84 MB / ~948 kB gzip)
 ├── iniciar.py                  # Servidor local endurecido + puente opcional yt-dlp/ffmpeg
 ├── Abrir_PrismStudio.command   # Lanzador macOS (prefiere iniciar.py; fallback a ./index.html)
 ├── README.md
-├── docs/screenshots/           # 17 capturas reales (dark/light hero, grid, móvil y los 13 estudios)
+├── docs/screenshots/           # 23 capturas reales (dark/light hero, grid, móvil y los 19 estudios)
 ├── prism-core/                 # Núcleo cero-dependencias Rust -> WASM (103.4 kB / 41.2 kB gzip)
 │   ├── Cargo.toml
 │   ├── build.sh                # cargo test (13 tests) + wasm32 release + prismCoreBytes.ts
@@ -1640,7 +1873,7 @@ prism-studio/
         │   ├── wasm/           # prismCore.ts (C-ABI + failover TS), prismCoreBytes.ts, prism_core.wasm
         │   └── lab/            # LabWorkspace, labEngine.ts, labI18n.ts, dither, audioUtils, sharedPresets, types
         ├── styles/             # fonts.css (woff2-only), suite.css, studio-common.css, studio3d.css
-        └── studies/            # 13 módulos independientes (con i18n.ts en los 5 custom, stringArtWorker, pencilsketch/ y jellycut/)
+        └── studies/            # 19 módulos independientes (5 custom con i18n.ts + 14 labs declarativos en extraLabs.ts)
 ```
 
 ---
@@ -1661,7 +1894,7 @@ prism-studio/
 
 - **¿Por qué falla una imagen cargada por URL?** Los navegadores bloquean lectura de píxeles si el servidor remoto no envía cabeceras CORS. Como no se usa proxy externo, usa `Copiar imagen` + `Cmd / Ctrl + V` o arrastra el archivo descargado.
 - **¿Puedo extraer YouTube desde GitHub Pages?** No. Requiere `python3 iniciar.py` o `npm run dev` en local con `yt-dlp` y `ffmpeg` instalados.
-- **¿Qué cambia al abrir en `file://`?** Si se abre [`index.html`](./index.html) directo (o si [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) cae a fallback por no encontrar `python3`/`iniciar.py`), funcionan los 12 labs de imagen y SoundFunc local/MIDI/fórmulas, pero sin puente YouTube y algunos navegadores restringen `navigator.clipboard.read()`.
+- **¿Qué cambia al abrir en `file://`?** Si se abre [`index.html`](./index.html) directo (o si [`Abrir_PrismStudio.command`](./Abrir_PrismStudio.command) cae a fallback por no encontrar `python3`/`iniciar.py`), funcionan los 18 labs de imagen y SoundFunc local/MIDI/fórmulas, pero sin puente YouTube y algunos navegadores restringen `navigator.clipboard.read()`.
 - **¿Cómo acelerar vistas con `18k` dados o `23k` dominós?** Reduce temporalmente `cols` (o usa `Media ~8,000` en MacroMural) al ajustar encuadre y súbelo justo antes de exportar. Los `8` labs WebGL liberan contexto y texturas al salir.
 - **¿Cómo renombro la suite?** Edita `STUDIO_BRAND` y `STUDY_CATALOG` en [`frontend/src/config/brand.ts`](./frontend/src/config/brand.ts) y recompila con `cd frontend && npm run build`.
 - **¿Qué licencia aplica?** El repositorio actualmente **no incluye archivo `LICENSE`** en la raíz; no se declara una licencia open-source explícita hasta que el autor publique una.
@@ -1756,6 +1989,7 @@ Las siguientes publicaciones científicas, especificaciones técnicas y proyecto
 26. **W3C Media Working Group.** *WebCodecs API Specification* — Interfaz nativa del navegador para `VideoEncoder` / `AudioEncoder` en exportación acelerada H.264/AAC.
 27. **W3C WebAssembly Working Group.** *WebAssembly Core Specification, Version 2.0.* — Semántica de memoria lineal, tipos numéricos y ejecución aislada usada por `prism-core`.
 28. **Vrellis, P. (2016).** *A New Way to Knit* (algoritmo de retratos continuos en bastidor circular) y referencias abiertas **`PavelDoGreat/WebGL-Fluid-Simulation`** (referente visual y de *post-processing* de `FluidReveal`).
+29. **Rong, G., & Tan, T.-S. (2006).** *Jump Flooding in GPU with Applications to Voronoi Diagram and Distance Transform.* Proceedings of the 2006 Symposium on Interactive 3D Graphics and Games (I3D '06), ACM, pp. 109–116. DOI: [10.1145/1111411.1111431](https://doi.org/10.1145/1111411.1111431) — Base del pase `JFA+1` en `VoronoiGlass` (`RGBA8` empaquetado 16-bit).
 
 ### Mapa rápido de fuentes por laboratorio
 
@@ -1772,5 +2006,11 @@ Las siguientes publicaciones científicas, especificaciones técnicas y proyecto
 | **11 · FluidReveal** | `[13]`, `[14]`, `[15]`, `[16]`, `[17]`, `[28]` |
 | **12 · PencilSketch 3D** | `[4]`, `[6]`, `[7]`, `[12]`, `[22]` |
 | **13 · JellyCut 3D** | `[22]`, `[23]`, `[27]` |
+| **14 · LaserEtch 3D** | `[4]`, `[22]`, `[27]` |
+| **15 · MarbleDrop 3D** | `[22]`, `[23]` |
+| **16 · BrickMosaic 3D** | `[9]`, `[10]`, `[11]`, `[19]`, `[27]` |
+| **17 · PinArt 3D** | `[4]`, `[22]` |
+| **18 · VoronoiGlass** | `[4]`, `[29]` |
+| **19 · ScratchBoard 3D** | `[4]`, `[6]`, `[7]`, `[12]`, `[27]` |
 
 > **Nota sobre créditos de imágenes de prueba**: todas las capturas en [`docs/screenshots/`](./docs/screenshots/) usan exclusivamente fotografías y obras de dominio público (Wikimedia Commons, NASA / Apollo 17 y JWST / ESA / CSA / STScI).

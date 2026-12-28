@@ -169,7 +169,13 @@ export interface LabDefinition {
     | 'ascii'
     | 'fluid'
     | 'pencilsketch'
-    | 'jellycut';
+    | 'jellycut'
+    | 'laseretch'
+    | 'marbledrop'
+    | 'brickmosaic'
+    | 'pinart'
+    | 'voronoiglass'
+    | 'scratchboard';
   displayName: string;
   shortName: string;
   badge: string;

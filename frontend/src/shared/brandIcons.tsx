@@ -137,6 +137,66 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       </svg>
     );
   }
+  if (id === 'laseretch') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3v6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M9 9h6l-1.5 3.5h-3L9 9z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M12 12.5v5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M5 19.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M8.5 16l2 1.5M15.5 16l-2 1.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.78" />
+      </svg>
+    );
+  }
+  if (id === 'marbledrop') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="5.5" r="2.2" fill="currentColor" />
+        <circle cx="8" cy="11" r="1.1" fill="currentColor" opacity="0.65" />
+        <circle cx="16" cy="11" r="1.1" fill="currentColor" opacity="0.65" />
+        <circle cx="12" cy="13.5" r="1.1" fill="currentColor" opacity="0.65" />
+        <circle cx="7" cy="18" r="2.3" stroke="currentColor" strokeWidth="1.7" />
+        <circle cx="12" cy="18" r="2.3" fill="currentColor" opacity="0.88" />
+        <circle cx="17" cy="18" r="2.3" stroke="currentColor" strokeWidth="1.7" />
+      </svg>
+    );
+  }
+  if (id === 'brickmosaic') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="8" width="16" height="11.5" rx="2" stroke="currentColor" strokeWidth="1.8" />
+        <rect x="6.5" y="4.5" width="4" height="3.5" rx="0.8" fill="currentColor" />
+        <rect x="13.5" y="4.5" width="4" height="3.5" rx="0.8" fill="currentColor" />
+        <circle cx="12" cy="13.8" r="2.1" stroke="currentColor" strokeWidth="1.5" opacity="0.75" />
+      </svg>
+    );
+  }
+  if (id === 'pinart') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="5" width="17" height="14" rx="2.4" stroke="currentColor" strokeWidth="1.7" opacity="0.7" />
+        <path d="M7.5 16v-4M10.5 16V9M13.5 16V7.5M16.5 16v-5.5" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === 'voronoiglass') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M3.5 11l6.5-1.5L13 3.5M10 9.5l4.5 5 6-2M14.5 14.5L12 20.5M10 9.5L7.5 20.5" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <circle cx="10" cy="9.5" r="1.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (id === 'scratchboard') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="4" width="17" height="16" rx="2.2" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M7 15.5l4.5-6.5 3.5 4.2 2.5-3.2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M16 4l4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      </svg>
+    );
+  }
   // Hub / Optical Prism brand mark
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -167,11 +227,17 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
   fluid: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061922"/><path d="M5 18c3-6 7-7 11-3.5s7.5 1.5 11-4.5" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#67e8f9"/></svg>`,
   pencilsketch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181a20"/><path d="M21 6l5 5-13 13H8v-5L21 6z" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round"/><path d="M18.5 8.5l5 5" stroke="#94a3b8" stroke-width="1.8"/><path d="M16 25h9" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/></svg>`,
   jellycut: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#230b12"/><rect x="6" y="7" width="20" height="18" rx="5.5" fill="rgba(251,113,133,0.22)" stroke="#fb7185" stroke-width="2"/><path d="M16 7v18M6 16h20" stroke="#fda4af" stroke-width="1.6"/></svg>`,
+  laseretch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1e1307"/><path d="M16 5v17" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/><path d="M7 25h18" stroke="#fcd34d" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="22" r="2.6" fill="#38bdf8"/></svg>`,
+  marbledrop: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#091726"/><circle cx="16" cy="8" r="3" fill="#38bdf8"/><circle cx="10" cy="23" r="3.4" fill="#7dd3fc"/><circle cx="16" cy="23" r="3.4" fill="#0ea5e9"/><circle cx="22" cy="23" r="3.4" fill="#38bdf8"/></svg>`,
+  brickmosaic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#210b0c"/><rect x="6" y="12" width="20" height="13" rx="2.5" fill="#ef4444"/><rect x="9" y="7" width="5" height="5" rx="1" fill="#fca5a5"/><rect x="18" y="7" width="5" height="5" rx="1" fill="#fca5a5"/></svg>`,
+  pinart: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#121a08"/><path d="M9 22v-6M13.5 22V11M18.5 22V9M23 22v-8" stroke="#a3e635" stroke-width="3" stroke-linecap="round"/></svg>`,
+  voronoiglass: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#150d26"/><rect x="5" y="5" width="22" height="22" rx="3" fill="none" stroke="#8b5cf6" stroke-width="2"/><path d="M5 15l9-2 4-8M14 13l5 7 8-3M19 20l-3 7M14 13l-4 14" stroke="#c4b5fd" stroke-width="1.8"/></svg>`,
+  scratchboard: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#12110e"/><path d="M7 22l6-9 5 6 7-9" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
 const HUB_TITLE_BY_LOCALE: Record<'es' | 'en', string> = {
-  es: `${STUDIO_BRAND.name} — 13 Motores de Revelación Visual & Matemática`,
-  en: `${STUDIO_BRAND.name} — 13 Visual & Math Reveal Engines`,
+  es: `${STUDIO_BRAND.name} — 19 Motores de Revelación Visual & Matemática`,
+  en: `${STUDIO_BRAND.name} — 19 Visual & Math Reveal Engines`,
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
@@ -189,6 +255,12 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   fluid: `FluidReveal — ${STUDIO_BRAND.name}`,
   pencilsketch: `PencilSketch 3D — ${STUDIO_BRAND.name}`,
   jellycut: `JellyCut 3D — ${STUDIO_BRAND.name}`,
+  laseretch: `LaserEtch 3D — ${STUDIO_BRAND.name}`,
+  marbledrop: `MarbleDrop 3D — ${STUDIO_BRAND.name}`,
+  brickmosaic: `BrickMosaic 3D — ${STUDIO_BRAND.name}`,
+  pinart: `PinArt 3D — ${STUDIO_BRAND.name}`,
+  voronoiglass: `VoronoiGlass — ${STUDIO_BRAND.name}`,
+  scratchboard: `ScratchBoard 3D — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView, locale: 'es' | 'en' = 'es'): void {
@@ -231,6 +303,12 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   fluid: 'linear-gradient(135deg, #0891b2, #22d3ee)',
   pencilsketch: 'linear-gradient(135deg, #64748b, #cbd5e1)',
   jellycut: 'linear-gradient(135deg, #e11d48, #fda4af)',
+  laseretch: 'linear-gradient(135deg, #d97706, #fbbf24)',
+  marbledrop: 'linear-gradient(135deg, #0284c7, #7dd3fc)',
+  brickmosaic: 'linear-gradient(135deg, #dc2626, #f87171)',
+  pinart: 'linear-gradient(135deg, #65a30d, #bef264)',
+  voronoiglass: 'linear-gradient(135deg, #7c3aed, #c4b5fd)',
+  scratchboard: 'linear-gradient(135deg, #ca8a04, #fde047)',
 };
 
 export const STUDY_ICON_INK: Record<StudyId, string> = {
@@ -247,6 +325,12 @@ export const STUDY_ICON_INK: Record<StudyId, string> = {
   fluid: '#03151b',
   pencilsketch: '#0f172a',
   jellycut: '#ffffff',
+  laseretch: '#1c0f02',
+  marbledrop: '#041625',
+  brickmosaic: '#ffffff',
+  pinart: '#101a03',
+  voronoiglass: '#ffffff',
+  scratchboard: '#1a1402',
 };
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (

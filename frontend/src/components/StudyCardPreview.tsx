@@ -1549,6 +1549,263 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
     };
 
+    const drawLaserEtchDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#241e18' : '#0b0d12';
+      ctx.fillRect(0, 0, w, h);
+      const pw = Math.min(w * 0.72, h * 1.18);
+      const ph = pw * 0.62;
+      const px = (w - pw) * 0.5;
+      const py = (h - ph) * 0.56;
+      ctx.fillStyle = '#c4925e';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      const prog = ((tSec * 0.24) % 1.0);
+      const rows = 14;
+      const curRow = Math.floor(prog * rows);
+      const rowT = (prog * rows) % 1;
+      for (let r = 0; r < rows; r++) {
+        if (r > curRow) break;
+        const ny = r / (rows - 1);
+        const y = py + 12 + ny * (ph - 24);
+        const endX = r < curRow ? pw - 18 : (r % 2 === 0 ? rowT * (pw - 18) : (pw - 18));
+        const startX = r < curRow ? 18 : (r % 2 === 0 ? 18 : (1 - rowT) * (pw - 18));
+        for (let sx = startX; sx < endX; sx += 7) {
+          const nx = sx / pw - 0.5;
+          const dist = Math.hypot(nx * 1.4, ny - 0.5);
+          if (dist < 0.36 && Math.abs(Math.sin(nx * 16 + ny * 9)) > 0.2) {
+            ctx.fillStyle = 'rgba(42,22,8,0.82)';
+            ctx.fillRect(px + sx, y, 5, 4);
+          }
+        }
+      }
+      const headX = px + (curRow % 2 === 0 ? 18 + rowT * (pw - 36) : pw - 18 - rowT * (pw - 36));
+      const headY = py + 12 + (curRow / (rows - 1)) * (ph - 24);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(px - 8, headY - 38, pw + 16, 7);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(headX - 10, headY - 46, 20, 22);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(headX, headY - 24);
+      ctx.lineTo(headX, headY);
+      ctx.stroke();
+      const glow = ctx.createRadialGradient(headX, headY, 1, headX, headY, 14);
+      glow.addColorStop(0, '#ffffff');
+      glow.addColorStop(0.3, '#fb923c');
+      glow.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 14, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    const drawMarbleDropDemo = (tSec: number, w: number, h: number) => {
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, isLight ? '#eef2f6' : '#0a0f18');
+      bg.addColorStop(1, isLight ? '#d8e2ee' : '#111827');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      const bw = Math.min(w * 0.56, h * 0.9);
+      const bh = h * 0.78;
+      const bx = (w - bw) * 0.5;
+      const by = (h - bh) * 0.5;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const palette = ['#38bdf8', '#f472b6', '#facc15', '#34d399', '#fb923c', '#818cf8'];
+      // Galton pegs
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 6 - (r % 2); c++) {
+          const px = bx + 20 + (c + (r % 2) * 0.5) * ((bw - 40) / 5);
+          const py = by + 22 + r * 20;
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const cols = 8;
+      const rad = (bw - 18) / (cols * 2);
+      const baseProg = (tSec * 0.4) % 1;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < cols; c++) {
+          const mx = bx + 9 + (c * 2 + 1) * rad;
+          const restY = by + bh - 10 - r * rad * 1.95;
+          const dropFrac = ((baseProg * 3 + c * 0.13 + r * 0.21) % 1);
+          const my = r < 4 ? restY : by + 18 + dropFrac * (restY - by - 18);
+          ctx.fillStyle = palette[(c + r) % palette.length];
+          ctx.beginPath();
+          ctx.arc(mx, my, rad * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          ctx.beginPath();
+          ctx.arc(mx - rad * 0.28, my - rad * 0.28, rad * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    const drawBrickMosaicDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#d8f0ed' : '#111822';
+      ctx.fillRect(0, 0, w, h);
+      const cols = 6;
+      const rows = 4;
+      const cell = Math.min(w * 0.11, h * 0.18);
+      const sx = (w - cols * cell) * 0.5;
+      const sy = (h - rows * cell) * 0.54;
+      const colors = ['#ef4444', '#facc15', '#3b82f6', '#22c55e', '#f97316', '#ec4899'];
+      const phase = (tSec * 0.8) % (cols * rows + 4);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const drop = Math.max(0, Math.min(1, phase - idx * 0.35));
+          const ox = sx + c * cell;
+          const oy = sy + r * cell - (1 - drop) * 24;
+          ctx.globalAlpha = Math.min(1, drop * 2);
+          ctx.fillStyle = colors[(c * 2 + r) % colors.length];
+          ctx.beginPath();
+          ctx.roundRect(ox + 1.5, oy + 1.5, cell - 3, cell - 3, 3);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.beginPath();
+          ctx.arc(ox + cell * 0.5, oy + cell * 0.5, cell * 0.26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    const drawPinArtDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#eef1f5' : '#090b10';
+      ctx.fillRect(0, 0, w, h);
+      const cols = 14;
+      const rows = 8;
+      const cell = Math.min(w * 0.055, h * 0.09);
+      const sx = (w - cols * cell) * 0.5;
+      const sy = (h - rows * cell) * 0.58;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const d = Math.hypot((c - cols * 0.5) / 5.5, (r - rows * 0.5) / 3.5);
+          const wave = Math.max(0, 1 - d) * 22 + Math.sin(tSec * 3.5 - d * 4) * 5;
+          const x = sx + c * cell + cell * 0.5;
+          const y = sy + r * cell + cell * 0.5;
+          ctx.strokeStyle = d < 0.7 ? '#a3e635' : '#64748b';
+          ctx.lineWidth = Math.max(2.5, cell * 0.34);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y - Math.max(2, wave));
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(x, y - Math.max(2, wave), Math.max(1.4, cell * 0.16), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    const drawVoronoiGlassDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = '#090a10';
+      ctx.fillRect(0, 0, w, h);
+      const pts = [
+        [0.18, 0.22, '#8b5cf6'], [0.46, 0.16, '#38bdf8'], [0.78, 0.25, '#ec4899'],
+        [0.24, 0.56, '#f59e0b'], [0.54, 0.48, '#a855f7'], [0.82, 0.62, '#14b8a6'],
+        [0.34, 0.84, '#6366f1'], [0.68, 0.82, '#fb7185'],
+      ] as const;
+      const anim = pts.map(([px, py, col], i) => ({
+        x: (px + Math.sin(tSec * 0.9 + i * 1.4) * 0.04) * w,
+        y: (py + Math.cos(tSec * 0.8 + i * 1.9) * 0.05) * h,
+        col,
+      }));
+      const step = 3;
+      for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+          let d1 = 1e9;
+          let d2 = 1e9;
+          let best = '#8b5cf6';
+          for (const p of anim) {
+            const d = (x - p.x) * (x - p.x) + (y - p.y) * (y - p.y);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+              best = p.col;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+          ctx.fillStyle = Math.sqrt(d2) - Math.sqrt(d1) < 3.6 ? '#07080d' : best;
+          ctx.fillRect(x, y, step + 0.5, step + 0.5);
+        }
+      }
+    };
+
+    const drawScratchBoardDemo = (tSec: number, w: number, h: number) => {
+      ctx.fillStyle = isLight ? '#d8d3c9' : '#191714';
+      ctx.fillRect(0, 0, w, h);
+      const pw = Math.min(w * 0.72, h * 1.15);
+      const ph = pw * 0.68;
+      const px = (w - pw) * 0.5;
+      const py = (h - ph) * 0.5;
+      ctx.fillStyle = '#0e0e11';
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      const grad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+      grad.addColorStop(0, '#f43f5e');
+      grad.addColorStop(0.35, '#facc15');
+      grad.addColorStop(0.68, '#22d3ee');
+      grad.addColorStop(1, '#a855f7');
+      const prog = ((tSec * 0.35) % 1.2);
+      const lines = 16;
+      const show = Math.floor(Math.min(1, prog) * lines);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < show; i++) {
+        const a = (i / lines) * Math.PI * 2;
+        const r = ph * 0.34;
+        const x1 = w * 0.5 + Math.cos(a) * r;
+        const y1 = h * 0.5 + Math.sin(a) * r;
+        const x2 = w * 0.5 + Math.cos(a + 1.4) * r * 0.68;
+        const y2 = h * 0.5 + Math.sin(a + 1.4) * r * 0.68;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      const sa = (Math.min(1, prog) * Math.PI * 2);
+      const sx = w * 0.5 + Math.cos(sa + 1.4) * ph * 0.23;
+      const sy = h * 0.5 + Math.sin(sa + 1.4) * ph * 0.23;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(-0.6);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(12, -3);
+      ctx.lineTo(12, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(12, -3.5, 34, 7);
+      ctx.restore();
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1564,6 +1821,12 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       else if (studyId === 'fluid') drawFluidDemo(tSec, logicalW, logicalH);
       else if (studyId === 'pencilsketch') drawPencilSketchDemo(tSec, logicalW, logicalH);
       else if (studyId === 'jellycut') drawJellyCutDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'laseretch') drawLaserEtchDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'marbledrop') drawMarbleDropDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'brickmosaic') drawBrickMosaicDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'pinart') drawPinArtDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'voronoiglass') drawVoronoiGlassDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'scratchboard') drawScratchBoardDemo(tSec, logicalW, logicalH);
       else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };

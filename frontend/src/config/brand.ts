@@ -11,7 +11,13 @@ export type StudyId =
   | 'ascii'
   | 'fluid'
   | 'pencilsketch'
-  | 'jellycut';
+  | 'jellycut'
+  | 'laseretch'
+  | 'marbledrop'
+  | 'brickmosaic'
+  | 'pinart'
+  | 'voronoiglass'
+  | 'scratchboard';
 
 export type RouteView = 'hub' | StudyId;
 export type StudyInputKind = 'image' | 'audio';
@@ -289,5 +295,113 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
       'Plato cerámico, menta pastel, madera o acrílico espejo',
     ],
     idealFor: 'Videos virales ASMR de gelatina, reveals jugosos y retos 2ⁿ',
+  },
+  {
+    id: 'laseretch',
+    category: 'art',
+    name: 'LaserEtch 3D',
+    shortName: 'LaserEtch',
+    badge: 'Grabado Láser CNC',
+    accent: '#f59e0b',
+    inputKind: 'image',
+    tagline: 'Grabadora láser CNC 3D con brasas, chispas y cama de panal',
+    description:
+      'Pórtico CNC 3D realista grabando sobre roble, nogal, cuero o aluminio anodizado negro mediante barrido raster, semitono PWM o contorno + relleno con brasas que se enfrían y audio ASMR.',
+    highlights: [
+      'Pórtico V-slot 2020 móvil, diodo con aletas y escudo óptico',
+      'Roble, nogal, cuero y ablación brillante en aluminio negro',
+      'Raster CNC, semitono PWM o contorno Sobel (WASM) + humo',
+    ],
+    idealFor: 'Reels de taller maker, regalos personalizados y reveals con chispas',
+  },
+  {
+    id: 'marbledrop',
+    category: 'mosaic',
+    name: 'MarbleDrop 3D',
+    shortName: 'MarbleDrop',
+    badge: 'Canicas Galton 3D',
+    accent: '#38bdf8',
+    inputKind: 'image',
+    tagline: 'Miles de canicas caen por pines Galton hasta formar tu imagen',
+    description:
+      'Tablero inclinado tipo Galton / Pachinko en 3D que suelta hasta 4,096 canicas de cristal, perla o cromo con rebotes parabólicos deterministas y clinks metálicos ASMR.',
+    highlights: [
+      'Hasta 64×64 canicas con trayectoria parabólica exacta',
+      'Cristal brillante, perla cerámica o cromo metálico PMREM',
+      '4 patrones de caída y 4 marcos de madera/acrílico',
+    ],
+    idealFor: 'Videos "wait for the last marble" y física ASMR',
+  },
+  {
+    id: 'brickmosaic',
+    category: 'mosaic',
+    name: 'BrickMosaic 3D',
+    shortName: 'BrickMosaic',
+    badge: 'Bricks · Perler · Diamond',
+    accent: '#ef4444',
+    inputKind: 'image',
+    tagline: 'Ladrillos 1×1, cuentas Perler fundibles o gemas Diamond en 3D',
+    description:
+      'Mosaico táctil en tres acabados físicos: ladrillos ABS con stud brillante, cuentas Perler con ola de planchado térmico y Diamond Painting facetado con destellos prismáticos.',
+    highlights: [
+      'Paletas adaptativas k-means++ (WASM) + dither clásico',
+      'Ola de planchado térmico real en cuentas Perler',
+      'Armado por color (estilo viral), espiral, diagonal o fila',
+    ],
+    idealFor: 'Retos "guess the LEGO build" y ASMR de manualidades',
+  },
+  {
+    id: 'pinart',
+    category: 'art',
+    name: 'PinArt 3D',
+    shortName: 'PinArt',
+    badge: 'Relieve Metálico 3D',
+    accent: '#a3e635',
+    inputKind: 'image',
+    tagline: 'Cama metálica de hasta 9,216 pines esculpiendo tu foto en 3D',
+    description:
+      'Escultura táctil icónica con pines cilíndricos brillantes (hasta 96×96), relieve con realce Sobel, 5 acabados PBR y 4 olas animadas mientras la cámara orbita al frente.',
+    highlights: [
+      'Hasta 96×96 pines con reflejos PBR y realce Sobel',
+      'Acero, latón, color real, neón cyber u obsidiana mate',
+      'Pulso radial, ola diagonal, elevación magnética o brote',
+    ],
+    idealFor: 'Reveals ópticos 3D, retratos escultóricos y loops limpios',
+  },
+  {
+    id: 'voronoiglass',
+    category: 'art',
+    name: 'VoronoiGlass',
+    shortName: 'Voronoi',
+    badge: 'Vitral Voronoi GPU',
+    accent: '#8b5cf6',
+    inputKind: 'image',
+    tagline: 'Vitral Voronoi en WebGL2 (Jump Flood) que se divide por bordes',
+    description:
+      'Acelerado por GPU con Jump Flood Algorithm (JFA) empaquetado en RGBA8: inicia con paneles orbitales y se divide por contornos Sobel en hasta 2,048 piezas de vidrio retroiluminado.',
+    highlights: [
+      'JFA en WebGL2 sin float-FBO (compatible con Safari/móvil)',
+      'Vitral catedral, cristal facetado, mosaico romano y neón',
+      'Contraluz, biselado 3D y grosor de plomo en vivo',
+    ],
+    idealFor: 'Creative coding, retratos tipo vitral y arte matemático',
+  },
+  {
+    id: 'scratchboard',
+    category: 'art',
+    name: 'ScratchBoard 3D',
+    shortName: 'Scratch',
+    badge: 'Buril & Lámina Negra',
+    accent: '#facc15',
+    inputKind: 'image',
+    tagline: 'Lámina negra raspada en vivo con buril sobre foil arcoíris u oro',
+    description:
+      'Lámina mate de tinta china en 3D raspada por un buril físico anclado 1:1 al trazo, revelando foil arcoíris, oro cepillado, prisma holográfico, plata o color real con virutas.',
+    highlights: [
+      'Contornos RK2 y tramado cruzado vía Rust/WASM',
+      'Foil arcoíris, pan de oro, holográfico, plata o color real',
+      'Buril torneado con virutas negras y raspado ASMR',
+    ],
+    idealFor: 'Timelapses ASMR de grabado y alto contraste en Reels',
   },
 ];

@@ -111,6 +111,12 @@ export const App: React.FC = () => {
     fluid: false,
     pencilsketch: false,
     jellycut: false,
+    laseretch: false,
+    marbledrop: false,
+    brickmosaic: false,
+    pinart: false,
+    voronoiglass: false,
+    scratchboard: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -295,6 +301,12 @@ export const App: React.FC = () => {
       fluid: Boolean(extraRefs.current.fluid),
       pencilsketch: Boolean(extraRefs.current.pencilsketch),
       jellycut: Boolean(extraRefs.current.jellycut),
+      laseretch: Boolean(extraRefs.current.laseretch),
+      marbledrop: Boolean(extraRefs.current.marbledrop),
+      brickmosaic: Boolean(extraRefs.current.brickmosaic),
+      pinart: Boolean(extraRefs.current.pinart),
+      voronoiglass: Boolean(extraRefs.current.voronoiglass),
+      scratchboard: Boolean(extraRefs.current.scratchboard),
     });
     if (route === 'hub') {
       setActiveHasImage(false);

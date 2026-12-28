@@ -546,6 +546,195 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Pausa por ronda': 'Round pause',
   'Difuminar foto final HD': 'Crossfade HD final photo',
   'Gelatina lista · 100%': 'Jelly complete · 100%',
+
+  // LaserEtch 3D
+  'Grabado Láser CNC': 'CNC Laser Engraving',
+  'Espacio de trabajo LaserEtch 3D': 'LaserEtch 3D Workspace',
+  'Grabadora láser CNC 3D de escritorio con cama de panal, rieles de aluminio anodizado, cabezal móvil con aletas de disipación, brasas incandescentes, chispas y humo determinista con audio ASMR.':
+    'Desktop 3D CNC laser engraver with honeycomb bed, anodized aluminum rails, finned moving diode head, glowing cooling embers, deterministic sparks and smoke with ASMR audio.',
+  'Grabar con láser 3D': 'Engrave with 3D laser',
+  'GRABADO LÁSER': 'LASER ENGRAVING',
+  'grabado láser': 'laser engraving',
+  'Material': 'Material',
+  'Roble natural': 'Natural oak',
+  'Cuero silla': 'Saddle leather',
+  'Aluminio anodizado': 'Anodized aluminum',
+  'Modo de grabado': 'Engraving mode',
+  'Barrido raster CNC': 'CNC raster scan',
+  'Semitono PWM (puntos)': 'PWM halftone (dots)',
+  'Contorno + relleno': 'Contour + fill',
+  'Color del láser': 'Laser color',
+  'Azul UV (405 nm)': 'UV blue (405 nm)',
+  'Ámbar CO₂ (10600 nm)': 'CO₂ amber (10600 nm)',
+  'Verde diodo (532 nm)': 'Diode green (532 nm)',
+  'Resolución': 'Resolution',
+  '64 (Grueso · rápido)': '64 (Coarse · fast)',
+  '96 (Equilibrado)': '96 (Balanced)',
+  '128 (Detallado · ideal)': '128 (Detailed · sweet spot)',
+  '160 (Ultra fino)': '160 (Ultra fine)',
+  'Contraste de quemado': 'Burn contrast',
+  'Duración del grabado': 'Engraving duration',
+  'Mostrar puente CNC': 'Show CNC gantry',
+  'Mostrar chispas y humo': 'Show sparks & smoke',
+  'Realce final al completar': 'Enhance contrast on complete',
+
+  // MarbleDrop 3D
+  'Canicas Galton 3D': '3D Galton Marbles',
+  'Espacio de trabajo MarbleDrop 3D': 'MarbleDrop 3D Workspace',
+  'Tablero inclinado tipo Galton / Pachinko en 3D que suelta miles de canicas brillantes por hileras de pernos metálicos hasta revelar tu imagen exacta con física determinista y clinks de cristal ASMR.':
+    'Inclined 3D Galton / Pachinko board releasing thousands of glossy marbles through chrome peg rows until your exact image appears with deterministic physics and glass clink ASMR.',
+  'Soltar canicas 3D': 'Drop 3D marbles',
+  'mosaico de canicas': 'marble mosaic',
+  'Mosaico completo · 100%': 'Mosaic complete · 100%',
+  'Tablero / Escenario': 'Board / Scene',
+  'Nogal y latón (estudio crema)': 'Walnut & brass (cream studio)',
+  'Acrílico obsidiana y cromo': 'Obsidian acrylic & chrome',
+  'Abedul claro minimalista': 'Minimalist light birch',
+  'Menta pastel arcade': 'Pastel mint arcade',
+  'Acabado de canicas': 'Marble finish',
+  'Cristal brillante': 'Glossy glass',
+  'Perla cerámica': 'Ceramic pearl',
+  'Cromo metálico': 'Metallic chrome',
+  'Resolución del mosaico': 'Mosaic resolution',
+  '24×24 (576 canicas)': '24×24 (576 marbles)',
+  '32×32 (1,024 canicas)': '32×32 (1,024 marbles)',
+  '40×40 (1,600 canicas · ideal)': '40×40 (1,600 marbles · sweet spot)',
+  '48×48 (2,304 canicas)': '48×48 (2,304 marbles)',
+  '56×56 (3,136 canicas)': '56×56 (3,136 marbles)',
+  '64×64 (4,096 canicas)': '64×64 (4,096 marbles)',
+  'Patrón de caída': 'Drop pattern',
+  'Lluvia en ondas': 'Wave rain',
+  'Por tonos de color': 'Color-sorted cascade',
+  'Barrido izquierda a derecha': 'Left-to-right sweep',
+  'Movimiento de cámara': 'Camera motion',
+  'Seguimiento a frontal': 'Follow to front reveal',
+  'Frontal centrado': 'Centered straight-on',
+  'Macro en ángulo 3D': '3D angled macro',
+  'Duración de caída': 'Drop duration',
+  'Mostrar pernos Galton': 'Show Galton pegs',
+
+  // BrickMosaic 3D
+  'Bricks · Perler · Diamond': 'Bricks · Perler · Diamond',
+  'Espacio de trabajo BrickMosaic 3D': 'BrickMosaic 3D Workspace',
+  'Mosaico táctil 3D en tres acabados físicos: ladrillos ABS con stud brillante, cuentas Perler huecas con ola de planchado térmico y gemas octogonales de Diamond Painting con destellos prismáticos.':
+    'Tactile 3D mosaic in three physical finishes: glossy ABS stud bricks, hollow Perler beads with a live thermal iron-melt wave, and faceted octagonal Diamond Painting drills with prismatic sparkles.',
+  'Construir mosaico 3D': 'Build 3D mosaic',
+  'mosaico táctil': 'tactile mosaic',
+  'Acabado táctil 3D': '3D tactile finish',
+  'Ladrillos ABS (1×1 con stud)': 'ABS bricks (1×1 with stud)',
+  'Cuentas Perler (fundibles + plancha)': 'Perler beads (fusible + iron)',
+  'Diamond Painting (gemas 3D)': 'Diamond Painting (3D drills)',
+  'Escenario de mesa': 'Tabletop scene',
+  'Tapete de corte (cuadrícula verde azulado)': 'Cutting mat (teal grid)',
+  'Estudio blanco minimalista': 'Minimalist white studio',
+  'Mesa de roble cálido': 'Warm oak table',
+  'Pizarra oscura premium': 'Premium dark slate',
+  '24×24 (576 piezas)': '24×24 (576 pieces)',
+  '32×32 (1,024 piezas)': '32×32 (1,024 pieces)',
+  '40×40 (1,600 piezas)': '40×40 (1,600 pieces)',
+  '48×48 (2,304 piezas)': '48×48 (2,304 pieces)',
+  '56×56 (3,136 piezas)': '56×56 (3,136 pieces)',
+  '64×64 (4,096 piezas)': '64×64 (4,096 pieces)',
+  'Paleta de colores': 'Color palette',
+  'Adaptativa (16 colores · k-means)': 'Adaptive (16 colors · k-means)',
+  'Adaptativa (24 colores · k-means)': 'Adaptive (24 colors · k-means)',
+  'Adaptativa (32 colores · k-means)': 'Adaptive (32 colors · k-means)',
+  'Ladrillos clásicos (24 ABS)': 'Classic bricks (24 ABS)',
+  'Algoritmo de tramado': 'Dithering algorithm',
+  'Sin tramado (color más cercano)': 'No dither (nearest color)',
+  'Floyd–Steinberg (difusión de error)': 'Floyd–Steinberg (error diffusion)',
+  'Atkinson (puntada limpia)': 'Atkinson (clean stitch)',
+  'Ordered Bayer 4×4': 'Ordered Bayer 4×4',
+  'Orden de armado': 'Build order',
+  'Por color (estilo viral)': 'Color by color (viral)',
+  'Fila por fila (serpiente)': 'Row by row (serpentine)',
+  'Ola diagonal': 'Diagonal wave',
+  'Lluvia aleatoria': 'Random rain',
+
+  // PinArt 3D
+  'Relieve Metálico 3D': '3D Metallic Relief',
+  'Espacio de trabajo PinArt 3D': 'PinArt 3D Workspace',
+  'Escultura metálica icónica con hasta 9,216 pines cilíndricos brillantes (96×96), relieve con realce de bordes Sobel, reflejos PBR de estudio, 4 olas deterministas y audio ASMR metálico.':
+    'Iconic metallic sculpture with up to 9,216 gleaming cylindrical pins (96×96), Sobel edge-enhanced relief, studio PBR reflections, 4 deterministic waves, and metallic ASMR audio.',
+  'Esculpir relieve 3D': 'Sculpt 3D relief',
+  'relieve de pines': 'pin relief',
+  'Acabado de los pines': 'Pin finish',
+  'Acero cepillado (cromo)': 'Brushed steel (chrome)',
+  'Latón cálido (oro/bronce)': 'Warm brass (gold/bronze)',
+  'Neón cyber (obsidiana + glow)': 'Cyber neon (obsidian + glow)',
+  'Obsidiana mate (grafito)': 'Matte obsidian (graphite)',
+  'Estudio oscuro': 'Dark studio',
+  'Galería brillante': 'Bright gallery',
+  'Escritorio de nogal': 'Walnut desk',
+  'Azul pizarra editorial': 'Editorial slate blue',
+  'Animación de ola': 'Wave animation',
+  'Pulso radial (expansivo)': 'Radial pulse (expanding)',
+  'Ola diagonal (barrido)': 'Diagonal sweep wave',
+  'Elevación magnética': 'Magnetic rise',
+  'Brote central (inverso)': 'Center bloom (inverse)',
+  'Resolución de pines': 'Pin resolution',
+  '36×36 (1,296 pines)': '36×36 (1,296 pins)',
+  '48×48 (2,304 pines)': '48×48 (2,304 pins)',
+  '64×64 (4,096 pines · ideal)': '64×64 (4,096 pins · sweet spot)',
+  '80×80 (6,400 pines)': '80×80 (6,400 pins)',
+  '96×96 (9,216 pines · máx)': '96×96 (9,216 pins · max)',
+  'Profundidad del relieve': 'Relief depth',
+  'Invertir relieve (oscuro al frente)': 'Invert relief (dark forward)',
+  'Duración activa': 'Active duration',
+  'Superponer foto final HD': 'Overlay HD final photo',
+
+  // VoronoiGlass
+  'Vitral Voronoi GPU': 'GPU Voronoi Stained Glass',
+  'Espacio de trabajo VoronoiGlass': 'VoronoiGlass Workspace',
+  'Vitral Voronoi acelerado por GPU con Jump Flood Algorithm (JFA): empieza con grandes paneles orbitando y se divide por contornos en hasta 2,048 piezas de vidrio retroiluminado.':
+    'GPU-accelerated Jump Flood Algorithm (JFA) Voronoi stained glass: starts with large orbiting panes and splits along contours into up to 2,048 backlit glass shards.',
+  'Generar vitral': 'Generate stained glass',
+  'vitral Voronoi': 'Voronoi stained glass',
+  'Acabado de vidrio': 'Glass finish',
+  'Vitral catedral (plomo oscuro)': 'Cathedral stained glass (dark lead)',
+  'Cristal facetado (borde plata)': 'Crystal shards (silver bevel)',
+  'Mosaico romano (mármol / junta)': 'Roman mosaic (marble / grout)',
+  'Celdas neón (vidrio ahumado)': 'Neon cells (smoked glass)',
+  'Número de celdas Voronoi': 'Voronoi cell count',
+  '256 (paneles grandes)': '256 (large panes)',
+  '512 (vitral clásico)': '512 (classic stained glass)',
+  '1,024 (equilibrado · ideal)': '1,024 (balanced · sweet spot)',
+  '1,600 (alta precisión)': '1,600 (high precision)',
+  '2,048 (detalle catedral)': '2,048 (cathedral detail)',
+  'Grosor de plomo / borde': 'Lead / border width',
+  'Relieve y bisel 3D': '3D bevel & relief',
+  'Contraluz / brillo': 'Backlight / glow',
+  'Revelar foto HD al final': 'Reveal HD photo at end',
+
+  // ScratchBoard 3D
+  'Buril & Lámina Negra': 'Stylus & Scratchboard',
+  'Espacio de trabajo ScratchBoard 3D': 'ScratchBoard 3D Workspace',
+  'Lámina negra mate de tinta china sobre escritorio 3D. Un buril de acero graba contornos y tramado cruzado revelando foil arcoíris, oro cepillado, prisma holográfico, plata o color real con virutas y audio ASMR metálico.':
+    'Matte black India-ink scratchboard on a 3D desk. A steel stylus carves contours and cross-hatching to reveal rainbow foil, brushed gold, holographic prism, silver, or true photo color with ink curls and metallic scraping ASMR.',
+  'Grabar lámina 3D': 'Carve 3D scratchboard',
+  'lámina scratchboard': 'scratchboard',
+  'Lámina completa · 100%': 'Scratchboard complete · 100%',
+  'Lámina / Foil inferior': 'Underneath foil layer',
+  'Arcoíris holográfico': 'Holographic rainbow',
+  'Pan de oro cepillado': 'Brushed gold leaf',
+  'Prisma iridiscente': 'Iridescent prism',
+  'Plata clásica (ilustración)': 'Classic silver (illustration)',
+  'Color fotográfico real': 'True photo color',
+  'Escritorio': 'Desk surface',
+  'Mesa de nogal oscuro': 'Dark walnut table',
+  'Escritorio de roble claro': 'Light oak desk',
+  'Pizarra arquitectónica': 'Architectural slate',
+  'Mármol Carrara blanco': 'White Carrara marble',
+  'Modo de cámara': 'Camera mode',
+  'Macro artista (sigue el buril)': 'Artist macro (follows stylus)',
+  'Cenital de escritorio': 'Overhead desk',
+  'Ángulo hero 3/4': 'Hero 3/4 angle',
+  'Nivel de detalle (contornos)': 'Detail level (contours)',
+  'Densidad de tramado': 'Hatch density',
+  'Contraste de luz': 'Light contrast',
+  'Duración de grabado': 'Carving duration',
+  'Mostrar buril de acero': 'Show steel stylus',
+  'Virutas y polvo de tinta': 'Ink curls & dust',
 };
 
 export function trLabText(text: string, locale: ResolvedLocale): string {
@@ -646,6 +835,80 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
   if (m) return `Jelly ${m[1]} px · h ${m[2]}`;
   m = text.match(/^Cortando gelatina · (\d+%) \(meta (\d+)\)$/);
   if (m) return `Slicing jelly · ${m[1]} (target ${m[2]})`;
+  // LaserEtch 3D
+  m = text.match(/^(Roble|Nogal|Cuero|Aluminio) · (Barrido raster CNC|Semitono PWM|Contorno \+ relleno) · (\d+ px)$/);
+  if (m) {
+    const matMap: Record<string, string> = { Roble: 'Oak', Nogal: 'Walnut', Cuero: 'Leather', Aluminio: 'Aluminum' };
+    const modeMap: Record<string, string> = { 'Barrido raster CNC': 'CNC raster', 'Semitono PWM': 'PWM halftone', 'Contorno + relleno': 'Contour + fill' };
+    return `${matMap[m[1]] ?? m[1]} · ${modeMap[m[2]] ?? m[2]} · ${m[3]}`;
+  }
+  m = text.match(/^Grabado láser completado · (\d+×\d+)$/);
+  if (m) return `Laser engraving complete · ${m[1]}`;
+  m = text.match(/^Trazando contornos · (\d+%)$/);
+  if (m) return `Tracing contours · ${m[1]}`;
+  m = text.match(/^Relleno raster · (\d+%)$/);
+  if (m) return `Raster fill · ${m[1]}`;
+  m = text.match(/^Grabado semitono PWM · (\d+%)$/);
+  if (m) return `PWM halftone engraving · ${m[1]}`;
+  m = text.match(/^Barrido láser CNC · (\d+%)$/);
+  if (m) return `CNC laser scan · ${m[1]}`;
+  // MarbleDrop 3D
+  m = text.match(/^([\d,]+) canicas \((\d+×\d+)\) · (\d+s)$/);
+  if (m) return `${m[1]} marbles (${m[2]}) · ${m[3]}`;
+  m = text.match(/^Soltando canicas · (\d+%) \((\d+×\d+)\)$/);
+  if (m) return `Dropping marbles · ${m[1]} (${m[2]})`;
+  // BrickMosaic 3D
+  m = text.match(/^(\d+×\d+) · ([\d,]+) (ladrillos|cuentas Perler|gemas)$/);
+  if (m) {
+    const uMap: Record<string, string> = { ladrillos: 'bricks', 'cuentas Perler': 'Perler beads', gemas: 'gems' };
+    return `${m[1]} · ${m[2]} ${uMap[m[3]] ?? m[3]}`;
+  }
+  m = text.match(/^([\d,]+) (cuentas fundidas|piezas colocadas|gemas colocadas) · 100%$/);
+  if (m) {
+    const sMap: Record<string, string> = { 'cuentas fundidas': 'beads fused', 'piezas colocadas': 'pieces placed', 'gemas colocadas': 'gems placed' };
+    return `${m[1]} ${sMap[m[2]] ?? m[2]} · 100%`;
+  }
+  m = text.match(/^Planchado térmico (\d+%)$/);
+  if (m) return `Thermal ironing ${m[1]}`;
+  m = text.match(/^Colocando (piezas|cuentas|gemas) · (\d+%)$/);
+  if (m) {
+    const pMap: Record<string, string> = { piezas: 'pieces', cuentas: 'beads', gemas: 'gems' };
+    return `Placing ${pMap[m[1]] ?? m[1]} · ${m[2]}`;
+  }
+  // PinArt 3D
+  m = text.match(/^(\d+×\d+) · ([\d,]+) pines · ([\d.]+×)$/);
+  if (m) return `${m[1]} · ${m[2]} pins · ${m[3]}`;
+  m = text.match(/^Relieve listo · (\d+×\d+) \(100%\)$/);
+  if (m) return `Relief ready · ${m[1]} (100%)`;
+  m = text.match(/^Formando (pulso radial|ola diagonal|elevación magnética|brote central) · (\d+%)$/);
+  if (m) {
+    const wMap: Record<string, string> = { 'pulso radial': 'radial pulse', 'ola diagonal': 'sweep wave', 'elevación magnética': 'magnetic rise', 'brote central': 'center bloom' };
+    return `Forming ${wMap[m[1]] ?? m[1]} · ${m[2]}`;
+  }
+  // VoronoiGlass
+  m = text.match(/^(Cristal facetado|Mosaico romano|Celdas neón|Vitral catedral) · ([\d,]+) celdas$/);
+  if (m) {
+    const gMap: Record<string, string> = { 'Cristal facetado': 'Crystal shards', 'Mosaico romano': 'Roman mosaic', 'Celdas neón': 'Neon cells', 'Vitral catedral': 'Cathedral glass' };
+    return `${gMap[m[1]] ?? m[1]} · ${m[2]} cells`;
+  }
+  m = text.match(/^Vitral completo · ([\d,]+)$/);
+  if (m) return `Stained glass complete · ${m[1]}`;
+  m = text.match(/^Fundiendo cristal · (\d+)$/);
+  if (m) return `Melting glass · ${m[1]}`;
+  m = text.match(/^Dividiendo celdas · (\d+)\/(\d+)$/);
+  if (m) return `Splitting cells · ${m[1]}/${m[2]}`;
+  m = text.match(/^Pulido final · (\d+%)$/);
+  if (m) return `Final polish · ${m[1]}`;
+  // ScratchBoard 3D
+  m = text.match(/^(Arcoíris|Oro cepillado|Holográfico|Plata clásica|Color real|Foil) · ([\d,]+) trazos$/);
+  if (m) {
+    const fMap: Record<string, string> = { 'Arcoíris': 'Rainbow', 'Oro cepillado': 'Brushed gold', 'Holográfico': 'Holographic', 'Plata clásica': 'Classic silver', 'Color real': 'True color', Foil: 'Foil' };
+    return `${fMap[m[1]] ?? m[1]} · ${m[2]} strokes`;
+  }
+  m = text.match(/^Grabando contornos · (\d+%) \(([\d.]+×)\)$/);
+  if (m) return `Carving contours · ${m[1]} (${m[2]})`;
+  m = text.match(/^Trama y sombreado · (\d+%)$/);
+  if (m) return `Hatching & shading · ${m[1]}`;
   m = text.match(/^Turbulencia (\d+%)$/);
   if (m) return `Turbulence ${m[1]}`;
   m = text.match(/^Revelando (\d+%)$/);
