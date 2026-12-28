@@ -2405,7 +2405,7 @@ function createScratchBoardRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) => {
-      const act = Math.max(12, Math.min(90, Number(params.activeDuration ?? 32)));
+      const act = Math.max(12, Math.min(120, Number(params.activeDuration ?? 46)));
       return act + Math.max(0.5, holdSec);
     },
     getSummaryMeta: (params) => {
@@ -2737,7 +2737,7 @@ export const SCRATCH_BOARD_LAB: LabDefinition = {
     detailLevel: 1.0,
     hatchDensity: 1.0,
     contrast: 1.15,
-    activeDuration: 32,
+    activeDuration: 46,
     cameraZoom: 1.0,
     showStylus: true,
     showDust: true,
@@ -2808,7 +2808,7 @@ export const SCRATCH_BOARD_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración de grabado',
       min: 12,
-      max: 90,
+      max: 120,
       step: 1,
       unit: 's',
     },

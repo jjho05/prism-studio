@@ -1263,7 +1263,7 @@ $$
 
 Cada corte al `44%` de su duración dispara dos capas: un barrido pasa-banda sobre ruido filtrado (`1650 Hz → 420 Hz`, `Q = 1.85`, duración `120 ms`) que simula el paso liso de la hoja húmeda por el gel, más un oscilador senoidal amortiguado de resonancia gelatinosa (*bloop*: `142 → 86 → 116 → 98 Hz`), rematando con un acorde cálido `F4–A4–C5–E5` en la revelación final.
 
-**Parámetros reales**: `environment` (`ceramic_studio`, `pastel_mint`, `wood_kitchen`, `neon_dark`), `maxPixelsTarget` (`64`, `256`, `512`, `1024` def., `2048`, `4096`, `8192`, `16384`), `jellyHeight` (`0.55–1.45×`, def. `0.92×`), `wobbleStrength` (`0.40–2.00×`, def. `1.20×`), `juiciness` (`20–100%`, def. `80%`), `cutSpeed` (`0.35–2.50×`, def. `0.62×` → `~30 s` en `1024`), `roundPauseSec` (`0.20–2.00 s`, def. `1.00 s`), `cameraZoom` (`0.75–1.45×`) y toggle `revealFinalPhoto`.
+**Parámetros reales**: `environment` (`ceramic_studio`, `pastel_mint`, `wood_kitchen`, `neon_dark`), `maxPixelsTarget` (`64`, `256`, `512`, `1024`, `2048`, `4096` def., `8192`, `16384`), `jellyHeight` (`0.55–1.45×`, def. `0.92×`), `wobbleStrength` (`0.15–2.00×`, def. `0.42×`), `juiciness` (`20–100%`, def. `80%`), `cutSpeed` (`0.35–2.50×`, def. `0.58×` → `~40.7 s` en `4096`), `roundPauseSec` (`0.20–2.00 s`, def. `1.00 s`), `cameraZoom` (`0.75–1.45×`) y toggle `revealFinalPhoto` (def. `false`).
 
 ```mermaid
 flowchart LR
@@ -1300,7 +1300,7 @@ $$
 I_{\text{brasa}}(\Delta t) = b_0\,e^{-k\,\Delta t}, \qquad r_{\text{PWM}} = r_{\max}\sqrt{\mathrm{burn}(x, y)}
 $$
 
-**Parámetros reales**: `material` (`oak_wood`, `dark_walnut`, `saddle_leather`, `anodized_black`), `mode` (`boustrophedon_raster`, `halftone_pwm`, `contour_scan`), `beamColor` (`blue_uv`, `amber_co2`, `green_diode`), `resolution` (`64`, `96`, `128`, `160`), `contrast` (`0.7–1.8×`), `activeDuration` (`12–90 s`, def. `28 s`), `cameraZoom` (`0.75–1.45×`), toggles `showGantry`, `showSparks`, `revealEnhance`.
+**Parámetros reales**: `material` (`oak_wood`, `dark_walnut`, `saddle_leather`, `anodized_black`), `mode` (`boustrophedon_raster`, `halftone_pwm`, `contour_scan`), `beamColor` (`blue_uv`, `amber_co2`, `green_diode`), `resolution` (`64`, `96`, `128`, `160`), `contrast` (`0.7–1.8×`), `activeDuration` (`12–120 s`, def. `42 s`), `cameraZoom` (`0.75–1.45×`), toggles `showGantry`, `showSparks`, `revealEnhance`.
 
 ```mermaid
 flowchart LR
@@ -1336,7 +1336,7 @@ $$
 y_i(u) = y_0 + (y_1 - y_0)\,u + 4\,h_{\text{arco}}\,u(1 - u), \qquad u \in [0, 1]
 $$
 
-**Parámetros reales**: `environment` (`walnut_frame`, `obsidian_acrylic`, `birch_studio`, `mint_arcade`), `marbleFinish` (`glossy_glass`, `ceramic_pearl`, `metallic_chrome`), `gridSize` (`24..64`, def. `40`), `dropPattern` (`wave_rain`, `color_sort`, `left_to_right`, `spiral_columns`), `cameraMode` (`follow_reveal`, `straight_on`, `angled_macro`), `activeDuration` (`12–90 s`, def. `28 s`), `cameraZoom` (`0.75–1.45×`), toggles `showPegs`, `revealFinalPhoto`.
+**Parámetros reales**: `environment` (`walnut_frame`, `obsidian_acrylic`, `birch_studio`, `mint_arcade`), `marbleFinish` (`glossy_glass`, `ceramic_pearl`, `metallic_chrome`), `gridSize` (`24..64`, def. `40`), `dropPattern` (`wave_rain`, `color_sort`, `left_to_right`, `spiral_columns`), `cameraMode` (`follow_reveal`, `straight_on`, `angled_macro`), `activeDuration` (`12–120 s`, def. `42 s`), `cameraZoom` (`0.75–1.45×`), toggles `showPegs`, `revealFinalPhoto`.
 
 ```mermaid
 flowchart LR
@@ -1372,7 +1372,7 @@ $$
 \phi_{\text{melt}}(x, z, t) = \mathrm{smoothstep}\!\big(f(t) - \delta,\; f(t) + \delta,\; x + z\big)
 $$
 
-**Parámetros reales**: `craftStyle` (`lego_brick`, `perler_bead`, `diamond_drill`), `environment` (`craft_mat`, `white_studio`, `warm_oak`, `dark_slate`), `gridSize` (`24..64`, def. `40`), `paletteMode` (`true_color`, `adaptive_16`, `adaptive_24`, `adaptive_32`, `classic_bricks`), `ditherMethod` (`none`, `error_diffusion`, `atkinson`, `bayer_4`), `buildOrder` (`color_by_color`, `row_by_row`, `spiral_center`, `diagonal_wave`, `random_rain`), `activeDuration` (`12–90 s`, def. `26 s`), `cameraZoom`, `revealFinalPhoto`.
+**Parámetros reales**: `craftStyle` (`lego_brick`, `perler_bead`, `diamond_drill`), `environment` (`craft_mat`, `white_studio`, `warm_oak`, `dark_slate`), `gridSize` (`24..64`, def. `40`), `paletteMode` (`true_color`, `adaptive_16`, `adaptive_24`, `adaptive_32`, `classic_bricks`), `ditherMethod` (`none`, `error_diffusion`, `atkinson`, `bayer_4`), `buildOrder` (`color_by_color`, `row_by_row`, `spiral_center`, `diagonal_wave`, `random_rain`), `activeDuration` (`12–120 s`, def. `40 s`), `cameraZoom`, `revealFinalPhoto`.
 
 ```mermaid
 flowchart LR
@@ -1407,7 +1407,7 @@ $$
 z_{ij}(t) = H_{ij}\cdot\mathrm{clamp}\!\Big(1 - e^{-\zeta\,\Delta t_{ij}}\cos(\omega\,\Delta t_{ij}),\; 0,\; 1.18\Big)
 $$
 
-**Parámetros reales**: `pinFinish` (`brushed_steel`, `warm_brass`, `photo_color`, `neon_cyber`, `matte_obsidian`), `environment` (`dark_studio`, `bright_gallery`, `walnut_desk`, `slate_blue`), `waveMode` (`radial_pulse`, `sweep_wave`, `magnetic_rise`, `center_bloom`), `gridSize` (`36`, `48`, `64`, `80`, `96`), `reliefDepth` (`0.4–2.2×`, def. `1.25×`), `invertDepth`, `activeDuration` (`10–60 s`, def. `20 s`), `cameraZoom`, `revealPhotoOverlay`.
+**Parámetros reales**: `pinFinish` (`brushed_steel`, `warm_brass`, `photo_color`, `neon_cyber`, `matte_obsidian`), `environment` (`dark_studio`, `bright_gallery`, `walnut_desk`, `slate_blue`), `waveMode` (`radial_pulse`, `sweep_wave`, `magnetic_rise`, `center_bloom`), `gridSize` (`36`, `48`, `64`, `80`, `96`), `reliefDepth` (`0.4–2.2×`, def. `1.25×`), `invertDepth`, `activeDuration` (`10–90 s`, def. `32 s`), `cameraZoom`, `revealPhotoOverlay`.
 
 ```mermaid
 flowchart LR
@@ -1443,7 +1443,7 @@ $$
 d_{\perp}(\mathbf{p}) = \left(\mathbf{p} - \frac{\mathbf{s}_1 + \mathbf{s}_2}{2}\right)\cdot\frac{\mathbf{s}_2 - \mathbf{s}_1}{\|\mathbf{s}_2 - \mathbf{s}_1\|}
 $$
 
-**Parámetros reales**: `glassStyle` (`stained_glass`, `crystal_shards`, `roman_stone`, `neon_cells`), `seedCount` (`256`, `512`, `1024`, `1600`, `2048`), `borderWidth` (`0.5–4.0 px`, def. `1.6 px`), `glassRelief` (`0.0–1.5×`, def. `0.85×`), `backlight` (`0.0–1.5×`, def. `0.75×`), `activeDuration` (`10–60 s`, def. `22 s`), `revealFinalPhoto`.
+**Parámetros reales**: `glassStyle` (`stained_glass`, `crystal_shards`, `roman_stone`, `neon_cells`), `seedCount` (`256`, `512`, `1024`, `1600`, `2048`), `borderWidth` (`0.5–4.0 px`, def. `1.6 px`), `glassRelief` (`0.0–1.5×`, def. `0.85×`), `backlight` (`0.0–1.5×`, def. `0.75×`), `activeDuration` (`10–90 s`, def. `34 s`), `revealFinalPhoto`.
 
 ```mermaid
 flowchart LR
@@ -1479,7 +1479,7 @@ $$
 e_{\text{XDoG}} = \mathrm{clamp}\!\big(B_3(L) - 0.98\,B_1(L)\big), \qquad \alpha_{\text{tinta}} \leftarrow \alpha_{\text{tinta}}\,(1 - m_{\text{buril}})
 $$
 
-**Parámetros reales**: `foilType` (`rainbow_foil`, `gold_leaf`, `holographic_prism`, `silver_frost`, `true_color`), `deskSurface` (`walnut_table`, `oak_desk`, `dark_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`), `detailLevel` (`0.6–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.8×`), `activeDuration` (`12–90 s`, def. `32 s`), `cameraZoom`, `showStylus`, `showDust`.
+**Parámetros reales**: `foilType` (`rainbow_foil`, `gold_leaf`, `holographic_prism`, `silver_frost`, `true_color`), `deskSurface` (`walnut_table`, `oak_desk`, `dark_slate`, `white_marble`), `cameraMode` (`artist_macro`, `overhead_desk`, `hero_angle`), `detailLevel` (`0.6–1.6×`), `hatchDensity` (`0.6–1.6×`), `contrast` (`0.75–1.8×`), `activeDuration` (`12–120 s`, def. `46 s`), `cameraZoom`, `showStylus`, `showDust`.
 
 ```mermaid
 flowchart LR

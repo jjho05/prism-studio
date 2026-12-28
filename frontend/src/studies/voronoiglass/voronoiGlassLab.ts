@@ -1582,7 +1582,7 @@ function createVoronoiGlassRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) =>
-      Math.max(10, Math.min(60, Number(params.activeDuration ?? 22))) + holdSec,
+      Math.max(10, Math.min(90, Number(params.activeDuration ?? 34))) + holdSec,
 
     getSummaryMeta: (params) => {
       const style = (params.glassStyle as GlassStyle) || 'stained_glass';
@@ -1892,7 +1892,7 @@ export const VORONOI_GLASS_LAB: LabDefinition = {
     borderWidth: 1.6,
     glassRelief: 0.85,
     backlight: 0.75,
-    activeDuration: 22,
+    activeDuration: 34,
     revealFinalPhoto: false,
   },
   controls: [
@@ -1951,7 +1951,7 @@ export const VORONOI_GLASS_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración animación',
       min: 10,
-      max: 60,
+      max: 90,
       step: 1,
       unit: 's',
     },

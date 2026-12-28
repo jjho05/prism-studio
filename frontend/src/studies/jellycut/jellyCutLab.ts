@@ -457,8 +457,8 @@ function createJellyCutRenderer(): LabRendererHandle {
   };
 
   const ensurePlan = (params: Record<string, unknown>, holdSec: number) => {
-    const maxPx = Math.max(64, Math.min(16384, Number(params.maxPixelsTarget ?? 1024)));
-    const cutSpeed = Math.max(0.35, Math.min(2.5, Number(params.cutSpeed ?? 0.62)));
+    const maxPx = Math.max(64, Math.min(16384, Number(params.maxPixelsTarget ?? 4096)));
+    const cutSpeed = Math.max(0.35, Math.min(2.5, Number(params.cutSpeed ?? 0.58)));
     const roundPause = Math.max(0.2, Math.min(2.0, Number(params.roundPauseSec ?? 1.0)));
     const hold = Math.max(1.0, Math.min(10.0, holdSec));
     const key = `${maxPx}|${cutSpeed.toFixed(2)}|${roundPause.toFixed(2)}|${hold.toFixed(2)}`;
@@ -628,36 +628,36 @@ if (uCutAxis > 0.5 && uCutAxis < 1.5) {
 float nearBlade = exp(-cutDist * cutDist * 2.8);
 float pressAmt = uCutPress * nearBlade * uWobbleAmp;
 
-// 2) Damped elastic jiggle wave after every slice / intro drop
-float decay = exp(-uJiggleAge * 3.6) * uJiggleStrength * uWobbleAmp;
-float swayWave = sin(uJiggleAge * 21.0 + jPhase * 0.55) * decay;
-float bounceWave = cos(uJiggleAge * 19.5 + jPhase * 0.45) * decay;
+// 2) Damped firm elastic jiggle wave after every slice / intro drop
+float decay = exp(-uJiggleAge * 5.0) * uJiggleStrength * uWobbleAmp;
+float swayWave = sin(uJiggleAge * 22.0 + jPhase * 0.55) * decay;
+float bounceWave = cos(uJiggleAge * 20.0 + jPhase * 0.45) * decay;
 
-// Subtle continuous ambient gelatin tremble
-float idleWobble = sin(uTime * 3.6 + jPhase * 0.35) * 0.012 * uWobbleAmp;
+// Very subtle ambient gelatin micro-tremble
+float idleWobble = sin(uTime * 3.2 + jPhase * 0.35) * 0.005 * uWobbleAmp;
 
-float squashY = clamp(1.0 - pressAmt * 0.24 - bounceWave * 0.14 * jellyH, 0.62, 1.32);
+float squashY = clamp(1.0 - pressAmt * 0.14 - bounceWave * 0.08 * jellyH, 0.80, 1.18);
 float bulgeXZ = inversesqrt(squashY);
 // Scale horizontal expansion relative to local center (keeps base anchored on platter!)
 transformed.x *= mix(1.0, bulgeXZ, jellyH * 0.82);
 transformed.z *= mix(1.0, bulgeXZ, jellyH * 0.82);
 transformed.y *= mix(1.0, squashY, jellyH);
 
-// Curved top-heavy shear deflection (quadratic height profile looks genuinely gelatinous!)
+// Controlled top-heavy shear deflection (firm gelatin jiggly pulse without distortion)
 float bend = jellyH * jellyH;
 float shearX = 0.0;
 float shearZ = 0.0;
 if (uCutAxis > 0.5 && uCutAxis < 1.5) {
-  shearX += cutSide * pressAmt * 0.22 * bend;
+  shearX += cutSide * pressAmt * 0.14 * bend;
 } else if (uCutAxis > 1.5) {
-  shearZ += cutSide * pressAmt * 0.22 * bend;
+  shearZ += cutSide * pressAmt * 0.14 * bend;
 }
 if (uJiggleAxis < 1.5) {
-  shearX += (swayWave * 0.28 + idleWobble) * bend;
-  shearZ += idleWobble * 0.45 * bend;
+  shearX += (swayWave * 0.16 + idleWobble) * bend;
+  shearZ += idleWobble * 0.4 * bend;
 } else {
-  shearZ += (swayWave * 0.28 + idleWobble) * bend;
-  shearX += idleWobble * 0.45 * bend;
+  shearZ += (swayWave * 0.16 + idleWobble) * bend;
+  shearX += idleWobble * 0.4 * bend;
 }
 // Clamp shear in instanced grid coordinates so adjacent pieces wobble organically without tearing apart
 float shearScale = 1.0;
@@ -823,13 +823,13 @@ totalEmissiveRadiance += (sssTint + rimGlow) * glowKeep;`,
   return {
     getBaseDurationSec: (params, holdSec) => ensurePlan(params, holdSec).totalDurationSec,
     getSummaryMeta: (params) => {
-      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 1024));
+      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 4096));
       const hVal = Number(params.jellyHeight ?? 0.92).toFixed(2);
       return `Gelatina ${maxPx.toLocaleString('en-US')} px · h ${hVal}`;
     },
     getPhaseLabel: (prog, isReveal, params) => {
       if (isReveal) return 'Gelatina lista · 100%';
-      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 1024));
+      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 4096));
       return `Cortando gelatina · ${Math.round(prog * 100)}% (meta ${maxPx})`;
     },
     prepare: (ctx, params) => {
@@ -1232,13 +1232,13 @@ export const JELLY_CUT_LAB: LabDefinition = {
   defaultParams: {
     environment: 'ceramic_studio',
     jellyHeight: 0.92,
-    wobbleStrength: 1.2,
+    wobbleStrength: 0.42,
     juiciness: 0.8,
-    maxPixelsTarget: '1024',
-    cutSpeed: 0.62,
+    maxPixelsTarget: '4096',
+    cutSpeed: 0.58,
     roundPauseSec: 1.0,
     cameraZoom: 1.0,
-    revealFinalPhoto: true,
+    revealFinalPhoto: false,
   },
   controls: [
     {
@@ -1280,7 +1280,7 @@ export const JELLY_CUT_LAB: LabDefinition = {
       kind: 'slider',
       key: 'wobbleStrength',
       label: 'Elasticidad (Wobble)',
-      min: 0.4,
+      min: 0.15,
       max: 2.0,
       step: 0.05,
       format: (v) => `${v.toFixed(2)}×`,

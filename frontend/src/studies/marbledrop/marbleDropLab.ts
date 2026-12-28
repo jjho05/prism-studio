@@ -513,7 +513,7 @@ function buildMarbleSimPlan(opts: {
   // Sort globally by desired score, then guarantee monotonic landing per column (bottom-to-top)
   orderIndices.sort((a, b) => rawScore[a] - rawScore[b]);
 
-  const activeDur = Math.max(12, Math.min(90, opts.activeDuration));
+  const activeDur = Math.max(12, Math.min(120, opts.activeDuration));
   const holdSec = Math.max(0.5, opts.holdSec);
   const avgDropDur = Math.max(0.68, Math.min(1.45, activeDur * 0.042 + 0.46));
   const landingStart = Math.min(1.15, avgDropDur * 0.92);
@@ -1490,7 +1490,7 @@ if (uFinishMode < 0.5) {
   const ensurePlan = (params: Record<string, unknown>, holdSec: number): MarbleSimPlan => {
     const gridSize = Math.max(24, Math.min(MAX_GRID, Number(params.gridSize ?? 40)));
     const dropPattern = ((params.dropPattern as DropPattern) || 'wave_rain') as DropPattern;
-    const activeDuration = Math.max(12, Math.min(90, Number(params.activeDuration ?? 28)));
+    const activeDuration = Math.max(12, Math.min(120, Number(params.activeDuration ?? 42)));
     const key = `${sourceSeq}|${gridSize}|${dropPattern}|${activeDuration.toFixed(1)}|${holdSec.toFixed(2)}`;
     if (plan && key === lastPlanKey) return plan;
 
@@ -1528,7 +1528,7 @@ if (uFinishMode < 0.5) {
     getSummaryMeta: (params) => {
       const g = Math.round(Number(params.gridSize ?? 40));
       const approxTotal = plan ? plan.total : g * g;
-      const dur = Math.round(Number(params.activeDuration ?? 28));
+      const dur = Math.round(Number(params.activeDuration ?? 42));
       return `${approxTotal.toLocaleString('en-US')} canicas (${g}×${g}) · ${dur}s`;
     },
     getPhaseLabel: (progress, isReveal, params) => {
@@ -1907,7 +1907,7 @@ export const MARBLE_DROP_LAB: LabDefinition = {
     gridSize: '40',
     dropPattern: 'wave_rain',
     cameraMode: 'follow_reveal',
-    activeDuration: 28,
+    activeDuration: 42,
     cameraZoom: 1.0,
     showPegs: true,
     revealFinalPhoto: false,
@@ -1973,7 +1973,7 @@ export const MARBLE_DROP_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración de caída',
       min: 12,
-      max: 90,
+      max: 120,
       step: 1,
       unit: 's',
     },

@@ -2541,7 +2541,7 @@ function createLaserEtchRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) => {
-      const active = Math.max(12, Math.min(90, Number(params.activeDuration ?? 28)));
+      const active = Math.max(12, Math.min(120, Number(params.activeDuration ?? 42)));
       return active + holdSec;
     },
     getSummaryMeta: (params) => {
@@ -2909,7 +2909,7 @@ export const LASER_ETCH_LAB: LabDefinition = {
     beamColor: 'blue_uv',
     resolution: '128',
     contrast: 1.2,
-    activeDuration: 28,
+    activeDuration: 42,
     cameraZoom: 1.0,
     showGantry: true,
     showSparks: true,
@@ -2972,7 +2972,7 @@ export const LASER_ETCH_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración del grabado',
       min: 12,
-      max: 90,
+      max: 120,
       step: 1,
       unit: 's',
     },

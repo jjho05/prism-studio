@@ -1605,7 +1605,7 @@ function createBrickMosaicRenderer(): LabRendererHandle {
 
   return {
     getBaseDurationSec: (params, holdSec) =>
-      Math.max(12, Math.min(90, Number(params.activeDuration ?? 26))) + holdSec,
+      Math.max(12, Math.min(120, Number(params.activeDuration ?? 40))) + holdSec,
 
     getSummaryMeta: (params) => {
       const style = (params.craftStyle as CraftStyle) || activeStyle;
@@ -2291,7 +2291,7 @@ export const BRICK_MOSAIC_LAB: LabDefinition = {
     paletteMode: 'adaptive_24',
     ditherMethod: 'error_diffusion',
     buildOrder: 'color_by_color',
-    activeDuration: 26,
+    activeDuration: 40,
     cameraZoom: 1.0,
     revealFinalPhoto: false,
   },
@@ -2371,7 +2371,7 @@ export const BRICK_MOSAIC_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración animación',
       min: 12,
-      max: 90,
+      max: 120,
       step: 1,
       unit: 's',
     },

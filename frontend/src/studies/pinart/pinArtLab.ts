@@ -1345,7 +1345,7 @@ if (uCyberMode > 0.5) {
 
   return {
     getBaseDurationSec: (params, holdSec) => {
-      const active = Math.max(10, Math.min(60, Number(params.activeDuration ?? 20)));
+      const active = Math.max(10, Math.min(90, Number(params.activeDuration ?? 32)));
       const hold = Math.max(1.0, Math.min(10.0, holdSec));
       return active + hold;
     },
@@ -1724,7 +1724,7 @@ export const PIN_ART_LAB: LabDefinition = {
     gridSize: '64',
     reliefDepth: 1.25,
     invertDepth: false,
-    activeDuration: 20,
+    activeDuration: 32,
     cameraZoom: 1.0,
     revealPhotoOverlay: false,
   },
@@ -1794,7 +1794,7 @@ export const PIN_ART_LAB: LabDefinition = {
       key: 'activeDuration',
       label: 'Duración activa',
       min: 10,
-      max: 60,
+      max: 90,
       step: 1,
       unit: 's',
     },
