@@ -110,6 +110,7 @@ export const App: React.FC = () => {
     ascii: false,
     fluid: false,
     pencilsketch: false,
+    jellycut: false,
   });
   const [activeHasImage, setActiveHasImage] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -293,6 +294,7 @@ export const App: React.FC = () => {
       ascii: Boolean(extraRefs.current.ascii),
       fluid: Boolean(extraRefs.current.fluid),
       pencilsketch: Boolean(extraRefs.current.pencilsketch),
+      jellycut: Boolean(extraRefs.current.jellycut),
     });
     if (route === 'hub') {
       setActiveHasImage(false);

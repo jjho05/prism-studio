@@ -210,10 +210,10 @@ const ES_MESSAGES = {
   'hub.pipe1Desc': 'Arrastra PNG/JPG/SVG, pega con Cmd/Ctrl+V o ingresa audio vía MP3, WAV, MIDI, captura de pestaña y YouTube.',
   'hub.pipe2Title': 'Encuadre y análisis',
   'hub.pipe2Desc': 'Adapta proporciones, quita fondos con cuentagotas o recorta fragmentos musicales con detector automático de BPM.',
-  'hub.pipe3Title': 'Síntesis en 12 motores',
-  'hub.pipe3Desc': 'Epiciclos, bloques 2ⁿ, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos, grafito a lápiz y fórmulas.',
+  'hub.pipe3Title': 'Síntesis en 13 motores',
+  'hub.pipe3Desc': 'Epiciclos, bloques 2ⁿ, gelatina elástica, óleo, macromurales, hilorama, dados bicolor, cubo Rubik gigante, dominó, 105 efectos ASCII, fluidos, grafito a lápiz y fórmulas.',
   'hub.pipe4Title': 'Salida multiformato',
-  'hub.pipe4Desc': 'Ajusta ritmo, pausa final y audio ASMR; exporta en local en 1080p MP4, MOV, WebM, WAV o PNG sin subir archivos.',
+  'hub.pipe4Desc': 'Ajusta ritmo, pausa final y audio ASMR; exporta en local de 720p a 4K en MP4, MOV, WebM, WAV o PNG sin subir archivos.',
   'hub.sec03Label': '03 — FORMATOS, ASPECTOS Y ATAJOS',
   'hub.sec03Meta': 'SALIDA LISTA PARA PUBLICAR',
   'hub.specsAria': 'Formatos de salida y atajos',
@@ -410,10 +410,10 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   'hub.pipe1Desc': 'Drop PNG/JPG/SVG, paste with Cmd/Ctrl+V, or bring audio via MP3, WAV, MIDI, tab capture, and YouTube.',
   'hub.pipe2Title': 'Framing & analysis',
   'hub.pipe2Desc': 'Adapt aspect ratios, erase backgrounds with an eyedropper, or slice musical tracks with automatic BPM detection.',
-  'hub.pipe3Title': 'Synthesis across 12 engines',
-  'hub.pipe3Desc': 'Epicycles, 2ⁿ blocks, oil paint, hillside murals, string art, dual-tone dice, giant Rubik cube, dominoes, 105 ASCII effects, fluids, pencil sketch, and formulas.',
+  'hub.pipe3Title': 'Synthesis across 13 engines',
+  'hub.pipe3Desc': 'Epicycles, 2ⁿ blocks, elastic jelly, oil paint, hillside murals, string art, dual-tone dice, giant Rubik cube, dominoes, 105 ASCII effects, fluids, pencil sketch, and formulas.',
   'hub.pipe4Title': 'Multi-format output',
-  'hub.pipe4Desc': 'Tune pacing, reveal hold, and ASMR audio; export locally to 1080p MP4, MOV, WebM, WAV, or PNG with zero uploads.',
+  'hub.pipe4Desc': 'Tune pacing, reveal hold, and ASMR audio; export locally from 720p to 4K in MP4, MOV, WebM, WAV, or PNG with zero uploads.',
   'hub.sec03Label': '03 — FORMATS, ASPECTS & SHORTCUTS',
   'hub.sec03Meta': 'READY-TO-PUBLISH OUTPUT',
   'hub.specsAria': 'Output formats and shortcuts',
@@ -622,6 +622,17 @@ const EN_STUDY_CATALOG: Record<StudyId, StudyCopyEn> = {
       'Macro 3D camera + physical pencil with real shadows',
     ],
   },
+  jellycut: {
+    badge: '2ⁿ Jelly ASMR',
+    tagline: 'Translucent, bouncy square gelatin block sliced in 2ⁿ rounds',
+    description:
+      'Playful PixelCut variant: a beveled translucent gelatin block with micro air bubbles, volume-preserving wobble/jiggle physics, mirror-polished blade, and wet ASMR audio.',
+    highlights: [
+      'Up to 128×128 rounded translucent jelly cubes',
+      'Volume-preserving wobble/jiggle & subsurface glow',
+      'Ceramic platter, pastel mint, warm wood, or dark mirror',
+    ],
+  },
 };
 
 export function getLocalizedStudyMeta(
@@ -652,6 +663,7 @@ export const EN_MARQUEE_ITEMS: ReadonlyArray<string> = [
   'MATRIXASCII · 105 EFFECTS & CRT',
   'FLUIDREVEAL · GPU NAVIER-STOKES',
   'PENCILSKETCH · HB–6B GRAPHITE',
+  'JELLYCUT 3D · WOBBLE ASMR',
   '100% LOCAL PROCESSING',
 ];
 
@@ -668,6 +680,7 @@ export const ES_MARQUEE_ITEMS: ReadonlyArray<string> = [
   'MATRIXASCII · 105 EFECTOS Y CRT',
   'FLUIDREVEAL · NAVIER-STOKES GPU',
   'PENCILSKETCH · GRAFITO HB–6B',
+  'JELLYCUT 3D · GELATINA ASMR',
   'PROCESAMIENTO 100% LOCAL',
 ];
 

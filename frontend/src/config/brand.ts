@@ -10,7 +10,8 @@ export type StudyId =
   | 'dominomosaic'
   | 'ascii'
   | 'fluid'
-  | 'pencilsketch';
+  | 'pencilsketch'
+  | 'jellycut';
 
 export type RouteView = 'hub' | StudyId;
 export type StudyInputKind = 'image' | 'audio';
@@ -270,5 +271,23 @@ export const STUDY_CATALOG: ReadonlyArray<StudyCatalogMeta> = [
       'Cámara 3D macro + lápiz físico con sombras reales',
     ],
     idealFor: 'Retratos en timelapse, ilustraciones estilo manga y reels 3D',
+  },
+  {
+    id: 'jellycut',
+    category: 'mosaic',
+    name: 'JellyCut 3D',
+    shortName: 'JellyCut',
+    badge: 'Gelatina 2ⁿ ASMR',
+    accent: '#fb7185',
+    inputKind: 'image',
+    tagline: 'Bloque cuadrado de gelatina translúcida y elástica dividida en 2ⁿ',
+    description:
+      'Variante jugosa de PixelCut: un bloque biselado de gelatina translúcida con burbujitas internas, física wobble/jiggle que preserva volumen, cuchillo espejo y audio húmedo ASMR.',
+    highlights: [
+      'Hasta 128×128 cubos gelatinosos con bordes redondeados',
+      'Física wobble/jiggle al corte y brillo subsuperficial',
+      'Plato cerámico, menta pastel, madera o acrílico espejo',
+    ],
+    idealFor: 'Videos virales ASMR de gelatina, reveals jugosos y retos 2ⁿ',
   },
 ];

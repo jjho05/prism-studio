@@ -168,7 +168,8 @@ export interface LabDefinition {
     | 'dominomosaic'
     | 'ascii'
     | 'fluid'
-    | 'pencilsketch';
+    | 'pencilsketch'
+    | 'jellycut';
   displayName: string;
   shortName: string;
   badge: string;

@@ -371,7 +371,7 @@ test('i18n resolveLocale selects ES for Spanish, EN for everything else, and mai
   assert.equal(i18nMod.translate('es', 'nav.studiesCount', { count: 12 }), 'Estudios (12)');
 });
 
-test('labI18n covers all 7 declarative labs, presets, dither methods, and 105 ASCII effects', () => {
+test('labI18n covers all declarative labs, presets, dither methods, and 105 ASCII effects', () => {
   const { LAB_EN_MAP, trLabText, trLabDynamic } = labI18nMod;
   const missing = [];
   const requireKey = (ctx, val) => {

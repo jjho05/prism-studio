@@ -517,6 +517,35 @@ export const LAB_EN_MAP: Readonly<Record<string, string>> = {
   'Emboss (bajorrelieve)': 'Emboss (bas-relief)',
   'Petrol Sheen (tornasol oscuro)': 'Petrol Sheen (dark sheen)',
   'Heat Tint (acero templado)': 'Heat Tint (tempered steel)',
+
+  // JellyCut 3D
+  'Gelatina 2ⁿ ASMR': '2ⁿ Jelly ASMR',
+  'Espacio de trabajo JellyCut 3D': 'JellyCut 3D Workspace',
+  'Bloque cuadrado de gelatina translúcida y elástica dividida ronda por ronda (2ⁿ) con cuchillo espejo, física wobble/jiggle que preserva volumen, burbujitas internas y audio húmedo ASMR.':
+    'Square translucent, elastic gelatin block sliced round by round (2ⁿ) with a mirror blade, volume-preserving wobble/jiggle physics, micro air bubbles, and wet ASMR audio.',
+  'Cortar gelatina 3D': 'Slice 3D jelly',
+  'gelatina 3D': '3D jelly',
+  'Escenario': 'Scene',
+  'Plato cerámico (estudio)': 'Ceramic platter (studio)',
+  'Menta pastel brillante': 'Glossy pastel mint',
+  'Tabla de madera cálida': 'Warm wooden board',
+  'Acrílico oscuro espejo': 'Dark mirror acrylic',
+  'Cubos máximos (2ⁿ)': 'Max cubes (2ⁿ)',
+  '64 (8×8 · súper gruesos)': '64 (8×8 · extra chunky)',
+  '256 (16×16 · ideal)': '256 (16×16 · sweet spot)',
+  '512 (32×16)': '512 (32×16)',
+  '1,024 (32×32)': '1,024 (32×32)',
+  '2,048 (64×32)': '2,048 (64×32)',
+  '4,096 (64×64)': '4,096 (64×64)',
+  '8,192 (128×64)': '8,192 (128×64)',
+  '16,384 (128×128)': '16,384 (128×128)',
+  'Altura de la gelatina': 'Jelly height',
+  'Elasticidad (Wobble)': 'Elasticity (Wobble)',
+  'Translucidez / Brillo': 'Translucency / Gloss',
+  'Velocidad de corte': 'Cut speed',
+  'Pausa por ronda': 'Round pause',
+  'Difuminar foto final HD': 'Crossfade HD final photo',
+  'Gelatina lista · 100%': 'Jelly complete · 100%',
 };
 
 export function trLabText(text: string, locale: ResolvedLocale): string {
@@ -613,6 +642,10 @@ export function trLabDynamic(text: string, locale: ResolvedLocale): string {
   m = text.match(/^Difuminado y luces · (\d+%)$/);
   if (m) return `Blend & highlights · ${m[1]}`;
   if (text === 'Condensado · 100%') return 'Condensed · 100%';
+  m = text.match(/^Gelatina ([\d,]+) px · h ([\d.]+)$/);
+  if (m) return `Jelly ${m[1]} px · h ${m[2]}`;
+  m = text.match(/^Cortando gelatina · (\d+%) \(meta (\d+)\)$/);
+  if (m) return `Slicing jelly · ${m[1]} (target ${m[2]})`;
   m = text.match(/^Turbulencia (\d+%)$/);
   if (m) return `Turbulence ${m[1]}`;
   m = text.match(/^Revelando (\d+%)$/);

@@ -128,6 +128,15 @@ export const StudyLogoIcon: React.FC<{ id: RouteView; size?: number }> = ({ id, 
       </svg>
     );
   }
+  if (id === 'jellycut') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="14" rx="4.5" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M12 5v14M4 12h16" stroke="currentColor" strokeWidth="1.4" opacity="0.72" />
+        <path d="M8 8.6c.8-.9 2-1.2 3.1-1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.9" />
+      </svg>
+    );
+  }
   // Hub / Optical Prism brand mark
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -157,11 +166,12 @@ const FAVICON_SVG_BY_ROUTE: Record<RouteView, string> = {
   ascii: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#07180c"/><path d="M9 11l5 5-5 5M16 21h7" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   fluid: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061922"/><path d="M5 18c3-6 7-7 11-3.5s7.5 1.5 11-4.5" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#67e8f9"/></svg>`,
   pencilsketch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181a20"/><path d="M21 6l5 5-13 13H8v-5L21 6z" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round"/><path d="M18.5 8.5l5 5" stroke="#94a3b8" stroke-width="1.8"/><path d="M16 25h9" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  jellycut: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#230b12"/><rect x="6" y="7" width="20" height="18" rx="5.5" fill="rgba(251,113,133,0.22)" stroke="#fb7185" stroke-width="2"/><path d="M16 7v18M6 16h20" stroke="#fda4af" stroke-width="1.6"/></svg>`,
 };
 
 const HUB_TITLE_BY_LOCALE: Record<'es' | 'en', string> = {
-  es: `${STUDIO_BRAND.name} — 12 Motores de Revelación Visual & Matemática`,
-  en: `${STUDIO_BRAND.name} — 12 Visual & Math Reveal Engines`,
+  es: `${STUDIO_BRAND.name} — 13 Motores de Revelación Visual & Matemática`,
+  en: `${STUDIO_BRAND.name} — 13 Visual & Math Reveal Engines`,
 };
 
 const TITLE_BY_ROUTE: Record<RouteView, string> = {
@@ -178,6 +188,7 @@ const TITLE_BY_ROUTE: Record<RouteView, string> = {
   ascii: `MatrixASCII — ${STUDIO_BRAND.name}`,
   fluid: `FluidReveal — ${STUDIO_BRAND.name}`,
   pencilsketch: `PencilSketch 3D — ${STUDIO_BRAND.name}`,
+  jellycut: `JellyCut 3D — ${STUDIO_BRAND.name}`,
 };
 
 export function syncBrowserBrandForRoute(route: RouteView, locale: 'es' | 'en' = 'es'): void {
@@ -219,6 +230,7 @@ export const STUDY_ACCENT_GRADIENT: Record<StudyId, string> = {
   ascii: 'linear-gradient(135deg, #16a34a, #4ade80)',
   fluid: 'linear-gradient(135deg, #0891b2, #22d3ee)',
   pencilsketch: 'linear-gradient(135deg, #64748b, #cbd5e1)',
+  jellycut: 'linear-gradient(135deg, #e11d48, #fda4af)',
 };
 
 export const STUDY_ICON_INK: Record<StudyId, string> = {
@@ -234,6 +246,7 @@ export const STUDY_ICON_INK: Record<StudyId, string> = {
   ascii: '#04140a',
   fluid: '#03151b',
   pencilsketch: '#0f172a',
+  jellycut: '#ffffff',
 };
 
 export const PlayIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (

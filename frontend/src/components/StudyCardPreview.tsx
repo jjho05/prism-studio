@@ -1486,6 +1486,69 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       ctx.restore();
     };
 
+    const drawJellyCutDemo = (tSec: number, w: number, h: number) => {
+      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+      bgGrad.addColorStop(0, isLight ? '#fff5f5' : '#1b0d13');
+      bgGrad.addColorStop(1, isLight ? '#e8f7f3' : '#121826');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.53;
+      const plateW = Math.min(w * 0.72, h * 0.96);
+      const plateH = plateW * 0.44;
+      ctx.fillStyle = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(30,36,52,0.92)';
+      ctx.strokeStyle = isLight ? 'rgba(244,114,182,0.35)' : 'rgba(251,113,133,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + plateH * 0.46, plateW * 0.52, plateH * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const phase = (tSec * 0.75) % 4;
+      const split = Math.min(1, Math.max(0, phase - 0.5));
+      const wobble = Math.sin(tSec * 9.5) * Math.exp(-split * 1.4) * 5.5;
+      const cols = 4;
+      const rows = 3;
+      const palette = ['#fb7185', '#fda4af', '#fb923c', '#facc15', '#34d399', '#38bdf8'];
+      const cell = Math.min(plateW * 0.19, h * 0.19);
+      const gap = 2 + split * 4.5;
+      const startX = cx - (cols * cell + (cols - 1) * gap) * 0.5;
+      const startY = cy - (rows * cell * 0.68 + (rows - 1) * gap * 0.5) * 0.5;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const j = Math.sin(tSec * 8 + c * 1.1 + r * 0.9) * (1.8 + Math.abs(wobble) * 0.32);
+          const x = startX + c * (cell + gap) + j * 0.45;
+          const y = startY + r * (cell * 0.62 + gap * 0.5) - Math.abs(j) * 0.35;
+          const col = palette[(c + r * 2) % palette.length];
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.roundRect(x, y, cell, cell * 0.85, 5);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.42)';
+          ctx.beginPath();
+          ctx.roundRect(x + 3, y + 3, cell * 0.46, cell * 0.22, 3);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,0.14)';
+          ctx.beginPath();
+          ctx.roundRect(x, y + cell * 0.62, cell, cell * 0.23, [0, 0, 5, 5]);
+          ctx.fill();
+        }
+      }
+
+      // Glossy blade gliding over center split
+      const bladeY = startY - 12 + Math.sin(tSec * 3.2) * 8 + (phase < 1.3 ? phase * 18 : 0);
+      ctx.save();
+      ctx.translate(cx - 10, Math.min(cy + 14, bladeY));
+      ctx.rotate(-0.08);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-plateW * 0.36, -6, plateW * 0.52, 10);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(plateW * 0.16, -7, plateW * 0.18, 9);
+      ctx.restore();
+    };
+
     const drawAt = (tSec: number) => {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1500,6 +1563,7 @@ export const StudyCardPreview: React.FC<StudyCardPreviewProps> = ({ studyId, isL
       else if (studyId === 'ascii') drawAsciiDemo(tSec, logicalW, logicalH);
       else if (studyId === 'fluid') drawFluidDemo(tSec, logicalW, logicalH);
       else if (studyId === 'pencilsketch') drawPencilSketchDemo(tSec, logicalW, logicalH);
+      else if (studyId === 'jellycut') drawJellyCutDemo(tSec, logicalW, logicalH);
       else drawSoundFuncDemo(tSec, logicalW, logicalH);
       ctx.restore();
     };
