@@ -116,9 +116,9 @@ const JELLY_ENV_SPECS: Record<JellyEnvironment, JellyEnvSpec> = {
 };
 
 const JELLY_CAMERA_PRESETS: Record<'9:16' | '1:1' | '16:9', CameraFramingPreset> = {
-  '9:16': { fov: 44, lookY: 0.14, offsetY: 6.75, offsetZ: 7.75 },
-  '1:1': { fov: 42, lookY: 0.16, offsetY: 6.25, offsetZ: 7.15 },
-  '16:9': { fov: 42, lookY: 0.16, offsetY: 6.05, offsetZ: 6.95 },
+  '9:16': { fov: 42, lookY: 0.14, offsetY: 8.65, offsetZ: 4.95 },
+  '1:1': { fov: 40, lookY: 0.16, offsetY: 8.05, offsetZ: 4.65 },
+  '16:9': { fov: 40, lookY: 0.16, offsetY: 7.80, offsetZ: 4.50 },
 };
 
 const MAX_INSTANCES = 128 * 128;
@@ -457,9 +457,9 @@ function createJellyCutRenderer(): LabRendererHandle {
   };
 
   const ensurePlan = (params: Record<string, unknown>, holdSec: number) => {
-    const maxPx = Math.max(64, Math.min(16384, Number(params.maxPixelsTarget ?? 256)));
-    const cutSpeed = Math.max(0.5, Math.min(2.5, Number(params.cutSpeed ?? 1.0)));
-    const roundPause = Math.max(0.2, Math.min(2.0, Number(params.roundPauseSec ?? 0.85)));
+    const maxPx = Math.max(64, Math.min(16384, Number(params.maxPixelsTarget ?? 1024)));
+    const cutSpeed = Math.max(0.35, Math.min(2.5, Number(params.cutSpeed ?? 0.62)));
+    const roundPause = Math.max(0.2, Math.min(2.0, Number(params.roundPauseSec ?? 1.0)));
     const hold = Math.max(1.0, Math.min(10.0, holdSec));
     const key = `${maxPx}|${cutSpeed.toFixed(2)}|${roundPause.toFixed(2)}|${hold.toFixed(2)}`;
     if (key !== lastPlanKey) {
@@ -823,13 +823,13 @@ totalEmissiveRadiance += (sssTint + rimGlow) * glowKeep;`,
   return {
     getBaseDurationSec: (params, holdSec) => ensurePlan(params, holdSec).totalDurationSec,
     getSummaryMeta: (params) => {
-      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 256));
+      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 1024));
       const hVal = Number(params.jellyHeight ?? 0.92).toFixed(2);
       return `Gelatina ${maxPx.toLocaleString('en-US')} px · h ${hVal}`;
     },
     getPhaseLabel: (prog, isReveal, params) => {
       if (isReveal) return 'Gelatina lista · 100%';
-      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 256));
+      const maxPx = Math.round(Number(params.maxPixelsTarget ?? 1024));
       return `Cortando gelatina · ${Math.round(prog * 100)}% (meta ${maxPx})`;
     },
     prepare: (ctx, params) => {
@@ -966,7 +966,7 @@ totalEmissiveRadiance += (sssTint + rimGlow) * glowKeep;`,
         jellyMesh.count = total;
         const maxDim = Math.max(cols, rows);
         const baseGap =
-          maxDim <= 1 ? 0 : maxDim <= 4 ? 0.045 : maxDim <= 16 ? 0.032 : maxDim <= 64 ? 0.016 : 0.008;
+          maxDim <= 1 ? 0 : maxDim <= 4 ? 0.022 : maxDim <= 16 ? 0.013 : maxDim <= 64 ? 0.006 : 0.003;
         const kerfClose = activeCut ? (1 - ev.kerfOpen) * baseGap * 0.45 : 0;
         let splitIdx = -1;
         if (activeCut) {
@@ -1234,9 +1234,9 @@ export const JELLY_CUT_LAB: LabDefinition = {
     jellyHeight: 0.92,
     wobbleStrength: 1.2,
     juiciness: 0.8,
-    maxPixelsTarget: '256',
-    cutSpeed: 1.0,
-    roundPauseSec: 0.85,
+    maxPixelsTarget: '1024',
+    cutSpeed: 0.62,
+    roundPauseSec: 1.0,
     cameraZoom: 1.0,
     revealFinalPhoto: true,
   },
@@ -1298,9 +1298,9 @@ export const JELLY_CUT_LAB: LabDefinition = {
       kind: 'slider',
       key: 'cutSpeed',
       label: 'Velocidad de corte',
-      min: 0.5,
+      min: 0.35,
       max: 2.5,
-      step: 0.05,
+      step: 0.01,
       format: (v) => `${v.toFixed(2)}×`,
     },
     {

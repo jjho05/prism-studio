@@ -1263,7 +1263,7 @@ $$
 
 Cada corte al `44%` de su duración dispara dos capas: un barrido pasa-banda sobre ruido filtrado (`1650 Hz → 420 Hz`, `Q = 1.85`, duración `120 ms`) que simula el paso liso de la hoja húmeda por el gel, más un oscilador senoidal amortiguado de resonancia gelatinosa (*bloop*: `142 → 86 → 116 → 98 Hz`), rematando con un acorde cálido `F4–A4–C5–E5` en la revelación final.
 
-**Parámetros reales**: `environment` (`ceramic_studio`, `pastel_mint`, `wood_kitchen`, `neon_dark`), `maxPixelsTarget` (`64`, `256` def., `512`, `1024`, `2048`, `4096`, `8192`, `16384`), `jellyHeight` (`0.55–1.45×`, def. `0.92×`), `wobbleStrength` (`0.40–2.00×`, def. `1.20×`), `juiciness` (`20–100%`, def. `80%`), `cutSpeed` (`0.50–2.50×`), `roundPauseSec` (`0.20–2.00 s`), `cameraZoom` (`0.75–1.45×`) y toggle `revealFinalPhoto`.
+**Parámetros reales**: `environment` (`ceramic_studio`, `pastel_mint`, `wood_kitchen`, `neon_dark`), `maxPixelsTarget` (`64`, `256`, `512`, `1024` def., `2048`, `4096`, `8192`, `16384`), `jellyHeight` (`0.55–1.45×`, def. `0.92×`), `wobbleStrength` (`0.40–2.00×`, def. `1.20×`), `juiciness` (`20–100%`, def. `80%`), `cutSpeed` (`0.35–2.50×`, def. `0.62×` → `~30 s` en `1024`), `roundPauseSec` (`0.20–2.00 s`, def. `1.00 s`), `cameraZoom` (`0.75–1.45×`) y toggle `revealFinalPhoto`.
 
 ```mermaid
 flowchart LR
