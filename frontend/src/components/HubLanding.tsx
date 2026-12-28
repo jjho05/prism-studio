@@ -220,6 +220,17 @@ export const HubLanding: React.FC<HubLandingProps> = ({
 
   const hoveredStudy = hoveredId ? STUDY_CATALOG.find((s) => s.id === hoveredId) ?? null : null;
   const showIntakeTile = activeCategory === 'all' && !normalizedQ;
+  const count = visibleStudies.length;
+  const rem3 = count % 3;
+  const rem2 = count % 2;
+  const intakeSpan3 = rem3 === 1 ? 2 : rem3 === 2 ? 1 : 3;
+  const intakeSpan2 = rem2 === 1 ? 1 : 2;
+  const gridClasses = [
+    'hub-cards-grid',
+    showIntakeTile ? 'has-intake' : 'no-intake',
+    `rem3-${rem3}`,
+    `rem2-${rem2}`,
+  ].join(' ');
 
   return (
     <div ref={containerRef} className="hub-landing">
@@ -372,7 +383,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
           </div>
         </div>
 
-        {/* Section 01: Symmetrical 3×4 Hairline Grid (12 studies) + full-width Quick Intake bar */}
+        {/* Section 01: Auto-balanced 3-col Hairline Grid + Quick Intake fill (zero orphans for any N) */}
         <div id="hub-studies" ref={studiesRef} className="hub-section-bar">
           <span className="hub-hud-label">{t('hub.sec01Label', { count: visibleStudies.length })}</span>
           <div className="hub-section-controls">
@@ -442,7 +453,7 @@ export const HubLanding: React.FC<HubLandingProps> = ({
             </button>
           </div>
         ) : (
-          <section className="hub-cards-grid" aria-label={t('hub.gridAria')}>
+          <section className={gridClasses} aria-label={t('hub.gridAria')}>
             {visibleStudies.map(({ study, catalogIndex }) => {
               const hasSession = sessionActiveMap[study.id];
               const meta = getLocalizedStudyMeta(study, locale);
@@ -532,9 +543,12 @@ export const HubLanding: React.FC<HubLandingProps> = ({
               );
             })}
 
-            {/* Full-width Quick Intake strip beneath symmetrical 3×4 grid (zero orphan) */}
+            {/* Quick Intake fills remaining row slots (1+2=3 on desktop for 19 labs, 1+1=2 on tablet) so zero dead cells remain */}
             {showIntakeTile && (
-              <article className="hub-card hub-intake-cell" aria-label={t('hub.intakeAria')}>
+              <article
+                className={`hub-card hub-intake-cell span3-${intakeSpan3} span2-${intakeSpan2}`}
+                aria-label={t('hub.intakeAria')}
+              >
                 <div className="hub-card-topmeta">
                   <span className="hub-hud-label">{t('hub.intakeLabel')}</span>
                   <span className="hub-hud-muted">CMD+V · DROP · URL</span>

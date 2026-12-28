@@ -703,40 +703,50 @@ body,
   border-bottom: 1px solid var(--border-subtle);
 }
 
-@media (min-width: 1021px) {
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) {
+@media (min-width: 1021px) and (max-width: 1199px) {
+  .hub-cards-grid.no-intake.rem2-1 .hub-card:last-child {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-topmeta {
+  .hub-cards-grid.no-intake.rem2-1 .hub-card:last-child .hub-card-topmeta {
     grid-column: 1 / -1;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-preview-wrap {
+  .hub-cards-grid.no-intake.rem2-1 .hub-card:last-child .hub-card-preview-wrap {
     grid-row: 2 / 4;
     border-bottom: none;
     border-right: 1px solid var(--border-subtle);
     aspect-ratio: 16 / 9;
     height: 100%;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-body {
+  .hub-cards-grid.no-intake.rem2-1 .hub-card:last-child .hub-card-body {
     justify-content: center;
     padding: 26px 28px 18px;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-footer {
+  .hub-cards-grid.no-intake.rem2-1 .hub-card:last-child .hub-card-footer {
     padding: 0 28px 26px;
   }
-  .hub-cards-grid .hub-intake-cell {
+  .hub-cards-grid .hub-intake-cell.span2-2 {
     grid-column: 1 / -1;
   }
-  .hub-cards-grid .hub-intake-cell .hub-intake-cell-body {
+  .hub-cards-grid .hub-intake-cell.span2-1 {
+    grid-column: span 1;
+  }
+  .hub-cards-grid .hub-intake-cell.span2-1 .hub-intake-cell-body {
+    padding: 20px;
+    gap: 14px;
+  }
+  .hub-cards-grid .hub-intake-cell.span2-1 .hub-drop-trigger-tall {
+    flex: 1;
+  }
+  .hub-cards-grid .hub-intake-cell.span2-2 .hub-intake-cell-body {
     flex-direction: row;
     align-items: center;
     gap: 18px;
     padding: 16px 22px;
   }
-  .hub-cards-grid .hub-intake-cell .hub-drop-trigger-tall {
+  .hub-cards-grid .hub-intake-cell.span2-2 .hub-drop-trigger-tall {
     flex: 1;
     min-height: 82px;
     flex-direction: row;
@@ -745,12 +755,12 @@ body,
     padding: 14px 18px;
     gap: 14px;
   }
-  .hub-cards-grid .hub-intake-cell .hub-staged-card-col {
+  .hub-cards-grid .hub-intake-cell.span2-2 .hub-staged-card-col {
     flex: 1;
     flex-direction: row;
     align-items: center;
   }
-  .hub-cards-grid .hub-intake-cell .hub-staged-preview {
+  .hub-cards-grid .hub-intake-cell.span2-2 .hub-staged-preview {
     width: 120px;
     aspect-ratio: 16 / 10;
   }
@@ -1942,57 +1952,84 @@ body,
   flex-shrink: 0;
 }
 
-/* Symmetrical 3×4 Hairline Grid (12 studies) + full-width Quick Intake row */
+/* Auto-balanced 3-col Hairline Grid: Quick Intake fills leftover cells (19 + span2 = 21 exact 7×3, zero orphans) */
 @media (min-width: 1200px) {
   .hub-cards-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) {
-    grid-column: auto;
-    display: flex;
+  .hub-cards-grid.no-intake.rem3-1 .hub-card:last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-topmeta {
-    grid-column: auto;
+  .hub-cards-grid.no-intake.rem3-1 .hub-card:last-child .hub-card-topmeta {
+    grid-column: 1 / -1;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-preview-wrap {
-    grid-row: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-    height: auto;
+  .hub-cards-grid.no-intake.rem3-1 .hub-card:last-child .hub-card-preview-wrap {
+    grid-row: 2 / 4;
+    border-bottom: none;
+    border-right: 1px solid var(--border-subtle);
+    aspect-ratio: 16 / 9;
+    height: 100%;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-body {
+  .hub-cards-grid.no-intake.rem3-1 .hub-card:last-child .hub-card-body {
+    justify-content: center;
+    padding: 26px 28px 18px;
+  }
+  .hub-cards-grid.no-intake.rem3-1 .hub-card:last-child .hub-card-footer {
+    padding: 0 28px 26px;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-3 {
+    grid-column: 1 / -1;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-2 {
+    grid-column: span 2;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-1 {
+    grid-column: span 1;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-3 .hub-intake-cell-body {
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+    padding: 16px 22px;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-3 .hub-drop-trigger-tall {
+    flex: 1;
+    min-height: 82px;
+    flex-direction: row;
     justify-content: flex-start;
-    padding: 18px 20px 16px;
+    text-align: left;
+    padding: 14px 18px;
+    gap: 14px;
   }
-  .hub-cards-grid .hub-card:last-child:nth-child(odd):not(.hub-intake-cell) .hub-card-footer {
-    padding: 0 20px 20px;
-  }
-  .hub-cards-grid .hub-intake-cell {
-    grid-column: 1 / -1 !important;
-    display: flex !important;
-  }
-  .hub-intake-cell-body {
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 18px !important;
-    padding: 16px 22px !important;
-  }
-  .hub-intake-cell .hub-drop-trigger-tall {
+  .hub-cards-grid .hub-intake-cell.span3-3 .hub-staged-card-col {
     flex: 1;
-    min-height: 82px !important;
-    flex-direction: row !important;
-    justify-content: flex-start !important;
-    text-align: left !important;
-    padding: 14px 18px !important;
-    gap: 14px !important;
+    flex-direction: row;
+    align-items: center;
   }
-  .hub-intake-cell .hub-staged-card-col {
+  .hub-cards-grid .hub-intake-cell.span3-3 .hub-staged-preview {
+    width: 120px;
+    aspect-ratio: 16 / 10;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-2 .hub-intake-cell-body {
+    padding: 24px 28px;
+    gap: 16px;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-2 .hub-drop-trigger-tall {
     flex: 1;
-    flex-direction: row !important;
-    align-items: center !important;
+    min-height: 220px;
+    padding: 24px 32px;
+    gap: 12px;
   }
-  .hub-intake-cell .hub-staged-preview {
-    width: 120px !important;
+  .hub-cards-grid .hub-intake-cell.span3-2 .hub-staged-card-col {
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+  }
+  .hub-cards-grid .hub-intake-cell.span3-2 .hub-staged-preview {
+    width: 200px;
     aspect-ratio: 16 / 10;
   }
 }

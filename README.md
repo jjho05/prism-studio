@@ -119,7 +119,7 @@ Prism Studio empaqueta **19 laboratorios generativos independientes** dentro de 
 
 ## Arquitectura visual del Hub
 
-El Hub integra un **Launch Dock** de 19 iconos centrado en dos filas balanceadas (`10+9` en escritorio, wrap adaptable en tablet/móvil), cuadrícula de `3` columnas con vistas previas animadas que replican cada motor real, filtro y buscador por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y la barra inferior `Entrada rápida` a todo lo ancho (`Archivo`, `Pegar`, `URL`).
+El Hub integra un **Launch Dock** de 19 iconos centrado en dos filas balanceadas (`10+9` en escritorio, wrap adaptable en tablet/móvil), cuadrícula de `3` columnas auto-balanceada (en escritorio `19 + Entrada rápida span-2 = 7×3` exacto sin huecos; en tablet `19 + 1 = 10×2`; en filtros impares la última tarjeta pasa a banner horizontal spotlight), buscador por categoría (`Todos`, `Mosaicos`, `Arte & Sim`, `Math & Code`) y carga rápida (`Archivo`, `Pegar`, `URL`).
 
 <table>
   <tr>
